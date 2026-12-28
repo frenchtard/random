@@ -124,3 +124,39 @@ test("a phrase timed as one word is split when the script has no spaces", () => 
   assert.equal(line.words.at(-1).end, 5);
   line.words.slice(1).forEach((w, i) => assert.equal(w.start, line.words[i].end));
 });
+
+// Six people time the same ten lines; `tweak` says how each one gets it wrong.
+const crowd = (tweaks, extra = {}) => tweaks.map((tweak, k) => ({
+  id: k, trackName: "Song", artistName: "Band", duration: 100, ...extra,
+  syncedLyrics: Array.from({ length: 10 }, (_, i) => `[00:${(5 + i * 5 + tweak(i)).toFixed(2).padStart(5, "0")}]line number ${"abcdefghij"[i]}`).join("\n"),
+}));
+const track = { title: "Song", artists: ["Band"], album: "", duration: 100 };
+const starts = (lines) => lines.map((l) => Math.round(l.start * 100) / 100);
+const right = Array.from({ length: 10 }, (_, i) => 5 + i * 5);
+const near = (got, want, by) => got.forEach((x, i) => assert.ok(Math.abs(x - want[i]) <= by, `line ${i}: ${x} is not ${want[i]}`));
+
+test("lines one person got wrong are outvoted", () => {
+  const slip = (at, by) => (i) => (i === at ? by : 0);
+  near(starts(L.agree(crowd([slip(3, 1), slip(5, -0.9), slip(7, 0.8), slip(1, 1.2), slip(8, 0.02)]), track)), right, 0.05);
+});
+
+test("people who are early throughout don't drag the rest with them", () => {
+  near(starts(L.agree(crowd([() => -1, () => -0.85, () => 0, () => 0.1, () => -0.1, (i) => (i % 2) * 0.1]), track)), right, 0.1);
+});
+
+test("too few versions, or other edits of the song, get no vote", () => {
+  assert.equal(L.agree(crowd([() => 0, () => 0.1, () => 0.2]), track), null);
+  assert.equal(L.agree(crowd([() => 0, () => 0.1, () => 0.2, () => 0.3, () => 0.4], { duration: 103 }), track), null);
+});
+
+test("a machine-timed file keeps its words, and a line it got wrong moves whole", () => {
+  const file = { lines: right.map((s, i) => ({ text: `line number ${"abcdefghij"[i]}`, start_ms: (s + (i === 4 ? 1.5 : 0)) * 1000, words: ["line ", "number ", "abcdefghij"[i]].map((text, k) => ({ text, start_ms: (s + (i === 4 ? 1.5 : 0) + k * 0.4) * 1000 })) })) };
+  const all = crowd([() => 0, () => 0.1, () => -0.1, (i) => (i % 2) * 0.1, (i) => (i % 3) * 0.1]);
+  Object.assign(all[0], { hasWordSync: true, lyricsfile: "x" });
+  const out = L.agree(all, track, () => file);
+  near(starts(out), right, 0.12);
+  assert.equal(out[4].words.length, 3);
+  assert.ok(Math.abs(out[4].words[2].start - out[4].start - 0.8) < 0.001);
+  // An unreadable file is ignored rather than fatal.
+  near(starts(L.agree(all, track, () => { throw new Error("bad yaml"); })), right, 0.15);
+});

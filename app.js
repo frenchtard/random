@@ -10,34 +10,7 @@ const store = {
 
 /* ---------- What's playing, and where in it we are ---------- */
 
-const clock = {
-  pos: 0, at: 0, playing: false, length: 0, loop: false, reports: [],
-  now() {
-    const t = this.pos + (this.playing ? (performance.now() - this.at) / 1000 : 0);
-    return this.loop ? t % this.length : clamp(t, 0, this.length || Infinity);
-  },
-  // Each report from Spotify is off by an unknown share of its round trip, so the quickest
-  // replies are the trustworthy ones. Keep recent reports and lean on the best of them.
-  sync(pos, sent, got, playing, length, fresh) {
-    const now = performance.now();
-    const start = (sent + got) / 2 - pos * 1000; // when the song would have been at zero
-    const report = { start, slack: got - sent };
-    const told = pos + (playing ? (now - (sent + got) / 2) / 1000 : 0);
-    // Paused, skipped, resumed or a new song: the old reports no longer apply.
-    if (fresh || !playing || !this.playing || Math.abs(told - this.now()) > 0.9) {
-      this.reports = playing ? [report] : [];
-      Object.assign(this, { pos: told, at: now, playing, length, loop: false });
-      return;
-    }
-    this.reports = [...this.reports, report].slice(-8);
-    const best = this.reports.slice().sort((a, b) => a.slack - b.slack).slice(0, 3).map((r) => r.start).sort((a, b) => a - b);
-    const aim = (now - best[Math.floor(best.length / 2)]) / 1000;
-    const here = this.now(), off = aim - here;
-    // Small corrections glide in; nobody should see the clock move.
-    Object.assign(this, { pos: here + (Math.abs(off) > 0.25 ? off : off * 0.5), at: now, length });
-  },
-};
-
+const clock = Clock.create();
 let song = null; // { key, title, artists, album, duration, url, cover, lines, look }
 let offset = Number(store.get("offset")) || 0;
 
@@ -111,12 +84,16 @@ async function findMood(artist) {
   return Genre.moodFrom(tagsOf(same));
 }
 
+const asked = new Map(); // artists being looked up right now
+async function genreFor(s) {
+  const key = `genre.${s.artistKey}`, known = store.get(key);
+  if (known !== null || !s.artist) return known;
+  if (!asked.has(key)) asked.set(key, findMood(s.artist).then((mood) => { store.set(key, mood || ""); return mood; }).finally(() => asked.delete(key)));
+  return asked.get(key).catch(() => "");
+}
+
 async function matchMood(s) {
-  const key = `genre.${s.artistKey}`;
-  let mood = store.get(key);
-  if (mood === null && s.artist) {
-    try { store.set(key, (mood = (await findMood(s.artist)) || "")); } catch { mood = ""; }
-  }
+  const mood = await genreFor(s);
   if (song !== s) return;
   s.matched = mood || null;
   applyMood(s);
@@ -198,30 +175,41 @@ function linesFrom(record, duration) {
 
 async function findLyrics(track) {
   const artist_name = track.artists[0] || "";
-  const exact = await lrclib("get", {
-    track_name: track.title, artist_name, album_name: track.album, duration: Math.round(track.duration),
-  });
-  let best = exact;
-  if (!exact || !exact.hasWordSync) {
-    // Look for a better-timed version, or the same song filed under a plainer title.
-    const found = await lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }).catch((e) => {
-      if (!exact) throw e;
-      return [];
-    });
-    best = L.pickBest([exact, ...(found || [])], track) || exact;
+  let missed = null;
+  const [exact, found] = await Promise.all([
+    lrclib("get", { track_name: track.title, artist_name, album_name: track.album, duration: Math.round(track.duration) }),
+    // Everyone else's timing of the same song, or the song filed under a plainer title.
+    lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }).catch((e) => { missed = e; return []; }),
+  ]);
+  if (!exact && missed) throw missed;
+  const all = [exact, ...(found || [])].filter(Boolean);
+  const agreed = L.agree(all, track, (text) => jsyaml.load(text));
+  if (agreed) {
+    const lines = L.buildTimeline(agreed, track.duration);
+    if (lines.length) return { lines, note: "" };
   }
+  const best = L.pickBest(all, track) || exact;
   if (!best) return { lines: [], note: "No lyrics found for this one" };
   if (best.instrumental) return { lines: [], note: "Instrumental" };
   const lines = linesFrom(best, track.duration);
   return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet" };
 }
 
+// One lookup per song, shared by whoever asks. Failures are forgotten so they can be retried.
+function lyricsFor(s) {
+  if (!shelf.has(s.key)) {
+    const job = findLyrics(s);
+    shelf.set(s.key, job);
+    job.catch(() => shelf.delete(s.key));
+  }
+  return shelf.get(s.key);
+}
+
 async function fetchLyrics(s, tries = 0) {
   say("Finding lyrics");
   try {
-    if (!shelf.has(s.key)) shelf.set(s.key, await findLyrics(s));
+    const { lines, note } = await lyricsFor(s);
     if (song !== s) return;
-    const { lines, note } = shelf.get(s.key);
     s.lines = lines;
     if (lines.length) stageSong(s);
     say(note);
@@ -247,7 +235,7 @@ async function login(clientId) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   location.assign(`${ACCOUNTS}/authorize?${new URLSearchParams({
     client_id: clientId, response_type: "code", redirect_uri: redirectUri(), state,
-    scope: "user-read-currently-playing",
+    scope: "user-read-currently-playing user-read-playback-state",
     code_challenge_method: "S256", code_challenge: b64url(new Uint8Array(digest)),
   })}`);
 }
@@ -278,6 +266,45 @@ async function spotify(path, retried) {
 
 let polling, connected = false;
 
+function songFrom(item) {
+  const artists = (item.artists || []).map((a) => a.name).filter(Boolean);
+  const duration = item.duration_ms / 1000;
+  const key = item.uri || `${item.name}/${artists}/${duration}`;
+  const images = (item.album && item.album.images) || [];
+  return {
+    key, title: item.name, artists, album: (item.album && item.album.name) || "", duration,
+    look: Number(store.get(`look.${key}`)) || 0,
+    artist: artists[0] ? { id: item.artists[0].id, name: artists[0] } : null,
+    artistKey: (item.artists && item.artists[0] && item.artists[0].id) || artists[0] || "nobody",
+    url: item.external_urls && item.external_urls.spotify,
+    cover: (images[1] || images[0] || {}).url, lines: null,
+  };
+}
+
+// Get the next song ready while this one plays: once it has settled in, and again
+// near the end in case the queue has changed. Nice to have, so it fails quietly.
+const ahead = { allowed: true, song: null, looks: 0, cover: null };
+async function lookAhead() {
+  if (!ahead.allowed || !song || !clock.playing) return;
+  if (ahead.song !== song) Object.assign(ahead, { song, looks: 0 });
+  const due = [8, clock.length - 20][ahead.looks];
+  if (due === undefined || clock.now() < due) return;
+  ahead.looks++;
+  try {
+    const res = await spotify("me/player/queue");
+    // Not permitted: signed in before this existed, or not on offer to this app.
+    if (res.status === 401 || res.status === 403 || res.status === 404) ahead.allowed = false;
+    if (!res.ok) return;
+    const next = ((await res.json()).queue || [])[0];
+    if (!next || !next.duration_ms || (next.type && next.type !== "track")) return;
+    const s = songFrom(next);
+    if (song && s.key === song.key) return;
+    lyricsFor(s).catch(() => {});
+    genreFor(s);
+    if (s.cover) { ahead.cover = new Image(); ahead.cover.crossOrigin = "anonymous"; ahead.cover.src = s.cover; }
+  } catch {}
+}
+
 function hear(state, sent, got) {
   const item = state && state.item;
   if (!item || state.currently_playing_type !== "track") {
@@ -287,21 +314,10 @@ function hear(state, sent, got) {
     say(kind === "ad" ? "Ad break. Lyrics resume after it." : kind === "episode" ? "Podcasts don't come with lyrics" : "");
     return;
   }
-  const artists = (item.artists || []).map((a) => a.name).filter(Boolean);
-  const duration = item.duration_ms / 1000;
-  const key = item.uri || `${item.name}/${artists}/${duration}`;
-  const fresh = !song || song.key !== key;
-  clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, duration, fresh);
+  const s = songFrom(item), fresh = !song || song.key !== s.key;
+  clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, s.duration, fresh);
   if (!fresh) return;
-  const images = (item.album && item.album.images) || [];
-  setSong({
-    key, title: item.name, artists, album: (item.album && item.album.name) || "", duration,
-    look: Number(store.get(`look.${key}`)) || 0,
-    artist: artists[0] ? { id: item.artists[0].id, name: artists[0] } : null,
-    artistKey: (item.artists && item.artists[0] && item.artists[0].id) || artists[0] || "nobody",
-    url: item.external_urls && item.external_urls.spotify,
-    cover: (images[1] || images[0] || {}).url, lines: null,
-  });
+  setSong(s);
   fetchLyrics(song);
   matchMood(song);
 }
@@ -319,7 +335,8 @@ async function poll() {
       const state = await res.json();
       hear(state, sent, got);
       // Check in quickly at the start of a song to pin the timing down, then settle.
-      if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 3 ? 1.2 : 3);
+      if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 8 || clock.unsure ? 1.2 : 3);
+      lookAhead();
     } else if (res.status === 204) {
       hear(null);
     } else if (res.status === 429) {
@@ -339,6 +356,7 @@ async function poll() {
 
 function connect() {
   connected = true;
+  ahead.allowed = true;
   document.body.classList.add("connected");
   $("connect").hidden = true;
   $("disconnect").hidden = false;

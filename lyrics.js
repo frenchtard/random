@@ -166,23 +166,103 @@
   const fold = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
   // Best LRCLIB record for a track. Wrong-length recordings are out of sync, so they're out.
+  function sameSong(r, track) {
+    if (!r || Math.abs((r.duration || 0) - track.duration) > 3) return false;
+    if (fold(cleanTitle(r.trackName || r.name || "")) !== fold(cleanTitle(track.title))) return false;
+    const by = fold(r.artistName);
+    return track.artists.map(fold).filter(Boolean).some((a) => by.includes(a) || (by && a.includes(by)));
+  }
+
   function pickBest(records, track) {
-    const title = fold(cleanTitle(track.title));
-    const artists = track.artists.map(fold).filter(Boolean);
     let best = null, bestScore = -Infinity;
     for (const r of records) {
       if (!r || !(r.syncedLyrics || r.hasWordSync || r.instrumental || r.plainLyrics)) continue;
+      if (!sameSong(r, track)) continue;
       const off = Math.abs((r.duration || 0) - track.duration);
-      if (off > 3) continue;
-      if (fold(cleanTitle(r.trackName || r.name || "")) !== title) continue;
-      const by = fold(r.artistName);
-      if (!artists.some((a) => by.includes(a) || (by && a.includes(by)))) continue;
       const kind = r.hasWordSync ? 30 : r.syncedLyrics ? 20 : r.instrumental ? 10 : 0;
       // A recording even a second or two different drifts out of time, which costs more than word timing gains.
       const score = kind - off * 8 + (fold(r.albumName) === fold(track.album) ? 1 : 0);
       if (score > bestScore) { best = r; bestScore = score; }
     }
     return best;
+  }
+
+  const middle = (list) => { const s = [...list].sort((a, b) => a - b), n = s.length; return n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+
+  // People split into camps (some like the words up early), and the middle of two camps suits
+  // nobody. So take the biggest camp, and the later one if they're level.
+  function camp(list) {
+    const groups = list.map((x) => list.filter((y) => Math.abs(x - y) <= 0.2)).sort((a, b) => b.length - a.length || middle(b) - middle(a));
+    return middle(groups[0]);
+  }
+
+  // For each line of `a`, which line of `b` is it? Keeps the order; -1 where there's none.
+  function pairUp(a, b) {
+    const T = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) T[i][j] = a[i] === b[j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]);
+    const out = Array(a.length).fill(-1);
+    for (let i = 0, j = 0; i < a.length && j < b.length;) {
+      if (a[i] === b[j]) out[i++] = j++;
+      else if (T[i + 1][j] >= T[i][j + 1]) i++;
+      else j++;
+    }
+    return out;
+  }
+
+  // Several people have usually timed the same recording, each with their own slips. Compare them
+  // all, start from the version the others agree with most, and move the lines they outvote.
+  // `records` are LRCLIB's; `read` turns a lyricsfile's text into a document. -> raw lines, or null.
+  function agree(records, track, read) {
+    // A second or two of extra length can mean a different edit, whose times are all shifted.
+    const near = records.filter((r) => sameSong(r, track) && Math.abs(r.duration - track.duration) <= 1.5);
+    const distinct = (list) => { const seen = new Set(); return list.filter((x) => { const k = x.map((l) => l.start.toFixed(1)).join(); return x.length > 0 && !seen.has(k) && seen.add(k); }); };
+    const sung = (lines) => lines.filter((l) => l.text);
+    const people = distinct(near.filter((r) => r.syncedLyrics).map((r) => parseLrc(r.syncedLyrics))).map((all) => ({ all, lines: sung(all) })).filter((p) => p.lines.length);
+    if (people.length < 4) return null;
+    people.forEach((p) => { p.keys = p.lines.map((l) => fold(l.text)); });
+    // Word-by-word files are matched to the audio by machine, so they beat any person's version.
+    const files = distinct(near.filter((r) => r.hasWordSync && r.lyricsfile).map((r) => { try { return parseLyricsfile(read(r.lyricsfile)); } catch { return []; } }).filter((f) => f.some((l) => l.words)));
+    let best = null;
+    for (const all of files.length ? files : people.map((p) => p.all)) {
+      const lines = sung(all), keys = lines.map((l) => fold(l.text));
+      const votes = [];
+      for (const p of people) {
+        if (p.all === all) continue;
+        const gaps = pairUp(keys, p.keys).map((j, i) => (j < 0 ? null : p.lines[j].start - lines[i].start));
+        const known = gaps.filter((g) => g !== null);
+        if (known.length < lines.length * 0.6) continue;
+        // Someone who's early or late throughout can still say which lines are out of place.
+        const usual = middle(known);
+        votes.push({ usual, gaps: gaps.map((g) => (g === null ? null : g - usual)) });
+      }
+      if (votes.length < 3) continue;
+      const moves = lines.map((_, i) => {
+        const v = votes.map((x) => x.gaps[i]).filter((g) => g !== null);
+        if (v.length < 3) return 0;
+        const m = middle(v);
+        return middle(v.map((g) => Math.abs(g - m))) < Math.abs(m) * 0.5 ? m : 0;
+      });
+      const wrong = moves.reduce((n, m) => n + Math.min(1, Math.max(0, Math.abs(m) - 0.15)), 0) / lines.length;
+      if (!best || wrong < best.wrong) best = { wrong, all, lines, moves, usual: camp(votes.map((v) => v.usual).concat(0)) };
+    }
+    if (!best) return null;
+    const least = files.length ? 0.35 : 0.2, whole = files.length ? 0 : best.usual;
+    const moved = new Map(best.lines.map((l, i) => [l, (Math.abs(best.moves[i]) > least ? best.moves[i] : 0) + whole]));
+    const out = [];
+    let free = 0; // where the line before stops needing room
+    best.all.forEach((l, i) => {
+      const next = best.all[i + 1];
+      let by = moved.get(l) ?? whole;
+      // A move that would trample a neighbour isn't worth it.
+      if (Math.abs(by - whole) > 0 && (l.start + by < free || (next && l.start + by > next.start + (moved.get(next) ?? whole) - 0.3))) by = whole;
+      const start = Math.max(0, l.start + by), shift = start - l.start;
+      const to = { ...l, start };
+      if (l.end != null) to.end = l.end + shift;
+      if (l.words) to.words = l.words.map((w) => ({ ...w, start: w.start + shift, end: w.end == null ? null : w.end + shift }));
+      out.push(to);
+      free = start + 0.3;
+    });
+    return out.sort((a, b) => a.start - b.start);
   }
 
   // Which lines are the chorus: usually the ones that come back, and whatever sits between them.
@@ -229,7 +309,7 @@
     return cut ? [...phrases(words.slice(0, cut), most), ...phrases(words.slice(cut), most)] : [words];
   }
 
-  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, findChorus, phrases };
+  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
