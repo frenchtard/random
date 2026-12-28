@@ -429,8 +429,35 @@ picker.onchange = () => {
 };
 $("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 
+/* ---------- Installing ---------- */
+
+const installed = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+// iPads introduce themselves as Macs, but Macs don't have touchscreens.
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let offer = null; // the browser's own install prompt, where there is one
+$("install").hidden = installed || !apple;
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  offer = e;
+  $("install").hidden = installed;
+});
+addEventListener("appinstalled", () => { $("install").hidden = true; });
+$("install").onclick = () => {
+  if (!offer) return $("install-help").showModal();
+  // Each offer works once; the browser sends another if it's turned down.
+  offer.prompt();
+  offer = null;
+  $("install").hidden = !apple;
+};
+$("close-install").onclick = () => $("install-help").close();
+
+// Only on the real site: on 127.0.0.1 it would linger and haunt whatever else uses that port.
+if (location.protocol === "https:") navigator.serviceWorker?.register("sw.js").catch(() => {});
+
+const asking = () => document.querySelector("dialog[open]") !== null;
+
 addEventListener("keydown", (e) => {
-  if ($("setup").open || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (asking() || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "f" || e.key === "F") $("full").click();
   if (e.key === "r" || e.key === "R") remix();
   if (e.key === "[") $("later").click();
@@ -441,7 +468,7 @@ let idle;
 function stir() {
   document.body.classList.remove("idle");
   clearTimeout(idle);
-  idle = setTimeout(() => { if (connected && !$("setup").open) document.body.classList.add("idle"); }, 3000);
+  idle = setTimeout(() => { if (connected && !asking()) document.body.classList.add("idle"); }, 3000);
 }
 for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(type, stir);
 

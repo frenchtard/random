@@ -18,6 +18,12 @@ Open <http://127.0.0.1:8888/>. A silent demo plays until you press **Connect Spo
 
 Your sign-in stays in your browser. The page can only read what's currently playing.
 
+## On your phone
+
+Host the folder somewhere with `https` (GitHub Pages works), open it on the phone and press **Install**. On an iPhone, that shows you how to add it to the Home Screen. Add the site's address as a second redirect URI in your Spotify app.
+
+The app itself is stored on the phone. It still needs the internet to ask Spotify what's playing and to fetch lyrics. New versions are picked up when it opens. If you add a file, list it in `sw.js`.
+
 ## Keys
 
 | Key | Does |
