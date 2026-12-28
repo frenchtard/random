@@ -1,0 +1,6 @@
+# Written by the widget checker
+/unstick/*.svg
+/unstick/kept/
+/unstick/start.js
+/unstick/index.html
+/unstick/preview.json
