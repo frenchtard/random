@@ -78,13 +78,18 @@ for (const { id, name } of Show.moods) picker.add(new Option(name, id));
 
 const BRAINZ = "https://musicbrainz.org/ws/2";
 let lastAsk = 0;
-async function brainz(path, params) {
+async function brainz(path, params, tries = 5) {
   // They ask for no more than one request a second.
   const wait = lastAsk + 1100 - Date.now();
   lastAsk = Math.max(Date.now(), lastAsk + 1100);
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   const res = await fetch(`${BRAINZ}/${path}?${new URLSearchParams({ ...params, fmt: "json" })}`);
   if (res.status === 404) return null;
+  // "Busy" is a routine answer there, so ask again, a little later each time.
+  if (res.status === 503 && tries > 1) {
+    await new Promise((r) => setTimeout(r, (6 - tries) * 700));
+    return brainz(path, params, tries - 1);
+  }
   if (!res.ok) throw new Error(`MusicBrainz ${res.status}`);
   return res.json();
 }
