@@ -132,6 +132,10 @@
           words.forEach((w, j) => { w.space = spaced[j] ? spaced[j].space : true; });
         }
       }
+      // Word files say when a line ends, not when its last word does. Same thing,
+      // unless the end is only a copy of the next line's start.
+      const last = words && words[words.length - 1];
+      if (last && line.end > last.start && line.end < limit - 0.01) last.end = line.end;
       if (!words || !words.length) words = estimateWords(line.text, line.start, limit);
       lines.push({ text: line.text, start: line.start, end: words[words.length - 1].end, words });
     });

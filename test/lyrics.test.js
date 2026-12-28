@@ -47,6 +47,19 @@ test("lyricsfile: bare words without trailing spaces stay separate", () => {
   assert.deepEqual(a.words.map((w) => w.text), ["Hello", "world"]);
 });
 
+test("lyricsfile: the last word is held until the line ends", () => {
+  const at = (end_ms) => {
+    const doc = { lines: [
+      { text: "Oh no", start_ms: 1000, end_ms, words: [{ text: "Oh ", start_ms: 1000 }, { text: "no", start_ms: 1500 }] },
+      { text: "Later", start_ms: 9000 },
+    ] };
+    return L.buildTimeline(L.parseLyricsfile(doc), 20)[0].words[1].end;
+  };
+  assert.equal(at(5500), 5.5);
+  assert.equal(at(1800), 1.8);
+  assert.equal(at(9000), 3.5); // copied from the next line: fall back to a guess
+});
+
 test("malformed lyricsfiles give nothing rather than exploding", () => {
   for (const doc of [null, "hi", {}, { lines: "no" }, { lines: [null, {}, { text: "x" }] }]) {
     assert.deepEqual(L.parseLyricsfile(doc), []);
