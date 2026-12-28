@@ -1,0 +1,926 @@
+// The show: turns timed lyrics into a run of full-screen typographic scenes.
+// Every scene is a pure function of time, so seeking and pausing just work.
+(function () {
+  "use strict";
+
+  /* ---------- Small tools ---------- */
+
+  const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const out = (x) => 1 - (1 - clamp(x)) ** 3;
+  const inOut = (x) => ((x = clamp(x)) < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+  const back = (x) => { x = clamp(x) - 1; return 1 + 2.4 * x ** 3 + 1.4 * x ** 2; }; // overshoots, then settles
+  const TAU = Math.PI * 2;
+
+  function hash(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return h >>> 0;
+  }
+  function dice(seed) {
+    let a = seed >>> 0;
+    const roll = () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    roll.pick = (list) => list[Math.floor(roll() * list.length)];
+    roll.sign = () => (roll() < 0.5 ? -1 : 1);
+    return roll;
+  }
+
+  /* ---------- Colour ---------- */
+
+  function toOklch(r, g, b) {
+    const f = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    r = f(r); g = f(g); b = f(b);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(A, B), ((Math.atan2(B, A) * 360) / TAU + 360) % 360];
+  }
+
+  // Hex, with chroma lowered until the colour exists on a normal screen.
+  function ink(L, C, h) {
+    for (;; C -= 0.01) {
+      const c = Math.max(0, C), a = c * Math.cos((h * TAU) / 360), b = c * Math.sin((h * TAU) / 360);
+      const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+      const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+      const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      const rgb = [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+      ];
+      if (c === 0 || rgb.every((v) => v > -0.002 && v < 1.002)) {
+        return "#" + rgb.map((v) => {
+          v = clamp(v);
+          v = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
+          return Math.round(v * 255).toString(16).padStart(2, "0");
+        }).join("");
+      }
+    }
+  }
+
+  // Two hues from the cover, plus how much colour it has at all.
+  function readCover(img) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 40;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, 40, 40);
+    const { data } = g.getImageData(0, 0, 40, 40);
+    const bins = Array.from({ length: 24 }, (_, i) => ({ i, weight: 0, chroma: 0, x: 0, y: 0 }));
+    for (let p = 0; p < data.length; p += 4) {
+      const [, ch, h] = toOklch(data[p], data[p + 1], data[p + 2]);
+      if (ch < 0.04) continue;
+      const b = bins[Math.floor(h / 15) % 24];
+      b.weight += ch; b.chroma += ch * ch;
+      b.x += Math.cos((h * TAU) / 360) * ch; b.y += Math.sin((h * TAU) / 360) * ch;
+    }
+    bins.sort((a, b) => b.weight - a.weight);
+    const top = bins[0];
+    if (top.weight < 5) return { h1: 0, h2: 0, c: 0 };
+    const hue = (b) => ((Math.atan2(b.y, b.x) * 360) / TAU + 360) % 360;
+    const apart = (b) => { const d = Math.abs(b.i - top.i); return Math.min(d, 24 - d); };
+    const other = bins.find((b) => b.weight > top.weight * 0.1 && apart(b) >= 4);
+    const h1 = hue(top);
+    return { h1, h2: other ? hue(other) : (h1 + 150) % 360, c: clamp(top.chroma / top.weight / 0.13, 0.55, 1) };
+  }
+
+  // Four ways to print the same inks. `hero` always reads against `ground`;
+  // `a` and `b` are for whatever overlaps, and mix with it like real ink or light.
+  function colourways({ h1, h2, c }) {
+    return [
+      { ground: ink(0.94, 0.035 * c, h1), hero: ink(0.24, 0.1 * c, h2), a: ink(0.7, 0.2 * c, h1), b: ink(0.76, 0.18 * c, h2), mode: "multiply" },
+      { ground: ink(0.2, 0.07 * c, h1), hero: ink(0.95, 0.05 * c, h2), a: ink(0.5, 0.22 * c, h1), b: ink(0.46, 0.2 * c, h2), mode: "screen" },
+      { ground: ink(0.8, 0.19 * c, h1), hero: ink(0.21, 0.09 * c, h2), a: ink(0.8, 0.17 * c, h2), b: ink(0.87, 0.1 * c, h1), mode: "multiply" },
+      { ground: ink(0.43, 0.2 * c, h2), hero: ink(0.96, 0.05 * c, h1), a: ink(0.44, 0.19 * c, h1), b: ink(0.36, 0.12 * c, h2), mode: "screen" },
+    ];
+  }
+
+  /* ---------- The cover, as a halftone printing plate ---------- */
+
+  function makePlate(img) {
+    const N = 78, cell = 13, size = N * cell;
+    const small = document.createElement("canvas");
+    small.width = small.height = N;
+    const s = small.getContext("2d", { willReadFrequently: true });
+    s.drawImage(img, 0, 0, N, N);
+    const { data } = s.getImageData(0, 0, N, N);
+    const levels = [];
+    for (let p = 0; p < data.length; p += 4) levels.push((0.3 * data[p] + 0.59 * data[p + 1] + 0.11 * data[p + 2]) / 255);
+    const sorted = levels.slice().sort((a, b) => a - b);
+    const lo = sorted[Math.floor(N * N * 0.03)], hi = Math.max(lo + 0.05, sorted[Math.floor(N * N * 0.97)]);
+    const plate = document.createElement("canvas");
+    plate.width = plate.height = size;
+    const g = plate.getContext("2d");
+    g.beginPath();
+    levels.forEach((v, i) => {
+      const r = cell * 0.68 * Math.sqrt(1 - clamp((v - lo) / (hi - lo)));
+      const x = (i % N) * cell + cell / 2 + (Math.floor(i / N) % 2 ? cell / 4 : -cell / 4), y = Math.floor(i / N) * cell + cell / 2;
+      if (r > 0.8) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
+    });
+    g.fill();
+    const tinted = new Map();
+    return (colour) => {
+      if (!tinted.has(colour)) {
+        const t = document.createElement("canvas");
+        t.width = t.height = size;
+        const h = t.getContext("2d");
+        h.drawImage(plate, 0, 0);
+        h.globalCompositeOperation = "source-in";
+        h.fillStyle = colour;
+        h.fillRect(0, 0, size, size);
+        tinted.set(colour, t);
+      }
+      return tinted.get(colour);
+    };
+  }
+
+  // For songs without a cover, and the demo: a spinning-record sort of thing.
+  function blankCover() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 300;
+    const g = c.getContext("2d");
+    const sky = g.createLinearGradient(0, 0, 300, 300);
+    sky.addColorStop(0, "#ffd23c"); sky.addColorStop(1, "#ff9d2e");
+    g.fillStyle = sky; g.fillRect(0, 0, 300, 300);
+    const ball = g.createRadialGradient(110, 100, 10, 150, 150, 125);
+    ball.addColorStop(0, "#ff7ac0"); ball.addColorStop(1, "#5a1080");
+    g.fillStyle = ball; g.beginPath(); g.arc(150, 150, 118, 0, TAU); g.fill();
+    g.fillStyle = "#ffd23c"; g.beginPath(); g.arc(150, 150, 34, 0, TAU); g.fill();
+    return c;
+  }
+
+  /* ---------- Type ---------- */
+
+  const FLEX = [50, 75, 100, 125, 150]; // cuts of the same face, narrow to wide
+  const FACES = {
+    climate: 0, bodoni: 0, monoton: 0, shrikhand: 0, playfair: 0, bowlby: 0, elite: 0, marker: 0,
+    fraktur: 0, slab: 0, chango: 0, brush: 0, jersey: 0, rubik: 0,
+  };
+  const FILES = {
+    climate: "climate-crisis", bodoni: "bodoni-moda", playfair: "playfair-display", bowlby: "bowlby-one", elite: "special-elite",
+    marker: "permanent-marker", fraktur: "unifrakturcook", slab: "alfa-slab-one", brush: "caveat-brush", jersey: "jersey-10", rubik: "rubik-mono-one",
+  };
+  // One cast per song. `loud` faces shout, `voice` is for asides, `odd` turns up now and then.
+  const CASTS = [
+    { loud: ["any", "climate"], voice: "bodoni", odd: "monoton" },
+    { loud: ["shrikhand", "any"], voice: "playfair", odd: "chango" },
+    { loud: ["bowlby", "any"], voice: "elite", odd: "marker" },
+    { loud: ["fraktur", "any"], voice: "bodoni", odd: "any" },
+    { loud: ["slab", "chango"], voice: "brush", odd: "any" },
+    { loud: ["rubik", "jersey"], voice: "elite", odd: "any" },
+  ];
+
+  const loaded = new Map();
+  function loadFace(family, file) {
+    if (!loaded.has(family)) {
+      const face = new FontFace(family, `url("vendor/fonts/${file}.woff2")`);
+      loaded.set(family, face.load().then((f) => document.fonts.add(f)).catch(() => {}));
+    }
+    return loaded.get(family);
+  }
+  const loadCast = (cast) => Promise.all([
+    ...FLEX.map((w) => loadFace(`any${w}`, `any${w}`)),
+    ...[...cast.loud, cast.voice, cast.odd].filter((f) => f !== "any").map((f) => loadFace(f, FILES[f] || f)),
+  ]);
+
+  const EM = 200; // everything is measured at this size, then scaled
+  const FALLBACK = `"Anybody", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans", system-ui, sans-serif`;
+  const ruler = document.createElement("canvas").getContext("2d");
+  const fontOf = (family) => (family === "plain" ? `800 ${EM}px ${FALLBACK}` : `${EM}px "${family}", ${FALLBACK}`);
+  const JOINED = /[\u0590-\u109f\u1780-\u17ff\u200d]/; // scripts whose letters can't be pulled apart
+  const RTL = /[\u0590-\u08ff\ufb1d-\ufefc]/;
+  const graphemes = (s) => (typeof Intl !== "undefined" && Intl.Segmenter
+    ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)].map((x) => x.segment) : Array.from(s));
+
+  // A few words set in one face. Whole words move together; only long notes spell themselves out.
+  function setIn(family, words, shout) {
+    ruler.font = fontOf(family);
+    const parts = [];
+    let text = "";
+    words.forEach((w, i) => {
+      const word = shout ? w.text.toUpperCase() : w.text;
+      const held = w.end - w.start;
+      const x0 = ruler.measureText(text).width, wide = ruler.measureText(word).width;
+      const bits = held > 0.9 && !JOINED.test(word) ? graphemes(word) : [word];
+      const spread = Math.min(held * 0.35, 0.45);
+      bits.forEach((s, k) => {
+        const x = ruler.measureText(text).width;
+        text += s;
+        parts.push({ s, x, w: ruler.measureText(s).width, t: w.start + (spread * k) / bits.length, mid: bits.length > 1 ? null : x0 + wide / 2 });
+      });
+      if (w.space && i < words.length - 1) text += " ";
+    });
+    for (const p of parts) p.mid ??= p.x + p.w / 2;
+    const m = ruler.measureText(text);
+    const l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
+    return { font: fontOf(family), text, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), done: parts[parts.length - 1].t + SETTLE };
+  }
+
+  // The same words in a face; flexible faces keep every cut and choose per shape.
+  function setType(words, face, shout) {
+    const text = words.map((w) => w.text).join("");
+    const plain = /[^\u0000-\u00ff\u2010-\u2026]/.test(text);
+    const cuts = plain ? [setIn("plain", words, false)] : face === "any" ? FLEX.map((w) => setIn(`any${w}`, words, shout)) : [setIn(face, words, shout)];
+    return {
+      words, cuts, text,
+      start: words[0].start, end: words[words.length - 1].end,
+      held: Math.max(...words.map((w) => w.end - w.start)),
+      // The cut needing the least distortion to become `ratio` times wider than tall.
+      cut(ratio) {
+        let best = cuts[0], miss = Infinity;
+        for (const c of cuts) { const m = Math.abs(Math.log((c.w / c.h) / ratio)); if (m < miss) { best = c; miss = m; } }
+        return best;
+      },
+    };
+  }
+
+  // How words arrive. They set off early and speed up, so contact falls exactly on the beat.
+  // `far` runs from 1 (just launched) to 0 (contact). -> [dx, dy in ems, turn, scaleX, scaleY]
+  const FLIGHT = 0.1, SETTLE = 0.3;
+  const ENTER = {
+    slam: (far) => [0, 0, 0, 1 + 1.3 * far, 1 + 1.3 * far],
+    stamp: (far) => [0, -1.5 * far, 0, 1, 1 + 0.5 * far],
+    whip: (far) => [2.2 * far, 0, 0, 1 + 1.2 * far, 1 - 0.3 * far],
+    hurl: (far) => [-1.2 * far, 0.7 * far, -0.9 * far, 1 + 0.8 * far, 1 + 0.8 * far],
+    punch: (far) => [0, 0, 0, 1 - far, 1 - far],
+    drift: (far) => [0, 0.5 * far, 0.3 * far, 1, 1],
+  };
+  const HITS = ["slam", "slam", "stamp", "whip", "hurl", "punch"];
+
+  // Draw a cut so its ink is centred on 0,0 and measures w by h.
+  // `landed` leaves out words still in the air.
+  function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false } = {}) {
+    g.save();
+    g.scale(w / cut.w, h / cut.h);
+    g.translate(cut.l - cut.w / 2, cut.a - cut.h / 2);
+    g.font = cut.font;
+    g.textBaseline = "alphabetic";
+    if (stroke) { g.lineWidth = stroke; g.lineJoin = "round"; }
+    const put = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
+    if (t >= cut.done) put(cut.text, 0, 0);
+    else {
+      const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift";
+      for (const l of cut.parts) {
+        const since = t - l.t, flight = soft ? 0.3 : FLIGHT;
+        if (since <= -flight || (landed && since < 0 && !soft)) continue;
+        if (since >= SETTLE) { put(l.s, l.x, 0); continue; }
+        const gone = 1 + since / flight; // 0 at launch, 1 at contact
+        const [dx, dy, turn, sx, sy] = fx(since < 0 ? (soft ? 1 - out(gone) : 1 - gone ** 2.2) : 0);
+        // On contact the word flattens, rebounds and settles.
+        const give = since >= 0 && !soft ? 0.2 * Math.exp(-since / 0.07) * Math.cos(since * 30) : 0;
+        const up = cut.a * 0.45;
+        g.save();
+        g.translate(l.mid + dx * EM, dy * EM - up);
+        g.rotate(turn);
+        g.scale(sx * (1 + give), sy * (1 - give));
+        put(l.s, l.x - l.mid, up);
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+
+  // Fit inside w by h, letting it distort by at most `give`.
+  function fit(type, w, h, give = 1.15) {
+    const cut = type.cut(w / h), s = Math.min(w / cut.w, h / cut.h);
+    return { cut, w: Math.min(w, cut.w * s * give), h: Math.min(h, cut.h * s * give) };
+  }
+
+  // Two passes, slightly out of register, like a cheap print. Words fly in as the under-colour
+  // and only take their full ink on contact, which also keeps big pale words from flashing the screen.
+  function overprint(g, env, cut, w, h, t, enter, colour, jolt = 0, slipInk) {
+    const slip = Math.min(w, h) * (0.025 + 0.09 * jolt);
+    g.fillStyle = slipInk || env.way.a;
+    g.save(); g.translate(slip, slip * 0.7); draw(g, cut, w, h, t - 0.012, enter); g.restore();
+    g.fillStyle = colour || env.way.hero;
+    draw(g, cut, w, h, t, enter, { landed: true });
+  }
+
+  // How hard the most recent word just landed.
+  function joltAt(words, t) {
+    let j = 0;
+    for (const w of words) if (t >= w.start) j = Math.exp(-(t - w.start) / 0.09) * clamp(0.45 + (w.end - w.start) * 0.6);
+    return j;
+  }
+
+  // Gather words into beats: no beat too brief to see, none too long to fit.
+  function beats(words, limit, quickest = 0.3) {
+    const out = [];
+    for (const w of words) {
+      const cur = out[out.length - 1];
+      const letters = cur ? cur.reduce((n, x) => n + x.text.length, 0) : 0;
+      if (cur && !RTL.test(w.text) && w.start - cur[0].start < quickest && w.end - w.start < 0.8 && letters + w.text.length <= 13) cur.push(w);
+      else out.push([w]);
+    }
+    const size = (b) => b.reduce((n, w) => n + w.text.length + 1, 0);
+    while (out.length > limit) {
+      let at = 0;
+      for (let i = 1; i < out.length - 1; i++) if (size(out[i]) + size(out[i + 1]) < size(out[at]) + size(out[at + 1])) at = i;
+      out.splice(at, 2, out[at].concat(out[at + 1]));
+    }
+    return out;
+  }
+
+  /* ---------- Scenes. Each returns paint(g, t, age). ---------- */
+
+  function plateBehind(g, env, t, age, seed, size = 1.15) {
+    const s = Math.max(env.W, env.H) * size * (1 + age * 0.03);
+    g.save();
+    g.translate(env.W * (0.3 + 0.4 * ((seed % 97) / 97)), env.H / 2);
+    g.rotate(((seed % 7) - 3) * 0.12 + age * 0.06);
+    g.drawImage(env.plate(env.way.b), -s / 2, -s / 2, s, s);
+    g.restore();
+  }
+
+  const face = (env, i) => (env.roll() < 0.16 ? env.cast.odd : env.cast.loud[(i + env.lean) % env.cast.loud.length]);
+
+  // The frame is split between words. Each new one barges in and squeezes the rest.
+  function crowd(env, words, { rows = false } = {}) {
+    const { W, H, roll, way } = env;
+    const items = beats(words, rows ? 6 : 8).map((b, i) => ({
+      type: setType(b, face(env, i), roll() < 0.6),
+      size: 1 + Math.min(1.6, b.reduce((n, w) => n + w.text.length, 0) / 9),
+      enter: roll.pick(HITS),
+      fill: roll() < 0.42 ? roll.pick(["a", "b"]) : null,
+      flip: env.turn ? -env.turn : roll.sign(), // never upside down
+      over: env.turn && roll() < 0.5, // some columns read downwards, some upwards
+      turned: false,
+    }));
+    items.forEach((it, i) => (it.next = items[i + 1]));
+    // A fixed tree of splits; only the proportions move.
+    const split = (list, w, h) => {
+      if (list.length === 1) return { item: list[0] };
+      const total = list.reduce((n, x) => n + x.size, 0);
+      let at = 1, sum = list[0].size;
+      while (at < list.length - 1 && sum + list[at].size / 2 < total / 2) sum += list[at++].size;
+      const across = rows ? false : w > h * (0.8 + roll() * 0.7);
+      const p = sum / total;
+      if (rows) { at = 1; }
+      return {
+        across,
+        one: split(list.slice(0, at), across ? w * p : w, across ? h : h * p),
+        two: split(list.slice(at), across ? w * (1 - p) : w, across ? h : h * (1 - p)),
+      };
+    };
+    const tree = split(items, W, H);
+    const weigh = (node, t) => {
+      if (!node.item) return (node.m = weigh(node.one, t) + weigh(node.two, t));
+      const { type, size, next } = node.item;
+      const arrive = out((t - type.start + FLIGHT) / 0.13);
+      const tired = next ? out((t - next.type.start + FLIGHT) / 0.2) : 0;
+      const swell = 1 + 1.4 * clamp((type.held - 0.5) / 1.5) * out((t - type.start) / Math.max(0.3, type.end - type.start));
+      return (node.m = size * arrive * swell * lerp(2.1, 0.8, tired));
+    };
+    // Stand a word up if that suits the box it lands in.
+    const boxOf = (node, it, w, h) => {
+      if (node.item) return node.item === it ? [w, h] : null;
+      const p = node.one.m / node.m;
+      return node.across ? boxOf(node.one, it, w * p, h) || boxOf(node.two, it, w * (1 - p), h) : boxOf(node.one, it, w, h * p) || boxOf(node.two, it, w, h * (1 - p));
+    };
+    for (const it of items) {
+      weigh(tree, it.type.start + 0.2);
+      const [w, h] = boxOf(tree, it, W, H);
+      it.turned = h > w * 1.2;
+    }
+    const gap = Math.min(W, H) * 0.014;
+    const place = (g, node, x, y, w, h, t, jolt) => {
+      if (node.m < 0.001) return;
+      if (!node.item) {
+        const p = node.one.m / node.m;
+        if (node.across) { place(g, node.one, x, y, w * p, h, t, jolt); place(g, node.two, x + w * p, y, w * (1 - p), h, t, jolt); }
+        else { place(g, node.one, x, y, w, h * p, t, jolt); place(g, node.two, x, y + h * p, w, h * (1 - p), t, jolt); }
+        return;
+      }
+      const { type, enter, fill, flip, over, turned, next } = node.item;
+      if (w < 3 || h < 3) return;
+      if (fill) { g.fillStyle = way[fill]; g.fillRect(x, y, w + 1, h + 1); }
+      const cw = Math.max(1, w - gap * 2), ch = Math.max(1, h - gap * 2);
+      const live = !next || t < next.type.start;
+      g.save();
+      g.translate(x + w / 2, y + h / 2);
+      if (turned) g.rotate((flip * Math.PI) / 2);
+      else if (over) g.rotate(Math.PI);
+      const f = fit(type, turned ? ch : cw, turned ? cw : ch, 2.6);
+      overprint(g, env, f.cut, f.w, f.h, t, enter, way.hero, live ? jolt : 0, fill ? way.ground : way.a);
+      g.restore();
+    };
+    return (g, t, age) => {
+      weigh(tree, t);
+      const z = 1.0 + age * 0.012;
+      g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
+      place(g, tree, gap, gap, W - gap * 2, H - gap * 2, t, joltAt(words, t));
+    };
+  }
+
+  // The same thing turned on its side: words stand in columns.
+  function columns(env, words) {
+    const turn = -1; // so the columns run left to right
+    const side = { ...env, W: env.H, H: env.W, turn };
+    const paint = crowd(side, words, { rows: true });
+    return (g, t, age) => {
+      g.translate(env.W / 2, env.H / 2);
+      g.rotate((turn * Math.PI) / 2);
+      g.translate(-env.H / 2, -env.W / 2);
+      paint(g, t, age);
+    };
+  }
+
+  // One beat at a time, filling the frame. The last one lingers as an afterimage.
+  function slam(env, words) {
+    const { W, H, roll, way } = env;
+    const plate = roll() < 0.5 ? Math.floor(roll() * 999) : 0;
+    const tall = H > W;
+    const items = beats(words, 14, 0.24).map((b, i) => {
+      const type = setType(b, face(env, i), roll() < 0.65);
+      const long = type.text.length > 5;
+      const turned = tall ? long : !long && roll() < 0.2;
+      return { type, turned, tilt: (roll() - 0.5) * 0.22 + (turned ? (roll.sign() * Math.PI) / 2 : 0), enter: roll.pick(HITS), sliced: type.held > 0.55 && roll() < 0.5, dx: (roll() - 0.5) * 0.1, dy: (roll() - 0.5) * 0.12 };
+    });
+    // Swapping ink and paper on the beat, but never fast enough to strobe.
+    let last = -9, on = false;
+    const allowed = roll() < 0.6;
+    for (const it of items) {
+      if (allowed && it.type.start - last > 0.7) { on = !on; last = it.type.start; }
+      it.negative = on;
+    }
+    return (g, t, age) => {
+      let i = 0;
+      while (i < items.length - 1 && t >= items[i + 1].type.start - FLIGHT) i++;
+      const it = items[i], before = items[i - 1];
+      const since = Math.max(0, t - it.type.start);
+      if (it.negative) {
+        g.globalCompositeOperation = "source-over"; g.fillStyle = way.hero; g.fillRect(-W, -H, W * 3, H * 3);
+      } else if (plate) plateBehind(g, env, t, age, plate);
+      if (before && !it.negative && !plate) {
+        const f = fit(before.type, before.turned ? H : W, before.turned ? W : H, 1.5);
+        const z = 1.15 + since * 0.5;
+        g.save(); g.translate(W * (0.5 - before.dx * 3), H * (0.5 - before.dy * 3)); g.rotate(before.tilt); g.scale(z, z);
+        g.fillStyle = way.a; draw(g, f.cut, f.w, f.h, 1e9); g.restore();
+      }
+      const f = fit(it.type, (it.turned ? H : W) * 0.9, (it.turned ? W : H) * 0.78, 1.5);
+      const jolt = joltAt(it.type.words, t);
+      const z = 1 + Math.min(0.16, since * 0.07);
+      g.save();
+      g.translate(W * (0.5 + it.dx), H * (0.5 + it.dy)); g.rotate(it.tilt * (1 - since * 0.15)); g.scale(z, z);
+      if (it.sliced && since > 0.12) {
+        // Held words come apart in strips.
+        const n = 5, pull = out((since - 0.12) / 0.8) * Math.min(f.h * 0.05, f.w * 0.012);
+        for (let k = 0; k < n; k++) {
+          g.save();
+          g.beginPath(); g.rect(-f.w * 2, -f.h / 2 + (f.h * k) / n - (k ? 0 : f.h), f.w * 4, f.h / n + (k && k < n - 1 ? 0.5 : f.h)); g.clip();
+          g.translate(Math.sin(k * 1.9 + since * 5) * pull, 0);
+          if (it.negative) overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.ground, jolt);
+          else overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.hero, jolt);
+          g.restore();
+        }
+      } else if (it.negative) overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.ground, jolt);
+      else overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.hero, jolt);
+      g.restore();
+    };
+  }
+
+  // Words laid end to end, round corners, with a camera chasing them.
+  function chase(env, words) {
+    const { W, H, roll, way } = env;
+    const plate = Math.floor(roll() * 999);
+    let x = 0, y = 0, dir = 0;
+    const items = beats(words, 12).map((b, i) => {
+      const type = setType(b, face(env, i), roll() < 0.5);
+      const cut = type.cut(2.6);
+      const h = 100 * (0.8 + roll() * 0.5 + clamp(type.held - 0.4) * 0.8), w = (h * cut.w) / cut.h, gap = 16;
+      if (i) dir = dir === 0 && roll() < 0.68 ? roll.sign() : 0;
+      const it = { type, cut, w, h, dir, enter: roll.pick(HITS) };
+      if (dir === 0) { it.x = x + w / 2; it.y = y - h / 2; x += w + gap; }
+      else {
+        it.x = x + h / 2;
+        it.y = dir > 0 ? y - 80 + w / 2 : y - w / 2;
+        y = dir > 0 ? y - 80 + w : y - w + 80;
+        x += h + gap;
+      }
+      return it;
+    });
+    const view = (it) => {
+      const zoom = Math.min((W * 0.88) / it.w, (H * 0.6) / it.h);
+      return { x: it.x, y: it.y, turn: (-it.dir * Math.PI) / 2, zoom: Math.log(zoom) };
+    };
+    const views = items.map(view);
+    return (g, t, age) => {
+      let cam = { ...views[0] };
+      for (let i = 1; i < items.length; i++) {
+        const p = inOut((t - items[i].type.start + 0.2) / 0.24);
+        if (p <= 0) break;
+        for (const k in cam) cam[k] = lerp(cam[k], views[i][k], p);
+      }
+      const jolt = joltAt(words, t);
+      if (env.H > env.W || plate % 2) { g.save(); plateBehind(g, env, t, age, plate, 1.3); g.restore(); }
+      const z = Math.exp(cam.zoom) * (1 + 0.05 * jolt);
+      g.translate(W / 2, H / 2);
+      g.rotate(cam.turn + Math.sin(age * 1.3 + plate) * 0.045);
+      g.scale(z, z);
+      g.translate(-cam.x, -cam.y);
+      items.forEach((it, i) => {
+        if (t < it.type.start - FLIGHT) return;
+        const live = i === items.length - 1 || t < items[i + 1].type.start;
+        g.save(); g.translate(it.x, it.y); g.rotate((it.dir * Math.PI) / 2);
+        const grow = 1 + 0.3 * clamp(it.type.held - 0.6) * out((t - it.type.start) / Math.max(0.2, it.type.held));
+        overprint(g, env, it.cut, it.w, it.h * grow, t, it.enter, way.hero, live ? jolt : 0, i % 2 ? way.a : way.b);
+        g.restore();
+      });
+    };
+  }
+
+  // A long note throws off copies of itself for as long as it lasts.
+  function echo(env, words) {
+    const { W, H, roll, way } = env;
+    let peak = 0;
+    words.forEach((w, i) => { if (w.end - w.start > words[peak].end - words[peak].start) peak = i; });
+    const star = setType([words[peak]], env.cast.loud[env.lean % env.cast.loud.length], roll() < 0.6);
+    const aside = (list) => (list.length ? beats(list, 3, 0.7).map((b) => setType(b, env.cast.voice, false)) : []);
+    const before = aside(words.slice(0, peak)), after = aside(words.slice(peak + 1));
+    const twist = roll.sign() * (0.03 + roll() * 0.05), lift = roll.sign();
+    const row = (g, list, t, top, hh = H * 0.13) => {
+      list.forEach((type, i) => {
+        const f = fit(type, W * 0.8, hh, 1);
+        g.save(); g.translate(W * (0.5 + (i % 2 ? 0.06 : -0.06) * (list.length > 1 ? 1 : 0)), top + (i - (list.length - 1) / 2) * hh * 1.15);
+        overprint(g, env, f.cut, f.w, f.h, t, "stamp"); g.restore();
+      });
+    };
+    return (g, t, age) => {
+      const since = t - star.start, len = star.end - star.start;
+      const early = since < -FLIGHT;
+      if (early) { row(g, before, t, H * 0.5, (H * 0.62) / Math.max(1, before.length)); return; }
+      const grow = out(since / Math.max(0.6, len)), fade = out((t - star.end) / 0.5);
+      const box = fit(star, W * 0.62, H * 0.34, 1.6);
+      const copies = 8;
+      g.save();
+      g.translate(W / 2, H / 2 + lift * H * 0.02);
+      for (let k = copies; k >= 1; k--) {
+        const s = 1 + k * 0.3 * grow * (1 - fade * 0.6) + ((since * 0.22) % 0.3);
+        g.save(); g.rotate(twist * k * grow * (1 + since * 0.4)); g.scale(s, s);
+        g.strokeStyle = k % 2 ? way.a : way.b;
+        draw(g, box.cut, box.w, box.h, t, "slam", { stroke: 5 + k });
+        g.restore();
+      }
+      const z = 1 + 0.28 * grow;
+      g.scale(z, z * (1 + 0.25 * grow));
+      overprint(g, env, box.cut, box.w, box.h, t, "slam", way.hero, joltAt([words[peak]], t), way.ground);
+      g.restore();
+      if (after.length) row(g, after, t, H * (0.96 - 0.075 * after.length));
+      if (before.length && !after.length) row(g, before, 1e9, H * (0.04 + 0.075 * before.length));
+    };
+  }
+
+  // The line bends round a turning wheel while the current word sits at the hub.
+  function wheel(env, words) {
+    const { W, H, roll, way } = env;
+    const cut = setIn(words.some((w) => /[^\u0000-\u00ff\u2010-\u2026]/.test(w.text)) ? "plain" : env.cast.loud[env.lean % 2] === "any" ? "any100" : env.cast.loud[env.lean % 2], words, true);
+    const hub = beats(words, 14).map((b, i) => setType(b, face(env, i + 1), roll() < 0.5));
+    const spin = roll.sign(), R = Math.min(W, H) * 0.42;
+    const wide = Math.max(cut.w * 1.12, EM * 7);
+    cut.parts = cut.parts.flatMap((p) => {
+      ruler.font = cut.font;
+      const bits = graphemes(p.s);
+      return bits.map((s, k) => ({ s, x: p.x + ruler.measureText(bits.slice(0, k).join("")).width, w: ruler.measureText(s).width, t: p.t + (0.1 * k) / bits.length }));
+    });
+    return (g, t, age) => {
+      g.save();
+      g.translate(W / 2, H / 2);
+      const s0 = Math.min(W, H) * 1.02;
+      g.save(); g.rotate(-spin * age * 0.25); g.beginPath(); g.arc(0, 0, s0 / 2, 0, TAU); g.clip();
+      g.drawImage(env.plate(way.b), -s0 / 2, -s0 / 2, s0, s0); g.restore();
+      const scale = (TAU * R) / wide;
+      g.font = cut.font; g.textBaseline = "alphabetic";
+      const lap = -Math.PI / 2 + spin * age * 0.35 - 0.6;
+      for (const [colour, extra] of [[way.a, 0.02], [way.hero, 0]]) {
+        g.fillStyle = colour;
+        for (const l of cut.parts) {
+          const p = (t - l.t + 0.03) / 0.14;
+          if (p <= 0) continue;
+          g.save();
+          g.rotate(lap + ((l.x + l.w / 2) / wide) * TAU + Math.PI / 2 + extra);
+          g.translate(0, -R + scale * cut.a * 0.5 + (1 - back(p)) * R * 0.5);
+          g.scale(scale, scale);
+          g.fillText(l.s, -l.w / 2, 0);
+          g.restore();
+        }
+      }
+      let i = 0;
+      while (i < hub.length - 1 && t >= hub[i + 1].start - FLIGHT) i++;
+      const f = fit(hub[i], Math.min(W * 0.86, R * 2.3), R * 0.62, 1.4), jolt = joltAt(hub[i].words, t);
+      g.rotate(-0.06 * spin);
+      overprint(g, env, f.cut, f.w * (1 + jolt * 0.06), f.h * (1 + jolt * 0.06), t, "slam", way.hero, jolt);
+      g.restore();
+    };
+  }
+
+  // Every beat becomes a band of itself, all marching in opposite directions.
+  function march(env, words) {
+    const { W, H, roll, way } = env;
+    const items = beats(words, 7).map((b, i) => ({
+      type: setType(b, face(env, i), true), way: i % 2 ? 1 : -1, speed: 0.09 + roll() * 0.1, fill: i % 2 ? roll.pick(["a", "b"]) : null,
+    }));
+    const lean = (roll() - 0.5) * 0.24, tall = Math.abs(lean) * W + H;
+    return (g, t, age) => {
+      const m = items.map((it, i) => {
+        const next = items[i + 1];
+        return out((t - it.type.start + FLIGHT) / 0.13) * lerp(1.8, 0.8, next ? out((t - next.type.start + FLIGHT) / 0.2) : 0);
+      });
+      const total = m.reduce((a, b) => a + b, 0) || 1, jolt = joltAt(words, t);
+      g.translate(W / 2, H / 2); g.rotate(lean); g.translate(-W / 2, -tall / 2);
+      let y = 0;
+      items.forEach((it, i) => {
+        const h = (tall * m[i]) / total;
+        if (h > 3) {
+          const live = i === items.length - 1 || t < items[i + 1].type.start - FLIGHT;
+          const ink = h * 0.84, hit = live ? 1 + 0.3 * jolt : 1, cut = it.type.cut(it.type.text.length * 0.55), w = clamp((ink * cut.w) / cut.h, W * 0.12, W * 0.95), step = w + ink * 0.28;
+          if (it.fill) { g.fillStyle = way[it.fill]; g.fillRect(-W, y, W * 3, h + 1); }
+          const roam = (((it.way * age * it.speed * W) % step) + step) % step;
+          for (let k = -2, x; (x = W / 2 + k * step + roam - Math.ceil(W / step / 2) * step) < W * 1.3 + w; k++) {
+            if (x < -W * 0.3 - w) continue;
+            g.save(); g.translate(x, y + h / 2);
+            overprint(g, env, cut, w * hit, ink * hit, 1e9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
+            g.restore();
+          }
+        }
+        y += h;
+      });
+    };
+  }
+
+  // Quiet lines: small, italic, adrift, with the cover looming behind.
+  function murmur(env, words) {
+    const { W, H, roll } = env;
+    const seed = Math.floor(roll() * 999);
+    const rows = beats(words, Math.max(2, Math.min(4, Math.round(words.length / 2))), 1).map((b) => setType(b, env.cast.voice, false));
+    const hh = Math.min(H * 0.19, (H * 0.8) / rows.length);
+    const shift = rows.map(() => (roll() - 0.5) * 0.3);
+    return (g, t, age) => {
+      plateBehind(g, env, t, age, seed, 1.25);
+      rows.forEach((type, i) => {
+        const f = fit(type, W * (H > W ? 0.88 : 0.66), hh, 1);
+        const sway = Math.sin(age * 0.9 + i * 1.7);
+        g.save();
+        g.translate(W * (0.5 + shift[i] * (1 - f.w / W) * 1.5) + sway * W * 0.012, H / 2 + (i - (rows.length - 1) / 2) * hh * 1.35 - age * H * 0.008);
+        g.rotate(sway * 0.02);
+        overprint(g, env, f.cut, f.w, f.h, t, "drift", env.way.hero, 0, env.way.ground);
+        g.restore();
+      });
+    };
+  }
+
+  // Nobody singing: two printings of the cover slide over each other until the next line is due.
+  function interlude(env, _words, { until, next }) {
+    const { W, H, way } = env;
+    const from = env.from;
+    return (g, t, age) => {
+      const s = Math.hypot(W, H) * 1.12;
+      const drift = Math.sin(age * 0.35) * 0.1;
+      for (const [colour, turn, z] of [[way.a, 0.05 + age * 0.03, 1], [way.b, -0.05 - age * 0.04, 1.08 + drift]]) {
+        g.save(); g.translate(W / 2, H / 2); g.rotate(turn); g.scale(z, z);
+        g.drawImage(env.plate(colour), -s / 2, -s / 2, s, s); g.restore();
+      }
+      if (!next || !Number.isFinite(until)) return;
+      // A hole opens on to the next scene, arriving exactly on time.
+      const p = clamp((t - from) / (until - from));
+      g.globalCompositeOperation = "source-over";
+      g.fillStyle = next.ground;
+      g.beginPath(); g.arc(W / 2, H / 2, (Math.hypot(W, H) / 2) * (0.06 + 0.94 * p ** 2.2), 0, TAU); g.fill();
+    };
+  }
+
+  // For people who'd rather things held still: the whole line, words inking in.
+  function still(env, words) {
+    const { W, H, way } = env;
+    const rows = beats(words, clamp(Math.round((H / W) * 5), 2, 5), 1.6).map((b) => b.map((w) => ({ w, type: setType([w], "any", false) })));
+    const sized = rows.map((row) => {
+      const cuts = row.map((x) => ({ ...x, cut: x.type.cuts[Math.min(1, x.type.cuts.length - 1)] }));
+      const width = cuts.reduce((n, x) => n + x.cut.w + EM * 0.22, -EM * 0.22);
+      return { cuts, width, s: Math.min((W * 0.92) / width, (H * 0.8) / rows.length / EM) };
+    });
+    return (g, t) => sized.forEach((r, i) => {
+      let x = W * 0.04;
+      for (const c of r.cuts) {
+        g.save();
+        g.translate(x + (c.cut.w * r.s) / 2, H / 2 + (i - (sized.length - 1) / 2) * r.s * EM * 0.95 - (c.cut.a - c.cut.h / 2) * r.s + EM * 0.36 * r.s);
+        g.fillStyle = t >= c.w.start ? way.hero : way.a;
+        draw(g, c.cut, c.cut.w * r.s, c.cut.h * r.s, 1e9);
+        g.restore();
+        x += (c.cut.w + EM * 0.22) * r.s;
+      }
+    });
+  }
+
+  const SCENES = { crowd, columns, slam, chase, echo, wheel, march, murmur, interlude, still, stack: (env, w) => crowd(env, w, { rows: true }) };
+
+  /* ---------- The director ---------- */
+
+  const fold = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+  function chooseScene(line, roll, recent) {
+    const { words } = line;
+    const n = words.length, len = Math.max(0.2, line.end - line.start);
+    const held = Math.max(...words.map((w) => w.end - w.start));
+    const letters = line.text.length;
+    if (RTL.test(line.text)) return roll.pick(n < 7 ? ["slam", "stack", "crowd"] : ["stack", "crowd"]);
+    const same = words.some((w, i) => i && fold(w.text) === fold(words[i - 1].text));
+    const odds = {
+      crowd: n >= 3 && n <= 12 ? 3 : 0.3,
+      stack: n >= 2 && n <= 7 ? 1.6 : 0,
+      columns: n >= 2 && n <= 6 ? 2 : 0,
+      slam: n <= 5 ? 3 : len / n > 0.24 && n < 10 ? 1.6 : 0.3,
+      chase: n >= 3 ? 3.4 : 0,
+      wheel: n >= 4 && letters > 16 && letters < 46 && len > 1.6 ? 1.8 : 0,
+      march: same ? 9 : n >= 2 && n <= 5 ? 0.9 : 0,
+      echo: held > 1.1 && n <= 10 ? 7 : 0,
+      murmur: /^[(\[]/.test(line.text) ? 30 : len / n > 0.75 && held < 1.6 ? 2.2 : 0.15,
+    };
+    recent.forEach((name, i) => { odds[name] *= i === 0 ? 0 : 0.3; });
+    let r = roll() * Object.values(odds).reduce((a, b) => a + b, 0);
+    for (const k in odds) if ((r -= odds[k]) < 0) return k;
+    return "crowd";
+  }
+
+  // Plan the whole song. -> [{ from, scene, way, words, seed, ... }] in order.
+  function direct(song, seed, calm) {
+    const roll = dice(seed);
+    const shots = [];
+    const lines = song.lines || [];
+    const title = (from, until) => {
+      // Songs with nothing to sing along to still get a title that won't sit still.
+      let n = 0;
+      for (let t = from; t < until - 0.5; t += 5.5, n++) {
+        let at = t + 0.15;
+        const words = window.Lyrics.splitWords(song.title).concat(n % 2 && song.artists[0] ? window.Lyrics.splitWords(song.artists[0]) : [])
+          .slice(0, 12).map((w) => ({ ...w, start: at, end: (at += 0.32) }));
+        if (words.length) shots.push({ from: t, scene: words.length < 3 ? ["slam", "stack", "march"][n % 3] : ["crowd", "chase", "columns", "wheel"][n % 4], words, label: song.title });
+      }
+    };
+    const end = song.duration || 0;
+    if (!lines.length) title(0, Math.max(end, 6));
+    const recall = new Map();
+    const recent = [];
+    lines.forEach((line, i) => {
+      const prev = lines[i - 1];
+      const free = prev ? prev.end : 0;
+      if (line.start - free >= 3.5) {
+        let from = prev ? prev.end + 0.9 : 0;
+        if (!prev && line.start > 5) { title(0, 3.4); from = 3.6; }
+        shots.push({ from, scene: "interlude", words: [], until: line.start - 0.12, label: song.title });
+      }
+      // A repeated line keeps its look, so choruses come back as themselves.
+      const key = fold(line.text);
+      let look = recall.get(key);
+      const twice = prev && fold(prev.text) === key;
+      if (!look || twice) {
+        look = { scene: twice && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent), seed: Math.floor(roll() * 1e9) };
+        if (!recall.has(key)) recall.set(key, look);
+      }
+      recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
+      shots.push({ from: Math.max(line.start - 0.18, prev ? prev.end - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.text });
+    });
+    const last = lines[lines.length - 1];
+    if (last && end - last.end > 4) title(last.end + 2.5, end);
+
+    // Colour: change with every cut, but never often enough to flicker.
+    let way = Math.floor(roll() * 4), changed = -9;
+    shots.forEach((s, i) => {
+      if (i && s.from - changed >= 0.7 && !calm) { way = (way + 1 + Math.floor(roll() * 3)) % 4; changed = s.from; }
+      s.way = way;
+      s.seed ??= Math.floor(roll() * 1e9);
+      s.wipe = roll.pick(["cut", "iris", "blinds", "side", "drop"]);
+      if (calm) { s.wipe = "cut"; s.scene = "still"; if (!s.words.length) s.words = [{ text: song.title, start: 1e9, end: 1e9, space: true }]; }
+    });
+    shots.forEach((s, i) => (s.next = shots[i + 1]));
+    return shots;
+  }
+
+  /* ---------- On stage ---------- */
+
+  const WIPES = {
+    iris: (g, W, H, p) => g.arc(W / 2, H / 2, (Math.hypot(W, H) / 2) * p, 0, TAU),
+    blinds: (g, W, H, p) => { for (let i = 0; i < 7; i++) g.rect((W / 7) * i, 0, (W / 7) * p + 1, H); },
+    side: (g, W, H, p) => { const s = H * 0.35; g.moveTo(-s, 0); g.lineTo((W + s) * p, 0); g.lineTo((W + s) * p - s, H); g.lineTo(-s, H); g.closePath(); },
+    drop: (g, W, H, p) => { for (let i = 0; i < 5; i++) g.rect((W / 5) * i, 0, W / 5 + 1, H * clamp(p * 1.6 - i * 0.15)); },
+  };
+
+  function createShow(canvas) {
+    const g = canvas.getContext("2d", { alpha: false });
+    let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
+    let song = null, shots = [], ways = [], cover = null, plate = null, cast = CASTS[0], calm = false, seed = 0, ready = 0;
+    const specks = new Map();
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, quality);
+      W = window.innerWidth; H = Math.max(120, window.innerHeight - inset);
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(window.innerHeight * dpr);
+      for (const s of shots) s.paint = null;
+    }
+
+    // Pinholes in the ink, where the paper shows through.
+    function speckle(colour) {
+      if (!specks.has(colour)) {
+        const c = document.createElement("canvas");
+        c.width = c.height = 320;
+        const s = c.getContext("2d"), roll = dice(7);
+        s.fillStyle = colour;
+        for (let i = 0; i < 1500; i++) { s.globalAlpha = 0.25 + roll() * 0.6; const d = 0.5 + roll() ** 5 * 2.2; s.fillRect(roll() * 320, roll() * 320, d, d); }
+        specks.set(colour, g.createPattern(c, "repeat"));
+      }
+      return specks.get(colour);
+    }
+
+    function plan() {
+      specks.clear();
+      ways = colourways(readCover(cover));
+      seed = hash(`${song.key}/${song.look || 0}`);
+      cast = CASTS[seed % CASTS.length];
+      shots = direct(song, seed, calm);
+      const mine = ++ready;
+      const cut = shots;
+      // Anything measured before its typeface arrived has to be set again.
+      loadCast(cast).then(() => { if (mine === ready) for (const s of cut) s.paint = null; });
+    }
+
+    // Every word that lands knocks the camera: a punch in, a shove and a twist, then a quick recovery.
+    function knock(words, t) {
+      let i = -1;
+      while (i < words.length - 1 && words[i + 1].start <= t) i++;
+      if (i < 0) return;
+      const w = words[i], since = t - w.start;
+      const force = clamp(0.35 + (w.end - w.start) * 0.55 + (/[!?]$/.test(w.text) ? 0.3 : 0));
+      const ring = Math.exp(-since / 0.1) * Math.cos(since * 38) * force;
+      const way = hash(w.text + i) % 360, reach = Math.min(W, H) * 0.028;
+      g.translate(W / 2 + Math.cos(way) * reach * ring, H / 2 + Math.sin(way) * reach * ring);
+      g.rotate((way % 2 ? 1 : -1) * 0.014 * ring);
+      const z = 1 + 0.055 * ring;
+      g.scale(z, z);
+      g.translate(-W / 2, -H / 2);
+    }
+
+    function shoot(s, t) {
+      const way = ways[s.way];
+      if (!s.paint) {
+        const roll = dice(s.seed);
+        const env = { W, H, roll, way, cast, plate, lean: Math.floor(roll() * 2), from: s.from };
+        s.paint = SCENES[s.scene](env, s.words, { until: s.until, next: s.next && ways[s.next.way] });
+      }
+      g.globalCompositeOperation = "source-over";
+      g.fillStyle = way.ground;
+      g.fillRect(0, 0, W, window.innerHeight);
+      g.save();
+      g.globalCompositeOperation = way.mode;
+      if (!calm && s.words.length) knock(s.words, t);
+      s.paint(g, t, Math.max(0, t - s.from));
+      g.restore();
+      g.globalCompositeOperation = "source-over";
+      g.fillStyle = speckle(way.ground);
+      g.fillRect(0, 0, W, window.innerHeight);
+    }
+
+    const show = {
+      resize,
+      get scene() { return show.now ? show.now.scene : null; },
+      get shots() { return shots; },
+      get ways() { return ways; },
+      /** Space kept free at the bottom, in px. */
+      reserve(px) { if (px !== inset) { inset = px; resize(); } },
+      setCalm(v) { calm = v; if (song) plan(); },
+      /** Call again whenever the song's lines, cover or look change. */
+      load(next, img) {
+        if (img !== undefined || !cover) { cover = img || blankCover(); plate = makePlate(cover); }
+        song = next;
+        plan();
+        return ways[0];
+      },
+      paint(t) {
+        if (!song || !shots.length) return "";
+        let lo = 0, hi = shots.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (shots[m].from <= t) lo = m + 1; else hi = m; }
+        const s = shots[Math.max(0, lo - 1)], before = shots[lo - 2];
+        show.now = s;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const first = s.words.length ? s.words[0].start : s.from + 0.2;
+        const p = before && WIPES[s.wipe] ? (t - s.from) / clamp(first - s.from, 0.09, 0.2) : 1;
+        if (p < 1) {
+          shoot(before, t);
+          g.save(); g.beginPath(); WIPES[s.wipe](g, W, window.innerHeight, inOut(p)); g.clip();
+          shoot(s, t);
+          g.restore();
+        } else shoot(s, t);
+        return s.label;
+      },
+      /** Trade sharpness for smoothness on slower machines. */
+      soften() { if (quality > 1) { quality = quality > 1.5 ? 1.5 : 1; resize(); } },
+    };
+    resize();
+    return show;
+  }
+
+  window.Show = { create: createShow, blankCover, scenes: Object.keys(SCENES), casts: CASTS };
+})();

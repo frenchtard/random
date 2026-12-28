@@ -142,30 +142,6 @@
     return lines;
   }
 
-  // Which line belongs on screen at time t?
-  //   sing: it's being sung (or was just sung)
-  //   rise: a break; `line` is the next one, `amount` 0..1 is how close it is
-  const BREAK = 3.5; // shorter gaps than this just hold the line
-  const LINGER = 0.9;
-  function cueAt(lines, t) {
-    let lo = 0, hi = lines.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (lines[mid].start <= t) lo = mid + 1; else hi = mid;
-    }
-    const index = lo - 1;
-    const cur = lines[index], next = lines[index + 1];
-    const from = cur ? cur.end + LINGER : 0;
-    if (!next) return cur && t < from + 3 ? { mode: "sing", index } : { mode: "over", index };
-    if (next.start - (cur ? cur.end : 0) >= BREAK && t >= from) {
-      return { mode: "rise", index: index + 1, amount: Math.min(1, (t - from) / (next.start - from)) };
-    }
-    if (!cur) return { mode: "sing", index: 0 };
-    // Bring the next line in a beat early, but never while words are still being sung.
-    const lead = Math.min(0.3, Math.max(0, next.start - cur.end));
-    return { mode: "sing", index: t >= next.start - lead ? index + 1 : index };
-  }
-
   // "Song - Remastered 2011" / "Song (feat. Someone)" -> "Song"
   function cleanTitle(title) {
     const tidy = title
@@ -190,13 +166,14 @@
       const by = fold(r.artistName);
       if (!artists.some((a) => by.includes(a) || (by && a.includes(by)))) continue;
       const kind = r.hasWordSync ? 30 : r.syncedLyrics ? 20 : r.instrumental ? 10 : 0;
-      const score = kind - off * 2 + (fold(r.albumName) === fold(track.album) ? 1 : 0);
+      // A recording even a second or two different drifts out of time, which costs more than word timing gains.
+      const score = kind - off * 8 + (fold(r.albumName) === fold(track.album) ? 1 : 0);
       if (score > bestScore) { best = r; bestScore = score; }
     }
     return best;
   }
 
-  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cueAt, cleanTitle, pickBest };
+  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

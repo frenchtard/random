@@ -41,43 +41,19 @@
 
 body {
   height: 100dvh;
-  display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   overflow: hidden;
   background: var(--ground);
   color: var(--ink);
   font: 500 16px/1.4 "Anybody", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans", system-ui, sans-serif;
 }
 
-/* The poster */
-#stage { position: relative; margin: var(--edge); }
-
-.poster {
-  position: absolute; inset: 0;
-  display: flex; flex-direction: column; justify-content: center;
-  font-weight: 800;
-}
-.row {
-  display: flex; align-items: flex-start; white-space: nowrap; line-height: 1;
-  transform-origin: 0 88%;
-}
-.word {
-  flex: none;
-  padding-block: 0.06em 0.24em; /* room for descenders, which the text-shaped background would clip */
-  color: transparent;
-  background: linear-gradient(var(--sweep, 90deg), var(--ink) calc(var(--p, 0) * 108% - 8%), var(--ghost) calc(var(--p, 0) * 108%));
-  -webkit-background-clip: text; background-clip: text;
-}
-.poster[dir="rtl"] { --sweep: -90deg; }
-.poster.entering .row { animation: rise 0.3s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; animation-delay: calc(var(--i) * 35ms); }
-@keyframes rise { from { transform: scaleY(0.04); } }
-
-.measure { position: absolute; visibility: hidden; font-size: 100px; font-weight: 800; white-space: nowrap; line-height: 1; pointer-events: none; }
-.measure span { position: absolute; }
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* The strip underneath */
 #bar {
-  position: relative;
+  position: fixed; inset: auto 0 0; z-index: 1;
+  background: var(--ground);
+  transition: translate 0.35s ease;
   display: flex; align-items: center; gap: 14px 20px;
   padding: 14px var(--edge) max(18px, env(safe-area-inset-bottom));
 }
@@ -88,17 +64,17 @@ body {
 #title[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
 #artist, #status { color: var(--quiet); }
 #status { flex: 1; min-width: 0; text-align: right; text-wrap: balance; }
-#controls { display: flex; align-items: center; gap: 8px; flex: none; transition: opacity 0.3s; }
+#controls { display: flex; align-items: center; gap: 8px; flex: none; }
 #nudge { display: flex; align-items: center; }
 #nudge output { min-width: 4.6em; text-align: center; font-variant-numeric: tabular-nums; }
-#progress { position: absolute; inset: 0 var(--edge) auto; height: 3px; background: var(--ghost); }
+#progress { position: absolute; inset: 0 0 auto; height: 3px; background: var(--ghost); }
 #progress i { display: block; height: 100%; background: var(--ink); transform-origin: 0 0; transform: scaleX(0); }
 
 body.idle { cursor: none; }
-body.idle #controls:not(:focus-within) { opacity: 0; }
+body.idle #bar:not(:focus-within) { translate: 0 100%; }
 
 button {
-  font: inherit; color: var(--ink); cursor: pointer;
+  font: inherit; color: var(--ink); cursor: pointer; white-space: nowrap;
   min-height: 40px; padding: 0 14px;
   background: none; border: 2px solid transparent;
 }
@@ -140,8 +116,12 @@ dialog :focus-visible { outline-color: var(--ground); }
   #controls { order: 4; width: 100%; }
   #connect, #disconnect { margin-left: auto; }
   #full { display: none; }
+  #controls { gap: 0; }
+  #controls button { padding: 0 9px; }
+  #controls #nudge button { padding: 0; width: 36px; }
+  #nudge output { min-width: 3.6em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .poster.entering .row { animation: none; }
+  #bar { transition: none; }
   :root { transition: none; }
 }

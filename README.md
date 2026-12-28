@@ -33,4 +33,4 @@ Your sign-in stays in your browser. The page can only read what's currently play
 node --test
 ```
 
-`vendor/` holds the [Anybody](https://github.com/Etcetera-Type-Co/Anybody) typeface (OFL) and [js-yaml](https://github.com/nodeca/js-yaml) (MIT).
+`vendor/fonts/` holds the typefaces with their licences (OFL or Apache 2.0). `vendor/js-yaml.min.js` is [js-yaml](https://github.com/nodeca/js-yaml) (MIT).
