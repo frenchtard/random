@@ -1308,7 +1308,7 @@
         if (!recall.has(key)) recall.set(key, look);
       }
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
-      shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? prev.end - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label,
+      shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label,
         chorus: line.chorus, drop: line.opens,
         // Verses hold back so the chorus has somewhere to go, and the last one goes furthest.
         force: line.chorus ? (line.last ? 1.5 : 1.25) : builds ? 0.75 : 1 });
@@ -1525,7 +1525,24 @@
     return show;
   }
 
-  const kit = { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, overprint, joltAt, beats };
+  /* ---------- What styles made for one song are built from ---------- */
+
+  // Words stacked to fill a box, each row as tall as its share of the letters allows.
+  function stack(env, words, box, { most = 4, quickest = 0.4, enters = ["slam", "stamp", "slam"] } = {}) {
+    const { roll, cast } = env;
+    const rows = beats(words, most, quickest).map((b, i) => ({ type: setType(b, cast.loud[(i + env.lean) % cast.loud.length], roll() < 0.85), enter: roll.pick(enters) }));
+    const natural = rows.map((r) => clamp((box.w / r.type.text.length) * 1.7, box.h * 0.12, box.h * 0.62)), total = natural.reduce((a, b) => a + b, 0), squeeze = Math.min(1.25, box.h / total);
+    let y = box.y + (box.h - total * squeeze) / 2;
+    rows.forEach((r, i) => { const h = natural[i] * squeeze; r.f = fit(r.type, box.w, h * 0.9, 1.5); r.x = box.x + (box.left ? r.f.w / 2 : box.w / 2); r.y = y + h / 2; y += h; });
+    return rows;
+  }
+  function printRow(g, env, r, t, colour, slip) {
+    g.save(); g.translate(r.x, r.y);
+    overprint(g, env, r.f.cut, r.f.w, r.f.h, t, r.enter, colour, joltAt(r.type.words, t), slip);
+    g.restore();
+  }
+
+  const kit = { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, overprint, joltAt, beats, stack, printRow };
 
   window.Show = {
     create: createShow,
