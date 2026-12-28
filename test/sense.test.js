@@ -14,9 +14,17 @@ test("ordinary words stay put", () => {
 });
 
 test("a line gives out two parts at most, longest notes first", () => {
-  const words = [["run", 0.2], ["to", 1], ["the", 0.1], ["fire", 0.9], ["falling", 0.5]].map(([text, held], i) => ({ text, start: i, end: i + held }));
+  const words = [["burn", 0.2], ["to", 1], ["the", 0.1], ["fire", 0.9], ["falling", 0.5]].map(([text, held], i) => ({ text, start: i, end: i + held }));
   const acted = castWords(words, 0.5);
   assert.deepEqual(acted.map((w) => w.act), [undefined, undefined, undefined, "burn", "fall"]);
   assert.equal(acted[3].gusto, 0.5);
   assert.equal(words[3].act, undefined); // the song itself is left alone
+});
+
+test("filler words only act when they're held", () => {
+  const act = (text, held) => castWords([{ text, start: 0, end: held }])[0].act;
+  assert.equal(act("up", 0.2), undefined);
+  assert.equal(act("around,", 0.3), undefined);
+  assert.equal(act("up", 1), "rise");
+  assert.equal(act("fire", 0.2), "burn");
 });

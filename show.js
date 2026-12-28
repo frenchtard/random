@@ -796,7 +796,7 @@
   // The camera flies down a tunnel; each word waits at the end of it, then rushes past.
   function tunnel(env, words) {
     const { W, H, roll, way } = env;
-    const items = beats(words, 14, 0.45).map((b, i) => {
+    const items = beats(words, 14, 0.65).map((b, i) => {
       const type = setType(b, face(env, i), roll() < env.mood.shout), turned = H > W * 1.2 && type.text.length > 6;
       const f = fit(type, (turned ? H : W) * 0.84, (turned ? W : H) * 0.56, 1.5), aim = roll() * TAU;
       return { type, f, turn: turned ? (roll.sign() * Math.PI) / 2 : 0, x: Math.cos(aim) * W * 0.3, y: Math.sin(aim) * H * 0.3, enter: roll.pick(["slam", "punch"]) };
@@ -1237,7 +1237,7 @@
       march: same ? 9 : n >= 2 && n <= 5 ? 0.9 : 0,
       echo: held > 1.1 && n <= 10 ? 7 : 0,
       murmur: /^[(\[]/.test(line.text) ? 30 : len / n > 0.75 && held < 1.6 ? 2.2 : 0.15,
-      tunnel: n >= 3 && len / n > 0.2 ? 2.6 : 0,
+      tunnel: n >= 3 && len / n > 0.32 ? 2.6 : 0, // rapid lines would strobe
       ribbon: n >= 4 && letters < 60 ? 2 : 0,
       cutout: n <= 6 && letters < 34 ? 2 : 0,
       solo: n <= 9 && words.some((w) => w.act) ? 9 : 0,
@@ -1251,21 +1251,22 @@
   }
 
   // Plan the whole song. -> [{ from, scene, way, words, seed, ... }] in order.
-  // Which lines are the chorus: the ones that come back, and whatever sits between them.
-  function findChorus(lines) {
-    const seen = new Map();
-    for (const l of lines) { const k = fold(l.text); seen.set(k, (seen.get(k) || 0) + 1); }
-    const again = lines.map((l) => l.words.length > 1 && seen.get(fold(l.text)) > 1);
-    const all = again.map((x, i) => x || (again[i - 1] && again[i + 1]) || false);
-    // If everything repeats, nothing is special.
-    return all.filter(Boolean).length > lines.length * 0.75 ? all.map(() => false) : all;
-  }
-
   function direct(song, seed, calm, mood, tall) {
     const roll = dice(seed);
     const shots = [];
-    const lines = (song.lines || []).map((l) => (calm || mood.gusto === 0 || !l.words.length ? l : { ...l, words: window.Sense.castWords(l.words, mood.gusto) }));
-    const chorus = findChorus(lines), lastChorus = chorus.lastIndexOf(true);
+    const sung = song.lines || [], isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
+    // One scene per phrase: a long line gets several.
+    const lines = sung.flatMap((l, i) => (calm || !l.words.length ? [l.words] : window.Lyrics.phrases(l.words)).map((words, k) => ({
+      label: l.text, chorus: isChorus[i], opens: !k && isChorus[i] && !isChorus[i - 1], last: i > lastChorus - 6 && i > sung.length * 0.6,
+      start: words.length ? words[0].start : l.start, end: words.length ? words[words.length - 1].end : l.end,
+      text: words.map((w) => w.text + (w.space ? " " : "")).join("").trim() || l.text,
+      words: calm || mood.gusto === 0 ? words : window.Sense.castWords(words, mood.gusto),
+    })));
+    // The same trick on every line gets old: two in a row, then a rest.
+    lines.forEach((l, i) => {
+      const seen = (act) => i > 1 && [1, 2].every((k) => lines[i - k].words.some((w) => w.act === act));
+      l.words = l.words.map((w) => (w.act && seen(w.act) ? { ...w, act: undefined } : w));
+    });
     const title = (from, until) => {
       // Songs with nothing to sing along to still get a title that won't sit still.
       let n = 0;
@@ -1297,20 +1298,20 @@
         if (!recall.has(key)) recall.set(key, look);
       }
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
-      shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? prev.end - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.text,
-        chorus: chorus[i], drop: chorus[i] && !chorus[i - 1],
+      shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? prev.end - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label,
+        chorus: line.chorus, drop: line.opens,
         // Verses hold back so the chorus has somewhere to go, and the last one goes furthest.
-        force: chorus[i] ? (i > lastChorus - 6 && i > lines.length * 0.6 ? 1.5 : 1.25) : chorus.includes(true) ? 0.75 : 1 });
+        force: line.chorus ? (line.last ? 1.5 : 1.25) : builds ? 0.75 : 1 });
     });
     const last = lines[lines.length - 1];
     if (last && end - last.end > 4) title(last.end + 2.5, end);
 
     // Colour: change with every cut, but never often enough to flicker. One colourway is saved for the chorus.
     const saved = Math.floor(roll() * mood.ways.length), special = mood.ways[saved];
-    const usual = mood.ways.filter((w) => w !== special), pool = chorus.includes(true) && usual.length ? usual : mood.ways;
+    const usual = mood.ways.filter((w) => w !== special), pool = builds && usual.length ? usual : mood.ways;
     let at = Math.floor(roll() * pool.length), changed = -9, way = null;
     shots.forEach((s, i) => {
-      const free = i && s.from - changed >= 0.7 && !calm;
+      const free = i && s.from - changed >= 1.4 && !calm;
       if (s.chorus && pool === usual && (free || way === null)) { if (way !== special) changed = s.from; way = special; }
       else if (way === null || (free && (!mood.single || (way === special && pool === usual)))) {
         at = (at + 1 + Math.floor(roll() * (pool.length - 1))) % pool.length;

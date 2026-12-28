@@ -26,6 +26,10 @@
   const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[^a-z]/g, "");
   const KNOWN = new Map();
   for (const act in ACTS) for (const w of ACTS[act].split(" ")) if (!KNOWN.has(w)) KNOWN.set(w, act);
+  // Mostly filler. These only act when they're sung like they mean it.
+  const FILLER = new Set("up down around round more hey away turn leave hold little high higher big roll drop light far close over run small arriba abajo".split(" "));
+  const MEANT = 0.6; // seconds
+
   // Look like a form of something above, but aren't.
   const DECOYS = new Set(["stare", "stared", "stares", "staring", "upset", "lighter", "spaced", "holding", "downed", "moreover", "races", "heated", "heater", "hearing"]);
 
@@ -49,9 +53,11 @@
     return null;
   }
 
+  const isFiller = (text) => { const w = plain(text); return roots(w).some((r) => FILLER.has(r)); };
+
   /** Give a line's words their parts: two at most, and the longest held come first. */
   function castWords(words, gusto = 1) {
-    const chosen = words.map((w, i) => ({ i, act: actOf(w.text), held: w.end - w.start })).filter((x) => x.act)
+    const chosen = words.map((w, i) => ({ i, act: actOf(w.text), held: w.end - w.start })).filter((x) => x.act && (x.held >= MEANT || !isFiller(words[x.i].text)))
       .sort((a, b) => b.held - a.held || b.i - a.i).slice(0, 2);
     return words.map((w, i) => {
       const part = chosen.find((x) => x.i === i);
