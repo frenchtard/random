@@ -10,6 +10,7 @@
   function create(tick = () => performance.now()) {
     return {
       pos: 0, at: 0, playing: false, length: 0, loop: false, reports: [], unsure: false,
+      log: [], // every report this song, for the timing report
 
       now() {
         const t = this.pos + (this.playing ? (tick() - this.at) / 1000 : 0);
@@ -22,18 +23,24 @@
         const report = { start: mid / 1000 - pos, slack: (got - sent) / 1000 }; // start: when the song was at zero
         const told = pos + (playing ? (now - mid) / 1000 : 0), ahead = told - this.now();
         this.unsure = false;
+        if (fresh) this.log = [];
+        const entry = { pos, start: report.start, slack: report.slack, moved: 0, reset: false };
+        this.log = [...this.log, entry].slice(-150);
         // A new song, a pause, or a jump too big to be staleness: start over.
         if (fresh || !playing || !this.playing || this.loop || ahead > 0.9 || ahead < -2.5) {
+          entry.reset = true;
           this.reports = playing ? [report] : [];
           Object.assign(this, { pos: told, at: now, playing, length, loop: false });
           return;
         }
         this.reports = [...this.reports, report].slice(-60);
         // Later than we think, several times running: they skipped back a little, or it stalled.
-        const est = this.best(), later = (n, by) => this.reports.length > n && this.reports.slice(-n).every((r) => r.start > est + by);
+        const est = this.best(), before = this.reports.length, later = (n, by) => this.reports.length > n && this.reports.slice(-n).every((r) => r.start > est + by);
         if (later(3, 0.9) || later(6, 0.6)) this.reports = this.reports.slice(later(3, 0.9) ? -3 : -6);
         else this.unsure = report.start > est + 0.9;
+        entry.reset = this.reports.length < before;
         const here = this.now(), off = now / 1000 - this.best() - here;
+        entry.moved = off;
         // Small corrections glide in; nobody should see the clock move.
         Object.assign(this, { pos: here + (Math.abs(off) > 0.25 ? off : off * 0.5), at: now, length });
       },

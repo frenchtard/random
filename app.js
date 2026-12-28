@@ -185,14 +185,14 @@ async function findLyrics(track) {
   const all = [exact, ...(found || [])].filter(Boolean);
   const agreed = L.agree(all, track, (text) => jsyaml.load(text));
   if (agreed) {
-    const lines = L.buildTimeline(agreed, track.duration);
-    if (lines.length) return { lines, note: "" };
+    const lines = L.buildTimeline(agreed.lines, track.duration);
+    if (lines.length) return { lines, note: "", about: agreed.about };
   }
   const best = L.pickBest(all, track) || exact;
   if (!best) return { lines: [], note: "No lyrics found for this one" };
   if (best.instrumental) return { lines: [], note: "Instrumental" };
   const lines = linesFrom(best, track.duration);
-  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet" };
+  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet", about: { id: best.id, machine: !!best.hasWordSync, versions: all.length } };
 }
 
 // One lookup per song, shared by whoever asks. Failures are forgotten so they can be retried.
@@ -208,9 +208,9 @@ function lyricsFor(s) {
 async function fetchLyrics(s, tries = 0) {
   say("Finding lyrics");
   try {
-    const { lines, note } = await lyricsFor(s);
+    const { lines, note, about } = await lyricsFor(s);
     if (song !== s) return;
-    s.lines = lines;
+    Object.assign(s, { lines, about });
     if (lines.length) stageSong(s);
     say(note);
   } catch {
@@ -315,6 +315,7 @@ function hear(state, sent, got) {
     return;
   }
   const s = songFrom(item), fresh = !song || song.key !== s.key;
+  if (fresh && song && !song.demo) previous = describeTiming(song);
   clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, s.duration, fresh);
   if (!fresh) return;
   setSong(s);
@@ -359,7 +360,7 @@ function connect() {
   ahead.allowed = true;
   document.body.classList.add("connected");
   $("connect").hidden = true;
-  $("disconnect").hidden = false;
+  $("disconnect").hidden = $("report").hidden = false;
   setSong(null);
   say("");
   poll();
@@ -371,7 +372,8 @@ function disconnect(note = "") {
   clearTimeout(polling);
   for (const k of ["access", "refresh", "expires"]) store.set(k, null);
   $("connect").hidden = false;
-  $("disconnect").hidden = true;
+  $("disconnect").hidden = $("report").hidden = true;
+  previous = "";
   playDemo(note);
 }
 
@@ -407,6 +409,45 @@ function playDemo(note) {
   setSong({ key: "demo", artistKey: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines, duration: 39.5, look: 1 });
   say(note);
 }
+
+/* ---------- The timing report: what to paste when a song drifts ---------- */
+
+const signed = (x, digits = 2) => (Number(x.toFixed(digits)) < 0 ? "-" : "+") + Math.abs(x).toFixed(digits);
+
+function describeTiming(s) {
+  const at = clock.now(), lines = s.lines || [], a = s.about, best = clock.reports.length ? clock.best() : null;
+  const line = lines.filter((l) => l.start <= at + offset).length;
+  const out = [
+    `Song: ${s.title} by ${s.artists.join(", ")} (${s.key})`,
+    `Length ${s.duration.toFixed(1)} s, now at ${at.toFixed(1)} s, ${clock.playing ? "playing" : "paused"}, nudge ${signed(offset, 1)} s, style ${s.mood}`,
+    !a || !lines.length ? "Lyrics: none with timing"
+      : `Lyrics: LRCLIB ${a.id}, ${a.machine ? "timed by word" : "timed by line"}, ${lines.length} lines, on line ${line}${line ? ` (starts ${lines[line - 1].start.toFixed(2)} s)` : ""}`,
+  ];
+  if (a && a.people) {
+    out.push(`Compared: ${a.people} people's timings, ${a.files} word files, whole song moved ${signed(a.whole)} s, lines moved: ${a.shifted.map((x) => `${x.line} by ${signed(x.by)}`).join(", ") || "none"}`);
+  } else if (a) out.push(`Compared: no, too few matching versions (${a.versions} found)`);
+  // "Stale" is against the clock's own best guess, so it only means much since the last fresh start (*).
+  out.push(`Spotify's readings, as position: seconds stale / reply time in ms / clock moved by (* started over):`);
+  out.push(clock.log.map((r) => `${r.reset ? "* " : ""}${r.pos.toFixed(1)}: ${best === null ? "?" : signed(r.start - best)}/${Math.round(r.slack * 1000)}/${signed(r.moved)}`).join("; ") || "none");
+  return out.join("\n");
+}
+
+let previous = ""; // how the last song went, since people notice drift just as a song ends
+const timingReport = () => `Big lyrics timing report\n${song && !song.demo ? describeTiming(song) : "Nothing playing"}${previous && (!song || clock.now() < 30) ? `\n\nThe song before\n${previous}` : ""}`;
+
+$("report").onclick = async () => {
+  const text = timingReport();
+  try {
+    await navigator.clipboard.writeText(text);
+    $("report").textContent = "Copied";
+    setTimeout(() => ($("report").textContent = "Copy timing report"), 1500);
+  } catch {
+    $("report-text").value = text;
+    $("report-box").showModal();
+    $("report-text").select();
+  }
+};
+$("close-report").onclick = () => $("report-box").close();
 
 /* ---------- Buttons and keys ---------- */
 

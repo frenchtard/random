@@ -40,3 +40,14 @@ test("pausing stops the clock", () => {
   t = 9000;
   assert.equal(clock.now(), 12);
 });
+
+test("the log keeps this song's reports and says when it started over", () => {
+  let t = 0;
+  const clock = create(() => t);
+  clock.sync(50, 0, 0, true, 200, true);
+  t = 3000;
+  clock.sync(0, 3000, 3000, true, 200, true);
+  t = 6000;
+  clock.sync(90, 6000, 6000, true, 200, false);
+  assert.deepEqual(clock.log.map((x) => [x.pos, x.reset]), [[0, true], [90, true]]);
+});
