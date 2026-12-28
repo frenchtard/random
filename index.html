@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <title>Big lyrics</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Big lyrics">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffc629'/%3E%3Cpath d='M2 13V9h12v4zM2 7V3h5v4z' fill='%233a0a4a'/%3E%3C/svg%3E">
 <link rel="preload" href="vendor/anybody-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -18,6 +24,7 @@
     <a id="title" target="_blank" rel="noopener"></a>
     <span id="artist"></span>
   </div>
+  <button id="install" type="button" hidden>Install</button>
   <p id="status" role="status"></p>
   <div id="controls">
     <div id="nudge" role="group" aria-label="Lyric timing">
@@ -65,6 +72,16 @@
     <p>Then open <a href="http://127.0.0.1:8888/">http://127.0.0.1:8888/</a></p>
     <div class="actions"><button id="close-server" type="button">Close</button></div>
   </div>
+</dialog>
+
+<dialog id="install-help" aria-labelledby="install-title">
+  <h1 id="install-title">Put it on your Home Screen</h1>
+  <ol>
+    <li><p>Tap the Share button in your browser. It may be inside the &hellip; menu.</p></li>
+    <li><p>Choose Add to Home Screen, then Add.</p></li>
+    <li><p>Open Big lyrics from its icon and connect Spotify there. It doesn't share this page's sign-in, so have your client ID ready.</p></li>
+  </ol>
+  <div class="actions"><button id="close-install" class="primary" type="button">Got it</button></div>
 </dialog>
 
 <script src="vendor/js-yaml.min.js"></script>
