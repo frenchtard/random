@@ -1,0 +1,53 @@
+// Where in the song we are, worked out from Spotify's reports. Times in seconds, stamps in ms.
+(function (root) {
+  "use strict";
+
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+  // Spotify's position is often stale by a random amount, up to a second and a half, so any one
+  // report may say we're earlier in the song than we are, but hardly ever later. While a song
+  // plays on undisturbed, the reports that put us furthest along are therefore the ones to trust.
+  function create(tick = () => performance.now()) {
+    return {
+      pos: 0, at: 0, playing: false, length: 0, loop: false, reports: [], unsure: false,
+
+      now() {
+        const t = this.pos + (this.playing ? (tick() - this.at) / 1000 : 0);
+        return this.loop ? t % this.length : clamp(t, 0, this.length || Infinity);
+      },
+
+      // `sent` and `got` are when we asked and when the answer came.
+      sync(pos, sent, got, playing, length, fresh) {
+        const now = tick(), mid = (sent + got) / 2;
+        const report = { start: mid / 1000 - pos, slack: (got - sent) / 1000 }; // start: when the song was at zero
+        const told = pos + (playing ? (now - mid) / 1000 : 0), ahead = told - this.now();
+        this.unsure = false;
+        // A new song, a pause, or a jump too big to be staleness: start over.
+        if (fresh || !playing || !this.playing || this.loop || ahead > 0.9 || ahead < -2.5) {
+          this.reports = playing ? [report] : [];
+          Object.assign(this, { pos: told, at: now, playing, length, loop: false });
+          return;
+        }
+        this.reports = [...this.reports, report].slice(-60);
+        // Later than we think, several times running: they skipped back a little, or it stalled.
+        const est = this.best(), later = (n, by) => this.reports.length > n && this.reports.slice(-n).every((r) => r.start > est + by);
+        if (later(3, 0.9) || later(6, 0.6)) this.reports = this.reports.slice(later(3, 0.9) ? -3 : -6);
+        else this.unsure = report.start > est + 0.9;
+        const here = this.now(), off = now / 1000 - this.best() - here;
+        // Small corrections glide in; nobody should see the clock move.
+        Object.assign(this, { pos: here + (Math.abs(off) > 0.25 ? off : off * 0.5), at: now, length });
+      },
+
+      // The earliest start, near enough: not the very first, in case one report is a fluke.
+      best() {
+        const quick = Math.min(...this.reports.map((r) => r.slack)) + 0.2;
+        const starts = this.reports.filter((r) => r.slack <= quick).map((r) => r.start).sort((a, b) => a - b);
+        return starts[Math.floor(starts.length * 0.12)];
+      },
+    };
+  }
+
+  const api = { create };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.Clock = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
