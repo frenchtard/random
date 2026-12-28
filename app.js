@@ -363,15 +363,17 @@ function playDemo(note) {
   const script = [
     [0.7, "Press:.3 connect:.9"],
     [2.4, "and:.15 watch:.3 the:.12 words:.35 misbehave:1"],
-    [4.7, "They:.2 run:.35 they:.2 turn:.35 they:.2 climb:.4 the:.15 walls:.8"],
-    [7.6, "No:.3 no:.3 no:.3 standing:.35 still:.6"],
-    [9.8, "Hold:.4 a:.2 note:2.5"],
-    [13.3, "(and:.3 whisper:.6 the:.3 small:.5 ones):.8"],
-    [16.3, "Fast:.2 ones:.2 land:.2 like:.18 this:.2 and:.14 this:.2 and:.14 THIS!:.5"],
-    [18.7, "Then:.3 everything:.5 goes:.35 round:.4 and:.2 round:.4 again:.9"],
-    [27.2, "That:.2 was:.2 a:.1 guitar:.4 solo:1"],
-    [29.5, "You:.2 had:.15 to:.15 be:.2 there:.8"],
-    [31.4, "Now:.4 play:.4 me:.25 something:.6 real:1.9"],
+    [4.7, "They:.2 run:.4 they:.2 spin:.45 they:.2 climb:.5 the:.15 walls:.6"],
+    [7.7, "You:.2 can:.2 feel:.3 the:.15 heart:.45 beat:1.1"],
+    [10.4, "Hold:.4 a:.2 note:2.3"],
+    [13.6, "(and:.3 whisper:.6 the:.3 small:.5 ones):.8"],
+    [16.5, "Let:.25 it:.2 all:.35 fall:1.4"],
+    [18.9, "Let:.25 it:.2 all:.35 burn:1.6"],
+    [21.5, "Fast:.2 ones:.2 land:.2 like:.18 this:.2 and:.14 this:.2 and:.14 THIS!:.5"],
+    [27.4, "That:.2 was:.2 a:.1 guitar:.4 solo:1"],
+    [29.6, "Let:.25 it:.2 all:.35 fall:1.4"],
+    [32.0, "Let:.25 it:.2 all:.35 burn:1.6"],
+    [34.6, "Now:.4 play:.4 me:.25 something:.6 real:1.9"],
   ];
   const lines = script.map(([start, text]) => {
     let t = start;
@@ -383,8 +385,8 @@ function playDemo(note) {
     });
     return { text: words.map((w) => w.text).join(" "), start, end: t, words };
   });
-  Object.assign(clock, { pos: 0, at: performance.now(), playing: true, length: 36, loop: true, reports: [] });
-  setSong({ key: "demo", artistKey: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines, duration: 36, look: 1 });
+  Object.assign(clock, { pos: 0, at: performance.now(), playing: true, length: 39.5, loop: true, reports: [] });
+  setSong({ key: "demo", artistKey: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines, duration: 39.5, look: 1 });
   say(note);
 }
 
