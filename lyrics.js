@@ -127,6 +127,17 @@
     });
   }
 
+  // Did the machine give up and pile the words on top of each other? Either several land at once,
+  // or the whole line is over in a blink with a long wait after it.
+  function rushed(words, limit) {
+    const gaps = words.slice(1).map((w, i) => w.start - words[i].start);
+    if (gaps.length < 3) return false;
+    const long = (i) => words[i].text.replace(/[^\p{L}]/gu, "").length > 3;
+    if (gaps.some((x, i) => (i > 1 && gaps[i - 2] + gaps[i - 1] + x < 0.1) || (i && x < 0.06 && gaps[i - 1] < 0.06 && long(i - 1) && long(i)))) return true;
+    const span = words[words.length - 1].start - words[0].start;
+    return span < gaps.length * 0.12 && limit - words[0].start > span * 2.5;
+  }
+
   // Raw lines -> lines with every word timed. Breaks disappear, but still end the line before.
   function buildTimeline(raw, duration) {
     const lines = [];
@@ -144,6 +155,7 @@
           words.forEach((w, j) => { w.space = spaced[j] ? spaced[j].space : true; });
         }
       }
+      if (words && rushed(words, limit)) words = null;
       // Word files say when a line ends, not when its last word does. Same thing,
       // unless the end is only a copy of the next line's start.
       const last = words && words[words.length - 1];

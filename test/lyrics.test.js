@@ -180,3 +180,14 @@ test("a machine's timing saved as someone's own doesn't get a vote, and two real
   assert.equal(lines[6].words, undefined); // crammed into an instant, so timed afresh
   assert.ok(lines[5].words);
 });
+
+test("words a machine piled up are spread out again, and fast singing is left alone", () => {
+  const line = (starts, text) => ({ text, start: starts[0], words: text.split(" ").map((w, i) => ({ text: `${w} `, start: starts[i], end: null })) });
+  const starts = (l) => l.words.map((w) => w.start);
+  const blink = L.buildTimeline([line([10, 10.06, 10.12, 10.18, 10.24], "gone in half a second"), { text: "next", start: 12.5 }], 20)[0];
+  assert.ok(starts(blink)[4] > 11, "spread over the wait that follows");
+  const heap = L.buildTimeline([line([10, 11.8, 11.82, 11.83, 11.85], "one then all at once"), { text: "next", start: 12 }], 20)[0];
+  assert.ok(starts(heap)[4] - starts(heap)[1] > 0.5);
+  const fast = [10, 10.1, 10.19, 10.3, 10.4, 10.5];
+  assert.deepEqual(starts(L.buildTimeline([line(fast, "this is just a quick one"), { text: "next", start: 10.7 }], 20)[0]), fast);
+});

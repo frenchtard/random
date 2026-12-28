@@ -5,8 +5,8 @@ const L = require("../lyrics.js");
 // Load a tailored style with stand-ins for the browser's drawing parts.
 function load(file) {
   let style;
-  globalThis.Path2D = class { moveTo() {} bezierCurveTo() {} closePath() {} rect() {} };
-  globalThis.Show = { tailor: (make) => (style = make({ clamp: (x) => Math.min(1, Math.max(0, x)) })) };
+  globalThis.Path2D = class { moveTo() {} bezierCurveTo() {} closePath() {} rect() {} arc() {} };
+  globalThis.Show = { tailor: (make) => (style = make({ clamp: (x) => Math.min(1, Math.max(0, x)), lerp: (a, b, t) => a + (b - a) * t, TAU: Math.PI * 2, dice })) };
   delete require.cache[require.resolve(file)];
   require(file);
   return style;
@@ -60,10 +60,27 @@ test("Louise's film has opening titles, all the words, and an exit", () => {
   const lines = [line(0.2, "somebody talking"), line(23, "just a plain one"), line(27, "over in the bed"), line(56, "Louise (Louise)", { chorus: true, opens: true }), line(60, "the way you dance", { chorus: true }), line(64, "Louise (Louise)", { chorus: true }),
     line(64, "sung over the top", { chorus: true }), line(120, "one last mumble")];
   const shots = style.script({ lines, roll: dice(), duration: 150 });
-  scenesExist(style, shots, ["ribbon"]);
-  assert.deepEqual(shots.map((s) => s.scene).filter((x) => x !== "cameo" && x !== "card"), ["leader", "titles", "bed", "name", "ribbon", "sheet", "leaving"]);
+  scenesExist(style, shots, []);
+  assert.deepEqual(shots.map((s) => s.scene).filter((x) => !["cameo", "card", "pair"].includes(x)), ["leader", "titles", "bed", "name", "dance", "sheet", "leaving"]);
   assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
   // Without a chorus to end on, nothing sung is lost.
   const short = style.script({ lines: lines.map((l) => ({ ...l, chorus: false, opens: false })), roll: dice(), duration: 150 });
   assert.equal(short.flatMap((s) => s.words).length, lines.flatMap((l) => l.words).length);
+});
+
+test("Fever is recognised, and other songs of that name aren't", () => {
+  const { match } = load("../songs/fever.js");
+  assert.ok(match("FEVER", ["Buckshot", "fakemink"]));
+  assert.ok(match("Fever", ["fakemink"]));
+  assert.ok(!match("Fever", ["Peggy Lee"]));
+  assert.ok(!match("Easter Pink", ["fakemink"]));
+});
+
+test("Fever's film shows every word once, in order, with inks and scenes that exist", () => {
+  const style = load("../songs/fever.js");
+  const lines = [line(8, "you know I'm cold but I'm hot", { chorus: true, opens: true }), line(12, "fluffy like a bunny", { chorus: true }), line(20, "just a plain one"), line(30, "falling through the ceiling"), line(40, "wait wait"), line(60, "one last mumble")];
+  const shots = style.script({ lines, roll: dice(), duration: 80 });
+  scenesExist(style, shots, style.titles || []);
+  assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
+  for (const w of style.ways) assert.ok(style.inks[w]);
 });
