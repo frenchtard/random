@@ -2,7 +2,7 @@
 // all song long, and the fast last verse is what comes out.
 Show.tailor((kit) => {
   "use strict";
-  const { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, overprint, joltAt, beats } = kit;
+  const { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, joltAt, beats, stack, printRow } = kit;
 
   // Poster, night, paper, maw, atomic.
   const [POSTER, NIGHT, PAPER, MAW, ATOMIC] = [0, 1, 2, 3, 4];
@@ -78,23 +78,6 @@ Show.tailor((kit) => {
       x += w + (roll() < 0.3 ? unit * 0.5 : 0);
     }
     return (g, y, wall, light) => { g.save(); g.translate(0, y); g.fillStyle = wall; g.fill(blocks); g.fillStyle = light; g.fill(lights); g.restore(); };
-  }
-
-  /* ---------- Lettering ---------- */
-
-  // Words stacked to fill a box, each row as tall as its share of the letters allows.
-  function stack(env, words, box, { most = 4, quickest = 0.4, enters = ["slam", "stamp", "slam"] } = {}) {
-    const { roll, cast } = env;
-    const rows = beats(words, most, quickest).map((b, i) => ({ type: setType(b, cast.loud[(i + env.lean) % cast.loud.length], roll() < 0.85), enter: roll.pick(enters) }));
-    const natural = rows.map((r) => clamp((box.w / r.type.text.length) * 1.7, box.h * 0.12, box.h * 0.62)), total = natural.reduce((a, b) => a + b, 0), squeeze = Math.min(1.25, box.h / total);
-    let y = box.y + (box.h - total * squeeze) / 2;
-    rows.forEach((r, i) => { const h = natural[i] * squeeze; r.f = fit(r.type, box.w, h * 0.9, 1.5); r.x = box.x + (box.left ? r.f.w / 2 : box.w / 2); r.y = y + h / 2; y += h; });
-    return rows;
-  }
-  function printRow(g, env, r, t, colour, slip) {
-    g.save(); g.translate(r.x, r.y);
-    overprint(g, env, r.f.cut, r.f.w, r.f.h, t, r.enter, colour, joltAt(r.type.words, t), slip);
-    g.restore();
   }
 
   /* ---------- Scenes ---------- */
@@ -335,7 +318,7 @@ Show.tailor((kit) => {
     const starts = lines.flatMap((l) => l.words.map((w) => w.start));
     const calmLines = lines.filter((l) => l.start < fast), quick = lines.filter((l) => l.start >= fast);
     let recent = [], way = NIGHT, line = -1, changed = -9;
-    const leadIn = (l, i) => Math.max(l.start - 0.16, i ? lines[i - 1].end - 0.04 : -1);
+    const leadIn = (l, i) => Math.max(l.start - 0.16, i ? Math.min(lines[i - 1].end, l.start) - 0.04 : -1);
     calmLines.forEach((l, i) => {
       const n = l.words.length, len = l.end - l.start, said = l.label.toLowerCase(), final = l.words[n - 1];
       const shot = { from: leadIn(l, i), words: l.words, label: l.label, chorus: l.chorus, drop: l.opens, force: l.chorus ? 1.2 : 0.85, fast, wipe: "cut" };

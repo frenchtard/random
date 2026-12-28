@@ -161,3 +161,22 @@ test("a machine-timed file keeps its words, and a line it got wrong moves whole"
   // An unreadable file is ignored rather than fatal.
   near(starts(L.agree(all, track, () => { throw new Error("bad yaml"); }).lines), right, 0.15);
 });
+
+test("a machine's timing saved as someone's own doesn't get a vote, and two real people can overrule it", () => {
+  const right = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], wrong = right.map((s, i) => (i === 6 ? s + 3 : s));
+  const name = (i) => `line ${"abcdefghij"[i]} here`;
+  const lrc = (starts) => starts.map((s, i) => `[${String(Math.floor(s / 60)).padStart(2, "0")}:${(s % 60).toFixed(2).padStart(5, "0")}]${name(i)}`).join("\n");
+  const doc = { lines: wrong.map((s, i) => ({ text: name(i), start_ms: s * 1000, words: name(i).split(" ").map((w, k) => ({ text: `${w} `, start_ms: (s + k * (i === 6 ? 0.05 : 0.4)) * 1000 })) })) };
+  const rec = (id, more) => ({ id, trackName: "Song", artistName: "Band", duration: 120, ...more });
+  const copies = [1, 2, 3].map((id) => rec(id, { syncedLyrics: lrc(wrong.map((s) => s + id * 0.03)) }));
+  const file = rec(9, { hasWordSync: true, lyricsfile: "x" });
+  const people = [0.2, -0.15].map((d, k) => rec(20 + k, { syncedLyrics: lrc(right.map((s, i) => s + d + (i % 2 ? 0.1 : -0.1))) }));
+  const track = { title: "Song", artists: ["Band"], duration: 120 };
+  assert.equal(L.agree([file, ...copies], track, () => doc), null);
+  const { lines, about } = L.agree([file, ...copies, ...people], track, () => doc);
+  assert.equal(about.people, 2);
+  assert.deepEqual(about.shifted.map((x) => x.line), [7]);
+  assert.ok(Math.abs(lines[6].start - 70) < 0.3);
+  assert.equal(lines[6].words, undefined); // crammed into an instant, so timed afresh
+  assert.ok(lines[5].words);
+});

@@ -218,11 +218,18 @@
     const distinct = (list) => { const seen = new Set(); return list.filter((x) => { const k = x.map((l) => l.start.toFixed(1)).join(); return x.length > 0 && !seen.has(k) && seen.add(k); }); };
     const sung = (lines) => lines.filter((l) => l.text);
     const ids = new Map(), from = (r, lines) => { ids.set(lines, r.id); return lines; };
-    const people = distinct(near.filter((r) => r.syncedLyrics).map((r) => from(r, parseLrc(r.syncedLyrics)))).map((all) => ({ all, lines: sung(all) })).filter((p) => p.lines.length);
-    if (people.length < 4) return null;
-    people.forEach((p) => { p.keys = p.lines.map((l) => fold(l.text)); });
     // Word-by-word files are matched to the audio by machine, so they beat any person's version.
     const files = distinct(near.filter((r) => r.hasWordSync && r.lyricsfile).map((r) => { try { return from(r, parseLyricsfile(read(r.lyricsfile))); } catch { return []; } }).filter((f) => f.some((l) => l.words)));
+    const people = distinct(near.filter((r) => r.syncedLyrics).map((r) => from(r, parseLrc(r.syncedLyrics)))).map((all) => ({ all, lines: sung(all) })).filter((p) => {
+      p.keys = p.lines.map((l) => fold(l.text));
+      if (!p.lines.length) return false;
+      // Some are only a word file saved in the older format. Those can't vouch for it.
+      return !files.some((f) => {
+        const lines = sung(f), pairs = pairUp(p.keys, lines.map((l) => fold(l.text)));
+        return pairs.filter((j, i) => j >= 0 && Math.abs(lines[j].start - p.lines[i].start) < 0.12).length > p.lines.length * 0.95;
+      });
+    });
+    if (people.length < (files.length ? 2 : 4)) return null;
     let best = null;
     for (const all of files.length ? files : people.map((p) => p.all)) {
       const lines = sung(all), keys = lines.map((l) => fold(l.text));
@@ -236,9 +243,11 @@
         const usual = middle(known);
         votes.push({ usual, gaps: gaps.map((g) => (g === null ? null : g - usual)) });
       }
-      if (votes.length < 3) continue;
+      if (votes.length < (files.length ? 2 : 3)) continue;
       const moves = lines.map((_, i) => {
         const v = votes.map((x) => x.gaps[i]).filter((g) => g !== null);
+        // Two people are enough against a machine, but only if they agree and it's well out.
+        if (v.length === 2) return Math.abs(v[0] - v[1]) <= 0.35 && Math.abs(v[0] + v[1]) / 2 > 0.8 ? (v[0] + v[1]) / 2 : 0;
         if (v.length < 3) return 0;
         const m = middle(v);
         return middle(v.map((g) => Math.abs(g - m))) < Math.abs(m) * 0.5 ? m : 0;
@@ -260,6 +269,9 @@
       const start = Math.max(0, l.start + by), shift = start - l.start;
       if (by !== whole) shifted.push({ line: best.lines.indexOf(l) + 1, by: by - whole });
       const to = { ...l, start };
+      // Words crammed into an instant were lost by the machine too, so they're timed afresh.
+      const crammed = by !== whole && l.words && l.words[l.words.length - 1].start - l.words[0].start < 0.12 * l.words.length;
+      if (crammed) { delete to.words; delete to.end; out.push(to); free = start + 0.3; return; }
       if (l.end != null) to.end = l.end + shift;
       if (l.words) to.words = l.words.map((w) => ({ ...w, start: w.start + shift, end: w.end == null ? null : w.end + shift }));
       out.push(to);

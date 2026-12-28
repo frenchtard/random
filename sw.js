@@ -16,6 +16,7 @@ const CORE = [
   "tap.js",
   "show.js",
   "songs/godzilla.js",
+  "songs/louise.js",
   "style.css",
   "manifest.webmanifest",
 ];
