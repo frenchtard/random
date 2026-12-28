@@ -40,6 +40,10 @@ Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy and Quiet. The genre comes from 
 
 To change how a style behaves, edit `MOODS` in `show.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
 
+### Made for one song
+
+Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie. To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
+
 ## Where the lyrics come from
 
 [LRCLIB](https://lrclib.net), a free community library. Some songs have a time for every word. Most only have one per line, so word timing within the line is estimated. Songs without timed lyrics show their title instead.

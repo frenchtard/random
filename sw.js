@@ -14,6 +14,7 @@ const CORE = [
   "lyrics.js",
   "sense.js",
   "show.js",
+  "songs/godzilla.js",
   "style.css",
   "manifest.webmanifest",
 ];
