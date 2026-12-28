@@ -115,3 +115,10 @@ test("Under Your Spell shows every word once, and what's permanent piles up", ()
   assert.equal(shots.at(-1).scene, "lights");
   for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
 });
+
+test("no song's own scene takes the name of a shared one", () => {
+  const show = require("node:fs").readFileSync(require("node:path").join(__dirname, "../show.js"), "utf8");
+  const shared = show.match(/const SCENES = \{(.*)\};/)[1].match(/\b[a-z]+(?=[,:])/g);
+  assert.ok(shared.includes("slam") && shared.includes("swell"));
+  for (const song of ["godzilla", "louise", "fever", "spell"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+});

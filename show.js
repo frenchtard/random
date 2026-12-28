@@ -65,39 +65,62 @@
     }
   }
 
-  // Two hues from the cover, plus how much colour it has at all.
+  // Two hues from the cover with how light they are there, how much colour it has, and how dark it is overall.
   function readCover(img) {
     const c = document.createElement("canvas");
     c.width = c.height = 40;
     const g = c.getContext("2d", { willReadFrequently: true });
     g.drawImage(img, 0, 0, 40, 40);
-    const { data } = g.getImageData(0, 0, 40, 40);
-    const bins = Array.from({ length: 24 }, (_, i) => ({ i, weight: 0, chroma: 0, x: 0, y: 0 }));
-    for (let p = 0; p < data.length; p += 4) {
-      const [, ch, h] = toOklch(data[p], data[p + 1], data[p + 2]);
-      if (ch < 0.04) continue;
-      const b = bins[Math.floor(h / 15) % 24];
-      b.weight += ch; b.chroma += ch * ch;
-      b.x += Math.cos((h * TAU) / 360) * ch; b.y += Math.sin((h * TAU) / 360) * ch;
-    }
-    bins.sort((a, b) => b.weight - a.weight);
-    const top = bins[0];
-    if (top.weight < 5) return { h1: 0, h2: 0, c: 0 };
+    const { data } = g.getImageData(0, 0, 40, 40), px = [];
+    for (let p = 0; p < data.length; p += 4) px.push(toOklch(data[p], data[p + 1], data[p + 2]));
+    const light = px.reduce((n, [l]) => n + l, 0) / px.length;
+    const sort = (least) => {
+      const bins = Array.from({ length: 24 }, (_, i) => ({ i, weight: 0, chroma: 0, light: 0, x: 0, y: 0 }));
+      for (const [l, ch, h] of px) {
+        if (ch < least) continue;
+        const b = bins[Math.floor(h / 15) % 24];
+        b.weight += ch; b.chroma += ch * ch; b.light += ch * l;
+        b.x += Math.cos((h * TAU) / 360) * ch; b.y += Math.sin((h * TAU) / 360) * ch;
+      }
+      return bins.sort((a, b) => b.weight - a.weight);
+    };
     const hue = (b) => ((Math.atan2(b.y, b.x) * 360) / TAU + 360) % 360;
+    const bins = sort(0.04), top = bins[0];
+    if (top.weight < 5) {
+      // Black and white. If there's a faint tint or a small patch of colour, that becomes the one accent.
+      const faint = top.weight > 0.6 ? top : sort(0.012)[0];
+      return { h1: 0, h2: 0, c: 0, light, tint: faint.weight > 0.6 ? hue(faint) : null };
+    }
     const apart = (b) => { const d = Math.abs(b.i - top.i); return Math.min(d, 24 - d); };
     const other = bins.find((b) => b.weight > top.weight * 0.1 && apart(b) >= 4);
-    const h1 = hue(top);
-    return { h1, h2: other ? hue(other) : (h1 + 150) % 360, c: clamp(top.chroma / top.weight / 0.13, 0.55, 1) };
+    const h1 = hue(top), l1 = top.light / top.weight;
+    // With only one colour on the cover, the second stays close to it.
+    return { h1, h2: other ? hue(other) : (h1 + 45) % 360, l1, l2: other ? other.light / other.weight : l1, c: clamp(top.chroma / top.weight / 0.13, 0.45, 1), light };
   }
 
-  // Four ways to print the same inks. `hero` always reads against `ground`;
-  // `a` and `b` are for whatever overlaps, and mix with it like real ink or light.
-  function colourways({ h1, h2, c }) {
+  // Four colourways: pale, dark, and one in each of the cover's colours.
+  function colourways({ h1, h2, c, l1, l2, light, tint }, { spot = [25, 1], only } = {}) {
+    if (!c) {
+      const h = tint ?? spot[0], k = spot[1];
+      return [
+        { ground: ink(0.95, 0.008, h), hero: ink(0.16, 0.01, h), a: ink(0.68, 0.2 * k, h), b: ink(0.84, 0.01, h), mode: "multiply" },
+        { ground: ink(0.15, 0.008, h), hero: ink(0.97, 0.005, h), a: ink(0.54, 0.21 * k, h), b: ink(0.34, 0.01, h), mode: "screen" },
+        { ground: only ? ink(0.86, 0.02, h) : ink(0.7, 0.2 * k, h), hero: ink(0.14, 0.01, h), a: ink(0.76, 0.02, h), b: ink(0.9, 0.05 * k, h), mode: "multiply" },
+        { ground: ink(0.29, 0.01, h), hero: ink(0.97, 0.005, h), a: ink(0.5, 0.2 * k, h), b: ink(0.33, 0.01, h), mode: "screen" },
+      ];
+    }
+    const deep = (h) => (h > 82 && h < 128 ? 72 : h); // a dark yellow is olive; ochre is kinder
+    // Yellows and limes only look like themselves when they're light.
+    const field = (own, other, l) => (l > 0.6 || (own > 70 && own < 128)
+      ? { ground: ink(clamp(l, 0.74, 0.85), 0.19 * c, own), hero: ink(0.21, 0.09 * c, other), a: ink(0.8, 0.17 * c, other), b: ink(0.87, 0.1 * c, own), mode: "multiply" }
+      : { ground: ink(clamp(l, 0.35, 0.48), 0.21 * c, own), hero: ink(0.96, 0.05 * c, other), a: ink(0.44, 0.19 * c, deep(other)), b: ink(0.34, 0.13 * c, deep(own)), mode: "screen" });
     return [
-      { ground: ink(0.94, 0.035 * c, h1), hero: ink(0.24, 0.1 * c, h2), a: ink(0.7, 0.2 * c, h1), b: ink(0.76, 0.18 * c, h2), mode: "multiply" },
-      { ground: ink(0.2, 0.07 * c, h1), hero: ink(0.95, 0.05 * c, h2), a: ink(0.5, 0.22 * c, h1), b: ink(0.46, 0.2 * c, h2), mode: "screen" },
-      { ground: ink(0.8, 0.19 * c, h1), hero: ink(0.21, 0.09 * c, h2), a: ink(0.8, 0.17 * c, h2), b: ink(0.87, 0.1 * c, h1), mode: "multiply" },
-      { ground: ink(0.43, 0.2 * c, h2), hero: ink(0.96, 0.05 * c, h1), a: ink(0.44, 0.19 * c, h1), b: ink(0.36, 0.12 * c, h2), mode: "screen" },
+      light < 0.38 && !only
+        ? { ground: ink(0.13, 0.035 * c, h1), hero: ink(0.76, 0.2 * c, h1), a: ink(0.42, 0.18 * c, deep(h2)), b: ink(0.3, 0.11 * c, deep(h1)), mode: "screen" }
+        : { ground: ink(0.94, 0.035 * c, h1), hero: ink(0.24, 0.1 * c, h2), a: ink(0.7, 0.2 * c, h1), b: ink(0.76, 0.18 * c, h2), mode: "multiply" },
+      { ground: ink(0.2, 0.07 * c, h1), hero: ink(0.95, 0.05 * c, h2), a: ink(0.5, 0.22 * c, deep(h1)), b: ink(0.46, 0.2 * c, deep(h2)), mode: "screen" },
+      field(h1, h2, only ? Math.max(l1, 0.7) : l1),
+      only ? { ground: ink(clamp(l2, 0.34, 0.46), 0.2 * c, h2), hero: ink(0.96, 0.05 * c, h1), a: ink(0.44, 0.19 * c, deep(h1)), b: ink(0.36, 0.12 * c, deep(h2)), mode: "screen" } : field(h2, h1, Math.min(l2, 0.5)),
     ];
   }
 
@@ -114,29 +137,34 @@
     for (let p = 0; p < data.length; p += 4) levels.push((0.3 * data[p] + 0.59 * data[p + 1] + 0.11 * data[p + 2]) / 255);
     const sorted = levels.slice().sort((a, b) => a - b);
     const lo = sorted[Math.floor(N * N * 0.03)], hi = Math.max(lo + 0.05, sorted[Math.floor(N * N * 0.97)]);
-    const plate = document.createElement("canvas");
-    plate.width = plate.height = size;
-    const g = plate.getContext("2d");
-    g.beginPath();
-    levels.forEach((v, i) => {
-      const r = cell * 0.68 * Math.sqrt(1 - clamp((v - lo) / (hi - lo)));
-      const x = (i % N) * cell + cell / 2 + (Math.floor(i / N) % 2 ? cell / 4 : -cell / 4), y = Math.floor(i / N) * cell + cell / 2;
-      if (r > 0.8) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
-    });
-    g.fill();
-    const tinted = new Map();
-    return (colour) => {
-      if (!tinted.has(colour)) {
+    // Dots stand for the dark parts on pale paper, and for the light parts on dark.
+    const print = (negative) => {
+      const plate = document.createElement("canvas");
+      plate.width = plate.height = size;
+      const g = plate.getContext("2d");
+      g.beginPath();
+      levels.forEach((v, i) => {
+        const p = clamp((v - lo) / (hi - lo)), r = cell * 0.68 * Math.sqrt(negative ? p : 1 - p);
+        const x = (i % N) * cell + cell / 2 + (Math.floor(i / N) % 2 ? cell / 4 : -cell / 4), y = Math.floor(i / N) * cell + cell / 2;
+        if (r > 0.8) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
+      });
+      g.fill();
+      return plate;
+    };
+    const plates = [], tinted = new Map();
+    return (colour, dark = false) => {
+      const key = colour + dark, k = dark ? 1 : 0;
+      if (!tinted.has(key)) {
         const t = document.createElement("canvas");
         t.width = t.height = size;
         const h = t.getContext("2d");
-        h.drawImage(plate, 0, 0);
+        h.drawImage((plates[k] ??= print(dark)), 0, 0);
         h.globalCompositeOperation = "source-in";
         h.fillStyle = colour;
         h.fillRect(0, 0, size, size);
-        tinted.set(colour, t);
+        tinted.set(key, t);
       }
-      return tinted.get(colour);
+      return tinted.get(key);
     };
   }
 
@@ -189,41 +217,42 @@
   //   hits    how words arrive          knock   how hard they shake the frame
   //   ways    which colourways          odds    how likely each kind of scene is
   //   wipes   how scenes change         soft    seconds one scene takes to melt into the next
+  //   spot    [hue, strength] of the accent for black and white covers      rest    what plays while nobody sings
   //   lift    what appears behind a chorus    gusto   how much words act out their meaning (1 unless given)
   const MOODS = {
     pop: {
-      name: "Pop",
+      name: "Pop", spot: [25, 1],
       casts: [{ loud: ["any", "climate"], voice: "bodoni", odd: "monoton" }, { loud: ["slab", "chango"], voice: "brush", odd: "any" }, { loud: ["bowlby", "any"], voice: "playfair", odd: "marker" }],
       hits: ["slam", "slam", "stamp", "whip", "hurl", "punch"], knock: 1, shout: 0.55, ways: [0, 1, 2, 3],
       wipes: ["cut", "iris", "blinds", "side", "drop", "through", "pan"], odds: {}, titles: ["crowd", "tunnel", "cutout", "ribbon", "columns", "wheel"], lift: "burst",
     },
     haze: {
-      name: "Dreamy", casts: [{ loud: ["garamond", "jost"], voice: "garamond", odd: "italiana" }, { loud: ["italiana", "jost"], voice: "jost", odd: "garamond" }],
+      name: "Dreamy", spot: [265, 0.6], casts: [{ loud: ["garamond", "jost"], voice: "garamond", odd: "italiana" }, { loud: ["italiana", "jost"], voice: "jost", odd: "garamond" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
       only: { bloom: 3, tide: 2 }, titles: ["bloom", "tide"], rest: "lull",
     },
     heavy: {
-      name: "Heavy", casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
+      name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
       hits: ["slam", "stamp", "hurl", "whip"], knock: 1.8, shout: 0.7, tear: true, grit: 2.2, drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
       odds: { slam: 2.4, stack: 1.5, crowd: 1.2, march: 0.6, wheel: 0, murmur: 0.3, ribbon: 0, tunnel: 1.5 }, titles: ["crowd", "tunnel", "cutout", "columns"], lift: "burst",
     },
     neon: {
-      name: "Electronic", casts: [{ loud: ["jersey", "any"], voice: "michroma", odd: "monoton" }, { loud: ["climate", "michroma"], voice: "neon", odd: "jersey" }, { loud: ["neon", "any"], voice: "michroma", odd: "monoton" }],
+      name: "Electronic", spot: [330, 1], casts: [{ loud: ["jersey", "any"], voice: "michroma", odd: "monoton" }, { loud: ["climate", "michroma"], voice: "neon", odd: "jersey" }, { loud: ["neon", "any"], voice: "michroma", odd: "monoton" }],
       hits: ["whip", "punch", "slam", "whip"], knock: 0.7, shout: 0.6, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "through", "cut"],
       odds: { march: 3.5, echo: 1.6, wheel: 1.6, columns: 1.8, crowd: 0.6, murmur: 0.3, tunnel: 3, ribbon: 0.4 }, titles: ["tunnel", "columns", "wheel", "march"], lift: "grid",
     },
     street: {
-      name: "Hip-hop", casts: [{ loud: ["anton", "any"], voice: "marker", odd: "fraktur" }, { loud: ["any", "bowlby"], voice: "marker", odd: "anton" }],
+      name: "Hip-hop", spot: [95, 0.9], casts: [{ loud: ["anton", "any"], voice: "marker", odd: "fraktur" }, { loud: ["any", "bowlby"], voice: "marker", odd: "anton" }],
       hits: ["slam", "stamp", "stamp", "punch"], knock: 1.35, shout: 0.85, ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
       odds: { slam: 2.6, chase: 1.8, stack: 1.3, wheel: 0, murmur: 0.2, ribbon: 0, cutout: 2.2 }, titles: ["cutout", "crowd", "tunnel", "columns"], lift: "poster",
     },
     groove: {
-      name: "Groovy", casts: [{ loud: ["shrikhand", "chango"], voice: "playfair", odd: "monoton" }, { loud: ["chango", "monoton"], voice: "brush", odd: "shrikhand" }],
+      name: "Groovy", spot: [55, 0.9], casts: [{ loud: ["shrikhand", "chango"], voice: "playfair", odd: "monoton" }, { loud: ["chango", "monoton"], voice: "brush", odd: "shrikhand" }],
       hits: ["hurl", "punch", "whip", "stamp"], knock: 0.5, shout: 0.2, sway: true, backdrop: "rings", ways: [2, 0, 3, 2], wipes: ["iris", "iris", "side"],
       odds: { wheel: 4.5, chase: 1.3, march: 1.4, echo: 1.4, slam: 0.4, ribbon: 5, tunnel: 0.4 }, titles: ["ribbon", "wheel", "crowd", "cutout"],
     },
     hush: {
-      name: "Quiet", casts: [{ loud: ["garamond", "beanie"], voice: "garamond", odd: "beanie" }, { loud: ["elite", "beanie"], voice: "elite", odd: "garamond" }, { loud: ["italiana", "garamond"], voice: "beanie", odd: "italiana" }],
+      name: "Quiet", spot: [70, 0.35], rest: "lull", casts: [{ loud: ["garamond", "beanie"], voice: "garamond", odd: "beanie" }, { loud: ["elite", "beanie"], voice: "elite", odd: "garamond" }, { loud: ["italiana", "garamond"], voice: "beanie", odd: "italiana" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0.6, ways: [0, 0, 2], single: true, soft: 0.6, wipes: ["cut"],
       only: { page: 4, murmur: 1.2 }, titles: ["page"],
     },
@@ -283,11 +312,43 @@
     return { font: fontOf(family), text, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), done: words.some((w) => w.act) ? Infinity : parts[parts.length - 1].t + SETTLE };
   }
 
+  // A poster lockup: small words stacked as high as the capitals, next to the big ones.
+  function lockUp(family, words, shout) {
+    const runs = [];
+    for (const w of words) { const cur = runs[runs.length - 1]; if (cur && cur.tuck === Boolean(w.tuck)) cur.words.push(w); else runs.push({ tuck: Boolean(w.tuck), words: [w] }); }
+    for (const r of runs) if (!r.tuck) r.cut = setIn(family, r.words, shout);
+    const a = Math.max(...runs.map((r) => (r.cut ? r.cut.a : 0))), d = Math.max(0, ...runs.map((r) => (r.cut ? r.cut.h - r.cut.a : 0)));
+    const parts = [];
+    let x = 0, done = 0;
+    runs.forEach((r, i) => {
+      if (i) x += EM * 0.09;
+      if (r.cut) {
+        for (const p of r.cut.parts) parts.push({ ...p, x: p.x + x + r.cut.l, mid: p.mid + x + r.cut.l });
+        x += r.cut.w; done = Math.max(done, r.cut.done);
+        return;
+      }
+      ruler.font = fontOf(family);
+      const n = r.words.length, step = a / Math.max(2, n);
+      const set = r.words.map((w) => { const s = shout ? w.text.toUpperCase() : w.text, m = ruler.measureText(s); return { w, s, m, wide: Math.max(1, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) }; });
+      // A lone one sits up by the capitals before a word, or down on the line after it.
+      const first = n === 1 && i ? 1 : 0, rows = set.map((o) => Math.min((step * 0.88) / Math.max(EM * 0.5, o.m.actualBoundingBoxAscent), (EM * 1.5) / o.wide));
+      const col = Math.max(...set.map((o, k) => o.wide * rows[k]));
+      set.forEach((o, k) => {
+        const s = rows[k], left = x + (i ? 0 : col - o.wide * s) + o.m.actualBoundingBoxLeft * s;
+        parts.push({ s: o.s, x: left, w: o.wide * s, t: o.w.start, mid: left + (o.wide * s) / 2, k: s, y: -a + step * (k + first) + o.m.actualBoundingBoxAscent * s + (first ? step - o.m.actualBoundingBoxAscent * s : 0) });
+        done = Math.max(done, o.w.start + SETTLE);
+      });
+      x += col;
+    });
+    return { font: fontOf(family), text: null, parts, l: 0, a, w: Math.max(1, x), h: Math.max(1, a + d), done };
+  }
+
   // The same words in a face; flexible faces keep every cut and choose per shape.
   function setType(words, face, shout) {
     const text = words.map((w) => w.text).join("");
     const plain = /[^\u0000-\u00ff\u2010-\u2026]/.test(text);
-    const cuts = plain ? [setIn("plain", words, false)] : face === "any" ? FLEX.map((w) => setIn(`any${w}`, words, shout)) : [setIn(face, words, shout)];
+    const set = words.some((w) => w.tuck) ? lockUp : setIn;
+    const cuts = plain ? [set("plain", words, false)] : face === "any" ? FLEX.map((w) => set(`any${w}`, words, shout)) : [set(face, words, shout)];
     return {
       words, cuts, text,
       start: words[0].start, end: words[words.length - 1].end,
@@ -354,20 +415,23 @@
     g.textBaseline = "alphabetic";
     if (stroke) { g.lineWidth = stroke; g.lineJoin = "round"; }
     const put = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
-    if (t >= cut.done) put(cut.text, 0, 0);
+    if (t >= cut.done && cut.text !== null) put(cut.text, 0, 0);
     else {
       const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift";
       for (const l of cut.parts) {
         const since = t - l.t, flight = soft ? 0.3 : FLIGHT;
         if (since <= -flight || (landed && since < 0 && !soft)) continue;
-        if (since >= SETTLE && !l.act) { put(l.s, l.x, 0); continue; }
+        if (since >= SETTLE && !l.act) {
+          if (l.k) { g.save(); g.translate(l.x, l.y); g.scale(l.k, l.k); put(l.s, 0, 0); g.restore(); } else put(l.s, l.x, 0);
+          continue;
+        }
         const gone = 1 + since / flight; // 0 at launch, 1 at contact
         const [dx, dy, turn, sx, sy] = fx(since < 0 ? (soft ? 1 - out(gone) : 1 - gone ** 2.2) : 0);
         // On contact the word flattens, rebounds and settles.
         const give = since >= 0 && since < SETTLE && !soft ? 0.2 * Math.exp(-since / 0.07) * Math.cos(since * 30) : 0;
-        const up = cut.a * 0.45;
+        const up = cut.a * 0.45 * (l.k || 1);
         g.save();
-        g.translate(l.mid + dx * EM, dy * EM - up);
+        g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
         g.rotate(turn);
         g.scale(sx * (1 + give), sy * (1 - give));
         if (l.act) {
@@ -376,7 +440,8 @@
           g.rotate(at); g.scale(asx, asy);
           g.globalAlpha *= seen;
           put(l.s, l.x - own, up);
-        } else put(l.s, l.x - l.mid, up);
+        } else if (l.k) { g.scale(l.k, l.k); put(l.s, (l.x - l.mid) / l.k, up / l.k); }
+        else put(l.s, l.x - l.mid, up);
         g.restore();
       }
     }
@@ -427,11 +492,30 @@
     }
     return out;
   }
+  // Beats for giant lettering: "the" and "of" never get a screen to themselves, but tuck in beside a word that does.
+  function gather(words, limit, quickest) {
+    if (words.some((w) => RTL.test(w.text))) return beats(words, limit, quickest);
+    const minor = (w) => !w.act && w.end - w.start < 0.75 && window.Sense.isSmall(w.text);
+    const letters = (b) => b.reduce((n, w) => n + (minor(w) ? 0.4 : 1) * w.text.length, 0);
+    const sets = beats(words, limit, quickest);
+    const joins = (a, b) => a && b && b[0].start - a[a.length - 1].start < 1.1 && a.length + b.length <= 5 && letters(a) + letters(b) <= 13;
+    for (let i = 0; i < sets.length;) {
+      if (!sets[i].every(minor)) { i++; continue; }
+      if (joins(sets[i], sets[i + 1])) sets.splice(i, 2, sets[i].concat(sets[i + 1]));
+      else if (joins(sets[i - 1], sets[i])) sets.splice(i - 1, 2, sets[i - 1].concat(sets[i]));
+      else i++;
+    }
+    return sets.map((b) => {
+      if (b.every(minor)) return b;
+      let run = 0;
+      return b.map((w) => { run = minor(w) ? run + 1 : 0; return run && run <= 3 ? { ...w, tuck: true } : w; });
+    });
+  }
 
   /* ---------- Scenes. Each returns paint(g, t, age). ---------- */
 
   function plateBehind(g, env, t, age, seed, size = 1.15) {
-    const s = Math.max(env.W, env.H) * size * (1 + age * 0.03);
+    const s = Math.max(env.W, env.H) * size * 1.8 * (1 + age * 0.03); // close enough to be texture, not a portrait
     g.save();
     g.translate(env.W * (0.3 + 0.4 * ((seed % 97) / 97)), env.H / 2);
     g.rotate(((seed % 7) - 3) * 0.12 + age * 0.06);
@@ -444,7 +528,7 @@
   // The frame is split between words. Each new one barges in and squeezes the rest.
   function crowd(env, words, { rows = false } = {}) {
     const { W, H, roll, way } = env;
-    const items = beats(words, rows ? 6 : 8).map((b, i) => ({
+    const items = gather(words, rows ? 6 : 8).map((b, i) => ({
       type: setType(b, face(env, i), roll() < env.mood.shout),
       size: 1 + Math.min(1.6, b.reduce((n, w) => n + w.text.length, 0) / 9),
       enter: roll.pick(env.mood.hits),
@@ -487,7 +571,9 @@
     for (const it of items) {
       weigh(tree, it.type.start + 0.2);
       const [w, h] = boxOf(tree, it, W, H);
-      it.turned = h > w * 1.2;
+      weigh(tree, words[words.length - 1].start + 0.3);
+      const [lw, lh] = boxOf(tree, it, W, H);
+      it.turned = h > w * 1.2 && lh > lw * 0.55; // and not if it would end up lying in a slot
     }
     const gap = Math.min(W, H) * 0.014;
     const place = (g, node, x, y, w, h, t, jolt) => {
@@ -507,7 +593,7 @@
       g.translate(x + w / 2, y + h / 2);
       if (turned) g.rotate((flip * Math.PI) / 2);
       else if (over) g.rotate(Math.PI);
-      const f = fit(type, turned ? ch : cw, turned ? cw : ch, 2.6);
+      const f = fit(type, turned ? ch : cw, turned ? cw : ch, 1.9);
       overprint(g, env, f.cut, f.w, f.h, t, enter, way.hero, live ? jolt : 0, fill ? way.ground : way.a);
       g.restore();
     };
@@ -533,11 +619,13 @@
   }
 
   // One beat at a time, filling the frame. The last one lingers as an afterimage.
+  // Words that replace each other full-screen may do so about twice a second; faster would strobe, so quick lines come in bigger bites.
+  const bites = (words, most) => clamp(Math.round((words[words.length - 1].end - words[0].start) * 2.2), 1, most);
   function slam(env, words) {
     const { W, H, roll, way } = env;
     const plate = roll() < 0.5 ? Math.floor(roll() * 999) : 0;
     const tall = H > W;
-    const items = beats(words, 14, 0.4).map((b, i) => {
+    const items = gather(words, bites(words, 14), 0.4).map((b, i) => {
       const type = setType(b, face(env, i), roll() < env.mood.shout);
       const long = type.text.length > 5;
       const turned = tall ? long : !long && roll() < 0.2;
@@ -545,7 +633,8 @@
     });
     // Swapping ink and paper on the beat, but never fast enough to strobe.
     let last = -9, on = false;
-    const allowed = roll() < 0.6;
+    const pace = (words[words.length - 1].start - words[0].start) / Math.max(1, items.length - 1);
+    const allowed = roll() < 0.6 && (items.length < 2 || pace > 0.6);
     for (const it of items) {
       if (allowed && it.type.start - last > 0.95) { on = !on; last = it.type.start; }
       it.negative = on;
@@ -558,7 +647,12 @@
       if (it.negative) {
         g.globalCompositeOperation = "source-over"; g.fillStyle = way.hero; g.fillRect(-W, -H, W * 3, H * 3);
       } else if (plate) plateBehind(g, env, t, age, plate);
-      if (before && !it.negative && !plate) {
+      if (before && t < it.type.start && before.negative === it.negative) {
+        // The old word holds its ground until the new one hits it; a gap in between would blink.
+        const f = fit(before.type, (before.turned ? H : W) * 0.9, (before.turned ? W : H) * 0.78, 1.5), was = t - before.type.start, z = 1 + Math.min(0.16, was * 0.07);
+        g.save(); g.translate(W * (0.5 + before.dx), H * (0.5 + before.dy)); g.rotate(before.tilt * (1 - was * 0.15)); g.scale(z, z);
+        g.fillStyle = it.negative ? way.ground : way.hero; draw(g, f.cut, f.w, f.h, 1e9); g.restore();
+      } else if (before && !it.negative && !plate) {
         const f = fit(before.type, before.turned ? H : W, before.turned ? W : H, 1.5);
         const z = 1.15 + since * 0.5;
         g.save(); g.translate(W * (0.5 - before.dx * 3), H * (0.5 - before.dy * 3)); g.rotate(before.tilt); g.scale(z, z);
@@ -591,7 +685,7 @@
     const { W, H, roll, way } = env;
     const plate = Math.floor(roll() * 999);
     let x = 0, y = 0, dir = 0;
-    const items = beats(words, 12).map((b, i) => {
+    const items = gather(words, bites(words, 12)).map((b, i) => {
       const type = setType(b, face(env, i), roll() < env.mood.shout);
       const cut = type.cut(2.6);
       const h = 100 * (0.8 + roll() * 0.5 + clamp(type.held - 0.4) * 0.8), w = (h * cut.w) / cut.h, gap = 16;
@@ -637,6 +731,11 @@
   }
 
   // A long note throws off copies of itself for as long as it lasts.
+  // A border of bare paper, so lettering reads on top of a crowd.
+  function halo(g, env, f, sx, sy, t, enter) {
+    g.save(); g.globalCompositeOperation = "source-over"; g.scale(sx, sy); g.strokeStyle = env.way.ground;
+    draw(g, f.cut, f.w, f.h, t, enter, { stroke: 30, landed: true }); g.restore();
+  }
   function echo(env, words) {
     const { W, H, roll, way } = env;
     let peak = 0;
@@ -649,7 +748,7 @@
       list.forEach((type, i) => {
         const f = fit(type, W * 0.8, hh, 1);
         g.save(); g.translate(W * (0.5 + (i % 2 ? 0.06 : -0.06) * (list.length > 1 ? 1 : 0)), top + (i - (list.length - 1) / 2) * hh * 1.15);
-        overprint(g, env, f.cut, f.w, f.h, t, "stamp"); g.restore();
+        halo(g, env, f, 1, 1, t, "stamp"); overprint(g, env, f.cut, f.w, f.h, t, "stamp"); g.restore();
       });
     };
     return (g, t, age) => {
@@ -669,6 +768,7 @@
         g.restore();
       }
       const z = 1 + 0.28 * grow;
+      halo(g, env, box, z, z * (1 + 0.25 * grow), t, "slam");
       g.scale(z, z * (1 + 0.25 * grow));
       overprint(g, env, box.cut, box.w, box.h, t, "slam", way.hero, joltAt([words[peak]], t), way.ground);
       g.restore();
@@ -688,7 +788,7 @@
   function wheel(env, words) {
     const { W, H, roll, way } = env;
     const cut = setIn(words.some((w) => /[^\u0000-\u00ff\u2010-\u2026]/.test(w.text)) ? "plain" : env.cast.loud[env.lean % 2] === "any" ? "any100" : env.cast.loud[env.lean % 2], words, true);
-    const hub = beats(words, 14).map((b, i) => setType(b, face(env, i + 1), roll() < 0.5));
+    const hub = gather(words, 14).map((b, i) => setType(b, face(env, i + 1), roll() < 0.5));
     const spin = roll.sign(), R = Math.min(W, H) * 0.42;
     const wide = Math.max(cut.w * 1.12, EM * 7);
     const letters = spell(cut);
@@ -697,7 +797,7 @@
       g.translate(W / 2, H / 2);
       const s0 = Math.min(W, H) * 1.02;
       g.save(); g.rotate(-spin * age * 0.25); g.beginPath(); g.arc(0, 0, s0 / 2, 0, TAU); g.clip();
-      g.drawImage(env.plate(way.b), -s0 / 2, -s0 / 2, s0, s0); g.restore();
+      g.drawImage(env.plate(way.b), -s0 * 1.1, -s0 * 0.8, s0 * 1.9, s0 * 1.9); g.restore();
       const scale = (TAU * R) / wide;
       g.font = cut.font; g.textBaseline = "alphabetic";
       const lap = -Math.PI / 2 + spin * age * 0.35 - 0.6;
@@ -716,7 +816,7 @@
       }
       let i = 0;
       while (i < hub.length - 1 && t >= hub[i + 1].start - FLIGHT) i++;
-      const f = fit(hub[i], Math.min(W * 0.86, R * 1.75), R * 0.62, 1.4), jolt = joltAt(hub[i].words, t);
+      const f = fit(hub[i], Math.min(W * 0.7, R * 1.42), R * 0.62, 1.4), jolt = joltAt(hub[i].words, t);
       g.rotate(-0.06 * spin);
       overprint(g, env, f.cut, f.w * (1 + jolt * 0.06), f.h * (1 + jolt * 0.06), t, "slam", way.hero, jolt);
       g.restore();
@@ -726,7 +826,7 @@
   // Every beat becomes a band of itself, all marching in opposite directions.
   function march(env, words) {
     const { W, H, roll, way } = env;
-    const items = beats(words, 7).map((b, i) => ({
+    const items = gather(words, 7).map((b, i) => ({
       type: setType(b, face(env, i), true), way: i % 2 ? 1 : -1, speed: 0.09 + roll() * 0.1, fill: i % 2 ? roll.pick(["a", "b"]) : null,
     }));
     const lean = (roll() - 0.5) * 0.24, tall = Math.abs(lean) * W + H;
@@ -748,7 +848,7 @@
           for (let k = -2, x; (x = W / 2 + k * step + roam - Math.ceil(W / step / 2) * step) < W * 1.3 + w; k++) {
             if (x < -W * 0.3 - w) continue;
             g.save(); g.translate(x, y + h / 2);
-            overprint(g, env, cut, w * hit, ink * hit, t + 0.9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
+            overprint(g, env, cut, w * hit, Math.min(ink, ((w * cut.h) / cut.w) * 2.1) * hit, t + 0.9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
             g.restore();
           }
         }
@@ -786,22 +886,29 @@
       const s = Math.hypot(W, H) * 1.12;
       const drift = Math.sin(age * 0.35) * 0.1;
       for (const [colour, turn, z] of [[way.a, 0.05 + age * 0.03, 1], [way.b, -0.05 - age * 0.04, 1.08 + drift]]) {
-        g.save(); g.translate(W / 2, H / 2); g.rotate(turn); g.scale(z, z);
-        g.drawImage(env.plate(colour), -s / 2, -s / 2, s, s); g.restore();
+        g.save(); g.translate(W / 2, H / 2); g.rotate(turn); g.scale(z * 2, z * 2);
+        g.drawImage(env.plate(colour), -s * 0.4, -s * 0.6, s, s); g.restore();
       }
       if (!next || !Number.isFinite(until)) return;
       // A hole opens on to the next scene, arriving exactly on time.
       const p = clamp((t - from) / (until - from));
+      const far = Math.hypot(W, H) / 2, hole = far * (0.06 + 0.94 * p ** 2.2);
+      for (let i = 0; i < 5; i++) {
+        const q = (age * 0.11 + i / 5) % 1;
+        g.strokeStyle = i % 2 ? way.a : way.hero; g.globalAlpha = 0.8 * Math.sin(Math.PI * q); g.lineWidth = far * 0.022 * (1 + q * 2);
+        g.beginPath(); g.arc(W / 2, H / 2, hole + far * 1.05 * q, 0, TAU); g.stroke();
+      }
+      g.globalAlpha = 1;
       g.globalCompositeOperation = "source-over";
       g.fillStyle = next.ground;
-      g.beginPath(); g.arc(W / 2, H / 2, (Math.hypot(W, H) / 2) * (0.06 + 0.94 * p ** 2.2), 0, TAU); g.fill();
+      g.beginPath(); g.arc(W / 2, H / 2, hole, 0, TAU); g.fill();
     };
   }
 
   // The camera flies down a tunnel; each word waits at the end of it, then rushes past.
   function tunnel(env, words) {
     const { W, H, roll, way } = env;
-    const items = beats(words, 14, 0.65).map((b, i) => {
+    const items = gather(words, 14, 0.65).map((b, i) => {
       const type = setType(b, face(env, i), roll() < env.mood.shout), turned = H > W * 1.2 && type.text.length > 6;
       const f = fit(type, (turned ? H : W) * 0.84, (turned ? W : H) * 0.56, 1.5), aim = roll() * TAU;
       return { type, f, turn: turned ? (roll.sign() * Math.PI) / 2 : 0, x: Math.cos(aim) * W * 0.3, y: Math.sin(aim) * H * 0.3, enter: roll.pick(["slam", "punch"]) };
@@ -882,7 +989,7 @@
   const sheet = document.createElement("canvas");
   function cutout(env, words) {
     const { W, H, roll, way } = env;
-    const upright = H > W, rows = beats(words, upright ? 7 : 3, upright ? 0.16 : 0.5).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.loud[env.lean % 2] : env.cast.loud[0], roll() < Math.max(0.4, env.mood.shout)), enter: roll.pick(env.mood.hits) }));
+    const upright = H > W, rows = gather(words, upright ? 7 : 3, upright ? 0.16 : 0.5).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.loud[env.lean % 2] : env.cast.loud[0], roll() < Math.max(0.4, env.mood.shout)), enter: roll.pick(env.mood.hits) }));
     const cuts = rows.map((r) => r.type.cut((W * 0.94 * rows.length) / (H * (upright ? 1.8 : 0.9))));
     const tall = cuts.map((c) => Math.min((W * 0.94 * c.h) / c.w * (upright ? 2.3 : 1.7), H * 0.7)), sum = tall.reduce((a, b) => a + b, 0), room = H * 0.92, squash = Math.min(1.25, room / sum);
     const gap = Math.min(W, H) * 0.02, drift = roll.sign();
@@ -976,7 +1083,7 @@
     const turned = H > W * 1.2 && star.text.length > 6 && word.act !== "fall" && word.act !== "rise";
     const f = fit(star, (turned ? H * 0.74 : W * 0.8), (turned ? W * 0.62 : H * 0.44), 1.7), enter = roll.pick(env.mood.hits);
     // The rest of the line: big while it's all there is, then a caption.
-    const aside = (list) => (list.length ? beats(list, H > W ? 4 : 3, H > W ? 0.25 : 0.45).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.voice : face(env, i + 1), false), enter: roll.pick(env.mood.hits) })) : []);
+    const aside = (list) => (list.length ? gather(list, H > W ? 4 : 3, H > W ? 0.25 : 0.45).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.voice : face(env, i + 1), false), enter: roll.pick(env.mood.hits) })) : []);
     const before = aside(words.slice(0, peak)), after = aside(words.slice(peak + 1));
     const seed = Math.floor(roll() * 999), scenery = SETS[word.act];
     const rows = (g, list, t, y, h, wide) => list.forEach(({ type, enter }, i) => {
@@ -1092,10 +1199,10 @@
   }
 
   // Between verses, the title hangs in the fog.
-  function lull(env, _words, { title }) {
+  function lull(env, _words, { title, shot }) {
     const { W, H, way } = env;
-    const type = setType(window.Lyrics.splitWords(title).slice(0, 6).map((w) => ({ ...w, start: 0, end: 0.1 })), env.cast.voice, false);
-    const one = photograph(type, W * 1.5, H * 0.8, way.a), two = photograph(type, W * 1.1, H * 0.6, way.b);
+    const type = setType(window.Lyrics.splitWords((shot && shot.motif) || title).slice(0, 6).map((w) => ({ ...w, start: 0, end: 0.1 })), env.cast.voice, false);
+    const one = photograph(type, W * 1.5, H * 0.8, way.a), two = photograph(type, W * 1.1, H * 0.6, way.mode === "multiply" ? blend(way.ground, way.hero, 0.5) : way.b);
     return (g, t, age) => {
       const seen = clamp(age / 2.5);
       g.save(); g.translate(W * (0.6 - age * 0.012), H * 0.42); one(g, 3.6 + Math.sin(age * 0.5) * 0.6, seen * 0.7); g.restore();
@@ -1212,7 +1319,85 @@
     });
   }
 
-  const SCENES = { crowd, columns, slam, chase, echo, wheel, march, murmur, interlude, still, bloom, tide, lull, page, tunnel, ribbon, cutout, solo, stack: (env, w) => crowd(env, w, { rows: true }) };
+  /* ---------- Scenes for when nobody sings ---------- */
+
+  // One to three words with room to be used as pattern. They've all landed already.
+  const settled = (text) => window.Lyrics.splitWords(text).slice(0, 4).map((w) => ({ ...w, start: -9, end: -8.9 }));
+  const lettered = (env, shot, shout = true) => setType(settled(shot.motif || "♪"), env.cast.loud[env.lean % env.cast.loud.length], shout);
+
+  // So close to the letters that they turn into landscape.
+  function macro(env, _words, { shot, until }) {
+    const { W, H, roll, way } = env, type = lettered(env, shot), tall = H > W, way1 = roll.sign(), tilt = (roll() - 0.5) * 0.3 + (tall ? Math.PI / 2 : 0);
+    const L = tall ? H : W, S = tall ? W : H, cut = type.cut(2.4), h = S * 1.75, w = Math.max(L * 1.9, Math.min((h * cut.w) / cut.h, L * 5)), far = Math.max(4, (until || env.from + 6) - env.from);
+    return (g, t, age) => {
+      const p = clamp(age / far) - 0.5, reach = Math.min(w * 0.34, L * 1.1);
+      g.translate(W / 2, H / 2); g.rotate(tilt + age * 0.012 * way1);
+      g.save(); g.translate(-way1 * p * reach * 1.5, S * 0.12); g.fillStyle = way.a; draw(g, cut, w * 1.12, h * 1.12, t, "slam"); g.restore();
+      g.save(); g.translate(way1 * p * reach * 2, -S * 0.04); g.fillStyle = way.hero; draw(g, cut, w, h, t, "slam"); g.restore();
+    };
+  }
+
+  // Rings of lettering turning against each other. The sheets are big, so only the shot on screen has them.
+  let rings = {};
+  function orbit(env, _words, { shot }) {
+    const { W, H, roll, way } = env, cut = lettered(env, shot).cut(3), D = Math.hypot(W, H) * 1.04, px = Math.min(1500, Math.round(D * 1.3)), q = px / D, letters = spell(cut), spin = roll.sign();
+    const print = () => {
+      const sheets = [0, 1].map(() => { const c = document.createElement("canvas"); c.width = c.height = px; const x = c.getContext("2d"); x.scale(q, q); x.translate(D / 2, D / 2); x.font = cut.font; x.textBaseline = "alphabetic"; return x; });
+      let R = D / 2, n = 0;
+      while (R > D * 0.07) {
+        const size = R * 0.25, scale = size / cut.a, inner = R - size, unit = (cut.w + EM * 0.5) * scale, times = Math.max(1, Math.round((TAU * inner) / unit)), step = TAU / times, squeeze = (TAU * inner) / (unit * times), x = sheets[n % 2];
+        x.fillStyle = n % 3 === 1 ? way.a : way.hero;
+        for (let k = 0; k < times; k++) for (const l of letters) { x.save(); x.rotate(k * step + ((l.x + l.w / 2) / (cut.w + EM * 0.5)) * step); x.translate(0, -inner); x.scale(scale * squeeze, scale); x.fillText(l.s, -l.w / 2, 0); x.restore(); }
+        R -= size * 1.14; n++;
+      }
+      return sheets;
+    };
+    const mine = {};
+    const x0 = (roll() - 0.5) * 0.3, y0 = (roll() - 0.5) * 0.3;
+    return (g, t, age) => {
+      if (rings.owner !== mine) rings = { owner: mine, sheets: print() };
+      const z = 1.25 + 0.05 * age;
+      g.translate(W * (0.5 + x0 * 0.6), H * (0.5 + y0 * 0.6)); g.scale(z, z);
+      rings.sheets.forEach((x, i) => { g.save(); g.rotate(spin * (i ? -0.13 : 0.1) * age + i); g.drawImage(x.canvas, -D / 2, -D / 2, D, D); g.restore(); });
+    };
+  }
+
+  // Rows of the same words, swelling and thinning as a wave goes through them.
+  function swell(env, _words, { shot }) {
+    const { W, H, roll, way } = env, type = lettered(env, shot), n = H > W ? 9 : 6, cut = type.cut(4), lean = (roll() - 0.5) * 0.16, deep = H + Math.abs(lean) * W, dir = roll.sign();
+    const w = clamp(((deep / n) * 0.9 * cut.w) / cut.h, Math.min(W * 0.3, H * 0.4), W * 1.1), step = w + Math.min(W, H) * 0.05;
+    return (g, t, age) => {
+      const m = Array.from({ length: n }, (_, i) => 1.15 + Math.sin(age * 1.15 * dir + i * 0.85)), total = m.reduce((a, b) => a + b, 0);
+      g.translate(W / 2, H / 2); g.rotate(lean); g.translate(-W / 2, -deep / 2);
+      let y = 0;
+      m.forEach((v, i) => {
+        const h = (deep * v) / total, roam = ((((i % 2 ? 1 : -1) * age * W * 0.05 + i * step * 0.37) % step) + step) % step;
+        if (i % 3 === 2) { g.fillStyle = way.a; g.fillRect(-W, y, W * 3, h + 1); }
+        g.fillStyle = way.hero;
+        for (let x = roam - step * 1.5; x < W * 1.2 + step; x += step) { g.save(); g.translate(x, y + h / 2); draw(g, cut, w, Math.max(1, h * 0.86), t, "slam"); g.restore(); }
+        y += h;
+      });
+    };
+  }
+
+  // The light and colour of the cover, too soft to show a face, through a rippling blind.
+  function slats(env) {
+    const { W, H, roll, way } = env, across = H > W, L = across ? H : W, n = 16, S = Math.max(W, H) * 1.9, ox = roll() * 0.5, oy = roll() * 0.5, dir = roll.sign(), order = Array.from({ length: n }, (_, i) => (i * 7 + 3) % n);
+    return (g, t, age) => {
+      const pic = env.photo(way, true), k = pic.width / S, wide = L / n;
+      g.globalCompositeOperation = "source-over";
+      g.fillStyle = way.a; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < n; i++) {
+        const wave = Math.sin(age * 0.9 * dir + i * 0.5), slip = wave * Math.min(W, H) * 0.2, a = i * wide, sx = ox * (S - W), sy = oy * (S - H), open = wide * (0.74 + 0.26 * Math.cos(age * 0.6 + i * 0.35));
+        const [x, y, w, h] = across ? [0, a, W, open] : [a, 0, open, H];
+        const from = order[i] * wide, px = clamp(sx + (across ? slip : from), 0, S - w), py = clamp(sy + (across ? from : slip), 0, S - h);
+        g.drawImage(pic, px * k, py * k, w * k, h * k, x, y, w, h);
+      }
+    };
+  }
+  const BREAKS = new Set(["macro", "orbit", "swell", "slats"]);
+
+  const SCENES = { macro, orbit, swell, slats, crowd, columns, slam, chase, echo, wheel, march, murmur, interlude, still, bloom, tide, lull, page, tunnel, ribbon, cutout, solo, stack: (env, w) => crowd(env, w, { rows: true }) };
 
   // Scenes that bring enough scenery of their own.
   const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "murmur", "march"]);
@@ -1277,12 +1462,30 @@
       cut.forEach((s, i) => { s.seed ??= Math.floor(roll() * 1e9); s.next = cut[i + 1]; });
       return cut;
     }
+    // Commas and brackets are for reading, not for posters.
+    if (!mood.only && !calm) lines.forEach((l) => { l.words = l.words.map((w) => { const text = w.text.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""); return /[\p{L}\p{N}]/u.test(text) ? { ...w, text } : w; }); });
+    // What to spell out while nobody sings: the title, the artist, or the word that was just held longest.
+    const short = (s) => { const kept = (s || "").replace(/\s*[([].*$|\s+-\s.*$/, "").trim() || s || ""; return kept.length <= 22 ? kept : kept.split(/\s+/).reduce((a, w) => (a.length + w.length < 20 ? `${a} ${w}`.trim() : a), "") || kept.slice(0, 18); };
+    const name = short(song.title), by = short(song.artists && song.artists[0]);
+    const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
+    const breaks = ["macro", "orbit", "swell", "slats"].map((x) => [roll(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    let turn = 0;
+    // A long stretch without words gets several shots; the last one opens on to the next line.
+    const rest = (from, until, prev) => {
+      const span = until - from, n = Math.max(1, Math.round(span / (mood.rest ? 11 : 6.5))), motifs = [held(prev), name, by].filter(Boolean);
+      for (let k = 0; k < n; k++) {
+        const s = { from: from + (span * k) / n, words: [], until: from + (span * (k + 1)) / n, label: song.title, motif: motifs[(k + (mood.rest ? 1 : 0)) % motifs.length] };
+        s.scene = mood.rest || (k === n - 1 ? "interlude" : breaks[turn++ % breaks.length]);
+        shots.push(s);
+      }
+    };
     const title = (from, until) => {
       // Songs with nothing to sing along to still get a title that won't sit still.
       let n = 0;
       for (let t = from; t < until - 0.5; t += 5.5, n++) {
+        if (n % 2 && !mood.only) { shots.push({ from: t, scene: breaks[turn++ % breaks.length], words: [], until: t + 5.5, label: song.title, motif: n % 4 === 1 && by ? by : name }); continue; }
         let at = t + 0.15;
-        const words = window.Lyrics.splitWords(song.title).concat(n % 2 && song.artists[0] ? window.Lyrics.splitWords(song.artists[0]) : [])
+        const words = window.Lyrics.splitWords(song.title).concat(n % (mood.only ? 2 : 4) && song.artists[0] ? window.Lyrics.splitWords(song.artists[0]) : [])
           .slice(0, 12).map((w) => ({ ...w, start: at, end: (at += 0.32) }));
         if (words.length) shots.push({ from: t, scene: words.length < 3 && !mood.only ? ["slam", "stack", "march"][n % 3] : mood.titles[n % mood.titles.length], words, label: song.title });
       }
@@ -1297,16 +1500,18 @@
       if (line.start - free >= 3.5) {
         let from = prev ? prev.end + 0.9 : 0;
         if (!prev && line.start > 5) { title(0, 3.4); from = 3.6; }
-        shots.push({ from, scene: mood.rest || "interlude", words: [], until: line.start - 0.12, label: song.title });
+        rest(from, line.start - 0.12, prev);
       }
       // A repeated line keeps its look, so choruses come back as themselves.
       const key = fold(line.text);
       let look = recall.get(key);
       const twice = prev && fold(prev.text) === key;
-      if (!look || twice) {
+      // Dance tracks can say the same thing thirty times, so after three it's due a change.
+      if (!look || twice || (look.used >= 3 && !mood.only)) {
         look = { scene: twice && !mood.only && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent, mood, tall), seed: Math.floor(roll() * 1e9) };
-        if (!recall.has(key)) recall.set(key, look);
+        if (!recall.has(key) || recall.get(key).used >= 3) recall.set(key, look);
       }
+      look.used = (look.used || 0) + 1;
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
       shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label,
         chorus: line.chorus, drop: line.opens,
@@ -1389,13 +1594,17 @@
       mood = MOODS[song.mood] || MOODS.pop;
       const colour = readCover(cover);
       if (mood.drab) colour.c *= mood.drab;
-      ways = mood.inks || colourways(colour);
+      ways = mood.inks || colourways(colour, mood);
+      const grey = !colour.c;
+      if (grey && colour.tint != null) { colour.h1 = colour.h2 = colour.tint; colour.c = 0.3; }
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
       cast = mood.casts[seed % mood.casts.length];
       tall = H > W * 1.2;
       photos = new Map();
-      shots = direct(song, seed, calm, mood, tall);
+      // On a black and white cover the accent is kept to one colourway in four.
+      const spare = !mood.inks && grey && mood.ways.includes(2) && !mood.only;
+      shots = direct(song, seed, calm, spare ? { ...mood, ways: [0, 1, 2, 3] } : mood, tall);
       const mine = ++ready;
       const cut = shots;
       // Anything measured before its typeface arrived has to be set again.
@@ -1456,10 +1665,15 @@
       g.translate(-W / 2, -H / 2);
     }
 
-    // The cover in a colourway's own inks, kept close enough to the lettering colour to read.
-    function photo(way) {
+    // The cover in a colourway's own inks, kept close enough to the lettering colour to read; or `glow`, only its light, from ink to paper.
+    function photo(way, glow = false) {
+      if (glow) {
+        const key = `${way.ground}${way.hero}`;
+        if (!photos.has(key)) photos.set(key, soften(way.mode === "screen" ? duotone(cover, 256, way.ground, way.hero) : duotone(cover, 256, way.hero, way.ground), 5)[5]);
+        return photos.get(key);
+      }
       if (!photos.has(way)) {
-        const far = blend(way.hero, way.a, 0.62);
+        const far = blend(way.hero, way.a, 0.48);
         photos.set(way, way.mode === "screen" ? duotone(cover, 480, far, way.hero) : duotone(cover, 480, way.hero, far));
       }
       return photos.get(way);
@@ -1469,7 +1683,7 @@
       const way = ways[s.way];
       if (!s.paint) {
         const roll = dice(s.seed);
-        const env = (s.env = { W, H, roll, way, cast, mood, plate, melted, photo, force: s.force || 1, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
+        const env = (s.env = { W, H, roll, way, cast, mood, plate: (colour) => plate(colour, way.mode === "screen"), melted, photo, force: s.force || 1, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
         s.paint = ((mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene])(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s });
       }
       g.globalCompositeOperation = "source-over";
@@ -1478,7 +1692,7 @@
       g.save();
       g.globalCompositeOperation = way.mode;
       if (!calm) {
-        const behind = (s.chorus && !BUSY.has(s.scene) && mood.lift) || mood.backdrop;
+        const behind = (s.chorus && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
         if (BACKDROPS[behind]) { BACKDROPS[behind](g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
         if (mood.knock && s.words.length) knock(g, s.words, t, s.force || 1);
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(t * 2.1) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(t * 4.2) * H * 0.008); }
