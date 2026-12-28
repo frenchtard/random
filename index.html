@@ -35,6 +35,7 @@
     <select id="mood" aria-label="Style" title="Style"><option value="">Match genre</option></select>
     <button id="remix" type="button" title="Give this song a different look ( R )">Remix</button>
     <button id="full" type="button" title="Full screen ( F )">Full screen</button>
+    <button id="tap" type="button" title="Time this song yourself by tapping along" hidden>Tap timing</button>
     <button id="report" type="button" title="Copy details to share when lyrics are out of time" hidden>Copy timing report</button>
     <button id="disconnect" type="button" hidden>Disconnect</button>
     <button id="connect" class="primary" type="button">Connect Spotify</button>
@@ -85,6 +86,28 @@
   <div class="actions"><button id="close-install" class="primary" type="button">Got it</button></div>
 </dialog>
 
+<dialog id="tapper" aria-labelledby="tap-title">
+  <header>
+    <h1 id="tap-title"></h1>
+    <p id="tap-hint" role="status"></p>
+  </header>
+  <div id="pad" tabindex="0" role="button" aria-label="Tap here, or press space, in time with the song" autofocus>
+    <p id="tap-line"></p>
+    <p id="tap-next"></p>
+  </div>
+  <footer>
+    <div id="tap-each" role="group" aria-label="What to tap">
+      <button type="button" value="word">Every word</button>
+      <button type="button" value="line">Each line</button>
+    </div>
+    <output id="tap-count"></output>
+    <button id="tap-back" type="button">Undo tap</button>
+    <button id="tap-remove" type="button">Remove my timing</button>
+    <button id="tap-cancel" type="button">Close</button>
+    <button id="tap-save" class="primary" type="button">Save timing</button>
+  </footer>
+</dialog>
+
 <dialog id="report-box" aria-labelledby="report-title">
   <h1 id="report-title">Timing report</h1>
   <p>Your browser wouldn't copy it. Select the text and copy it yourself:</p>
@@ -95,6 +118,7 @@
 <script src="vendor/js-yaml.min.js"></script>
 <script src="clock.js"></script>
 <script src="lyrics.js"></script>
+<script src="tap.js"></script>
 <script src="genre.js"></script>
 <script src="sense.js"></script>
 <script src="show.js"></script>
