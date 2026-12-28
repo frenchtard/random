@@ -470,7 +470,7 @@
     const { W, H, roll, way } = env;
     const plate = roll() < 0.5 ? Math.floor(roll() * 999) : 0;
     const tall = H > W;
-    const items = beats(words, 14, 0.24).map((b, i) => {
+    const items = beats(words, 14, 0.4).map((b, i) => {
       const type = setType(b, face(env, i), roll() < env.mood.shout);
       const long = type.text.length > 5;
       const turned = tall ? long : !long && roll() < 0.2;
