@@ -50,6 +50,10 @@ Files in `songs/` give a single song its own scenes, inks and shot-by-shot scrip
 
 When several people have timed the same recording, their versions are compared, and lines that most of them disagree with are moved (`agree` in `lyrics.js`). Spotify's reports of where you are in the song can be stale, so `clock.js` leans on the freshest ones. If a song still drifts, **Copy timing report** gives you the readings and lyric versions behind it. Lyrics for the next song in your queue are fetched while the current one plays, if Spotify allows it.
 
+### Timing a song yourself
+
+**Tap timing** plays along with Spotify while you tap each word (or just each line) as you hear it. Click, touch, or press space, `F` or `J`, and hold for long notes. Lines you don't tap keep the timing they had, so you can fix only the bad parts and add more later. It also works for lyrics nobody has timed. Your timing is kept in that browser only, and wins over LRCLIB's until you press **Remove my timing**. The logic is in `tap.js`.
+
 ## Tests
 
 ```sh

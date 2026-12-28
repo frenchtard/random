@@ -118,6 +118,33 @@ dialog :focus-visible { outline-color: var(--ground); }
 #client-error:empty { display: none; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 
+/* Tapping along */
+#tapper {
+  inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0;
+  padding: max(20px, env(safe-area-inset-top)) var(--edge) max(18px, env(safe-area-inset-bottom));
+  flex-direction: column; gap: 16px; user-select: none; -webkit-user-select: none;
+}
+#tapper[open] { display: flex; }
+#tapper header { min-height: 5.2em; }
+#tapper h1 { font-size: clamp(20px, 4vw, 28px); margin-bottom: 4px; }
+#pad {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.7em; overflow: hidden;
+  cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+#tap-line { font-weight: 850; line-height: 1.12; font-size: clamp(30px, min(9vw, 13vh), 104px); overflow-wrap: anywhere; }
+#tap-line.long { font-size: clamp(26px, min(6.6vw, 9.5vh), 76px); }
+#tap-line span { padding: 0 0.09em; margin: 0 -0.09em; opacity: 0.55; }
+#tap-line .hit { opacity: 1; }
+#tap-line .due { opacity: 1; background: var(--ground); color: var(--ink); }
+#tap-next { font-size: clamp(17px, 3vw, 30px); opacity: 0.75; }
+#tapper footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#tap-count { flex: 1; min-width: 9em; padding: 0 8px; font-variant-numeric: tabular-nums; }
+#tap-each { display: flex; }
+#tap-each button { border-color: var(--ground); }
+#tapper button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#tapper button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
+#tap-each [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
+
 @media (max-width: 1160px) {
   #bar { flex-wrap: wrap; }
   #song { flex: 1; }
@@ -131,7 +158,14 @@ dialog :focus-visible { outline-color: var(--ground); }
   #controls #nudge button { padding: 0; width: 36px; }
   #nudge output { min-width: 3.6em; }
 }
-@media (max-width: 760px) { #full { display: none; } }
+@media (max-width: 760px) {
+  #full { display: none; }
+  #tap-count { order: -1; flex-basis: 100%; padding: 0; }
+  #tap-each { flex-basis: 100%; }
+  #tap-each button { flex: 1; }
+  #tapper footer > button { padding: 0 9px; }
+  #tap-save { margin-left: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   #bar { transition: none; }
   :root { transition: none; }

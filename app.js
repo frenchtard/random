@@ -13,6 +13,7 @@ const store = {
 const clock = Clock.create();
 let song = null; // { key, title, artists, album, duration, url, cover, lines, look }
 let offset = Number(store.get("offset")) || 0;
+let tapping = null; // while timing a song by hand: { song, lines, taps, drawn, fingers }
 
 /* ---------- Putting it on stage ---------- */
 
@@ -38,6 +39,7 @@ function frame(stamp) {
   if (took < 200) slow = clamp(slow + (took > 24 ? 1 : -0.5), 0, 60);
   if (slow === 60) { slow = 0; show.soften(); }
 
+  if (tapping) return void followTaps();
   const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
   const label = show.paint(real + (song ? offset + LEAD : 0));
   if (frame.label !== label) $("stage").setAttribute("aria-label", (frame.label = label));
@@ -140,6 +142,7 @@ function loadCover(s) {
 const say = (text) => { if ($("status").textContent !== text) $("status").textContent = text; };
 
 function setSong(s) {
+  if (tapping) endTaps(true);
   song = s;
   $("title").textContent = s ? s.title : "";
   $("artist").textContent = s ? s.artists.join(", ") : "";
@@ -147,6 +150,7 @@ function setSong(s) {
   document.title = s && !s.demo ? `${s.title} by ${s.artists[0] || "unknown"}` : "Big lyrics";
   stageSong(s || nothing, null);
   if (s) { applyMood(s); loadCover(s); } else $("cover").hidden = true;
+  offerTaps();
 }
 
 function setOffset(v) {
@@ -196,7 +200,7 @@ async function findLyrics(track) {
   if (!best) return { lines: [], note: "No lyrics found for this one" };
   if (best.instrumental) return { lines: [], note: "Instrumental" };
   const lines = linesFrom(best, track.duration);
-  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet", about: { id: best.id, machine: !!best.hasWordSync, versions: all.length } };
+  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet. You can, with Tap timing.", plain: lines.length ? "" : best.plainLyrics, about: { id: best.id, machine: !!best.hasWordSync, versions: all.length } };
 }
 
 // One lookup per song, shared by whoever asks. Failures are forgotten so they can be retried.
@@ -210,12 +214,21 @@ function lyricsFor(s) {
 }
 
 async function fetchLyrics(s, tries = 0) {
+  // The listener's own timing beats anyone else's.
+  const own = Tap.unpack(store.get(`taps.${s.key}`));
+  if (own) {
+    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, about: null });
+    stageSong(s);
+    say("");
+    return offerTaps();
+  }
   say("Finding lyrics");
   try {
-    const { lines, note, about } = await lyricsFor(s);
+    const { lines, note, about, plain } = await lyricsFor(s);
     if (song !== s) return;
-    Object.assign(s, { lines, about });
+    Object.assign(s, { lines, about, plain, own: false });
     if (lines.length) stageSong(s);
+    offerTaps();
     say(note);
   } catch {
     if (song !== s) return;
@@ -303,7 +316,7 @@ async function lookAhead() {
     if (!next || !next.duration_ms || (next.type && next.type !== "track")) return;
     const s = songFrom(next);
     if (song && s.key === song.key) return;
-    lyricsFor(s).catch(() => {});
+    if (!store.get(`taps.${s.key}`)) lyricsFor(s).catch(() => {});
     genreFor(s);
     if (s.cover) { ahead.cover = new Image(); ahead.cover.crossOrigin = "anonymous"; ahead.cover.src = s.cover; }
   } catch {}
@@ -376,7 +389,7 @@ function disconnect(note = "") {
   clearTimeout(polling);
   for (const k of ["access", "refresh", "expires"]) store.set(k, null);
   $("connect").hidden = false;
-  $("disconnect").hidden = $("report").hidden = true;
+  $("disconnect").hidden = $("report").hidden = $("tap").hidden = true;
   previous = "";
   playDemo(note);
 }
@@ -424,7 +437,7 @@ function describeTiming(s) {
   const out = [
     `Song: ${s.title} by ${s.artists.join(", ")} (${s.key})`,
     `Length ${s.duration.toFixed(1)} s, now at ${at.toFixed(1)} s, ${clock.playing ? "playing" : "paused"}, nudge ${signed(offset, 1)} s, style ${s.mood}`,
-    !a || !lines.length ? "Lyrics: none with timing"
+    s.own ? `Lyrics: timed by the listener, ${lines.filter((l) => l.tapped).length} of ${lines.length} lines, on line ${line}` : !a || !lines.length ? "Lyrics: none with timing"
       : `Lyrics: LRCLIB ${a.id}, ${a.machine ? "timed by word" : "timed by line"}, ${lines.length} lines, on line ${line}${line ? ` (starts ${lines[line - 1].start.toFixed(2)} s)` : ""}`,
   ];
   if (a && a.people) {
@@ -452,6 +465,112 @@ $("report").onclick = async () => {
   }
 };
 $("close-report").onclick = () => $("report-box").close();
+
+/* ---------- Timing a song by tapping along ---------- */
+
+const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
+const offerTaps = () => { $("tap").hidden = !canTap(song); };
+
+function startTaps() {
+  if (!canTap(song)) return;
+  const lines = [...(song.lines || []), ...Tap.untimed(song.plain)];
+  tapping = { song, lines, taps: Tap.create(lines), drawn: "", fingers: new Map() };
+  $("tap-title").textContent = `Timing ${song.title}`;
+  $("tap-remove").hidden = !song.own;
+  tapEach(store.get("tap-each") === "line" ? "line" : "word");
+  $("tapper").showModal();
+  $("pad").focus();
+}
+
+function tapEach(what) {
+  tapping.taps.each = what;
+  tapping.drawn = "";
+  store.set("tap-each", what);
+  for (const b of $("tap-each").children) b.setAttribute("aria-pressed", b.value === what);
+}
+
+// Runs every frame in place of the show.
+function followTaps() {
+  const { taps, lines } = tapping, at = clock.now() + offset;
+  if (clock.playing) taps.follow(at);
+  const wait = taps.waiting(at) ? Math.ceil(taps.until(at)) : 0;
+  const hint = !clock.playing ? "Paused. Press play in Spotify to carry on."
+    : taps.over ? "That was the last line. Save it, or skip back in Spotify to redo a part."
+    : wait ? `Next line in ${wait}`
+    : taps.each === "line" ? "Tap as each line starts. Skip back in Spotify to redo a part."
+    : "Tap each word as you hear it, and hold for long notes. Skip back in Spotify to redo a part.";
+  if ($("tap-hint").textContent !== hint) $("tap-hint").textContent = hint;
+  const state = `${taps.line} ${taps.word} ${taps.done}`;
+  if (tapping.drawn === state) return;
+  const line = lines[taps.line], next = lines[taps.line + 1];
+  tapping.drawn = state;
+  $("tap-line").classList.toggle("long", !!line && line.text.length > 34);
+  $("tap-line").replaceChildren(...(line ? line.words.flatMap((w, k) => {
+    const span = document.createElement("span");
+    span.textContent = w.text;
+    span.className = taps.each === "line" || k === taps.word ? "due" : k < taps.word ? "hit" : "";
+    return w.space ? [span, " "] : [span];
+  }) : []));
+  $("tap-next").textContent = next ? next.text : "";
+  $("tap-count").textContent = `${taps.done} of ${lines.length} lines tapped`;
+  $("tap-back").disabled = $("tap-save").disabled = !taps.done;
+  $("tap-cancel").textContent = taps.done ? "Discard" : "Close";
+}
+
+// When it happened, not when we got round to it.
+const songTime = (e) => clock.now() + offset - Math.max(0, performance.now() - e.timeStamp) / 1000;
+function tapDown(e, finger) {
+  e.preventDefault();
+  if (!tapping || !clock.playing || tapping.fingers.has(finger)) return;
+  const at = songTime(e);
+  tapping.taps.follow(at);
+  tapping.fingers.set(finger, tapping.taps.press(at));
+}
+function tapUp(e, finger) {
+  if (!tapping || !tapping.fingers.has(finger)) return;
+  tapping.taps.release(tapping.fingers.get(finger), songTime(e));
+  tapping.fingers.delete(finger);
+}
+
+function endTaps(keep) {
+  const { song: s, taps } = tapping;
+  tapping = null;
+  $("tapper").close();
+  if (!keep || !taps.done) return;
+  const lines = taps.result(), text = Tap.pack(lines, taps.rest());
+  Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true });
+  store.set(`taps.${s.key}`, text);
+  const note = store.get(`taps.${s.key}`) === text ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
+  if (song === s) stageSong(s);
+  // If the song just ended, let the next one say its piece first.
+  setTimeout(() => {
+    if (song !== s && $("status").textContent) return;
+    say(note);
+    setTimeout(() => { if ($("status").textContent === note) say(""); }, 5000);
+  }, 400);
+}
+
+$("tap").onclick = startTaps;
+$("tap-save").onclick = () => endTaps(true);
+$("tap-cancel").onclick = () => endTaps(false);
+$("tap-back").onclick = () => { tapping.taps.back(); $("pad").focus(); };
+$("tap-each").onclick = (e) => { if (e.target.value) { tapEach(e.target.value); $("pad").focus(); } };
+$("tap-remove").onclick = () => {
+  const s = tapping.song;
+  store.set(`taps.${s.key}`, null);
+  endTaps(false);
+  fetchLyrics(s);
+};
+// Escape closes it, unless that would throw taps away.
+$("tapper").oncancel = (e) => { e.preventDefault(); if (tapping && !tapping.taps.done) endTaps(false); };
+$("pad").onpointerdown = (e) => { $("pad").focus(); tapDown(e, e.pointerId); };
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => tapUp(e, e.pointerId));
+$("tapper").onkeydown = (e) => {
+  const key = e.key.toLowerCase();
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) { if (key === " " && e.target === $("pad")) e.preventDefault(); return; }
+  if (key === "f" || key === "j" || (key === " " && e.target.tagName !== "BUTTON")) tapDown(e, key);
+};
+addEventListener("keyup", (e) => tapUp(e, e.key.toLowerCase()));
 
 /* ---------- Buttons and keys ---------- */
 

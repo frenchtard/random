@@ -13,6 +13,7 @@ const CORE = [
   "genre.js",
   "lyrics.js",
   "sense.js",
+  "tap.js",
   "show.js",
   "songs/godzilla.js",
   "style.css",
