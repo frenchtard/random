@@ -35,6 +35,7 @@
     <select id="mood" aria-label="Style" title="Style"><option value="">Match genre</option></select>
     <button id="remix" type="button" title="Give this song a different look ( R )">Remix</button>
     <button id="full" type="button" title="Full screen ( F )">Full screen</button>
+    <button id="report" type="button" title="Copy details to share when lyrics are out of time" hidden>Copy timing report</button>
     <button id="disconnect" type="button" hidden>Disconnect</button>
     <button id="connect" class="primary" type="button">Connect Spotify</button>
   </div>
@@ -82,6 +83,13 @@
     <li><p>Open Big lyrics from its icon and connect Spotify there. It doesn't share this page's sign-in, so have your client ID ready.</p></li>
   </ol>
   <div class="actions"><button id="close-install" class="primary" type="button">Got it</button></div>
+</dialog>
+
+<dialog id="report-box" aria-labelledby="report-title">
+  <h1 id="report-title">Timing report</h1>
+  <p>Your browser wouldn't copy it. Select the text and copy it yourself:</p>
+  <textarea id="report-text" rows="8" readonly aria-labelledby="report-title"></textarea>
+  <div class="actions"><button id="close-report" class="primary" type="button">Close</button></div>
 </dialog>
 
 <script src="vendor/js-yaml.min.js"></script>

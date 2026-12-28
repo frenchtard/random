@@ -137,11 +137,11 @@ const near = (got, want, by) => got.forEach((x, i) => assert.ok(Math.abs(x - wan
 
 test("lines one person got wrong are outvoted", () => {
   const slip = (at, by) => (i) => (i === at ? by : 0);
-  near(starts(L.agree(crowd([slip(3, 1), slip(5, -0.9), slip(7, 0.8), slip(1, 1.2), slip(8, 0.02)]), track)), right, 0.05);
+  near(starts(L.agree(crowd([slip(3, 1), slip(5, -0.9), slip(7, 0.8), slip(1, 1.2), slip(8, 0.02)]), track).lines), right, 0.05);
 });
 
 test("people who are early throughout don't drag the rest with them", () => {
-  near(starts(L.agree(crowd([() => -1, () => -0.85, () => 0, () => 0.1, () => -0.1, (i) => (i % 2) * 0.1]), track)), right, 0.1);
+  near(starts(L.agree(crowd([() => -1, () => -0.85, () => 0, () => 0.1, () => -0.1, (i) => (i % 2) * 0.1]), track).lines), right, 0.1);
 });
 
 test("too few versions, or other edits of the song, get no vote", () => {
@@ -153,10 +153,11 @@ test("a machine-timed file keeps its words, and a line it got wrong moves whole"
   const file = { lines: right.map((s, i) => ({ text: `line number ${"abcdefghij"[i]}`, start_ms: (s + (i === 4 ? 1.5 : 0)) * 1000, words: ["line ", "number ", "abcdefghij"[i]].map((text, k) => ({ text, start_ms: (s + (i === 4 ? 1.5 : 0) + k * 0.4) * 1000 })) })) };
   const all = crowd([() => 0, () => 0.1, () => -0.1, (i) => (i % 2) * 0.1, (i) => (i % 3) * 0.1]);
   Object.assign(all[0], { hasWordSync: true, lyricsfile: "x" });
-  const out = L.agree(all, track, () => file);
+  const { lines: out, about } = L.agree(all, track, () => file);
+  assert.deepEqual([about.id, about.machine, about.people, about.shifted.map((x) => x.line)], [0, true, 5, [5]]);
   near(starts(out), right, 0.12);
   assert.equal(out[4].words.length, 3);
   assert.ok(Math.abs(out[4].words[2].start - out[4].start - 0.8) < 0.001);
   // An unreadable file is ignored rather than fatal.
-  near(starts(L.agree(all, track, () => { throw new Error("bad yaml"); })), right, 0.15);
+  near(starts(L.agree(all, track, () => { throw new Error("bad yaml"); }).lines), right, 0.15);
 });

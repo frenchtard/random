@@ -110,24 +110,28 @@ dialog :focus-visible { outline-color: var(--ground); }
   flex: 1; min-width: 0; padding: 9px 12px; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace;
   background: var(--ground); color: var(--ink); border: 0; overflow-wrap: anywhere;
 }
+#report-text {
+  display: block; width: 100%; margin-top: 16px; padding: 9px 12px; resize: vertical;
+  font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--ground); color: var(--ink); border: 0;
+}
 #client-error { margin-top: 8px; font-weight: 700; }
 #client-error:empty { display: none; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 
-@media (max-width: 760px) {
+@media (max-width: 1160px) {
   #bar { flex-wrap: wrap; }
   #song { flex: 1; }
   #status { order: 3; flex-basis: 100%; text-align: left; }
   #status:empty { display: none; }
   #controls { order: 4; width: 100%; }
   #connect, #disconnect { margin-left: auto; }
-  #full { display: none; }
   #controls { gap: 0; flex-wrap: wrap; }
   #mood { max-width: 7.4em; }
   #controls button { padding: 0 9px; }
   #controls #nudge button { padding: 0; width: 36px; }
   #nudge output { min-width: 3.6em; }
 }
+@media (max-width: 760px) { #full { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   #bar { transition: none; }
   :root { transition: none; }

@@ -44,7 +44,7 @@ To change how a style behaves, edit `MOODS` in `show.js`. To change which genres
 
 [LRCLIB](https://lrclib.net), a free community library. Some songs have a time for every word. Most only have one per line, so word timing within the line is estimated. Songs without timed lyrics show their title instead.
 
-When several people have timed the same recording, their versions are compared, and lines that most of them disagree with are moved (`agree` in `lyrics.js`). Spotify's reports of where you are in the song can be stale, so `clock.js` leans on the freshest ones. Lyrics for the next song in your queue are fetched while the current one plays, if Spotify allows it.
+When several people have timed the same recording, their versions are compared, and lines that most of them disagree with are moved (`agree` in `lyrics.js`). Spotify's reports of where you are in the song can be stale, so `clock.js` leans on the freshest ones. If a song still drifts, **Copy timing report** gives you the readings and lyric versions behind it. Lyrics for the next song in your queue are fetched while the current one plays, if Spotify allows it.
 
 ## Tests
 

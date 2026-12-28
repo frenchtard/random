@@ -211,17 +211,18 @@
 
   // Several people have usually timed the same recording, each with their own slips. Compare them
   // all, start from the version the others agree with most, and move the lines they outvote.
-  // `records` are LRCLIB's; `read` turns a lyricsfile's text into a document. -> raw lines, or null.
+  // `records` are LRCLIB's; `read` turns a lyricsfile's text into a document. -> { lines, about }, or null.
   function agree(records, track, read) {
     // A second or two of extra length can mean a different edit, whose times are all shifted.
     const near = records.filter((r) => sameSong(r, track) && Math.abs(r.duration - track.duration) <= 1.5);
     const distinct = (list) => { const seen = new Set(); return list.filter((x) => { const k = x.map((l) => l.start.toFixed(1)).join(); return x.length > 0 && !seen.has(k) && seen.add(k); }); };
     const sung = (lines) => lines.filter((l) => l.text);
-    const people = distinct(near.filter((r) => r.syncedLyrics).map((r) => parseLrc(r.syncedLyrics))).map((all) => ({ all, lines: sung(all) })).filter((p) => p.lines.length);
+    const ids = new Map(), from = (r, lines) => { ids.set(lines, r.id); return lines; };
+    const people = distinct(near.filter((r) => r.syncedLyrics).map((r) => from(r, parseLrc(r.syncedLyrics)))).map((all) => ({ all, lines: sung(all) })).filter((p) => p.lines.length);
     if (people.length < 4) return null;
     people.forEach((p) => { p.keys = p.lines.map((l) => fold(l.text)); });
     // Word-by-word files are matched to the audio by machine, so they beat any person's version.
-    const files = distinct(near.filter((r) => r.hasWordSync && r.lyricsfile).map((r) => { try { return parseLyricsfile(read(r.lyricsfile)); } catch { return []; } }).filter((f) => f.some((l) => l.words)));
+    const files = distinct(near.filter((r) => r.hasWordSync && r.lyricsfile).map((r) => { try { return from(r, parseLyricsfile(read(r.lyricsfile))); } catch { return []; } }).filter((f) => f.some((l) => l.words)));
     let best = null;
     for (const all of files.length ? files : people.map((p) => p.all)) {
       const lines = sung(all), keys = lines.map((l) => fold(l.text));
@@ -249,6 +250,7 @@
     const least = files.length ? 0.35 : 0.2, whole = files.length ? 0 : best.usual;
     const moved = new Map(best.lines.map((l, i) => [l, (Math.abs(best.moves[i]) > least ? best.moves[i] : 0) + whole]));
     const out = [];
+    const shifted = [];
     let free = 0; // where the line before stops needing room
     best.all.forEach((l, i) => {
       const next = best.all[i + 1];
@@ -256,13 +258,17 @@
       // A move that would trample a neighbour isn't worth it.
       if (Math.abs(by - whole) > 0 && (l.start + by < free || (next && l.start + by > next.start + (moved.get(next) ?? whole) - 0.3))) by = whole;
       const start = Math.max(0, l.start + by), shift = start - l.start;
+      if (by !== whole) shifted.push({ line: best.lines.indexOf(l) + 1, by: by - whole });
       const to = { ...l, start };
       if (l.end != null) to.end = l.end + shift;
       if (l.words) to.words = l.words.map((w) => ({ ...w, start: w.start + shift, end: w.end == null ? null : w.end + shift }));
       out.push(to);
       free = start + 0.3;
     });
-    return out.sort((a, b) => a.start - b.start);
+    return {
+      lines: out.sort((a, b) => a.start - b.start),
+      about: { id: ids.get(best.all), machine: files.length > 0, files: files.length, people: people.length, whole, shifted },
+    };
   }
 
   // Which lines are the chorus: usually the ones that come back, and whatever sits between them.
