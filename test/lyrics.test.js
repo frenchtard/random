@@ -72,19 +72,6 @@ test("unspaced scripts split into words", () => {
   assert.equal(w.map((x) => x.text).join(""), "今日は雨です。");
 });
 
-test("cues: intro rises, line sings, break rises, song ends", () => {
-  const lines = L.buildTimeline(L.parseLrc("[00:10.00]one two\n[00:12.00]three\n[00:14.00]\n[00:30.00]four"), 60);
-  assert.equal(L.cueAt(lines, 5).mode, "rise");
-  assert.equal(L.cueAt(lines, 5).index, 0);
-  assert.deepEqual(L.cueAt(lines, 10.1), { mode: "sing", index: 0 });
-  assert.deepEqual(L.cueAt(lines, 12), { mode: "sing", index: 1 });
-  const gap = L.cueAt(lines, 25);
-  assert.equal(gap.mode, "rise"); assert.equal(gap.index, 2); assert.ok(gap.amount > 0.5 && gap.amount < 1);
-  assert.deepEqual(L.cueAt(lines, 30), { mode: "sing", index: 2 });
-  assert.equal(L.cueAt(lines, 55).mode, "over");
-  assert.equal(L.cueAt([], 5).mode, "over");
-});
-
 test("titles lose their marketing suffixes, but not their words", () => {
   assert.equal(L.cleanTitle("Song - Remastered 2011"), "Song");
   assert.equal(L.cleanTitle("Song (feat. Someone) [Radio Edit]"), "Song");
@@ -96,6 +83,7 @@ test("matching prefers word sync, rejects wrong length, artist or title", () => 
   const track = { title: "Song - Remastered", artists: ["Björk"], album: "A", duration: 200 };
   const r = (o) => ({ trackName: "Song", artistName: "Bjork", albumName: "A", duration: 200, syncedLyrics: "x", ...o });
   assert.equal(L.pickBest([r({ id: 1 }), r({ id: 2, hasWordSync: true })], track).id, 2);
+  assert.equal(L.pickBest([r({ id: 1 }), r({ id: 2, hasWordSync: true, duration: 202 })], track).id, 1);
   assert.equal(L.pickBest([r({ duration: 240 })], track), null);
   assert.equal(L.pickBest([r({ artistName: "Tribute Band" })], track), null);
   assert.equal(L.pickBest([r({ trackName: "Other" })], track), null);

@@ -11,257 +11,133 @@ const store = {
 /* ---------- What's playing, and where in it we are ---------- */
 
 const clock = {
-  pos: 0, at: 0, playing: false, length: 0, loop: false,
+  pos: 0, at: 0, playing: false, length: 0, loop: false, reports: [],
   now() {
     const t = this.pos + (this.playing ? (performance.now() - this.at) / 1000 : 0);
     return this.loop ? t % this.length : clamp(t, 0, this.length || Infinity);
   },
-  // Spotify's reports jitter by network delay, so small disagreements are eased out, not jumped to.
-  sync(pos, at, playing, length, fresh) {
+  // Each report from Spotify is off by an unknown share of its round trip, so the quickest
+  // replies are the trustworthy ones. Keep recent reports and lean on the best of them.
+  sync(pos, sent, got, playing, length, fresh) {
     const now = performance.now();
-    const reported = pos + (playing ? (now - at) / 1000 : 0);
-    const drift = reported - this.now();
-    const steady = !fresh && playing && this.playing && Math.abs(drift) < 0.7;
-    this.pos = steady ? this.now() + drift * 0.3 : reported;
-    Object.assign(this, { at: now, playing, length, loop: false });
+    const start = (sent + got) / 2 - pos * 1000; // when the song would have been at zero
+    const report = { start, slack: got - sent };
+    const told = pos + (playing ? (now - (sent + got) / 2) / 1000 : 0);
+    // Paused, skipped, resumed or a new song: the old reports no longer apply.
+    if (fresh || !playing || !this.playing || Math.abs(told - this.now()) > 0.9) {
+      this.reports = playing ? [report] : [];
+      Object.assign(this, { pos: told, at: now, playing, length, loop: false });
+      return;
+    }
+    this.reports = [...this.reports, report].slice(-8);
+    const best = this.reports.slice().sort((a, b) => a.slack - b.slack).slice(0, 3).map((r) => r.start).sort((a, b) => a - b);
+    const aim = (now - best[Math.floor(best.length / 2)]) / 1000;
+    const here = this.now(), off = aim - here;
+    // Small corrections glide in; nobody should see the clock move.
+    Object.assign(this, { pos: here + (Math.abs(off) > 0.25 ? off : off * 0.5), at: now, length });
   },
 };
 
-let song = null; // { key, title, artists, album, duration, url, cover, lines, colors }
+let song = null; // { key, title, artists, album, duration, url, cover, lines, look }
 let offset = Number(store.get("offset")) || 0;
 
-/* ---------- Typesetting ---------- */
+/* ---------- Putting it on stage ---------- */
 
-const REST = 84, NARROW = 50, WIDE = 150; // the font's width axis, in %
-const GAP = 0.2; // em between words
-const LEAD = 1.06; // row height in em
-const DROP = 0.12; // extra em under the last row, for letters that hang low
-const stage = $("stage");
-const ruler = document.createElement("div");
-ruler.className = "measure";
-document.body.append(ruler);
-
-// Width of each word, per px of font size, at three stops on the width axis.
-function measure(words) {
-  const stops = [NARROW, REST, WIDE];
-  const spans = words.map((w) => stops.map((s) => {
-    const el = document.createElement("span");
-    el.textContent = w.text;
-    el.style.fontStretch = `${s}%`;
-    return el;
-  }));
-  ruler.replaceChildren(...spans.flat());
-  const sizes = spans.map((set) => set.map((el) => el.getBoundingClientRect().width / 100));
-  ruler.replaceChildren();
-  return sizes;
-}
-
-const widthAt = ([n, r, w], x) => (x < REST ? n + ((r - n) * (x - NARROW)) / (REST - NARROW) : r + ((w - r) * (x - REST)) / (WIDE - REST));
-
-// Break words into `count` rows, as evenly as possible.
-function breakRows(widths, count) {
-  const n = widths.length;
-  const sums = [0];
-  widths.forEach((w, i) => sums.push(sums[i] + w));
-  const cost = Array.from({ length: count + 1 }, () => Array(n + 1).fill(Infinity));
-  const cut = cost.map((r) => r.slice());
-  cost[0][0] = 0;
-  for (let k = 1; k <= count; k++) for (let j = k; j <= n; j++) for (let i = k - 1; i < j; i++) {
-    const c = cost[k - 1][i] + (sums[j] - sums[i]) ** 2;
-    if (c < cost[k][j]) { cost[k][j] = c; cut[k][j] = i; }
-  }
-  const rows = [];
-  for (let k = count, j = n; k > 0; k--) { rows.unshift([cut[k][j], j]); j = cut[k][j]; }
-  return rows;
-}
-
-// Choose the row breaks and sizes that fill the most of the stage.
-function typeset(words, W, H) {
-  const sizes = measure(words);
-  const gaps = words.map((w) => (w.space ? GAP : 0));
-  const widths = sizes.map((s, i) => s[1] + gaps[i]);
-  let best = null;
-  for (let count = 1; count <= Math.min(words.length, 7); count++) {
-    const rows = breakRows(widths, count).map(([a, b]) => {
-      const trail = gaps[b - 1];
-      // A word alone on its row has nobody to push against, so leave it room to stretch.
-      const natural = b - a === 1 ? sizes[a][2] : widths.slice(a, b).reduce((x, y) => x + y, 0) - trail;
-      return { a, b, natural, size: Math.min(W / Math.max(natural, 0.1), H * 0.5) };
-    });
-    // Rows may differ in size, but not so much that one becomes a footnote.
-    const smallest = Math.min(...rows.map((r) => r.size));
-    for (const r of rows) r.size = Math.min(r.size, smallest * 2.4);
-    const height = rows.reduce((h, r) => h + r.size * LEAD, 0) + rows[rows.length - 1].size * DROP;
-    const scale = Math.min(1, H / height);
-    let area = 0;
-    for (const r of rows) { r.size *= scale; area += r.size * r.size * r.natural; }
-    if (!best || area > best.area) best = { rows, area };
-  }
-  return { rows: best.rows, sizes, gaps };
-}
-
-let poster = null; // what's on stage: { key, el, rows, sizes, gaps, words, spans }
-
-function show(key, words, entrance) {
-  if (poster && poster.key === key) return;
-  if (poster) poster.el.remove();
-  const W = stage.clientWidth, H = stage.clientHeight;
-  const set = typeset(words, W, H);
-  const el = document.createElement("p");
-  el.className = `poster${entrance ? " entering" : ""}`;
-  const text = words.map((w) => w.text + (w.space ? " " : "")).join("").trim();
-  el.dir = /[\u0590-\u08ff\ufb1d-\ufefc]/.test(text) ? "rtl" : "ltr";
-  el.setAttribute("aria-label", text);
-  el.setAttribute("role", "img");
-  const spans = [];
-  set.rows.forEach((row, i) => {
-    const r = document.createElement("span");
-    r.className = "row";
-    r.style.cssText = `font-size:${row.size}px;height:${row.size * LEAD}px;--i:${i}`;
-    for (let k = row.a; k < row.b; k++) {
-      const s = document.createElement("span");
-      s.className = "word";
-      s.textContent = words[k].text;
-      if (k < row.b - 1) s.style.marginInlineEnd = `${set.gaps[k]}em`;
-      spans.push(s);
-      r.append(s);
-    }
-    row.el = r;
-    row.limit = W / row.size;
-    el.append(r);
-  });
-  stage.append(el);
-  poster = { key, el, words, spans, ...set };
-}
-
-// Longer notes stretch further. Eases out as it's held, springs back once it's over.
-function swell(word, t) {
-  if (calm.matches || t < word.start) return 0;
-  const held = word.end - word.start;
-  const reach = 0.2 + 0.8 * clamp((held - 0.2) / 1.1, 0, 1);
-  const out = (x) => 1 - (1 - clamp(x, 0, 1)) ** 3;
-  const grown = (at) => out((at - word.start) / Math.max(0.15, held * 0.85));
-  return reach * (t <= word.end ? grown(t) : grown(word.end) * (1 - out((t - word.end) / 0.4)));
-}
-
-// Fill the words up to time t, and let the sung one shove its neighbours aside.
-function paint(t, rise) {
-  const { words, spans, rows, sizes, gaps } = poster;
-  for (const row of rows) {
-    const g = [];
-    for (let i = row.a; i < row.b; i++) {
-      const w = words[i];
-      const p = clamp((t - w.start) / Math.max(0.05, w.end - w.start), 0, 1).toFixed(3);
-      if (spans[i].p !== p) spans[i].style.setProperty("--p", (spans[i].p = p));
-      g.push(swell(w, t));
-    }
-    const axis = (k, squeeze, push) => REST + g[k] * push * (WIDE - REST) - squeeze * (1 - g[k]) * (REST - NARROW);
-    const total = (squeeze, push) => g.reduce((sum, _, k) =>
-      sum + widthAt(sizes[row.a + k], clamp(axis(k, squeeze, push), NARROW, WIDE)) + (k < g.length - 1 ? gaps[row.a + k] : 0), 0);
-    const limit = row.limit + 0.001;
-    let squeeze = 0, push = 1;
-    if (g.some(Boolean) && total(0, 1) > limit) {
-      const solve = (fits) => { let lo = 0, hi = 1; for (let n = 0; n < 12; n++) { const m = (lo + hi) / 2; fits(m) ? (lo = m) : (hi = m); } return lo; };
-      if (total(1, 1) > limit) { squeeze = 1; push = solve((m) => total(1, m) <= limit); }
-      else squeeze = 1 - solve((m) => total(1 - m, 1) <= limit);
-    }
-    for (let k = 0; k < g.length; k++) {
-      const x = `${clamp(axis(k, squeeze, push), NARROW, WIDE).toFixed(1)}%`;
-      const s = spans[row.a + k];
-      if (s.x !== x) s.style.fontStretch = s.x = x;
-    }
-    const lift = rise === 1 ? "" : `scaleY(${rise.toFixed(4)})`;
-    if (row.lift !== lift) row.el.style.transform = row.lift = lift;
-  }
-}
-
-const still = (text) => L.splitWords(text).map((w) => ({ ...w, start: -1e9, end: -1e9 + 1 }));
 const L = window.Lyrics;
+const LEAD = 0.04; // a word reads as "on time" when it has already landed, not when it starts moving
+const show = Show.create($("stage"));
+const nothing = { key: "idle", title: "Play something on Spotify", artists: [], lines: [], duration: 600 };
+let staged = null, stagedCover = null;
 
-function frame() {
+function stageSong(s, img) {
+  staged = s;
+  if (img !== undefined) stagedCover = img;
+  const { ground, hero } = show.load(s, img);
+  document.documentElement.style.setProperty("--ground", ground);
+  document.documentElement.style.setProperty("--ink", hero);
+}
+
+let slow = 0, lastFrame = 0;
+function frame(stamp) {
   requestAnimationFrame(frame);
-  if (!song) {
-    show("idle", still("Play something on Spotify"), true);
-    paint(0, 1);
-    return;
-  }
-  const real = clock.now();
-  const t = real + offset;
-  $("progress").firstElementChild.style.transform = `scaleX(${clock.length ? real / clock.length : 0})`;
+  const took = stamp - lastFrame;
+  lastFrame = stamp;
+  if (took < 200) slow = clamp(slow + (took > 24 ? 1 : -0.5), 0, 60);
+  if (slow === 60) { slow = 0; show.soften(); }
 
-  const cue = song.lines && song.lines.length ? L.cueAt(song.lines, t) : { mode: "over" };
-  const rising = cue.mode === "rise";
-  const next = rising && song.lines[cue.index];
-  if (cue.mode === "over" || (rising && cue.index === 0 && t < 4 && next.start > 7)) {
-    show(`${song.key}/title`, still(song.title), true);
-    paint(0, 1);
-    return;
-  }
-  // During a break the next line lies flat, then stands up as its moment nears.
-  let height = 1;
-  if (rising) {
-    const left = next.start - t, whole = cue.amount < 1 ? left / (1 - cue.amount) : 1;
-    height = calm.matches ? 1 : 0.02 + 0.98 * clamp((whole - left) / Math.max(0.1, whole - 0.9), 0, 1) ** 2.4;
-  }
-  show(`${song.key}/${cue.index}`, song.lines[cue.index].words, !rising);
-  paint(t, height);
+  const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
+  const label = show.paint(real + (song ? offset + LEAD : 0));
+  if (frame.label !== label) $("stage").setAttribute("aria-label", (frame.label = label));
+  $("progress").firstElementChild.style.transform = `scaleX(${song && clock.length ? real / clock.length : 0})`;
 }
 
-let resizing;
-new ResizeObserver(() => {
-  clearTimeout(resizing);
-  resizing = setTimeout(() => { if (poster) { poster.el.remove(); poster = null; } }, 60);
-}).observe(stage);
+/* ---------- Genre, from MusicBrainz ---------- */
 
-/* ---------- Colour, taken from the album cover ---------- */
+const picker = $("mood");
+for (const { id, name } of Show.moods) picker.add(new Option(name, id));
 
-function oklch(r, g, b) {
-  const f = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  r = f(r); g = f(g); b = f(b);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(A, B), ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360];
-}
-
-function paletteFrom(img) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 40;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(img, 0, 0, 40, 40);
-  const { data } = ctx.getImageData(0, 0, 40, 40);
-  const bins = Array.from({ length: 24 }, (_, i) => ({ i, weight: 0, L: 0, C: 0, x: 0, y: 0 }));
-  let light = 0;
-  for (let p = 0; p < data.length; p += 4) {
-    const [l, ch, h] = oklch(data[p], data[p + 1], data[p + 2]);
-    light += l / 1600;
-    if (ch < 0.04) continue;
-    const b = bins[Math.floor(h / 15) % 24];
-    b.weight += ch; b.L += l * ch; b.C += ch * ch;
-    b.x += Math.cos((h * Math.PI) / 180) * ch; b.y += Math.sin((h * Math.PI) / 180) * ch;
+const BRAINZ = "https://musicbrainz.org/ws/2";
+let lastAsk = 0;
+async function brainz(path, params, tries = 5) {
+  // They ask for no more than one request a second.
+  const wait = lastAsk + 1100 - Date.now();
+  lastAsk = Math.max(Date.now(), lastAsk + 1100);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  const res = await fetch(`${BRAINZ}/${path}?${new URLSearchParams({ ...params, fmt: "json" })}`);
+  if (res.status === 404) return null;
+  // "Busy" is a routine answer there, so ask again, a little later each time.
+  if (res.status === 503 && tries > 1) {
+    await new Promise((r) => setTimeout(r, (6 - tries) * 700));
+    return brainz(path, params, tries - 1);
   }
-  const hue = (b) => ((Math.atan2(b.y, b.x) * 180) / Math.PI + 360) % 360;
-  const ranked = bins.slice().sort((a, b) => b.weight - a.weight);
-  const top = ranked[0];
-  const vivid = top.weight > 6;
-  const apart = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 24 - d); };
-  const second = vivid ? ranked.find((b) => b.weight > top.weight * 0.12 && apart(b.i, top.i) >= 4) || top : null;
-  const L0 = vivid ? top.L / top.weight : light;
-  const C0 = vivid ? clamp((top.C / top.weight) * 1.15, 0.07, 0.19) : 0;
-  const h = vivid ? hue(top) : 0, h2 = vivid ? hue(second) : 0, tint = vivid ? 1 : 0;
-  const bright = L0 > 0.58;
-  return {
-    ground: `oklch(${bright ? clamp(L0, 0.76, 0.9) : clamp(L0, 0.28, 0.42)} ${C0} ${h})`,
-    ink: bright ? `oklch(0.24 ${0.09 * tint} ${h2})` : `oklch(0.95 ${0.06 * tint} ${h2})`,
-  };
+  if (!res.ok) throw new Error(`MusicBrainz ${res.status}`);
+  return res.json();
 }
 
-function wear(colors) {
-  const root = document.documentElement.style;
-  root.setProperty("--ground", colors.ground);
-  root.setProperty("--ink", colors.ink);
+const tagsOf = (artist) => (artist ? [...(artist.genres || []), ...(artist.tags || [])].filter((t) => t.count > 0) : []);
+
+async function findMood(artist) {
+  // The artist's Spotify page is an exact match; the name is a decent guess.
+  if (artist.id) {
+    const page = await brainz("url", { resource: `https://open.spotify.com/artist/${artist.id}`, inc: "artist-rels" });
+    const match = page && (page.relations || []).find((r) => r.artist);
+    if (match) {
+      const mood = Genre.moodFrom(tagsOf(await brainz(`artist/${match.artist.id}`, { inc: "genres+tags" })));
+      if (mood) return mood;
+    }
+  }
+  const found = await brainz("artist", { query: `artist:"${artist.name.replace(/["\\]/g, " ")}"`, limit: 3 });
+  const same = ((found && found.artists) || []).find((x) => x.score >= 95 && x.name.toLowerCase() === artist.name.toLowerCase());
+  return Genre.moodFrom(tagsOf(same));
+}
+
+async function matchMood(s) {
+  const key = `genre.${s.artistKey}`;
+  let mood = store.get(key);
+  if (mood === null && s.artist) {
+    try { store.set(key, (mood = (await findMood(s.artist)) || "")); } catch { mood = ""; }
+  }
+  if (song !== s) return;
+  s.matched = mood || null;
+  applyMood(s);
+}
+
+// What the listener chose for this artist wins over what the genre suggests.
+function applyMood(s) {
+  const chosen = store.get(`mood.${s.artistKey}`) || "";
+  const mood = chosen || s.matched || "pop";
+  picker.options[0].textContent = s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
+  picker.value = chosen;
+  if (mood === s.mood) return;
+  s.mood = mood;
+  stageSong(s);
+}
+
+function remix() {
+  const s = song || nothing;
+  s.look = (s.look || 0) + 1;
+  if (song && !song.demo) store.set(`look.${s.key}`, s.look);
+  stageSong(s);
 }
 
 function loadCover(s) {
@@ -273,7 +149,7 @@ function loadCover(s) {
     if (song !== s) return;
     $("cover").src = s.cover;
     $("cover").hidden = false;
-    try { wear(paletteFrom(img)); } catch {}
+    try { stageSong(s, img); } catch { stageSong(s, null); }
   };
   img.src = s.cover;
 }
@@ -288,7 +164,8 @@ function setSong(s) {
   $("artist").textContent = s ? s.artists.join(", ") : "";
   if (s && s.url) $("title").href = s.url; else $("title").removeAttribute("href");
   document.title = s && !s.demo ? `${s.title} by ${s.artists[0] || "unknown"}` : "Big lyrics";
-  if (s) loadCover(s); else { $("cover").hidden = true; $("progress").firstElementChild.style.transform = "scaleX(0)"; }
+  stageSong(s || nothing, null);
+  if (s) { applyMood(s); loadCover(s); } else $("cover").hidden = true;
 }
 
 function setOffset(v) {
@@ -329,10 +206,9 @@ async function findLyrics(track) {
     // Look for a better-timed version, or the same song filed under a plainer title.
     const found = await lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }).catch((e) => {
       if (!exact) throw e;
-      return null;
+      return [];
     });
-    const other = L.pickBest(found || [], track);
-    if (other && (!exact || other.hasWordSync || (!exact.syncedLyrics && other.syncedLyrics))) best = other;
+    best = L.pickBest([exact, ...(found || [])], track) || exact;
   }
   if (!best) return { lines: [], note: "No lyrics found for this one" };
   if (best.instrumental) return { lines: [], note: "Instrumental" };
@@ -347,6 +223,7 @@ async function fetchLyrics(s, tries = 0) {
     if (song !== s) return;
     const { lines, note } = shelf.get(s.key);
     s.lines = lines;
+    if (lines.length) stageSong(s);
     say(note);
   } catch {
     if (song !== s) return;
@@ -401,7 +278,7 @@ async function spotify(path, retried) {
 
 let polling, connected = false;
 
-function hear(state, at) {
+function hear(state, sent, got) {
   const item = state && state.item;
   if (!item || state.currently_playing_type !== "track") {
     setSong(null);
@@ -414,16 +291,19 @@ function hear(state, at) {
   const duration = item.duration_ms / 1000;
   const key = item.uri || `${item.name}/${artists}/${duration}`;
   const fresh = !song || song.key !== key;
-  clock.sync((state.progress_ms || 0) / 1000, at, state.is_playing, duration, fresh);
+  clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, duration, fresh);
   if (!fresh) return;
   const images = (item.album && item.album.images) || [];
   setSong({
     key, title: item.name, artists, album: (item.album && item.album.name) || "", duration,
+    look: Number(store.get(`look.${key}`)) || 0,
+    artist: artists[0] ? { id: item.artists[0].id, name: artists[0] } : null,
+    artistKey: (item.artists && item.artists[0] && item.artists[0].id) || artists[0] || "nobody",
     url: item.external_urls && item.external_urls.spotify,
     cover: (images[1] || images[0] || {}).url, lines: null,
   });
-  if (!images.length) wear(PLAIN);
   fetchLyrics(song);
+  matchMood(song);
 }
 
 async function poll() {
@@ -433,12 +313,13 @@ async function poll() {
   try {
     const sent = performance.now();
     const res = await spotify("me/player/currently-playing");
+    const got = performance.now();
     if (!connected) return;
     if (res.status === 200) {
       const state = await res.json();
-      // The position was read about halfway through the round trip.
-      hear(state, (sent + performance.now()) / 2);
-      if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.4, 0.8, 3);
+      hear(state, sent, got);
+      // Check in quickly at the start of a song to pin the timing down, then settle.
+      if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 3 ? 1.2 : 3);
     } else if (res.status === 204) {
       hear(null);
     } else if (res.status === 429) {
@@ -458,6 +339,7 @@ async function poll() {
 
 function connect() {
   connected = true;
+  document.body.classList.add("connected");
   $("connect").hidden = true;
   $("disconnect").hidden = false;
   setSong(null);
@@ -467,6 +349,7 @@ function connect() {
 
 function disconnect(note = "") {
   connected = false;
+  document.body.classList.remove("connected", "idle");
   clearTimeout(polling);
   for (const k of ["access", "refresh", "expires"]) store.set(k, null);
   $("connect").hidden = false;
@@ -476,19 +359,19 @@ function disconnect(note = "") {
 
 /* ---------- The demo: what you see before connecting ---------- */
 
-const PLAIN = { ground: "#ffc629", ink: "#3a0a4a" };
-
 function playDemo(note) {
   const script = [
-    [0.6, "Press:.35 connect:.9"],
-    [2.6, "and:.2 I'll:.25 sing:.5 along:1.1"],
-    [5.2, "Every:.3 word:.35 lands:.4 on:.2 time:.7"],
-    [7.8, "and:.2 the:.15 long:.5 ones:.4 stretch:2.4"],
-    [12, "Short:.2 ones:.2 don't:.25"],
-    [18.5, "That:.25 was:.2 a:.12 guitar:.5 solo:1"],
-    [21.2, "You:.2 had:.2 to:.15 be:.25 there:.9"],
-    [23.6, "No:.35 sound,:.6 just:.25 me:.4 and:.2 one:.25 enormous:.95 font:.8"],
-    [28, "So:.4 play:.4 me:.2 something:.6 real:1.8"],
+    [0.7, "Press:.3 connect:.9"],
+    [2.4, "and:.15 watch:.3 the:.12 words:.35 misbehave:1"],
+    [4.7, "They:.2 run:.35 they:.2 turn:.35 they:.2 climb:.4 the:.15 walls:.8"],
+    [7.6, "No:.3 no:.3 no:.3 standing:.35 still:.6"],
+    [9.8, "Hold:.4 a:.2 note:2.5"],
+    [13.3, "(and:.3 whisper:.6 the:.3 small:.5 ones):.8"],
+    [16.3, "Fast:.2 ones:.2 land:.2 like:.18 this:.2 and:.14 this:.2 and:.14 THIS!:.5"],
+    [18.7, "Then:.3 everything:.5 goes:.35 round:.4 and:.2 round:.4 again:.9"],
+    [27.2, "That:.2 was:.2 a:.1 guitar:.4 solo:1"],
+    [29.5, "You:.2 had:.15 to:.15 be:.2 there:.8"],
+    [31.4, "Now:.4 play:.4 me:.25 something:.6 real:1.9"],
   ];
   const lines = script.map(([start, text]) => {
     let t = start;
@@ -500,9 +383,8 @@ function playDemo(note) {
     });
     return { text: words.map((w) => w.text).join(" "), start, end: t, words };
   });
-  Object.assign(clock, { pos: 0, at: performance.now(), playing: true, length: 34, loop: true });
-  wear(PLAIN);
-  setSong({ key: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines });
+  Object.assign(clock, { pos: 0, at: performance.now(), playing: true, length: 36, loop: true, reports: [] });
+  setSong({ key: "demo", artistKey: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines, duration: 36, look: 1 });
   say(note);
 }
 
@@ -538,11 +420,19 @@ $("setup-form").onsubmit = (e) => {
 $("disconnect").onclick = () => disconnect();
 $("earlier").onclick = () => setOffset(offset + 0.1);
 $("later").onclick = () => setOffset(offset - 0.1);
+$("remix").onclick = remix;
+picker.onchange = () => {
+  if (!song) return;
+  store.set(`mood.${song.artistKey}`, picker.value || null);
+  applyMood(song);
+  picker.blur();
+};
 $("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 
 addEventListener("keydown", (e) => {
-  if ($("setup").open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($("setup").open || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "f" || e.key === "F") $("full").click();
+  if (e.key === "r" || e.key === "R") remix();
   if (e.key === "[") $("later").click();
   if (e.key === "]") $("earlier").click();
 });
@@ -565,7 +455,15 @@ async function start() {
   // Spotify refuses "localhost" as a redirect address, but accepts the same machine by number.
   if (location.hostname === "localhost") return location.replace(location.href.replace("//localhost", "//127.0.0.1"));
   setOffset(offset);
-  await Promise.race([document.fonts.load('800 100px "Anybody"'), new Promise((r) => setTimeout(r, 2000))]).catch(() => {});
+  const fit = () => {
+    // The strip floats over the show once connected; before that, the show makes room for it.
+    show.reserve(document.body.classList.contains("connected") ? 0 : $("bar").offsetHeight);
+    show.resize();
+  };
+  addEventListener("resize", fit);
+  calm.addEventListener("change", () => show.setCalm(calm.matches));
+  show.setCalm(calm.matches);
+  new MutationObserver(fit).observe(document.body, { attributeFilter: ["class"] });
 
   const back = new URLSearchParams(location.search);
   let note = "";
@@ -584,6 +482,7 @@ async function start() {
   }
   if (store.get("refresh") && !note) { connect(); stayAwake(); } else playDemo(note);
   stir();
-  frame();
+  fit();
+  requestAnimationFrame(frame);
 }
 start();
