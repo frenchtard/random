@@ -189,7 +189,7 @@
   //   hits    how words arrive          knock   how hard they shake the frame
   //   ways    which colourways          odds    how likely each kind of scene is
   //   wipes   how scenes change         soft    seconds one scene takes to melt into the next
-  //   lift    what appears behind a chorus
+  //   lift    what appears behind a chorus    gusto   how much words act out their meaning (1 unless given)
   const MOODS = {
     pop: {
       name: "Pop",
@@ -199,7 +199,7 @@
     },
     haze: {
       name: "Dreamy", casts: [{ loud: ["garamond", "jost"], voice: "garamond", odd: "italiana" }, { loud: ["italiana", "jost"], voice: "jost", odd: "garamond" }],
-      hits: ["drift"], knock: 0, shout: 0, gusto: 0.6, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
+      hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
       only: { bloom: 3, tide: 2 }, titles: ["bloom", "tide"], rest: "lull",
     },
     heavy: {
@@ -743,7 +743,7 @@
           for (let k = -2, x; (x = W / 2 + k * step + roam - Math.ceil(W / step / 2) * step) < W * 1.3 + w; k++) {
             if (x < -W * 0.3 - w) continue;
             g.save(); g.translate(x, y + h / 2);
-            overprint(g, env, cut, w * hit, ink * hit, 1e9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
+            overprint(g, env, cut, w * hit, ink * hit, t + 0.9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
             g.restore();
           }
         }
@@ -1264,7 +1264,7 @@
   function direct(song, seed, calm, mood, tall) {
     const roll = dice(seed);
     const shots = [];
-    const lines = (song.lines || []).map((l) => (calm || !l.words.length ? l : { ...l, words: window.Sense.castWords(l.words, mood.gusto) }));
+    const lines = (song.lines || []).map((l) => (calm || mood.gusto === 0 || !l.words.length ? l : { ...l, words: window.Sense.castWords(l.words, mood.gusto) }));
     const chorus = findChorus(lines), lastChorus = chorus.lastIndexOf(true);
     const title = (from, until) => {
       // Songs with nothing to sing along to still get a title that won't sit still.
