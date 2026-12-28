@@ -70,6 +70,7 @@ body {
 #progress { position: absolute; inset: 0 0 auto; height: 3px; background: var(--ghost); }
 #progress i { display: block; height: 100%; background: var(--ink); transform-origin: 0 0; transform: scaleX(0); }
 
+body:not(.connected) #nudge { display: none; }
 body.idle { cursor: none; }
 body.idle #bar:not(:focus-within) { translate: 0 100%; }
 
@@ -79,6 +80,11 @@ button {
   background: none; border: 2px solid transparent;
 }
 #nudge button { width: 40px; padding: 0; font-size: 28px; line-height: 1; }
+select {
+  font: inherit; color: var(--ink); background: var(--ground); cursor: pointer;
+  height: 40px; max-width: 15em; padding: 0 6px; border: 2px solid transparent; text-overflow: ellipsis;
+}
+select:hover { border-color: var(--ink); }
 button:hover { border-color: var(--ink); }
 button.primary { background: var(--ink); color: var(--ground); font-weight: 700; }
 button.primary:hover { background: var(--quiet); }
@@ -116,7 +122,8 @@ dialog :focus-visible { outline-color: var(--ground); }
   #controls { order: 4; width: 100%; }
   #connect, #disconnect { margin-left: auto; }
   #full { display: none; }
-  #controls { gap: 0; }
+  #controls { gap: 0; flex-wrap: wrap; }
+  #mood { max-width: 7.4em; }
   #controls button { padding: 0 9px; }
   #controls #nudge button { padding: 0; width: 36px; }
   #nudge output { min-width: 3.6em; }

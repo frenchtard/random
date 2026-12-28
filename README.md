@@ -1,6 +1,8 @@
 # Big lyrics
 
-Shows the lyrics of whatever you're playing on Spotify, in time with the music, filling the screen. Words fill in as they're sung, and stretch the longer they're held. Colours come from the album cover.
+Kinetic typography for whatever you're playing on Spotify. Every line of the song becomes its own full-screen scene, and each word lands as it's sung. The colours come from the album cover, and the style follows the genre: shoegaze blooms and dissolves, metal tears the screen, folk writes itself on a page.
+
+It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still.
 
 ## Run it
 
@@ -21,7 +23,14 @@ Your sign-in stays in your browser. The page can only read what's currently play
 | Key | Does |
 | --- | --- |
 | `F` | Full screen |
+| `R` | Remix: give this song a different look |
 | `[` `]` | Show lyrics later or earlier, by 0.1 s (handy for Bluetooth delay) |
+
+## Styles
+
+Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy and Quiet. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another from the menu and it's remembered for that artist.
+
+To change how a style behaves, edit `MOODS` in `show.js`. To change which genres lead to it, edit `MOODS` in `genre.js`.
 
 ## Where the lyrics come from
 

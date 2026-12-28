@@ -71,6 +71,63 @@ function frame(stamp) {
   $("progress").firstElementChild.style.transform = `scaleX(${song && clock.length ? real / clock.length : 0})`;
 }
 
+/* ---------- Genre, from MusicBrainz ---------- */
+
+const picker = $("mood");
+for (const { id, name } of Show.moods) picker.add(new Option(name, id));
+
+const BRAINZ = "https://musicbrainz.org/ws/2";
+let lastAsk = 0;
+async function brainz(path, params) {
+  // They ask for no more than one request a second.
+  const wait = lastAsk + 1100 - Date.now();
+  lastAsk = Math.max(Date.now(), lastAsk + 1100);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  const res = await fetch(`${BRAINZ}/${path}?${new URLSearchParams({ ...params, fmt: "json" })}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`MusicBrainz ${res.status}`);
+  return res.json();
+}
+
+const tagsOf = (artist) => (artist ? [...(artist.genres || []), ...(artist.tags || [])].filter((t) => t.count > 0) : []);
+
+async function findMood(artist) {
+  // The artist's Spotify page is an exact match; the name is a decent guess.
+  if (artist.id) {
+    const page = await brainz("url", { resource: `https://open.spotify.com/artist/${artist.id}`, inc: "artist-rels" });
+    const match = page && (page.relations || []).find((r) => r.artist);
+    if (match) {
+      const mood = Genre.moodFrom(tagsOf(await brainz(`artist/${match.artist.id}`, { inc: "genres+tags" })));
+      if (mood) return mood;
+    }
+  }
+  const found = await brainz("artist", { query: `artist:"${artist.name.replace(/["\\]/g, " ")}"`, limit: 3 });
+  const same = ((found && found.artists) || []).find((x) => x.score >= 95 && x.name.toLowerCase() === artist.name.toLowerCase());
+  return Genre.moodFrom(tagsOf(same));
+}
+
+async function matchMood(s) {
+  const key = `genre.${s.artistKey}`;
+  let mood = store.get(key);
+  if (mood === null && s.artist) {
+    try { store.set(key, (mood = (await findMood(s.artist)) || "")); } catch { mood = ""; }
+  }
+  if (song !== s) return;
+  s.matched = mood || null;
+  applyMood(s);
+}
+
+// What the listener chose for this artist wins over what the genre suggests.
+function applyMood(s) {
+  const chosen = store.get(`mood.${s.artistKey}`) || "";
+  const mood = chosen || s.matched || "pop";
+  picker.options[0].textContent = s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
+  picker.value = chosen;
+  if (mood === s.mood) return;
+  s.mood = mood;
+  stageSong(s);
+}
+
 function remix() {
   const s = song || nothing;
   s.look = (s.look || 0) + 1;
@@ -103,7 +160,7 @@ function setSong(s) {
   if (s && s.url) $("title").href = s.url; else $("title").removeAttribute("href");
   document.title = s && !s.demo ? `${s.title} by ${s.artists[0] || "unknown"}` : "Big lyrics";
   stageSong(s || nothing, null);
-  if (s) loadCover(s); else $("cover").hidden = true;
+  if (s) { applyMood(s); loadCover(s); } else $("cover").hidden = true;
 }
 
 function setOffset(v) {
@@ -235,10 +292,13 @@ function hear(state, sent, got) {
   setSong({
     key, title: item.name, artists, album: (item.album && item.album.name) || "", duration,
     look: Number(store.get(`look.${key}`)) || 0,
+    artist: artists[0] ? { id: item.artists[0].id, name: artists[0] } : null,
+    artistKey: (item.artists && item.artists[0] && item.artists[0].id) || artists[0] || "nobody",
     url: item.external_urls && item.external_urls.spotify,
     cover: (images[1] || images[0] || {}).url, lines: null,
   });
   fetchLyrics(song);
+  matchMood(song);
 }
 
 async function poll() {
@@ -319,7 +379,7 @@ function playDemo(note) {
     return { text: words.map((w) => w.text).join(" "), start, end: t, words };
   });
   Object.assign(clock, { pos: 0, at: performance.now(), playing: true, length: 36, loop: true, reports: [] });
-  setSong({ key: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines, duration: 36, look: 1 });
+  setSong({ key: "demo", artistKey: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines, duration: 36, look: 1 });
   say(note);
 }
 
@@ -356,10 +416,16 @@ $("disconnect").onclick = () => disconnect();
 $("earlier").onclick = () => setOffset(offset + 0.1);
 $("later").onclick = () => setOffset(offset - 0.1);
 $("remix").onclick = remix;
+picker.onchange = () => {
+  if (!song) return;
+  store.set(`mood.${song.artistKey}`, picker.value || null);
+  applyMood(song);
+  picker.blur();
+};
 $("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 
 addEventListener("keydown", (e) => {
-  if ($("setup").open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($("setup").open || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "f" || e.key === "F") $("full").click();
   if (e.key === "r" || e.key === "R") remix();
   if (e.key === "[") $("later").click();
