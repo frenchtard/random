@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Big lyrics</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffc629'/%3E%3Cpath d='M2 13V9h12v4zM2 7V3h5v4z' fill='%233a0a4a'/%3E%3C/svg%3E">
+<link rel="preload" href="vendor/anybody-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage" aria-label="Lyrics"></main>
+
+<footer id="bar">
+  <img id="cover" alt="" hidden>
+  <div id="song">
+    <a id="title" target="_blank" rel="noopener"></a>
+    <span id="artist"></span>
+  </div>
+  <p id="status" role="status"></p>
+  <div id="controls">
+    <div id="nudge" role="group" aria-label="Lyric timing">
+      <button id="later" type="button" title="Show lyrics later ( [ )" aria-label="Show lyrics later">&minus;</button>
+      <output id="offset"></output>
+      <button id="earlier" type="button" title="Show lyrics earlier ( ] )" aria-label="Show lyrics earlier">+</button>
+    </div>
+    <button id="full" type="button" title="Full screen ( F )">Full screen</button>
+    <button id="disconnect" type="button" hidden>Disconnect</button>
+    <button id="connect" class="primary" type="button">Connect Spotify</button>
+  </div>
+  <div id="progress"><i></i></div>
+</footer>
+
+<dialog id="setup" aria-labelledby="setup-title">
+  <form id="setup-form" novalidate>
+    <h1 id="setup-title">Connect Spotify</h1>
+    <p>Spotify wants every personal app to have its own ID. You make it once, and you need Premium to do it.</p>
+    <ol>
+      <li>
+        <p>In the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify developer dashboard</a>, create an app. Any name will do. Choose Web API when it asks what you'll use.</p>
+      </li>
+      <li>
+        <p>Add this redirect URI, exactly as written:</p>
+        <div class="field"><code id="redirect"></code><button id="copy" type="button">Copy</button></div>
+      </li>
+      <li>
+        <label for="client-id">Copy the app's client ID and paste it here:</label>
+        <div class="field"><input id="client-id" autocomplete="off" spellcheck="false" aria-describedby="client-error"></div>
+        <p id="client-error" role="alert"></p>
+      </li>
+    </ol>
+    <p>This page only asks to see what's playing. It can't touch your library or your playback.</p>
+    <div class="actions">
+      <button id="cancel" type="button">Cancel</button>
+      <button class="primary" type="submit">Connect Spotify</button>
+    </div>
+  </form>
+  <div id="needs-server" hidden>
+    <h1>Start the local server first</h1>
+    <p>Spotify can't send you back to a file on disk. In this folder, run:</p>
+    <div class="field"><code>python3 -m http.server 8888 --bind 127.0.0.1</code></div>
+    <p>Then open <a href="http://127.0.0.1:8888/">http://127.0.0.1:8888/</a></p>
+    <div class="actions"><button id="close-server" type="button">Close</button></div>
+  </div>
+</dialog>
+
+<script src="vendor/js-yaml.min.js"></script>
+<script src="lyrics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
