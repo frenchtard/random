@@ -17,6 +17,7 @@ const CORE = [
   "show.js",
   "songs/godzilla.js",
   "songs/louise.js",
+  "songs/fever.js",
   "style.css",
   "manifest.webmanifest",
 ];
