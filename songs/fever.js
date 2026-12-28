@@ -1,9 +1,10 @@
 // "FEVER" by Buckshot and fakemink, filmed on a thermal camera. Scenes paint warmth, not colour:
 // a small grey picture where white is hot, which is blurred and then looked up in a palette.
+// The things in it are photographs, read as temperature.
 // People are only ever a shape and a temperature. Words land white-hot and cool while you watch, and leave some of it on the next shot.
 Show.tailor((kit) => {
   "use strict";
-  const { clamp, lerp, out, inOut, back, TAU, dice, fit, setType, draw, joltAt, beats, stack } = kit;
+  const { plate, place, clamp, lerp, out, inOut, back, TAU, dice, fit, setType, draw, joltAt, beats, stack } = kit;
 
   const [ICE, IRON, ROSE, RAINBOW, NEGATIVE] = [0, 1, 2, 3, 4];
   const RAMPS = [
@@ -26,7 +27,7 @@ Show.tailor((kit) => {
 
   /* ---------- The camera ---------- */
 
-  const PIXELS = 40000, OVER = 0.05, UNDER = 0.16; // it sees a little past the edges, since the picture shakes
+  const PIXELS = 60000, OVER = 0.05, UNDER = 0.16; // it sees a little past the edges, since the picture shakes
   let sensor = null, c = null, frame = null, heat = null, spare = null, noise = null;
   function aim(W, H) {
     if (!sensor) { sensor = document.createElement("canvas"); c = sensor.getContext("2d", { willReadFrequently: true }); }
@@ -118,36 +119,16 @@ Show.tailor((kit) => {
   function oval(c, x, y, rx, ry, v, turn = 0) { c.fillStyle = warm(v); c.beginPath(); c.ellipse(x, y, rx, ry, turn, 0, TAU); c.fill(); }
   function limb(c, points, width, v) { c.strokeStyle = warm(v); c.lineWidth = width; c.lineCap = c.lineJoin = "round"; c.beginPath(); points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
 
-  // Somebody with their hood up. There's nobody in there to see, only how warm they are. `s` is half the height of the hood.
-  function hood(c, x, y, s, { tilt = 0, inside = 0.05, cloth = 0.34, heat: h = 1 } = {}) {
-    c.save(); c.translate(x, y); c.scale(s, s);
-    c.fillStyle = warm(cloth * h); c.beginPath(); c.moveTo(-2.3, 3.6); c.quadraticCurveTo(-2.15, 1.55, -0.85, 1.05); c.lineTo(0.85, 1.05); c.quadraticCurveTo(2.15, 1.55, 2.3, 3.6); c.fill();
-    c.rotate(tilt);
-    c.fillStyle = warm(cloth * 1.25 * h); c.beginPath(); c.moveTo(0, -1.3); c.bezierCurveTo(0.95, -1.28, 1.2, -0.4, 1.08, 0.35); c.bezierCurveTo(1.02, 0.95, 0.5, 1.32, 0, 1.36); c.bezierCurveTo(-0.5, 1.32, -1.02, 0.95, -1.08, 0.35); c.bezierCurveTo(-1.2, -0.4, -0.95, -1.28, 0, -1.3); c.fill();
-    const gap = () => { c.beginPath(); c.moveTo(0, -0.88); c.bezierCurveTo(0.66, -0.86, 0.8, -0.2, 0.72, 0.3); c.bezierCurveTo(0.64, 0.74, 0.3, 0.96, 0, 0.98); c.bezierCurveTo(-0.3, 0.96, -0.64, 0.74, -0.72, 0.3); c.bezierCurveTo(-0.8, -0.2, -0.66, -0.86, 0, -0.88); };
-    gap(); c.fillStyle = warm(inside); c.fill(); if (inside > 0.3) glow(c, 0, 0.05, 1.5, inside * 0.45);
-    for (const k of [-1, 1]) limb(c, [[k * 0.2, 1.3], [k * 0.26, 2]], 0.05, cloth * 1.9 * h);
-    c.restore();
-  }
-
-  // Somebody standing, `s` tall, with their feet at `y`.
-  function body(c, x, y, s, { step = 0, stride = 0.13, heat: h = 1, turn = 0, reach = 0 } = {}) {
-    c.save(); c.translate(x, y); c.scale(s, s); c.translate(0, -0.5); c.rotate(turn); c.translate(0, 0.5);
-    for (const k of [-1, 1]) { const a = Math.sin(step + (k > 0 ? Math.PI : 0)), up = Math.max(0, Math.cos(step + (k > 0 ? Math.PI : 0))) * 0.05; limb(c, [[k * 0.045, -0.5], [k * 0.05 + a * stride * 0.5, -0.27 - up], [k * 0.055 + a * stride, -0.03 - up]], 0.085, 0.55 * h); oval(c, k * 0.055 + a * stride + 0.02, -0.015 - up, 0.05, 0.022, 0.25 * h); }
-    limb(c, [[0, -0.76], [0, -0.52]], 0.2, 0.48 * h); limb(c, [[-0.075, -0.78], [0.075, -0.78]], 0.1, 0.5 * h); glow(c, 0, -0.68, 0.13, 0.35 * h);
-    for (const k of [-1, 1]) { const a = Math.sin(step + (k > 0 ? 0 : Math.PI)) * 0.1, hy = lerp(-0.45, -1.02, reach), hx = k * lerp(0.15, 0.2, reach) + a * (1 - reach); limb(c, [[k * 0.12, -0.77], [k * 0.17 + a * 0.4, lerp(-0.61, -0.86, reach)], [hx, hy]], 0.062, 0.52 * h); oval(c, hx, hy, 0.034, 0.04, 0.92 * h); }
-    limb(c, [[0, -0.86], [0, -0.8]], 0.07, 0.88 * h); oval(c, 0, -0.925, 0.062, 0.078, 0.9 * h); oval(c, 0, -0.965, 0.066, 0.045, 0.32 * h);
-    c.restore();
-  }
-
-  // The print a warm hand leaves on something cold.
-  function hand(c, x, y, s, turn, v) {
+  // A photograph as heat: its darkest parts at `lo`, its lightest at `hi`.
+  const grey = (v) => { const n = Math.round(clamp(v) * 255).toString(16).padStart(2, "0"); return `#${n}${n}${n}`; };
+  function shoot(c, name, lo, hi, x, y, { v = 1, contrast = 1.3, lift = 0, ...where }) {
     if (v < 0.02) return;
-    c.save(); c.globalCompositeOperation = "lighter"; c.translate(x, y); c.rotate(turn); c.scale(s, s);
-    oval(c, 0, 0.1, 0.36, 0.38, v * 0.8); limb(c, [[-0.34, 0.15], [-0.62, -0.14]], 0.17, v * 0.7);
-    [[-0.27, -0.27, -0.36, -0.78], [-0.09, -0.32, -0.11, -0.98], [0.1, -0.31, 0.13, -0.93], [0.28, -0.22, 0.37, -0.68]].forEach(([a, b, d, e]) => { limb(c, [[a, b], [d, e]], 0.15, v * 0.62); oval(c, d, e, 0.085, 0.1, v * 0.35); });
-    c.restore();
+    c.save(); c.globalAlpha *= v; place(c, plate(name, [grey(lo), grey(hi)], { contrast, lift }), x, y, where); c.restore();
   }
+  // Somebody, head and shoulders. There's nothing to see but how warm they are.
+  function someone(c, x, y, h, v, { heart = 0.3, turn = 0 } = {}) { const n = Math.round(v * 20) / 20; shoot(c, "figure", n, n, x, y, { h, turn, ax: 0.54, ay: 0.42 }); glow(c, x, y - h * 0.16, h * 0.34, heart * v); }
+  // The print a warm hand leaves on something cold.
+  function hand(c, x, y, s, turn, v) { c.save(); c.globalCompositeOperation = "lighter"; shoot(c, "palm", 0.25, 1, x, y, { v: clamp(v), h: s * 2.1, turn: turn - Math.PI / 2, lift: 0.2 }); c.restore(); }
 
   /* ---------- Scenes ---------- */
 
@@ -157,52 +138,39 @@ Show.tailor((kit) => {
     const f = fit(setType(words, cast.loud[0], true), W * 0.88, H * (tall ? 0.34 : 0.62), 1.6), y = H * (tall ? 0.42 : 0.52), pace = Math.min(long * 0.42, 3.4), left = W / 2 - f.w / 2;
     return film(env, shot, (c, t, age) => {
       const p = clamp((age - 0.5) / pace), come = inOut((age - pace - 1) / Math.max(1, long - pace - 1.2));
-      if (come > 0) hood(c, W / 2, H * lerp(1.3, 0.5, come), Math.min(H * 0.32, W * 0.4), { heat: come, inside: 0.02, tilt: Math.sin(age * 0.8) * 0.05 });
+      if (come > 0) someone(c, W / 2, H * lerp(1.5, 0.56, come), Math.min(H * 1.05, W * 1.1), 0.42 * come);
       c.save(); c.globalCompositeOperation = "lighter"; c.beginPath(); c.rect(0, 0, left + f.w * p, H); c.clip(); c.translate(W / 2, y);
       const old = clamp((age - pace - 0.5) / Math.max(1, long - pace)); c.fillStyle = warm(lerp(0.86, 0.3, old)); draw(c, f.cut, f.w, f.h, 1e9); c.restore();
-      if (p > 0 && p < 1) { const tipY = y + Math.sin(age * 13) * f.h * 0.36; glow(c, left + f.w * p, tipY, H * 0.13, 1); hand(c, left + f.w * p + H * 0.1, tipY + H * 0.24, H * 0.22, -0.35, 0.8); }
+      if (p > 0 && p < 1) { const tipY = y + Math.sin(age * 13) * f.h * 0.36; glow(c, left + f.w * p, tipY, H * 0.13, 1); }
     }, { ambient: 0.07 });
   }
 
-  // An empty hood, cold until they say otherwise. Then it fills, and spreads to everything else.
+  // Somebody, stone cold until they say otherwise. Then the heat spreads to everything else.
   function coldhot(env, words, { shot }) {
-    const p = share(env, shot, words, { over: shot.over }), hot = words.find((w) => /^\W*hot\b/i.test(w.text)), at = hot ? hot.start : words[0].start, s = p.s * (shot.over ? 0.72 : 0.56), far = Math.hypot(env.W, env.H) * 1.1;
+    const p = share(env, shot, words, { over: shot.over }), hot = words.find((w) => /^\W*hot\b/i.test(w.text)), at = hot ? hot.start : words[0].start, h = p.s * 2.5, far = Math.hypot(env.W, env.H) * 1.1;
     return film(env, shot, (c, t, age) => {
-      const on = clamp((t - at) / 0.3), y = p.y - s * (shot.over ? 0.15 : 0.35);
-      hood(c, p.x, y, s, { tilt: Math.sin(age * 1.7) * 0.07, inside: lerp(0.03, shot.over ? 0.62 : 0.95, on) * (1 + 0.1 * joltAt(words, t)), cloth: lerp(0.3, 0.4, on) });
-      if (on) glow(c, p.x, y, s * 2.6, 0.3 * on);
-      else for (let i = 0; i < 3; i++) { const q = (age * 0.7 + i / 3) % 1; glow(c, p.x + s * q * 1.1, y + s * (0.6 - q * 0.5), s * (0.2 + q * 0.5), 0.22 * (1 - q)); } // you can see their breath
-    }, { flood: (t) => (t < at ? null : { way: shot.hot, at, x: p.x, y: p.y + s * 0.6, r: far * out((t - at) / 0.42) }) });
+      const on = clamp((t - at) / 0.3); glow(c, p.x, p.y, h * 0.8, 0.34); someone(c, p.x, p.y + p.s * 0.1, h * (1 + 0.03 * on * joltAt(words, t)), lerp(0.02, 0.8, on), { heart: 0.5 * on, turn: Math.sin(age * 1.7) * 0.03 });
+      if (on) glow(c, p.x, p.y, h, 0.3 * on);
+      else for (let i = 0; i < 3; i++) { const q = (age * 0.7 + i / 3) % 1; glow(c, p.x + h * q * 0.4, p.y - h * (0.1 + q * 0.25), h * (0.07 + q * 0.2), 0.3 * (1 - q)); } // you can see their breath
+    }, { flood: (t) => (t < at ? null : { way: shot.hot, at, x: p.x, y: p.y, r: far * out((t - at) / 0.42) }) });
   }
 
-  // Two litres, straight from the fridge, in a warm hand.
+  // Straight from the fridge, so it's the coldest thing for miles.
   function bottle(env, words, { shot }) {
-    const p = share(env, shot, words, { over: shot.over }), s = p.s * 1.02, roll = dice(5), fizz = Array.from({ length: 26 }, () => [roll() * 2 - 1, roll(), 0.4 + roll() * 0.9]);
+    const p = share(env, shot, words, { over: shot.over });
     return film(env, shot, (c, t, age) => {
-      const j = joltAt(words, t); glow(c, p.x, p.y, s * 1.9, 0.42);
-      c.translate(p.x, p.y); c.rotate(Math.sin(age * 2.2) * 0.07 + (p.flip ? 0.16 : -0.16) + j * 0.05); c.scale(s, s);
-      limb(c, [[0.62, 1.7], [0.5, 0.42]], 0.42, 0.55);
-      c.fillStyle = warm(0.03); c.beginPath(); c.moveTo(-0.14, -0.94); c.lineTo(0.14, -0.94); c.lineTo(0.16, -0.72); c.bezierCurveTo(0.2, -0.5, 0.42, -0.46, 0.42, -0.2); c.lineTo(0.42, 0.88); c.quadraticCurveTo(0.42, 0.98, 0.3, 0.98); c.lineTo(-0.3, 0.98); c.quadraticCurveTo(-0.42, 0.98, -0.42, 0.88); c.lineTo(-0.42, -0.2); c.bezierCurveTo(-0.42, -0.46, -0.2, -0.5, -0.16, -0.72); c.closePath(); c.fill();
-      c.save(); c.clip(); const top = -0.42 + Math.sin(age * 5) * 0.03; c.fillStyle = warm(0.2); c.fillRect(-0.5, top, 1, 2); c.fillStyle = warm(0.42); c.fillRect(-0.5, -0.02, 1, 0.44);
-      for (const [x, o, v] of fizz) { const q = (o + age * v * 0.6) % 1; oval(c, x * 0.36, lerp(0.95, top, q), 0.022 + 0.02 * v, 0.022 + 0.02 * v, 0.5); } c.restore();
-      c.fillStyle = warm(0.5); c.fillRect(-0.18, -1.04, 0.36, 0.13);
-      for (let i = 0; i < 4; i++) { const y = 0.12 + i * 0.17; limb(c, [[0.56, y + 0.03], [0.1, y - 0.02], [-0.18 + i * 0.03, y]], 0.145, 0.8); oval(c, -0.2 + i * 0.03, y, 0.08, 0.07, 1); }
-    });
+      const j = joltAt(words, t), turn = Math.sin(age * 2.2) * 0.07 + (p.flip ? 0.16 : -0.16) + j * 0.06; glow(c, p.x, p.y, p.s * 2.1, 0.75); shoot(c, "bottle", 0, 0.42, p.x, p.y, { h: p.s * 2.35 * (1 + j * 0.05), turn, contrast: 1.5 });
+      for (let i = 0; i < 5; i++) { const q = (age * 0.35 + i / 5) % 1; glow(c, p.x + Math.sin(i * 7 + age) * p.s * 0.7, p.y + p.s * (1 - q * 0.4), p.s * (0.25 + q * 0.3), 0.18 * (1 - q)); }
+    }, { blur: 1 });
   }
 
-  // Rabbits keep cool through their ears, so on this camera that's nearly all you see.
+  // One rabbit, one hop for every word.
   function bunny(env, words, { shot }) {
-    const p = share(env, shot, words, { over: shot.over }), s = p.s * 0.95, roll = dice(3), fur = Array.from({ length: 150 }, () => [roll() * TAU, 0.85 + roll() * 0.3, roll()]);
+    const p = share(env, shot, words, { over: shot.over });
     return film(env, shot, (c, t, age) => {
-      let hop = 0; for (const w of words) if (t >= w.start) hop = Math.sin(clamp((t - w.start) / 0.22) * Math.PI); const y = p.y + s * 0.1 - hop * s * 0.16;
-      glow(c, p.x, p.y + s * 0.98, s * 0.9, 0.3 * (1 - hop * 0.5), { sy: 0.2 });
-      c.translate(p.x, y); c.scale(s * (1 - hop * 0.04), s * (1 + hop * 0.06));
-      const tuft = (x, yy, rx, ry, v) => { oval(c, x, yy, rx, ry, v); c.lineCap = "round"; c.lineWidth = 0.045; for (const [a, l, q] of fur) { c.strokeStyle = warm(v * (0.7 + q * 0.5)); c.beginPath(); c.moveTo(x + Math.cos(a) * rx * 0.86, yy + Math.sin(a) * ry * 0.86); c.lineTo(x + Math.cos(a) * rx * (l + 0.14), yy + Math.sin(a) * ry * (l + 0.14)); c.stroke(); } };
-      tuft(0, 0.45, 0.56, 0.47, 0.34); tuft(-0.3, 0.86, 0.2, 0.11, 0.42); tuft(0.3, 0.86, 0.2, 0.11, 0.42);
-      for (const k of [-1, 1]) { const flick = k * 0.17 + Math.sin(age * 3 + k) * 0.05 + (k > 0 ? hop * 0.25 : 0); c.save(); c.translate(k * 0.16, -0.4); c.rotate(flick); oval(c, 0, -0.36, 0.13, 0.46, 0.62); oval(c, 0, -0.38, 0.075, 0.38, 1); c.restore(); }
-      tuft(0, -0.18, 0.38, 0.33, 0.44);
-      for (const k of [-1, 1]) oval(c, k * 0.17, -0.22, 0.065, 0.075, 1); oval(c, 0, -0.05, 0.05, 0.035, 0.12); for (const k of [-1, 1]) for (const a of [-0.03, 0.05]) limb(c, [[k * 0.1, -0.03 + a * 0.4], [k * 0.44, -0.04 + a * 1.6]], 0.012, 0.6);
-    });
+      let hop = 0; for (const w of words) if (t >= w.start) hop = Math.sin(clamp((t - w.start) / 0.22) * Math.PI); const s = p.s;
+      glow(c, p.x, p.y + s * 0.95, s, 0.45 * (1 - hop * 0.5), { sy: 0.2 }); shoot(c, "rabbit", 0.12, 0.88, p.x, p.y + s * 1.05 - hop * s * 0.24, { h: s * 2.15 * (1 + hop * 0.05), ay: 1, turn: Math.sin(age * 2) * 0.02 + hop * 0.05, contrast: 1.7, lift: -0.16 });
+    }, { ambient: 0.06, blur: 1 });
   }
 
   // Letters that run. Everything warm is on its way down.
@@ -211,28 +179,25 @@ Show.tailor((kit) => {
     const box = { x: cx - s * 0.62, y: top + s * 0.2, w: s * 1.24, h: tall ? s * 1.25 : H * 0.72 }; shot.rows = stack(env, words, box, { most: tall ? 5 : 4, quickest: 0.34, enters: ENTERS }); shot.rows.size = W * H;
     const roll = dice(9), drips = shot.rows.flatMap((r) => Array.from({ length: 5 }, () => ({ x: r.x + (roll() - 0.5) * r.f.w * 0.94, y: r.y + r.f.h * 0.3, at: r.type.start + 0.05 + roll() * 0.5, v: 0.5 + roll() * 0.7, w: 0.6 + roll() * 0.8 })));
     return film(env, shot, (c, t, age) => {
-      c.save(); c.translate(cx, top); c.scale(s, s); c.rotate(Math.sin(age * 1.4) * 0.015);
-      c.fillStyle = warm(0.3); c.beginPath(); c.moveTo(-0.3, 0); c.quadraticCurveTo(0, 0.24, 0.3, 0); c.lineTo(0.72, 0.08); c.lineTo(1.24, 0.56); c.lineTo(0.96, 0.86); c.lineTo(0.74, 0.68); c.lineTo(0.76, 2.4); c.lineTo(-0.76, 2.4); c.lineTo(-0.74, 0.68); c.lineTo(-0.96, 0.86); c.lineTo(-1.24, 0.56); c.lineTo(-0.72, 0.08); c.closePath(); c.fill(); c.restore();
+      shoot(c, "tee", 0.1, 0.42, cx, H * 0.52, { ...(tall ? { w: W * 1.25 } : { h: H * 1.2 }), turn: Math.sin(age * 1.4) * 0.015 });
       glow(c, cx, top - s * 0.05, s * 0.4, 0.7); glow(c, cx, top + s * 0.8, s * 0.85, 0.16);
       for (const d of drips) { const q = t - d.at; if (q <= 0) continue; const l = H * 0.17 * d.v * (1 - Math.exp(-q * 1.5)) + q * H * 0.035 * d.v, w = s * 0.022 * d.w; limb(c, [[d.x, d.y], [d.x, d.y + l]], w, lerp(0.9, 0.5, clamp(q / 2))); oval(c, d.x, d.y + l, w * 0.95, w * 1.35, 0.98); }
     }, { ambient: 0.06 });
   }
 
-  // Following their car down a road that's been in the sun all day. The roof goes when they say so.
+  // Top down, on a road that's been in the sun all day.
   function drive(env, words, { shot }) {
     const { W, H } = env, tall = !wide(env), sky = tall ? 0.5 : 0.47; shot.rows = stack(env, words, { x: W * 0.06, y: H * (tall ? 0.09 : 0.1), w: W * 0.88, h: H * (tall ? 0.37 : 0.36) }, { most: tall ? 4 : 2, quickest: 0.34, enters: ENTERS }); shot.rows.size = W * H;
-    const off = words.find((w) => /^\W*(keep|off)\b/i.test(w.text)), s = tall ? W * 0.4 : H * 0.36, y0 = H * sky;
+    const y0 = H * sky;
     return film(env, shot, (c, t, age) => {
       const cx = W / 2 + Math.sin(t * 0.9) * W * 0.03, bend = Math.sin(t * 0.5) * W * 0.05;
       glow(c, W / 2 + bend * 2, y0, Math.min(W, H) * 0.42, 0.75, { sy: 0.8 });
       c.fillStyle = warm(0.12); c.fillRect(-W, y0, W * 3, H); c.fillStyle = warm(0.25); c.beginPath(); c.moveTo(W / 2 + bend - W * 0.02, y0); c.lineTo(W / 2 + bend + W * 0.02, y0); c.lineTo(W * (tall ? 1.35 : 0.98), H * 1.15); c.lineTo(W * (tall ? -0.35 : 0.02), H * 1.15); c.fill();
       for (let i = 0; i < 7; i++) { const q = ((i / 7 + t * 0.9) % 1) ** 2.4, q2 = q * 1.25 + 0.012, x = (z) => W / 2 + bend * (1 - z), yy = (z) => lerp(y0, H * 1.15, z), w = W * 0.018; c.fillStyle = warm(0.08); c.beginPath(); c.moveTo(x(q) - w * q, yy(q)); c.lineTo(x(q) + w * q, yy(q)); c.lineTo(x(q2) + w * q2, yy(q2)); c.lineTo(x(q2) - w * q2, yy(q2)); c.fill();
-        for (const k of [-1, 1]) { const px = lerp(W / 2 + bend, W / 2 + k * W * (tall ? 1.1 : 0.62), q); limb(c, [[px, yy(q)], [px, yy(q) - H * 0.55 * q]], W * 0.01 * q + 1, 0.24); glow(c, px - k * W * 0.03 * q, yy(q) - H * 0.55 * q, H * 0.12 * q + 1, 0.8); } }
-      const bob = Math.sin(t * 11) * s * 0.008, open = off ? out((t - off.start) / 0.6) : 0; c.translate(cx, H * (tall ? 0.86 : 0.83) + bob); c.scale(s, s);
-      if (off) for (const k of [-1, 1]) { oval(c, k * 0.24, -0.4, 0.085, 0.11, 0.92); oval(c, k * 0.24, -0.45, 0.095, 0.075, 0.36); limb(c, [[k * 0.24 - 0.08, -0.24], [k * 0.24 + 0.08, -0.24]], 0.13, 0.5); if (open > 0.3) limb(c, [[k * 0.36, -0.26], [k * 0.46, lerp(-0.3, -0.72, inOut((open - 0.3) * 2))]], 0.05, 0.85); }
-      if (open < 1) { c.save(); c.translate(open * 0.7, -open * 1.7); c.rotate(open * 1.6); c.fillStyle = warm(0.44); c.beginPath(); c.moveTo(-0.6, -0.2); c.quadraticCurveTo(-0.46, -0.6, -0.3, -0.62); c.lineTo(0.3, -0.62); c.quadraticCurveTo(0.46, -0.6, 0.6, -0.2); c.fill(); c.fillStyle = warm(0.1); c.fillRect(-0.36, -0.52, 0.72, 0.22); c.restore(); }
-      glow(c, 0, 0.3, 1.1, 0.35, { sy: 0.25 }); c.fillStyle = warm(0.5); c.beginPath(); c.roundRect(-0.8, -0.26, 1.6, 0.5, 0.14); c.fill(); c.fillStyle = warm(0.05); c.fillRect(-0.2, -0.08, 0.4, 0.13); c.fillStyle = warm(0.16); c.fillRect(-0.68, 0.12, 1.36, 0.14);
-      for (const k of [-1, 1]) { c.fillStyle = warm(1); c.fillRect(k * 0.56 - 0.13, -0.1, 0.26, 0.09); oval(c, k * 0.57, 0.25, 0.13, 0.1, 0.72); oval(c, k * 0.3, 0.2, 0.045, 0.04, 1); for (let i = 0; i < 3; i++) { const q = (t * 2.4 + i / 3) % 1; glow(c, k * 0.3 + Math.sin(i * 9 + t * 5) * 0.05, 0.22 + q * 0.18, 0.06 + q * 0.18, 0.55 * (1 - q)); } }
+        for (const k of [-1, 1]) { const px = lerp(W / 2 + bend, W / 2 + k * W * (tall ? 1.1 : 0.62), q); glow(c, px - k * W * 0.03 * q, yy(q) - H * 0.55 * q, H * 0.12 * q + 1, 0.8); } }
+      const w = tall ? W * 0.92 : Math.min(W * 0.5, H * 0.86), x = cx, y = H * (tall ? 0.93 : 0.98) + Math.sin(t * 11) * H * 0.003, j = joltAt(words, t); glow(c, x, y - w * 0.04, w * 0.7, 0.5, { sy: 0.2 });
+      shoot(c, "car", 0.03, 0.56, x, y, { w: w * (1 + j * 0.03), ay: 1, contrast: 1.7, lift: -0.08 }); glow(c, x - w * 0.12, y - w * 0.4, w * 0.3, 0.26, { sy: 0.45 }); // the engine
+      for (const [a, b] of [[-0.39, 0.415], [0.115, 0.37]]) glow(c, x + w * a, y - w * b, w * 0.13, 0.95);
     }, { ambient: 0.05, blur: 1 });
   }
 
@@ -255,24 +220,22 @@ Show.tailor((kit) => {
 
   // Down the runway. The little hot points are photographers.
   function runway(env, words, { shot }) {
-    const { W, H } = env, p = share(env, shot, words, {}), roll = dice(8), pops = Array.from({ length: 34 }, () => [roll(), roll(), roll()]), away = /\bframe\b/.test(shot.said), feet = p.tall ? H * 0.985 : H * 0.97, tallness = p.tall ? H * 0.44 : H * 0.84;
+    const { W, H } = env, p = share(env, shot, words, {}), s = p.s, roll = dice(8), pops = Array.from({ length: 34 }, () => [roll(), roll(), roll()]);
     return film(env, shot, (c, t, age) => {
-      const x = p.x, base = p.tall ? H * 0.5 : 0; c.fillStyle = warm(0.2); c.beginPath(); c.moveTo(x - p.s * 0.16, base + H * 0.12); c.lineTo(x + p.s * 0.16, base + H * 0.12); c.lineTo(x + p.s * 1.2, H * 1.2); c.lineTo(x - p.s * 1.2, H * 1.2); c.fill();
-      for (const [a, b, o] of pops) { const q = (t * 0.9 + o * 5) % 5, side = a < 0.5 ? -1 : 1; if (q < 0.4) glow(c, x + side * p.s * (0.55 + b * 0.85), base + H * (0.16 + a * 0.55), p.s * 0.2, 0.75 * Math.exp(-q / 0.08)); }
-      const z = away ? 1 : lerp(0.62, 1, clamp(age / 2.2)), slide = away ? out((age - 0.7) / 1.3) * p.s * 3 * (p.flip ? 1 : -1) : 0;
-      glow(c, x + slide, lerp(H * 0.7, feet, z), p.s * 0.6 * z, 0.35, { sy: 0.18 }); body(c, x + slide, lerp(H * 0.7, feet, z), tallness * z, { step: age * 7.5, stride: 0.07 });
-      if (away) { c.strokeStyle = warm(0.9); c.lineWidth = p.s * 0.035; const fw = p.s * 0.72, fh = tallness * 0.52, cy = feet - tallness * 0.5; for (const k of [-1, 1]) for (const l of [-1, 1]) { c.beginPath(); c.moveTo(x + k * fw, cy + l * (fh - p.s * 0.28)); c.lineTo(x + k * fw, cy + l * fh); c.lineTo(x + k * (fw - p.s * 0.28), cy + l * fh); c.stroke(); } }
-    });
+      const base = p.y + s * 0.95; c.fillStyle = warm(0.2); c.beginPath(); c.moveTo(p.x - s * 0.5, p.y - s * 0.7); c.lineTo(p.x + s * 0.5, p.y - s * 0.7); c.lineTo(p.x + s * 1.5, H * 1.2); c.lineTo(p.x - s * 1.5, H * 1.2); c.fill();
+      for (const [a, b, o] of pops) { const q = (t * 0.9 + o * 5) % 5; if (q < 0.4) glow(c, p.x + (a < 0.5 ? -1 : 1) * s * (0.6 + b * 0.8), p.y - s * 0.9 + s * 1.8 * a, s * 0.24, 0.75 * Math.exp(-q / 0.08)); }
+      for (const k of [1, 0]) { const step = age * 4.4 + k * Math.PI, up = Math.max(0, Math.sin(step)), z = 1 + 0.08 * Math.cos(step), x = p.x + (k ? 0.3 : -0.22) * s; glow(c, x, base, s * 0.6 * z, 0.4 * (1 - up), { sy: 0.2 }); shoot(c, "heel", 0.12, 0.95, x, base - up * s * 0.4 - k * s * 0.16, { h: s * 1.5 * z, ay: 1, turn: -up * 0.3, contrast: 1.5, lift: 0.05 }); }
+    }, { blur: 1 });
   }
 
-  // A chest, and a heart that has somewhere to be.
+  // A heart that has somewhere to be.
   function pulse(env, words, { shot }) {
     const { W, H } = env, p = share(env, shot, words, {}), s = p.s, rate = 2.3;
     const trace = (q) => { const x = q % 1; return x < 0.1 ? -0.1 * Math.sin((x / 0.1) * Math.PI) : x > 0.2 && x < 0.24 ? 0.25 * ((x - 0.2) / 0.04) : x >= 0.24 && x < 0.3 ? lerp(0.25, -1, (x - 0.24) / 0.06) : x >= 0.3 && x < 0.36 ? lerp(-1, 0.4, (x - 0.3) / 0.06) : x >= 0.36 && x < 0.42 ? lerp(0.4, 0, (x - 0.36) / 0.06) : x > 0.55 && x < 0.75 ? -0.18 * Math.sin(((x - 0.55) / 0.2) * Math.PI) : 0; };
     return film(env, shot, (c, t, age) => {
       const b = (t * rate) % 1, beat = Math.exp(-b / 0.13) + 0.6 * Math.exp(-((b - 0.28) ** 2) / 0.002);
-      c.save(); c.translate(p.x, p.y); c.scale(s, s); c.fillStyle = warm(0.4); c.beginPath(); c.moveTo(-0.3, -0.95); c.quadraticCurveTo(-1, -0.86, -1.02, -0.3); c.lineTo(-0.86, 2); c.lineTo(0.86, 2); c.lineTo(1.02, -0.3); c.quadraticCurveTo(1, -0.86, 0.3, -0.95); c.lineTo(0.24, -1.5); c.lineTo(-0.24, -1.5); c.closePath(); c.fill(); for (const k of [-1, 1]) limb(c, [[k * 0.1, -0.76], [k * 0.72, -0.8]], 0.06, 0.55);
-      glow(c, 0.16, -0.1, 0.8, 0.4 + 0.25 * beat); c.translate(0.16, -0.1); c.rotate(0.25); const z = 0.24 * (1 + 0.2 * beat); c.scale(z, z); c.fillStyle = warm(1); c.beginPath(); c.moveTo(0, 0.95); c.bezierCurveTo(-0.4, 0.6, -1.05, 0.2, -1.05, -0.35); c.bezierCurveTo(-1.05, -1, -0.2, -1.05, 0, -0.5); c.bezierCurveTo(0.2, -1.05, 1.05, -1, 1.05, -0.35); c.bezierCurveTo(1.05, 0.2, 0.4, 0.6, 0, 0.95); c.fill(); c.restore();
+      glow(c, p.x, p.y, s * 1.9, 0.4 + 0.25 * beat); for (let i = 0; i < 3; i++) { const q = (b + i) / 3; c.strokeStyle = warm(0.32 * (1 - q)); c.lineWidth = s * 0.05; c.beginPath(); c.arc(p.x, p.y, s * (0.55 + q * 1.5), 0, TAU); c.stroke(); }
+      c.save(); c.translate(p.x, p.y); c.rotate(0.12); const z = s * 0.62 * (1 + 0.16 * beat); c.scale(z, z); c.fillStyle = warm(0.95); c.beginPath(); c.moveTo(0, 0.95); c.bezierCurveTo(-0.4, 0.6, -1.05, 0.2, -1.05, -0.35); c.bezierCurveTo(-1.05, -1, -0.2, -1.05, 0, -0.5); c.bezierCurveTo(0.2, -1.05, 1.05, -1, 1.05, -0.35); c.bezierCurveTo(1.05, 0.2, 0.4, 0.6, 0, 0.95); c.fill(); c.restore();
       const y = p.tall ? H * 0.94 : H * 0.92, tip = clamp(age / 1.7) * W * 1.1; c.lineWidth = H * 0.009; c.lineJoin = "round"; c.strokeStyle = warm(0.85); c.beginPath(); for (let x = -W * 0.05; x < tip; x += W / 160) { const yy = y + trace((x / W) * 5) * H * 0.075; x < 0 ? c.moveTo(x, yy) : c.lineTo(x, yy); } c.stroke(); glow(c, tip, y, H * 0.05, 0.8);
     });
   }
@@ -281,11 +244,8 @@ Show.tailor((kit) => {
   function breath(env, words, { shot }) {
     const { W, H } = env, p = share(env, shot, words, {}), s = p.s * 0.92, k = p.flip ? -1 : 1, roll = dice(6), puffs = Array.from({ length: 22 }, () => [roll(), roll() - 0.5, roll()]);
     return film(env, shot, (c, t, age) => {
-      c.save(); c.translate(p.x - k * s * 0.18, p.y); c.scale(k * s, s);
-      c.fillStyle = warm(0.34); c.beginPath(); c.moveTo(-1.5, 2); c.quadraticCurveTo(-1.3, 0.95, -0.5, 0.72); c.lineTo(0.16, 0.74); c.quadraticCurveTo(0.6, 1, 0.7, 2); c.fill();
-      c.fillStyle = warm(0.44); c.beginPath(); c.moveTo(-0.6, 1); c.bezierCurveTo(-1.15, 0.7, -1.15, -0.9, -0.2, -1.12); c.bezierCurveTo(0.35, -1.2, 0.72, -0.8, 0.74, -0.34); c.bezierCurveTo(0.58, 0.05, 0.5, 0.5, 0.3, 0.98); c.closePath(); c.fill(); // a hood from the side
-      oval(c, 0.52, 0.12, 0.13, 0.42, 0.03, 0.22); c.restore();
-      for (const [o, side, v] of puffs) { const q = age * 0.55 - o * 0.7; if (q < 0 || q > 1.2) continue; const d = out(q) * s * 2.3; glow(c, p.x + k * (s * 0.42 + d), p.y + s * (0.27 + side * q * 0.9 - q * q * 0.35), s * (0.1 + q * 0.5), 0.36 * Math.max(0, 1 - q / 1.2) * (0.6 + v * 0.6)); }
+      const edge = p.x - k * s * 1.5; glow(c, edge, p.y + s * 0.3, s * 0.9, 0.75);
+      for (const [o, side, v] of puffs) { const q = age * 0.55 - o * 0.7; if (q < 0 || q > 1.2) continue; const d = out(q) * s * 2.3; glow(c, edge + k * (s * 0.3 + d), p.y + s * (0.27 + side * q * 0.9 - q * q * 0.35), s * (0.14 + q * 0.6), 0.4 * Math.max(0, 1 - q / 1.2) * (0.6 + v * 0.6)); }
     }, { ambient: 0.05 });
   }
 
@@ -293,7 +253,7 @@ Show.tailor((kit) => {
   function tears(env, words, { shot }) {
     const { W, H } = env, roll = dice(13), p = share(env, shot, words, {}), drops = Array.from({ length: 30 }, (_, i) => ({ x: roll(), y: roll() * 0.7 - 0.25, at: (i / 30) * 1.7 * roll(), v: 0.35 + roll() * 0.75, w: 0.6 + roll() }));
     return film(env, shot, (c, t, age) => {
-      const u = Math.min(W, H) * 0.021; hood(c, p.x, p.y - p.s * 0.1, p.s * 0.62, { tilt: 0.16 + Math.sin(age * 1.2) * 0.04, inside: 0.14, cloth: 0.24 });
+      const u = Math.min(W, H) * 0.021; someone(c, p.x, p.y + p.s * 0.1, p.s * 2.4, 0.3, { turn: 0.06 + Math.sin(age * 1.2) * 0.03 });
       for (const d of drops) { const q = age - d.at; if (q <= 0) continue; const run = Math.max(0, q - 0.12) * d.v * H * (0.5 + 0.12 * Math.sin(q * 5 + d.w * 9)), x = W * d.x + Math.sin(q * 3 + d.w * 7) * u * 0.7, y = H * d.y; limb(c, [[W * d.x, y], [x, y + run]], u * d.w * 0.7, 0.42); oval(c, x, y + run, u * d.w * 0.8, u * d.w * 1.25, 1); }
     }, { ambient: 0.07 });
   }
@@ -302,41 +262,34 @@ Show.tailor((kit) => {
   function curtain(env, words, { shot }) {
     const { W, H } = env, long = Math.max(1, words[words.length - 1].start - shot.from); share(env, shot, words, { over: true });
     return film(env, shot, (c, t, age) => {
-      const shut = inOut(age / long), fade = 1 - shut * 0.55; glow(c, W / 2, H * 0.9, W * 0.5, 0.5 * fade, { sy: 0.3 }); body(c, W / 2, H * 0.97, H * 0.8, { reach: 1 - shut, heat: fade });
-      const folds = 9, w = lerp(W * 0.1, W * 0.52, shut); for (const k of [-1, 1]) for (let i = 0; i < folds; i++) { const fw = w / folds, x = k < 0 ? i * fw : W - (i + 1) * fw, sway = Math.sin(age * 2.4 + i) * fw * 0.25; const f = c.createLinearGradient(x, 0, x + fw, 0); f.addColorStop(0, warm(0.1)); f.addColorStop(0.5, warm(0.34)); f.addColorStop(1, warm(0.1)); c.globalAlpha = 0.86; c.fillStyle = f; c.fillRect(x - (k < 0 ? W * 0.06 * (i === 0) : 0) + sway * (k < 0 ? i / folds : 1 - i / folds), -H * 0.1, fw + W * 0.06 + 1, H * 1.4); } c.globalAlpha = 1;
+      const shut = inOut(age / long), fade = 1 - shut * 0.55; glow(c, W / 2, H * 0.6, Math.max(W, H) * 0.5, 0.6 * fade); someone(c, W / 2, H * 0.62, Math.min(H * 1.1, W * 1.2), 0.85 * fade);
+      const w = Math.max(W * 0.56, H * 0.7), x = lerp(-w * 0.72, 0, shut); for (const k of [-1, 1]) shoot(c, "drape", 0.04, 0.42, k < 0 ? x - W * 0.04 : W * 1.04 - x, H / 2 + Math.sin(age * 1.3 + k) * H * 0.006, { w, h: H * 1.3, flip: k > 0, ax: 0, contrast: 1.6 });
     });
   }
 
-  // Falling, with the lit windows going past.
+  // Falling, with the lit windows going past and one hand still reaching up.
   function fall(env, words, { shot }) {
     const { W, H } = env, roll = dice(12), p = share(env, shot, words, { over: true }), lit = Array.from({ length: 46 }, () => [roll(), roll(), 0.5 + roll()]);
     return film(env, shot, (c, t, age) => {
       for (const [x, y, v] of lit) { const yy = (((y - age * v * 0.95) % 1.3) + 1.3) % 1.3; c.fillStyle = warm(0.12 + 0.2 * v * 0.7); c.fillRect(W * x, H * (yy - 0.12), W * 0.012 * v, H * 0.2 * v); }
-      const y = H * (0.5 + 0.06 * Math.sin(age * 2)), s = p.tall ? H * 0.42 : H * 0.8; glow(c, W / 2, y - s * 0.4, s * 0.5, 0.18, { sy: 1.8 }); body(c, W / 2 + Math.sin(age * 1.5) * W * 0.05, y + s / 2, s, { turn: age * 1.5 + 1.9, reach: 0.8, step: age * 6, stride: 0.16, heat: 0.8 });
-    }, { ambient: 0.05 });
+      const h = Math.min(W, H) * lerp(1.15, 0.6, out(age / 3)); glow(c, W / 2, H * 0.62, h * 0.7, 0.3, { sy: 1.4 }); shoot(c, "palm", 0.3, 0.95, W / 2 + Math.sin(age * 1.5) * W * 0.03, H * 0.6, { w: h, turn: -Math.PI / 2 + Math.sin(age * 2.1) * 0.16, lift: 0.18 });
+    }, { ambient: 0.05, blur: 1 });
   }
 
-  // Something very bright is behind the third door along.
+  // Something very bright is on the other side of the shower curtain.
   function stall(env, words, { shot }) {
     const { W, H } = env, p = share(env, shot, words, {}), s = p.s;
     return film(env, shot, (c, t, age) => {
-      const lean = clamp(age / 1.6), x = p.x, top = p.y - s * 1.02, h = s * 1.8, w = s * 0.92, on = 0.75 + 0.25 * Math.sin(age * 2.6), n = p.tall ? 1 : 1;
-      c.fillStyle = warm(0.16); for (const k of [-1, 0, 1]) c.fillRect(x + k * (w + s * 0.1) - w / 2, top, w, h);
-      for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU + age * 0.2; c.save(); c.globalCompositeOperation = "lighter"; c.translate(x, top + h * 0.42); c.rotate(a); c.fillStyle = warm(0.13 * on); c.beginPath(); c.moveTo(0, -s * 0.05); c.lineTo(s * 2.6 * n, -s * 0.32); c.lineTo(s * 2.6 * n, s * 0.32); c.lineTo(0, s * 0.05); c.fill(); c.restore(); }
-      glow(c, x, top + h * 0.45, s * 1.7, 0.5 * on); c.fillStyle = warm(1); c.fillRect(x - w / 2 - s * 0.06, top - s * 0.06, w + s * 0.12, h + s * 0.3); c.fillStyle = warm(0.2); c.fillRect(x - w / 2 + w * lean * 0.2, top + s * 0.03, w * (1 - lean * 0.2), h - s * 0.03);
-      oval(c, x + w * 0.36, top + h * 0.52, s * 0.055, s * 0.055, 0.95); hand(c, x - w * 0.02 + w * 0.1, top + h * 0.5, s * 0.34, 0.12, 0.5 * clamp((age - 0.2) * 3));
-      c.strokeStyle = warm(1); c.lineWidth = s * 0.07; c.beginPath(); c.ellipse(x, top - s * 0.22 + Math.sin(age * 2) * s * 0.03, s * 0.42, s * 0.11, 0, 0, TAU); c.stroke(); glow(c, x, top - s * 0.22, s * 0.7, 0.35, { sy: 0.5 });
+      const on = 0.75 + 0.25 * Math.sin(age * 2.6), y = p.y - s * 0.1; shoot(c, "shower", 0.03, 0.4, W / 2, H / 2, { w: W * 1.2, h: H * 1.25, contrast: 1.5 });
+      for (let i = 0; i < 12; i++) { c.save(); c.globalCompositeOperation = "lighter"; c.translate(p.x, y); c.rotate((i / 12) * TAU + age * 0.2); c.fillStyle = warm(0.13 * on); c.beginPath(); c.moveTo(0, -s * 0.05); c.lineTo(s * 2.6, -s * 0.32); c.lineTo(s * 2.6, s * 0.32); c.lineTo(0, s * 0.05); c.fill(); c.restore(); }
+      glow(c, p.x, y, s * 1.7, 0.8 * on); const hy = y - s * 0.62 + Math.sin(age * 2) * s * 0.03; c.strokeStyle = warm(1); c.lineWidth = s * 0.08; c.beginPath(); c.ellipse(p.x, hy, s * 0.5, s * 0.13, 0, 0, TAU); c.stroke(); glow(c, p.x, hy, s * 0.8, 0.35, { sy: 0.5 });
     }, { ambient: 0.05 });
   }
 
   // Flat on your back, watching the fan. The words are up there too.
   function ceiling(env, words, { shot }) {
-    const { W, H } = env, p = share(env, shot, words, { over: true }), r = p.tall ? W * 0.62 : H * 0.62;
-    return film(env, shot, (c, t, age) => {
-      c.translate(W / 2, H * 0.52); const v = 0.08; for (let i = 0; i < 5; i++) { c.strokeStyle = warm(v + 0.05); c.lineWidth = r * 0.012; c.beginPath(); c.arc(0, 0, r * (0.5 + i * 0.4) * (1 + 0.03 * Math.sin(age * 1.5 - i)), 0, TAU); c.stroke(); }
-      for (let i = 0; i < 4; i++) { c.save(); c.rotate(t * 3.4 + (i * TAU) / 4); for (let j = 0; j < 3; j++) { c.save(); c.rotate(-j * 0.09); c.globalCompositeOperation = "lighter"; oval(c, r * 0.56, 0, r * 0.46, r * 0.1, [0.22, 0.08, 0.04][j], 0.08); c.restore(); } c.restore(); }
-      glow(c, 0, 0, r * 0.5, 0.7); oval(c, 0, 0, r * 0.12, r * 0.12, 0.95);
-    });
+    const { W, H } = env; share(env, shot, words, { over: true });
+    return film(env, shot, (c, t, age) => { shoot(c, "fanb", 0.02, 0.7, W / 2, H * 0.52, { w: W * 1.25, h: H * 1.4, turn: Math.sin(age * 0.7) * 0.05 + Math.sin(t * 23) * 0.003, contrast: 1.5 }); glow(c, W / 2, H * 0.52, Math.min(W, H) * (0.45 + 0.05 * Math.sin(t * 6)), 0.3); }, { blur: 1 });
   }
 
   // The words go where they say they're going.
@@ -346,26 +299,22 @@ Show.tailor((kit) => {
     for (const w of words) { const go = turns[w.text.toLowerCase().replace(/\W/g, "")]; if (go && !rest.length) put([w], W * go[0], H * go[1], W * (go[2] === 0 && go[0] === 0.5 ? 0.88 : 0.4), H * (tall ? 0.12 : 0.24), go[1] === 0.2 ? "stamp" : "whip"); else rest.push(w); }
     if (rest.length) stack(env, rest, { x: W * 0.06, y: H * (rows.length ? 0.62 : 0.1), w: W * 0.88, h: H * (rows.length ? 0.32 : 0.8) }, { most: rows.length ? 2 : 4, quickest: 0.34, enters: ENTERS }).forEach((r) => rows.push(r));
     shot.rows = rows; rows.size = W * H; const s = Math.min(H * 0.8, W * 1.1);
-    return film(env, shot, (c, t, age) => { for (let i = 0; i < 6; i++) { const q = (i / 6 + age * 0.35) % 1; c.strokeStyle = warm(0.3 * (1 - q)); c.lineWidth = s * 0.03; c.save(); c.translate(W / 2, H / 2); c.rotate(age * 0.5 + i * 0.15); const z = (1 - q) * Math.max(W, H) * 0.7; c.strokeRect(-z, -z * 0.6, z * 2, z * 1.2); c.restore(); } const z = lerp(1, 0.35, out(age / 2.2)); body(c, W / 2, H / 2 + (s * z) / 2, s * z, { turn: -age * 1.1, reach: 0.7, step: 1, heat: 0.75 }); }, { ambient: 0.05 });
+    return film(env, shot, (c, t, age) => { for (let i = 0; i < 6; i++) { const q = (i / 6 + age * 0.35) % 1; c.strokeStyle = warm(0.3 * (1 - q)); c.lineWidth = s * 0.03; c.save(); c.translate(W / 2, H / 2); c.rotate(age * 0.5 + i * 0.15); const z = (1 - q) * Math.max(W, H) * 0.7; c.strokeRect(-z, -z * 0.6, z * 2, z * 1.2); c.restore(); } glow(c, W / 2, H / 2, s * 0.6, 0.35); }, { ambient: 0.05 });
   }
 
-  // One window on in the whole street.
+  // Still up, by the look of the windows.
   function home(env, words, { shot }) {
-    const { W, H } = env, p = share(env, shot, words, {}), s = p.s;
-    return film(env, shot, (c, t, age) => {
-      const base = p.y + s * 0.95; c.fillStyle = warm(0.1); c.fillRect(-W, base, W * 3, H); c.save(); c.translate(p.x, base); c.scale(s, s); c.fillStyle = warm(0.2); c.beginPath(); c.moveTo(-0.85, 0); c.lineTo(-0.85, -1.1); c.lineTo(0, -1.9); c.lineTo(0.85, -1.1); c.lineTo(0.85, 0); c.fill(); limb(c, [[-1, -1], [0, -1.92], [1, -1]], 0.09, 0.32); c.fillStyle = warm(0.3); c.fillRect(-0.6, -0.55, 0.34, 0.55);
-      glow(c, 0.25, -0.75, 1.1, 0.4); c.fillStyle = warm(0.85); c.fillRect(-0.05, -1.1, 0.62, 0.62); c.save(); c.beginPath(); c.rect(-0.05, -1.1, 0.62, 0.62); c.clip(); const x = 0.26 + Math.sin(age * 0.9) * 0.1; oval(c, x, -0.74, 0.1, 0.13, 0.3); limb(c, [[x - 0.1, -0.45], [x + 0.1, -0.45]], 0.24, 0.3); c.restore(); limb(c, [[0.26, -1.1], [0.26, -0.48]], 0.03, 0.2); limb(c, [[-0.05, -0.79], [0.57, -0.79]], 0.03, 0.2);
-      for (let i = 0; i < 4; i++) { const q = (age * 0.4 + i / 4) % 1; glow(c, 0.55 + q * 0.25 + Math.sin(q * 6) * 0.05, -1.65 - q * 0.7, 0.08 + q * 0.2, 0.4 * (1 - q)); } c.restore();
-    }, { ambient: 0.05 });
+    const { W, H } = env, p = share(env, shot, words, {}), w = p.tall ? W * 1.05 : W * 0.5;
+    return film(env, shot, (c, t, age) => { glow(c, p.x, p.y, w * 0.7, 0.24); shoot(c, "house", 0.03, 0.95, p.x, p.y, { w: w * (1 + age * 0.015), contrast: 1.7 }); }, { ambient: 0.05, blur: 1 });
   }
 
   // It breaks. They get up and go, and the wall remembers them a little longer.
   function breaks(env, words, { shot }) {
     const { W, H } = env, tall = !wide(env), long = shot.until - shot.from, go = Math.min(long * 0.42, 6.5); shot.rows = words.length ? stack(env, words, { x: W * 0.06, y: H * 0.76, w: W * 0.88, h: H * 0.16 }, { most: 1, enters: ["punch"] }) : []; shot.rows.size = W * H;
-    const s = H * (tall ? 0.56 : 0.86), x = W / 2, y = H * (tall ? 0.72 : 0.97), end = fit(setType([{ text: "36.6°", start: 0, end: 0.1 }], env.cast.loud[0], true), W * (tall ? 0.7 : 0.34), H * 0.3, 1.2);
+    const s = Math.min(H * 1.05, W * 1.2), x = W / 2, y = H * (tall ? 0.5 : 0.54), end = fit(setType([{ text: "36.6°", start: 0, end: 0.1 }], env.cast.loud[0], true), W * (tall ? 0.7 : 0.34), H * 0.3, 1.2);
     return film(env, shot, (c, t, age) => {
       const q = Math.max(0, age - go), print = age > go ? 0.72 * Math.exp(-q / Math.max(1.5, long * 0.22)) : 0;
-      if (print > 0.01) body(c, x, y, s, { heat: print, reach: 0.25 }); if (age < go + 4) body(c, x + (q > 0 ? q * W * 0.2 : 0), y, s, { heat: lerp(1, 0.72, clamp(age / go)), step: q * 7, stride: q > 0 ? 0.1 : 0.02, reach: 0.25 * (1 - clamp(q * 2)) });
+      if (print > 0.01) someone(c, x, y, s, print, { heart: 0.2 }); if (age < go + 4) someone(c, x + q ** 1.6 * W * 0.22, y - Math.abs(Math.sin(q * 5)) * s * 0.015, s, lerp(0.95, 0.7, clamp(age / go)));
       const shown = clamp((age - long + 3.6) / 1.2); if (shown) { c.save(); c.translate(W / 2, H * (tall ? 0.42 : 0.46)); c.globalCompositeOperation = "lighter"; c.fillStyle = warm(0.78 * shown); draw(c, end.cut, end.w, end.h, 1e9); c.restore(); }
     }, { ambient: 0.07 });
   }
@@ -407,6 +356,6 @@ Show.tailor((kit) => {
     match: (title, artists) => /^fever( [([]?solo[)\]]?)?$/i.test(title.trim()) && artists.some((a) => /\b(fakemink|buckshot)\b/i.test(a)),
     casts: [{ loud: ["any", "anton"], voice: "any", odd: "jersey" }],
     hits: ["slam", "punch", "whip"], knock: 1.1, shout: 0.7, gusto: 0.6, grit: 0.25, ways: [ICE, IRON, ROSE], wipes: ["cut"], odds: { slam: 2, tunnel: 2 }, titles: ["crowd", "tunnel", "wheel"],
-    inks, scenes: { boot, coldhot, bottle, bunny, tee, drive, impact, hands, runway, pulse, breath, tears, curtain, fall, stall, ceiling, tumble, home, breaks }, script,
+    photos: ["figure", "bottle", "rabbit", "tee", "car", "palm", "heel", "drape", "shower", "fanb", "house"], inks, scenes: { boot, coldhot, bottle, bunny, tee, drive, impact, hands, runway, pulse, breath, tears, curtain, fall, stall, ceiling, tumble, home, breaks }, script,
   };
 });

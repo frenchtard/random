@@ -111,6 +111,7 @@ function applyMood(s) {
   const mood = chosen || (own && own.id) || s.matched || "pop";
   picker.options[0].textContent = own ? "Made for this song" : s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
   picker.value = chosen;
+  $("credits").hidden = !Show.hasPhotos(mood);
   if (mood === s.mood) return;
   s.mood = mood;
   stageSong(s);

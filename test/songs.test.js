@@ -16,6 +16,17 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
   assert.ok(style.inks[s.way], `ink ${s.way}`);
   assert.ok(!i || s.from > shots[i - 1].from, "in order");
 });
+test("every photo a song uses exists, is stored for offline use and is credited", () => {
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
+  for (const song of ["godzilla", "louise", "fever"]) {
+    const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
+    for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
+    for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
+  }
+  assert.deepEqual([...used].sort(), files.sort());
+  for (const f of files) { assert.ok(stored.includes(`"photos/${f}"`), `${f} in sw.js`); assert.ok(credits.includes(`src="${f}"`), `${f} credited`); }
+});
 const dice = () => { let a = 7; const roll = () => (a = (a * 16807) % 2147483647) / 2147483647; roll.pick = (l) => l[Math.floor(roll() * l.length)]; return roll; };
 const line = (start, text, more) => {
   const words = text.split(" ").map((t, i) => ({ text: t, start: start + i * 0.25, end: start + i * 0.25 + 0.24, space: true }));
