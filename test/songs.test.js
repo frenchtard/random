@@ -19,7 +19,7 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
 test("every photo a song uses exists, is stored for offline use and is credited", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
-  for (const song of ["godzilla", "louise", "fever"]) {
+  for (const song of ["godzilla", "louise", "fever", "spell"]) {
     const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
     for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
     for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
@@ -94,4 +94,24 @@ test("Fever's film shows every word once, in order, with inks and scenes that ex
   scenesExist(style, shots, style.titles || []);
   assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
   for (const w of style.ways) assert.ok(style.inks[w]);
+});
+
+test("Under Your Spell is Snow Strippers' one, not the others", () => {
+  const { match } = load("../songs/spell.js");
+  assert.ok(match("Under Your Spell", ["Snow Strippers"]));
+  assert.ok(!match("Under Your Spell", ["Desire"]));
+  assert.ok(!match("Under A Siege", ["Snow Strippers"]));
+});
+
+test("Under Your Spell shows every word once, and what's permanent piles up", () => {
+  const style = load("../songs/spell.js");
+  const lines = [line(0, "You keep me under your spell"), line(12, "(iPhone dropped)"), line(15, "It's like I waited-"), line(18, "But all the scars you can see"), line(20, "I want an innocent love"), line(22, "The rest of time"),
+    line(24, "When I take my clothes off"), line(30, "They're permanent, I am not"), line(36, "They're permanent, I am not"), line(80, "You keep me under your spell"), line(82, "They're permanent, I am not")];
+  const shots = style.script({ lines, roll: dice(), duration: 95 });
+  scenesExist(style, shots, []);
+  assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
+  assert.deepEqual(shots.filter((s) => s.scene === "permanent").map((s) => s.k), [0, 1, 0]);
+  assert.ok(shots.some((s) => !s.words.length && s.from > 37 && s.until <= 80), "something happens while nobody sings");
+  assert.equal(shots.at(-1).scene, "lights");
+  for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
 });
