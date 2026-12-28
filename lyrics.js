@@ -112,7 +112,19 @@
       open = !/\s$/.test(p.text);
     });
     if (words.length) words[words.length - 1].space = true;
-    return words;
+    return words.flatMap(unglue);
+  }
+
+  // Without spaces, a file may time a whole phrase as one word. Share its time out.
+  function unglue(w) {
+    if (!UNSPACED.test(w.text)) return [w];
+    const parts = splitWords(w.text), weights = parts.map((p) => weight(p.text)), total = weights.reduce((a, b) => a + b, 0);
+    let t = w.start;
+    return parts.map((p, i) => {
+      const start = t, last = i === parts.length - 1;
+      t = last ? w.end : t + (weights[i] / total) * (w.end - w.start);
+      return { text: p.text, space: last ? w.space : p.space, start, end: t };
+    });
   }
 
   // Raw lines -> lines with every word timed. Breaks disappear, but still end the line before.
@@ -173,7 +185,51 @@
     return best;
   }
 
-  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest };
+  // Which lines are the chorus: usually the ones that come back, and whatever sits between them.
+  function findChorus(lines) {
+    const keys = lines.map((l) => fold(l.text)), n = lines.length, count = new Map();
+    for (const k of keys) count.set(k, (count.get(k) || 0) + 1);
+    const again = lines.map((l, i) => l.words.length > 1 && count.get(keys[i]) > 1);
+    const all = again.map((x, i) => x || (again[i - 1] && again[i + 1]) || false);
+    if (all.filter(Boolean).length <= n * 0.65) return all;
+    // Nearly everything repeats, so look for the passage that does it best without taking over.
+    let best = null;
+    for (let size = 6; size >= 1; size--) {
+      const places = new Map();
+      for (let i = 0; i + size <= n; i++) {
+        const k = keys.slice(i, i + size).join("|"), at = places.get(k) || [];
+        if (!at.length || i >= at[at.length - 1] + size) places.set(k, [...at, i]);
+      }
+      for (const at of places.values()) {
+        const share = (at.length * size) / n;
+        if (at.length < 2 || share > 0.55) continue;
+        // Longer passages make better choruses than a stray repeated line, and
+        // lines that also turn up everywhere else don't belong to one.
+        const inside = new Map();
+        for (const a of at) for (const k of keys.slice(a, a + size)) inside.set(k, (inside.get(k) || 0) + 1);
+        const own = [...inside].reduce((sum, [k, x]) => sum + x / count.get(k), 0) / inside.size;
+        const score = share * (1 + size * 0.15) * own;
+        if (!best || score > best.score) best = { score, at, size };
+      }
+    }
+    return keys.map((_, i) => !!best && best.at.some((a) => i >= a && i < a + best.size));
+  }
+
+  // Long lines, cut where a singer would breathe: at commas and pauses, near the middle.
+  function phrases(words, most = 8) {
+    if (words.length <= most) return [words];
+    let cut = 0, best = -Infinity;
+    for (let i = 3; i <= words.length - 3; i++) {
+      const a = words[i - 1], b = words[i];
+      // Neither half may be over in a blink.
+      if (b.start - words[0].start < 0.8 || words[words.length - 1].end - b.start < 0.8) continue;
+      const score = (/[,;:.!?…)]$/.test(a.text) ? 1.2 : 0) + Math.min(1, (b.start - a.end) * 3) + Math.min(0.6, a.end - a.start) - Math.abs(i / words.length - 0.5) * 2.4;
+      if (score > best) { best = score; cut = i; }
+    }
+    return cut ? [...phrases(words.slice(0, cut), most), ...phrases(words.slice(cut), most)] : [words];
+  }
+
+  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, findChorus, phrases };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

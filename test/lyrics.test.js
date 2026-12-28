@@ -88,3 +88,39 @@ test("matching prefers word sync, rejects wrong length, artist or title", () => 
   assert.equal(L.pickBest([r({ artistName: "Tribute Band" })], track), null);
   assert.equal(L.pickBest([r({ trackName: "Other" })], track), null);
 });
+
+const song = (text) => text.split("").map((c, i) => ({ text: `line ${c} here`, words: [{}, {}, {}], start: i, end: i + 1 }));
+const marks = (text) => L.findChorus(song(text)).map((x) => (x ? "x" : ".")).join("");
+
+test("the chorus is what comes back, plus what sits inside it", () => {
+  assert.equal(marks("abcdXYZefghXYZ"), "....xxx....xxx");
+  assert.equal(marks("abcdXYeXfghiXYjXklmn"), "....xxxx....xxxx....");
+  assert.equal(marks("abcdef"), "......");
+});
+
+test("very repetitive songs still get a chorus, unless there's only one line", () => {
+  const found = marks("aaaaXYZaaaaXYZaaaaXYZ");
+  assert.equal(found, "....xxx....xxx....xxx");
+  assert.equal(marks("aaaaaaaa"), "........");
+});
+
+test("long lines are cut at a breath, short ones aren't", () => {
+  const say = (text, held = 0.3) => text.split(" ").map((w, i) => ({ text: w, start: i * held, end: (i + 1) * held }));
+  const cut = (words) => L.phrases(words).map((p) => p.map((w) => w.text).join(" "));
+  assert.deepEqual(cut(say("one two three four")), ["one two three four"]);
+  assert.deepEqual(cut(say("one two three four five, six seven eight nine ten")), ["one two three four five,", "six seven eight nine ten"]);
+  const long = say(Array.from({ length: 24 }, (_, i) => `w${i}`).join(" "));
+  assert.ok(L.phrases(long).every((p) => p.length <= 8 && p.length >= 3));
+  assert.deepEqual(L.phrases(long).flat(), long);
+  // Too quick to cut without the halves flickering past.
+  assert.equal(L.phrases(say("a b c d e f g h i j", 0.1)).length, 1);
+});
+
+test("a phrase timed as one word is split when the script has no spaces", () => {
+  const [line] = L.buildTimeline([{ text: "二人だけの空が広がる", start: 0, end: 5, words: [{ text: "二人だけの空が広がる", start: 0, end: 5 }] }], 10);
+  assert.ok(line.words.length > 2);
+  assert.equal(line.words.map((w) => w.text).join(""), "二人だけの空が広がる");
+  assert.equal(line.words[0].start, 0);
+  assert.equal(line.words.at(-1).end, 5);
+  line.words.slice(1).forEach((w, i) => assert.equal(w.start, line.words[i].end));
+});
