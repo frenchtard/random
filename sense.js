@@ -65,7 +65,14 @@
     });
   }
 
-  const api = { actOf, castWords, acts: Object.keys(ACTS) };
+  // Words that only hold a sentence together. They get set small, tucked in beside the ones that matter.
+  const SMALL = new Set(`a an the of to in on at by for from with and or but as if so than that this these those it its is am are was were be been i im ive ill id
+    me my we our us you your youre he his him she her they their them ay do dont did has have had will would can could just when then there what who
+    un une le la les l de du des d et ou en au aux dans sur par pour que qui je j tu il elle on nous vous ils ne n pas ce c se s sa son ses mon ma mes ta ton est es
+    el los las lo del al y o u por para con que te tu su mi un una se si es yo`.split(/\s+/));
+  const isSmall = (text) => /^[\u3040-\u309f]{1,2}$/.test(text) || SMALL.has(plain(text));
+
+  const api = { actOf, castWords, isSmall, acts: Object.keys(ACTS) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sense = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { actOf, castWords } = require("../sense.js");
+const { actOf, castWords, isSmall } = require("../sense.js");
 
 test("words, their forms and their accents find the right act", () => {
   for (const [word, act] of Object.entries({
@@ -27,4 +27,9 @@ test("filler words only act when they're held", () => {
   assert.equal(act("around,", 0.3), undefined);
   assert.equal(act("up", 1), "rise");
   assert.equal(act("fire", 0.2), "burn");
+});
+
+test("only words that hold a sentence together count as small", () => {
+  for (const word of ["the", "Of", "I'm", "you're,", "les", "el", "の", "って"]) assert.equal(isSmall(word), true, word);
+  for (const word of ["love", "never", "no", "go", "夜", "騒がしい", "fuego", "!"]) assert.equal(isSmall(word), false, word);
 });
