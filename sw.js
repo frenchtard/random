@@ -11,6 +11,7 @@ const CORE = [
   "app.js",
   "genre.js",
   "lyrics.js",
+  "sense.js",
   "show.js",
   "style.css",
   "manifest.webmanifest",
