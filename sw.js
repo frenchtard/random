@@ -3,7 +3,7 @@
 
 const PREFIX = "big-lyrics-";
 // Raise the number when something in KEPT changes.
-const CACHE = `${PREFIX}1`;
+const CACHE = `${PREFIX}2`;
 
 // Checked for a newer version every time the app opens.
 const CORE = [
@@ -19,11 +19,33 @@ const CORE = [
   "songs/louise.js",
   "songs/fever.js",
   "style.css",
+  "photos/credits.html",
   "manifest.webmanifest",
 ];
 // Downloaded once.
 const KEPT = [
   "vendor/js-yaml.min.js",
+  "photos/backlit.webp",
+  "photos/bottle.webp",
+  "photos/braid.webp",
+  "photos/car.webp",
+  "photos/drape.webp",
+  "photos/fanb.webp",
+  "photos/figure.webp",
+  "photos/gape.webp",
+  "photos/heel.webp",
+  "photos/house.webp",
+  "photos/nails.webp",
+  "photos/palm.webp",
+  "photos/phone.webp",
+  "photos/rabbit.webp",
+  "photos/rose.webp",
+  "photos/sheets.webp",
+  "photos/shower.webp",
+  "photos/snarl.webp",
+  "photos/spines.webp",
+  "photos/tee.webp",
+  "photos/wayfarer.webp",
   "icons/180.png",
   "icons/192.png",
   "icons/512.png",
@@ -95,6 +117,6 @@ addEventListener("activate", (e) => {
 addEventListener("fetch", (e) => {
   const { request } = e, url = new URL(request.url), home = new URL(registration.scope);
   if (request.method !== "GET" || url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return;
-  if (request.mode !== "navigate") e.respondWith(kept(request).then((hit) => hit || fetch(request)));
-  else if (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`) e.respondWith(open(request));
+  if (request.mode === "navigate" && (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`)) e.respondWith(open(request));
+  else e.respondWith(kept(request).then((hit) => hit || fetch(request)));
 });

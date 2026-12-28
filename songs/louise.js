@@ -1,9 +1,9 @@
-// "Louise" by TV Girl, after the band's own covers: black, with people lit out of it in one harsh ink
-// each. She's pink and he's blue, as on "Who Really Cares". She's only ever an outline, so nobody
-// finds out who she is, and at the end she leaves without saying goodbye.
+// "Louise" by TV Girl, after the band's own covers: black, with photographs lit out of it in one
+// harsh ink each. She's pink and he's blue, as on "Who Really Cares". You only get the back of her
+// head, her shoes, her sunglasses; nobody finds out who she is, and she leaves without saying goodbye.
 Show.tailor((kit) => {
   "use strict";
-  const { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, joltAt, beats, stack, printRow } = kit;
+  const { plate, place, clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, joltAt, beats, stack, printRow } = kit;
 
   // Measured from the covers, with a lit and a shaded step either side.
   const BLACK = "#070104", WHITE = "#f6e8f0";
@@ -29,66 +29,17 @@ Show.tailor((kit) => {
   }
   const paper = (g, env) => { mix(g); const ink = inkOf(env); if (ink) panel(g, env, ink); };
 
-  /* ---------- Her, and him ---------- */
+  /* ---------- What there is of her ---------- */
 
-  // Heads are about two units tall, facing right.
-  const HEAD = new Path2D("M-.5 .98C-.8 1.16 -1.12 1.16 -1.36 .98C-1.16 .8 -1.16 .3 -1.13 -.3C-1.06 -1.06 -.48 -1.42 .06 -1.38C.58 -1.34 .88 -.98 .86 -.46C.86 -.3 .82 -.16 .77 -.06C.8 .06 .9 .18 .97 .3C.98 .37 .9 .39 .84 .4C.85 .45 .91 .49 .91 .54C.9 .58 .86 .59 .85 .61C.89 .65 .9 .7 .86 .75C.8 .8 .83 .86 .82 .93C.78 1.08 .58 1.1 .4 1.05C.3 1.02 .22 1 .16 1C.12 1.2 .14 1.36 .22 1.52L-.5 1.52C-.42 1.36 -.42 1.16 -.5 .98Z");
-  const HAIR = new Path2D("M.88 -.1C.6 -.16 .5 -.2 .42 -.1C.3 .1 .42 .5 .3 .9C.05 1.12 -.3 1.02 -.5 .98C-.8 1.16 -1.12 1.16 -1.36 .98C-1.16 .8 -1.16 .3 -1.13 -.3C-1.06 -1.06 -.48 -1.42 .06 -1.38C.58 -1.34 .92 -.98 .88 -.1Z");
-  const SHOULDERS = new Path2D("M.18 1.36C.34 1.78 1.3 1.76 1.62 3.9L-1.86 3.9C-1.6 1.86 -.66 1.8 -.46 1.36Z");
-  const HIM = new Path2D("M-.62 .9C-.7 .5 -1.02 .2 -1 -.35C-.96 -1 -.45 -1.3 .05 -1.26C.55 -1.22 .84 -.9 .82 -.45L.8 -.15C.82 .02 .94 .16 1.02 .3C1.02 .38 .92 .4 .87 .42L.91 .54L.86 .62L.9 .72C.85 .8 .9 .92 .85 1.01C.74 1.15 .5 1.13 .26 1.02L.3 1.6L-.7 1.6C-.62 1.3 -.6 1.1 -.62 .9Z");
-  const CROP = new Path2D("M.86 -.42C.5 -.62 .3 -.4 .1 -.36C-.06 -.3 -.02 .1 -.16 .16C-.4 .2 -.5 .6 -.62 .82C-.7 .5 -1.02 .2 -1 -.35C-.96 -1 -.45 -1.3 .05 -1.26C.55 -1.22 .86 -.9 .86 -.42Z");
-  const BACK = new Path2D("M0 -1.42C.78 -1.45 1.24 -.95 1.26 -.25C1.28 .25 1.36 .62 1.2 1.02C.96 1.2 .6 1.12 .4 1.06L.34 1.5C.8 1.7 1.62 1.7 1.95 3.9L-1.95 3.9C-1.62 1.7 -.8 1.7 -.34 1.5L-.4 1.06C-.6 1.12 -.96 1.2 -1.2 1.02C-1.36 .62 -1.28 .25 -1.26 -.25C-1.24 -.95 -.78 -1.45 0 -1.42Z");
-  const BOB = new Path2D("M0 -1.42C.78 -1.45 1.24 -.95 1.26 -.25C1.28 .25 1.36 .62 1.2 1.02C.6 1.2 -.6 1.2 -1.2 1.02C-1.36 .62 -1.28 .25 -1.26 -.25C-1.24 -.95 -.78 -1.45 0 -1.42Z");
-  // Light catching the hair, in clumps, as a photograph would have it.
-  const comb = dice(33), STRANDS = [0, 1, 2].map(() => new Path2D()), BACKSTRANDS = [0, 1, 2].map(() => new Path2D());
-  for (let i = 0; i < 96; i++) {
-    const k = comb() ** 1.3, w = (comb() - 0.5) * 0.1, a = comb() * 0.5, one = STRANDS[i % 3], b = comb() * 2 - 1, end = 0.35 + comb() * 0.65, two = BACKSTRANDS[i % 3];
-    one.moveTo(lerp(0.66, -0.2, k), lerp(-0.98, -1.33, k)); one.bezierCurveTo(lerp(0.2, -0.95, k) + w, lerp(-0.7, -0.95, k), lerp(0.02, -1.12, k) + w, lerp(0, -0.1, k), lerp(0.05, -1.16, k) + w * 2, lerp(0.85, 0.84, k) - a);
-    two.moveTo(b * 0.3, -1.36); two.bezierCurveTo(b * 1.05, -0.95, b * 1.16 + w, -0.1, b * 1.1 + w, end);
-  }
-  const sheen = (g, sets, wide) => sets.forEach((p, i) => { g.lineWidth = wide * [0.5, 1.1, 2.2][i]; g.globalAlpha *= [1, 0.75, 0.6][i]; g.stroke(p); });
-  const LENS = new Path2D("M-.36 -.17C-.12 -.29 .24 -.31 .47 -.32C.45 .02 .36 .3 .05 .32C-.24 .32 -.38 .1 -.36 -.17Z");
   const HEART = new Path2D("M0 .92C-.35 .6 -1.05 .2 -1.05 -.32C-1.05 -.78 -.72 -.95 -.48 -.95C-.22 -.95 -.06 -.78 0 -.6C.06 -.78 .22 -.95 .48 -.95C.72 -.95 1.05 -.78 1.05 -.32C1.05 .2 .35 .6 0 .92Z");
 
-  // Lit from the front, gone by the back.
-  function shade(g, x0, y0, x1, y1, ink, reach = 1) { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, ink.hi); f.addColorStop(0.28 * reach, ink.mid); f.addColorStop(0.66 * reach, ink.low); f.addColorStop(1, ink.off); return f; }
+  // Printed out of the dark in one ink, or in the other ink on a sheet of the first.
+  const lit = (name, ink = PINK, more) => plate(name, [BLACK, ink.low, ink.mid, ink.hi], { contrast: 1.5, dots: 3, ...more });
+  const onto = (name, sheet, more) => plate(name, [BLACK, sheet === PINK ? BLUE.mid : PINK.mid, WHITE], { contrast: 1.5, dots: 3, ...more });
+  // How each picture sits: its size against a box, and which way it leans.
+  const THINGS = { braid: [1, 0], rose: [0.96, 0.1], heel: [0.92, -0.12], wayfarer: [0.98, -0.1], nails: [1.25, 0.1], phone: [1.15, -0.08] };
 
-  // `side` is the way they face, 1 or -1. `size` is one unit in pixels. `flat` is a cut-out in a single colour, with `stuff` inside.
-  function person(g, { x, y, size, side = 1, tilt = 0, swing = 0, ink = PINK, him = false, bust = true, flat, stuff, light = 1 }) {
-    const head = him ? HIM : HEAD;
-    g.save(); g.translate(x, y); g.scale(size * side, size);
-    if (bust) { g.fillStyle = flat || shade(g, 0.9, 1.4, -0.9, 2.9, ink, light); g.fill(SHOULDERS); if (!flat) { g.save(); g.clip(SHOULDERS); const f = g.createLinearGradient(0, 2, 0, 3.7); f.addColorStop(0, "rgba(7,1,4,0)"); f.addColorStop(1, BLACK); g.fillStyle = f; g.fillRect(-2, 1.3, 4, 3); g.restore(); } }
-    g.save(); g.rotate(tilt); g.transform(1, 0, -swing * 0.03, 1, 0, 0);
-    g.fillStyle = flat || shade(g, 0.95, 0.1, -0.7, 0.7, ink, light); g.fill(head);
-    if (!flat) {
-      g.fillStyle = ink.off; g.fill(him ? CROP : HAIR); g.save(); g.clip(him ? CROP : HAIR);
-      const f = g.createRadialGradient(0.25, -0.75, 0.05, 0.1, -0.5, 1.5); f.addColorStop(0, ink.mid); f.addColorStop(0.5, ink.low); f.addColorStop(1, ink.off); g.strokeStyle = f; sheen(g, STRANDS, 0.022); g.restore();
-    }
-    if (stuff) { g.save(); if (bust) { g.save(); g.clip(SHOULDERS); stuff(g); g.restore(); } g.clip(head); stuff(g); g.restore(); }
-    g.restore(); g.restore();
-  }
-  // The back of her head, which is as close as anyone gets.
-  function behind(g, { x, y, size, tilt = 0, ink = PINK, flat, side = 1 }) {
-    g.save(); g.translate(x, y); g.rotate(tilt); g.scale(size * side, size); g.fillStyle = flat || shade(g, 1.2, -0.8, -1, 1.2, ink, 0.8); g.fill(BACK);
-    if (!flat) { g.save(); g.clip(BOB); g.fillStyle = BLACK; g.globalAlpha = 0.55; g.fill(BOB); g.globalAlpha = 1; g.strokeStyle = shade(g, 1, -1, -0.8, 0.8, ink); sheen(g, BACKSTRANDS, 0.022); g.restore(); }
-    g.restore();
-  }
   function heartAt(g, x, y, s, colour, turn = 0) { g.save(); g.translate(x, y); g.rotate(turn); g.scale(s, s); g.fillStyle = colour; g.fill(HEART); g.restore(); }
-  function record(g, x, y, r, turn, body, label) {
-    g.save(); g.translate(x, y); g.rotate(turn); g.scale(r, r); g.fillStyle = body; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.strokeStyle = label; g.globalAlpha *= 0.45; g.lineWidth = 0.02;
-    for (const q of [0.55, 0.68, 0.8, 0.91]) { g.beginPath(); g.arc(0, 0, q, 0.3, 1.9); g.stroke(); g.beginPath(); g.arc(0, 0, q, 3.44, 5.04); g.stroke(); }
-    g.globalAlpha /= 0.45; g.fillStyle = label; g.beginPath(); g.arc(0, 0, 0.36, 0, TAU); g.fill(); g.fillStyle = body; g.beginPath(); g.arc(0.17, 0, 0.05, 0, TAU); g.arc(0, 0, 0.05, 0, TAU); g.fill(); g.restore();
-  }
-  function glasses(g, x, y, size, colour, shine, tilt = -0.12) {
-    g.save(); g.translate(x, y); g.scale(size, size * 0.8); g.rotate(tilt); g.strokeStyle = g.fillStyle = colour; g.lineWidth = 0.09;
-    g.beginPath(); g.moveTo(-0.14, -0.08); g.quadraticCurveTo(0, -0.17, 0.14, -0.08); g.moveTo(-0.85, -0.25); g.lineTo(0.5, -0.52); g.moveTo(0.85, -0.25); g.lineTo(-0.4, -0.6); g.stroke();
-    for (const side of [-1, 1]) { g.save(); g.translate(side * 0.42, 0.02); g.scale(side, 1); g.fillStyle = colour; g.fill(LENS); g.clip(LENS); g.fillStyle = shine; g.fillRect(-0.22, -0.4, 0.13, 0.8); g.restore(); }
-    g.restore();
-  }
-  // What she's full of, on the covers where it isn't pills.
-  const roll0 = dice(21), THINGS = Array.from({ length: 46 }, (_, i) => ({ x: roll0() * 3.2 - 1.7, y: roll0() * 4.6 - 1.4, s: 0.1 + roll0() * 0.1, turn: roll0() * TAU, kind: i % 4 }));
-  const things = (one, two, t) => (g) => { for (const o of THINGS) { const y = o.y + Math.sin(t * 1.3 + o.turn) * 0.04, c = o.kind % 2 ? one : two; if (o.kind < 2) heartAt(g, o.x, y, o.s, c, Math.sin(o.turn) * 0.6); else if (o.kind === 2) record(g, o.x, y, o.s, t + o.turn, c, BLACK); else glasses(g, o.x, y, o.s * 1.7, c, BLACK, Math.sin(o.turn) * 0.6); } };
-
   // Rays that bend as they go, turning slowly.
   function rays(g, env, x, y, turn, colour, n = 11) {
     const R = Math.hypot(env.W, env.H); g.save(); g.translate(x, y); g.rotate(turn); g.fillStyle = colour;
@@ -117,7 +68,7 @@ Show.tailor((kit) => {
       g.fillStyle = BLUE.low; g.beginPath(); g.moveTo(W / 2, y); g.arc(W / 2, y, Math.hypot(W, H), -Math.PI / 2, -Math.PI / 2 + a); g.fill();
       g.strokeStyle = PINK.mid; g.lineWidth = Math.max(2, R * 0.018); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke();
       g.fillStyle = BLACK; g.beginPath(); g.arc(W / 2, y, R, 0, TAU); g.fill(); for (const r of [1, 0.88]) { g.beginPath(); g.arc(W / 2, y, R * r, 0, TAU); g.stroke(); }
-      person(g, { x: W / 2, y: y - R * 0.03, size: R * 0.46, bust: false, swing: Math.sin(age * 1.8) * 0.4, tilt: Math.sin(age * 0.9) * 0.05 });
+      place(g, lit("braid"), W / 2, y + R * 0.04, { h: R * 1.55, turn: Math.sin(age * 0.9) * 0.05 });
       g.fillStyle = BLACK; g.fillRect(-W, H * 0.84, W * 3, H); subtitle(g, env, words, t, WHITE, H * 0.91);
     };
   }
@@ -132,7 +83,7 @@ Show.tailor((kit) => {
     return (g, t, age) => {
       mix(g); const p = age / Math.max(1, length * 0.55), rise = back((age - length * 0.6) / 0.7);
       for (const l of letters) if (p >= l.at + 0.04) { g.save(); g.translate(l.x, l.y); g.fillStyle = l.row ? BLUE.hi : PINK.mid; draw(g, l.f.cut, l.f.w, l.f.h, 1e9); g.restore(); }
-      if (age > length * 0.6) person(g, { x, y: lerp(H * 1.5, fits ? H * 0.5 + ch * 0.5 : H * 0.66, rise), size: fits ? cw * 0.4 : H * 0.17, bust: !fits, swing: Math.sin(age * 2.6) * 0.5, tilt: Math.sin(age * 0.8) * 0.05 });
+      if (age > length * 0.6) place(g, lit("braid"), x, lerp(H * 1.5, fits ? H * 0.5 + ch * 0.56 : H * 0.68, rise), { ...(fits ? { h: ch * 0.98 } : { h: H * 0.42 }), turn: Math.sin(age * 0.8) * 0.05 });
     };
   }
 
@@ -144,49 +95,48 @@ Show.tailor((kit) => {
     return (g, t) => { paper(g, env); if (strip) { g.fillStyle = BLACK; g.fillRect(-W, -H, W + W * 0.035 + sw, H * 3); g.fillStyle = env.way === INKS[HIS] ? PINK.mid : BLUE.hi; for (const l of side) { g.save(); g.translate(W * 0.03 + sw / 2, l.y); draw(g, l.f.cut, l.f.w, l.f.h, t, "slam"); g.restore(); } } print(g, env, rows, t, from); };
   }
 
-  // Her on one side, out of the dark, or cut out of a sheet of ink and full of her things.
-  function cameo(env, words) {
+  // Something of hers on one side: lit out of the dark, or printed on a sheet of ink.
+  function cameo(env, words, { shot }) {
     const { W, H, roll } = env, tall = !wide(env), left = roll() < 0.5, ink = inkOf(env), rows = stack(env, words, tall ? { x: W * 0.07, y: H * 0.05, w: W * 0.86, h: H * 0.45 } : { x: left ? W * 0.45 : W * 0.06, y: H * 0.09, w: W * 0.49, h: H * 0.82 }, { most: 4, quickest: 0.4 });
-    const size = tall ? Math.min(W * 0.31, H * 0.16) : H * 0.29, x = tall ? W / 2 : W * (left ? 0.22 : 0.78), y = tall ? H * 0.735 : H * 0.45;
+    const [scale, turn] = THINGS[shot.thing] || THINGS.braid, box = tall ? Math.min(W * 0.86, H * 0.42) : Math.min(W * 0.4, H * 0.84), x = tall ? W / 2 : W * (left ? 0.225 : 0.775), y = H * (tall ? 0.74 : 0.5);
     return (g, t, age) => {
-      paper(g, env); const jolt = joltAt(words, t);
-      person(g, { x, y, size, side: left ? 1 : -1, swing: Math.sin(age * 2.6) * 0.5 + jolt * 0.6, tilt: Math.sin(age * 1.3) * 0.05 - 0.03, flat: ink && BLACK, stuff: ink && things(ink === PINK ? BLUE.hi : PINK.hi, WHITE, t) });
-      if (ink) { g.fillStyle = BLACK; g.fillRect(-W, H * 0.966, W * 3, H); } // the border's in front of her
+      paper(g, env); const jolt = joltAt(words, t), print1 = (ink ? onto : lit)(shot.thing, ink || PINK), up = back(age / 0.3); if (print1) { const k = (box * scale * lerp(0.7, 1, up) * (1 + jolt * 0.05 + age * 0.01)) / Math.max(print1.width, print1.height); place(g, print1, x, y, { w: print1.width * k, flip: !left, turn: (left ? 1 : -1) * turn + Math.sin(age * 1.3) * 0.03 + jolt * 0.04 }); }
       print(g, env, rows, t);
     };
   }
 
-  // Nose to nose, with everything they aren't saying in between.
+  // Her hand and his, and everything they aren't saying in between.
   function pair(env, words) {
-    const { W, H } = env, tall = !wide(env), rows = stack(env, words, tall ? { x: W * 0.06, y: H * 0.05, w: W * 0.88, h: H * 0.5 } : { x: W * 0.3, y: H * 0.1, w: W * 0.4, h: H * 0.8 }, { most: tall ? 4 : 5, quickest: 0.36 }), size = tall ? W * 0.21 : H * 0.3, y = H * (tall ? 0.76 : 0.46);
-    return (g, t, age) => { mix(g); const lean = out(age / 1.6), dx = tall ? W * lerp(0.36, 0.24, lean) : W * lerp(0.44, 0.38, lean); person(g, { x: W / 2 + dx, y: y - size * 0.12, size: size * 1.06, side: -1, ink: BLUE, him: true, tilt: 0.05 }); person(g, { x: W / 2 - dx, y, size, swing: Math.sin(age * 2) * 0.4, tilt: Math.sin(age * 1.1) * 0.03 - 0.04 }); print(g, env, rows, t); };
+    const { W, H } = env, tall = !wide(env), rows = stack(env, words, { x: W * 0.06, y: H * (tall ? 0.05 : 0.07), w: W * 0.88, h: H * (tall ? 0.48 : 0.44) }, { most: tall ? 4 : 2, quickest: 0.36 }), y = H * (tall ? 0.77 : 0.74), w = tall ? W * 0.72 : Math.min(W * 0.62, H * 1.05);
+    return (g, t, age) => { mix(g); const gap = W * lerp(0.16, 0.012, out(age / 2.2)) + Math.sin(age * 1.7) * W * 0.004; place(g, lit("palm", BLUE, { lift: 0.14 }), W / 2 + gap, y, { w: w * 0.98, flip: true, ax: 0.98, ay: 0.62, turn: 0.04 }); place(g, lit("nails"), W / 2 - gap, y, { w, ax: 1, ay: 0.72, turn: -0.1 }); print(g, env, rows, t); };
   }
 
   // Her name, enormous, with her in front of it; the echo comes back in the other ink.
   function name(env, words) {
     const { W, H, cast } = env, tall = !wide(env), type = setType(words.slice(0, 1), cast.loud[0], true), echo = words.slice(1), f = fit(type, W * 0.94, H * (tall ? 0.2 : 0.5), 1.5), y0 = H * (tall ? 0.17 : 0.32), turn = env.phase;
     return (g, t, age) => {
-      mix(g); const jolt = joltAt(words, t), s = H * (tall ? 0.16 : 0.26), up = back((t - words[0].start + 0.1) / 0.4), cy = H * (tall ? 0.7 : 0.62);
+      mix(g); const jolt = joltAt(words, t), up = back((t - words[0].start + 0.1) / 0.4), cy = H * (tall ? 0.72 : 0.68), h = H * (tall ? 0.46 : 0.72);
       rays(g, env, W / 2, cy, turn + age * 0.14, BLUE.low);
       if (echo.length) for (let i = 3; i > 0; i--) { const since = t - echo[0].start - (i - 1) * 0.13; if (since <= 0) continue; g.save(); g.translate(W / 2, y0 + i * f.h * (tall ? 0.5 : 0.26) * out(since / 0.25)); g.fillStyle = [0, BLUE.hi, PINK.low, BLUE.mid][i]; draw(g, f.cut, f.w, f.h, 1e9); g.restore(); }
       g.save(); g.translate(W / 2, y0); g.fillStyle = PINK.mid; draw(g, f.cut, f.w, f.h, t, "slam"); g.restore();
-      const from = { x: W / 2, y: lerp(H * 1.7, cy, up), size: s, swing: Math.sin(age * 3) * 0.6 + jolt, tilt: Math.sin(age * 1.5) * 0.08 }; person(g, { ...from, size: s * 1.05, flat: BLACK }); person(g, from);
+      const at = [W / 2, lerp(H * 1.7, cy, up)], turned = Math.sin(age * 1.5) * 0.06 + jolt * 0.05; place(g, plate("braid", [BLACK, BLACK]), ...at, { h: h * 1.05, turn: turned }); place(g, lit("braid"), ...at, { h, turn: turned });
     };
   }
 
-  // A contact sheet: her outline, the back of her head, her things. None of it helps.
+  // A contact sheet of everything she left lying around. None of it helps.
   function sheet(env, words) {
     const { W, H, roll, cast } = env, tall = !wide(env), cols = tall ? 2 : 4, rows = tall ? 4 : 2, gap = Math.min(W, H) * 0.022, cw = (W - gap * (cols + 1)) / cols, ch = (H - gap * (rows + 1)) / rows, start = words[0].start, long = Math.max(1, words[words.length - 1].end - start);
-    const kinds = ["lit", "glasses", "cut", "heart", "back", "him", "record", "cut"], cells = kinds.map((shows, i) => ({ shows, x: gap + (i % cols) * (cw + gap), y: gap + Math.floor(i / cols) * (ch + gap), side: roll() < 0.5 ? 1 : -1, tilt: (roll() - 0.5) * 0.26, zoom: 0.85 + roll() * 0.4, ink: (i + Math.floor(i / cols)) % 2 ? BLUE : PINK }));
+    const cells = ["braid", "wayfarer", "backlit", "heart", "heel", "phone", "rose", "nails"].map((shows, i) => ({ shows, x: gap + (i % cols) * (cw + gap), y: gap + Math.floor(i / cols) * (ch + gap), flip: roll() < 0.5, tilt: (roll() - 0.5) * 0.3, dark: (i + Math.floor(i / cols)) % 2 === 0, ink: i % 3 ? BLUE : PINK }));
     const order = cells.map((_, i) => i).sort(() => roll() - 0.5), type = setType(words, cast.loud[0], true), f = fit(type, W * 0.94, H * (tall ? 0.1 : 0.22), 1.5);
     return (g, t, age) => {
       mix(g);
       order.forEach((n, k) => {
         const c = cells[n], since = t - start + 0.16 - (k / order.length) * long * 0.8; if (since < 0) return;
-        const x = c.x + cw / 2, y = c.y + ch / 2, u = Math.min(cw, ch), kick = Math.exp(-since * 3) * Math.sin(since * 14), dark = c.shows === "lit" || c.shows === "back" || c.shows === "him", other = c.ink === PINK ? BLUE.hi : PINK.hi;
-        g.save(); g.beginPath(); g.rect(c.x, c.y, cw, ch); g.clip(); g.fillStyle = dark ? (c.shows === "him" ? "#0a1026" : "#1c0410") : c.ink.mid; g.fillRect(c.x, c.y, cw, ch);
-        if (c.shows === "glasses") glasses(g, x, y, u * 0.44, BLACK, other, c.tilt + kick * 0.2); else if (c.shows === "heart") heartAt(g, x, y, u * 0.34 * (1 + 0.05 * Math.sin(age * 9)), BLACK, c.tilt); else if (c.shows === "record") record(g, x, y, u * 0.42, age * 2, BLACK, other);
-        else if (c.shows === "back") behind(g, { x, y: c.y + ch * 0.46, size: u * 0.3 * c.zoom, tilt: c.tilt, side: c.side }); else person(g, { x, y: c.y + ch * 0.45, size: u * 0.31 * c.zoom, side: c.side, tilt: c.tilt, swing: kick, him: c.shows === "him", ink: c.shows === "him" ? BLUE : PINK, flat: dark ? null : BLACK, stuff: c.shows === "cut" && things(other, WHITE, t) });
+        const x = c.x + cw / 2, y = c.y + ch / 2, kick = Math.exp(-since * 3) * Math.sin(since * 14), turn = c.tilt + kick * 0.12;
+        g.save(); g.beginPath(); g.rect(c.x, c.y, cw, ch); g.clip(); g.fillStyle = c.dark ? c.ink.off : c.ink.mid; g.fillRect(c.x, c.y, cw, ch);
+        if (c.shows === "heart") heartAt(g, x, y, Math.min(cw, ch) * 0.34 * (1 + 0.05 * Math.sin(age * 9)), c.dark ? c.ink.mid : BLACK, turn);
+        else if (c.shows === "backlit") place(g, lit("backlit", c.ink), x, y, { w: cw * 1.12, h: ch * 1.12, flip: c.flip });
+        else { const p = c.dark ? lit(c.shows, c.ink, { lift: 0.16 }) : onto(c.shows, c.ink); if (p) { const k2 = Math.min((cw * 0.96) / p.width, (ch * 0.96) / p.height) * 1.1; place(g, p, x, y, { w: p.width * k2, flip: c.flip, turn }); } }
         g.restore();
       });
       g.save(); g.translate(W / 2, H / 2); g.rotate(-0.045); const pad = f.h * 0.2; if (t >= start - 0.1) { g.fillStyle = BLACK; g.fillRect(-W, -f.h / 2 - pad, W * 2, f.h + pad * 2); g.fillStyle = PINK.hi; draw(g, f.cut, f.w, f.h, t, "stamp"); } g.restore();
@@ -195,42 +145,36 @@ Show.tailor((kit) => {
 
   // Her sunglasses, enormous, with the words reflected in them. Nobody's wearing them.
   function lenses(env, words) {
-    const { W, H, cast } = env, tall = !wide(env), list = beats(words, 6, 0.4), cut = Math.max(1, Math.ceil(list.length / 2)), sides = [list.slice(0, cut), list.slice(cut)].filter((x) => x.length), size = tall ? W * 1.02 : Math.min(W * 0.52, H * 0.98), ink = inkOf(env);
-    const sets = sides.map((bs) => { const h = 0.44 / bs.length; return bs.map((b, i) => { const mid = (i - (bs.length - 1) / 2) * h; return { type: setType(b, cast.loud[i % 2], true), y: mid, h: h * 0.82, w: 0.6 - Math.max(0, mid) * 0.7 }; }).map((r) => ({ ...r, f: fit(r.type, r.w * 1000, r.h * 1000, 1.6) })); }), turn = sides[1] ? sides[1][0][0].start : 1e9;
+    const { W, H, cast } = env, tall = !wide(env), list = beats(words, 6, 0.4), cut = Math.max(1, Math.ceil(list.length / 2)), sides = [list.slice(0, cut), list.slice(cut)].filter((x) => x.length), S = tall ? W * 2.3 : Math.min(W * 1.02, H * 1.75), ink = inkOf(env);
+    // Where the glass is in the picture, against its width.
+    const GLASS = [{ x: 0.228, y: 0.307, w: 0.27, h: 0.2, turn: 0.13 }, { x: 0.722, y: 0.365, w: 0.33, h: 0.185, turn: -0.03 }];
+    const sets = sides.map((bs, k) => { const o = GLASS[k], h = (o.h * S) / bs.length; return bs.map((b, i) => ({ y: (i - (bs.length - 1) / 2) * h, f: fit(setType(b, cast.loud[i % 2], true), o.w * S * 0.92, h * 0.82, 1.6) })); }), turn = sides[1] ? sides[1][0][0].start : 1e9;
     return (g, t, age) => {
-      paper(g, env); const pan = tall ? lerp(0.42, -0.42, sides.length > 1 ? inOut((t - turn + 0.35) / 0.4) : 0) : 0;
-      if (!ink) { const f = g.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, Math.max(W, H) * 0.5); f.addColorStop(0, BLUE.low); f.addColorStop(1, BLACK); g.fillStyle = f; g.fillRect(-W, -H, W * 3, H * 3); }
-      g.save(); g.translate(W / 2 + pan * size, H * (tall ? 0.46 : 0.49)); g.rotate(Math.sin(age * 0.8) * 0.03); g.scale(size, size); g.fillStyle = g.strokeStyle = ink ? BLACK : shade(g, 0.8, -0.4, -1.1, 0.4, PINK); g.lineJoin = "round"; g.lineWidth = 0.1; g.beginPath(); g.moveTo(-0.14, -0.08); g.quadraticCurveTo(0, -0.17, 0.14, -0.08); g.stroke();
-      for (const side of [-1, 1]) {
-        g.save(); g.translate(side * 0.42, 0); g.save(); g.scale(side, 1); g.lineWidth = 0.055; g.fill(LENS); g.stroke(LENS); g.restore(); const clip = new Path2D(); clip.addPath(LENS, new DOMMatrix([0.95 * side, 0, 0, 0.95, 0, 0])); g.clip(clip);
-        const sky = g.createLinearGradient(0, -0.32, 0, 0.32), of = ink === PINK ? BLUE : ink === BLUE ? PINK : BLUE; sky.addColorStop(0, of.off); sky.addColorStop(1, of.mid); g.fillStyle = BLACK; g.fill(clip); g.fillStyle = sky; g.fill(clip);
-        g.fillStyle = "rgba(255,255,255,.1)"; g.beginPath(); const s = Math.sin(age * 0.7) * 0.08; g.moveTo(0.2 + s, -0.5); g.lineTo(0.44 + s, -0.5); g.lineTo(0.12 + s, 0.5); g.lineTo(-0.12 + s, 0.5); g.fill();
-        const set = sets[side < 0 ? 0 : 1]; if (set) for (const r of set) { g.save(); g.translate(side * 0.045, r.y - 0.01); g.scale(0.001, 0.001); g.fillStyle = WHITE; draw(g, r.f.cut, r.f.w, r.f.h, t, "punch"); g.restore(); }
-        g.restore();
-      }
-      g.restore();
+      paper(g, env); const look = tall ? lerp(GLASS[0].x, GLASS[1].x, sides.length > 1 ? inOut((t - turn + 0.35) / 0.4) : 0) : 0.5, pic = ink ? onto("wayfarer", ink) : lit("wayfarer");
+      if (!ink) { const f = g.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, Math.max(W, H) * 0.6); f.addColorStop(0, BLUE.low); f.addColorStop(1, BLACK); g.fillStyle = f; g.fillRect(-W, -H, W * 3, H * 3); }
+      g.translate(W / 2, H * (tall ? 0.46 : 0.5)); g.rotate(Math.sin(age * 0.8) * 0.025); g.translate((0.5 - look) * S, 0); place(g, pic, 0, 0, { w: S });
+      g.translate(-S / 2, -S * 0.255); sets.forEach((set, k) => { const o = GLASS[k]; g.save(); g.translate(o.x * S, o.y * S); g.rotate(o.turn); for (const r of set) { g.save(); g.translate(0, r.y); g.fillStyle = WHITE; draw(g, r.f.cut, r.f.w, r.f.h, t, "punch"); g.restore(); } g.restore(); });
     };
   }
 
-  // Whispered: she leans in from the edge, and each word sends out a ripple.
+  // Whispered by somebody with the light behind them. Each word sends out a ripple.
   function whisper(env, words) {
-    const { W, H } = env, tall = !wide(env), ink = inkOf(env), rows = stack(env, words, tall ? { x: W * 0.07, y: H * 0.05, w: W * 0.86, h: H * 0.46 } : { x: W * 0.45, y: H * 0.09, w: W * 0.49, h: H * 0.82 }, { most: 4, quickest: 0.4, enters: ["punch"] }), size = tall ? Math.min(W * 0.38, H * 0.18) : H * 0.37, x = tall ? W * 0.3 : W * 0.15, y = H * (tall ? 0.74 : 0.5), mx = x + size * 0.95, my = y + size * 0.55;
+    const { W, H } = env, tall = !wide(env), ink = inkOf(env) || PINK, rows = stack(env, words, tall ? { x: W * 0.07, y: H * 0.05, w: W * 0.86, h: H * 0.42 } : { x: W * 0.47, y: H * 0.09, w: W * 0.48, h: H * 0.82 }, { most: 4, quickest: 0.4, enters: ["punch"] }), x = W * (tall ? 0.5 : 0.23), y = H * (tall ? 0.74 : 0.52), h = H * (tall ? 0.56 : 1.15), r = h * 0.2;
     return (g, t, age) => {
-      paper(g, env); g.lineCap = "round"; g.strokeStyle = ink ? ink.low : BLUE.mid;
-      for (const w of words) { const q = t - w.start; if (q < 0 || q > 1.3) continue; g.globalAlpha = (1 - q / 1.3) ** 0.6; g.lineWidth = size * 0.1 * (1 - q / 1.6); g.beginPath(); g.arc(mx, my, size * (0.3 + q * 2.4), -0.75, 0.6); g.stroke(); }
-      g.globalAlpha = 1; person(g, { x: lerp(x - size, x, out(age / 0.5)), y, size, tilt: 0.06 + Math.sin(age * 1.3) * 0.03, swing: Math.sin(age * 2) * 0.4, flat: ink && BLACK }); print(g, env, rows, t);
+      mix(g); place(g, lit("backlit", ink, { contrast: 1.35, lift: -0.06 }), x, tall ? H : H * 0.5, { h: h * (1 + age * 0.012), ax: 0.505, ay: tall ? 1 : 0.5 });
+      const f = tall ? g.createLinearGradient(0, H * 0.46, 0, H * 0.62) : g.createLinearGradient(W * 0.36, 0, W * 0.62, 0); f.addColorStop(0, tall ? BLACK : "rgba(7,1,4,0)"); f.addColorStop(1, tall ? "rgba(7,1,4,0)" : BLACK); g.fillStyle = f; if (tall) g.fillRect(-W, -H, W * 3, H * 2.2); else g.fillRect(-W, -H, W * 3, H * 3);
+      g.lineCap = "round"; g.strokeStyle = ink === PINK ? BLUE.hi : PINK.mid; for (const w of words) { const q = t - w.start; if (q < 0 || q > 1.3) continue; g.globalAlpha = (1 - q / 1.3) ** 0.6; g.lineWidth = r * 0.12 * (1 - q / 1.6); g.beginPath(); g.arc(x, y, r * (1.2 + q * 2.4), tall ? -2.3 : -0.75, tall ? -0.84 : 0.6); g.stroke(); }
+      g.globalAlpha = 1; print(g, env, rows, t);
     };
   }
 
-  // From the ceiling. The words are the blanket, and there's a careful gap between the pillows.
+  // From the ceiling. The words are the blanket.
   function bed(env, words) {
-    const { W, H, cast } = env, tall = !wide(env), top = H * (tall ? 0.3 : 0.36), list = beats(words, tall ? 5 : 3, 0.4), h = (H * 0.97 - top) / list.length, side = W * (tall ? 0.03 : 0.1), head = Math.min(top * 0.31, W * 0.12);
+    const { W, H, cast } = env, tall = !wide(env), top = H * (tall ? 0.3 : 0.36), list = beats(words, tall ? 5 : 3, 0.4), h = (H * 0.97 - top) / list.length, side = W * (tall ? 0.03 : 0.1);
     const rows = list.map((b, i) => ({ f: fit(setType(b, cast.loud[i % 2], true), (W - side * 2) * 0.93, h * 0.78, 1.7), paper: i % 2 ? BLUE.mid : PINK.mid, ink: i % 2 ? WHITE : BLACK }));
     return (g, t, age) => {
       mix(g); const inn = inOut((age - 0.1) / 0.7), breath = Math.sin(age * 1.5);
-      for (const s of [-1, 1]) { const x = W / 2 + s * W * 0.225, f = g.createRadialGradient(x, top * 0.5, 0, x, top * 0.5, W * 0.24); f.addColorStop(0, s < 0 ? PINK.low : BLUE.low); f.addColorStop(1, s < 0 ? PINK.off : BLUE.off); g.fillStyle = f; g.beginPath(); g.roundRect(x - W * 0.19, top * 0.12, W * 0.38, top * 0.78, head * 0.5); g.fill(); }
-      person(g, { x: W * 0.755, y: top * 0.5, size: head * 0.78, him: true, ink: BLUE, bust: false, tilt: 0.1 }); // he faces the wall
-      person(g, { x: lerp(-W * 0.2, W * 0.265, inn), y: top * 0.5, size: head * 0.78, tilt: lerp(-0.5, 0.1, inn), bust: false, swing: 0.4 * (1 - inn) });
+      const sw = Math.max(W * 0.54, H * 0.36); for (const k of [-1, 1]) { g.save(); g.beginPath(); g.rect(k < 0 ? -W : W / 2, -H, W * 1.5, H * 3); g.clip(); place(g, lit("sheets", k < 0 ? PINK : BLUE, { contrast: 1.4 }), W / 2 + k * W * 0.004, H * 0.03 * (inn - 1), { w: sw * 1.02, ax: 1, ay: 0, flip: k > 0 }); g.restore(); } // hers, and his
       rows.forEach((r, i) => {
         const y = top + i * h, lift = Math.sin(age * 1.5 - i * 0.5) * H * 0.004; g.fillStyle = r.paper; g.beginPath(); g.moveTo(side, y + lift);
         g.quadraticCurveTo(W * 0.28, y + lift - (i ? 0 : h * 0.07 * (1.2 + 0.3 * breath)), W / 2, y + lift); g.quadraticCurveTo(W * 0.74, y + lift - (i ? 0 : h * 0.09), W - side, y + lift); g.lineTo(W - side, y + h * 1.02); g.lineTo(side, y + h * 1.02); g.fill();
@@ -252,7 +196,7 @@ Show.tailor((kit) => {
         const on = o.type ? t >= o.type.start : t >= first + 0.4, x = o.x - o.w / 2, y = o.y - o.h / 2;
         if (on) { const f = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.w * 0.75); f.addColorStop(0, o.type ? PINK.low : BLUE.mid); f.addColorStop(1, "rgba(7,1,4,0)"); g.globalAlpha = 0.6; g.fillStyle = f; g.fillRect(x - o.w * 0.25, y - o.h * 0.4, o.w * 1.5, o.h * 1.8); g.globalAlpha = 1; }
         g.fillStyle = on ? (o.type ? PINK.mid : BLUE.hi) : "#0b1433"; g.fillRect(x, y, o.w, o.h);
-        if (on && o.type) { g.save(); g.translate(o.x, o.y); g.fillStyle = BLACK; draw(g, o.f.cut, o.f.w, o.f.h, t, "punch"); g.restore(); } else if (on) { g.save(); g.beginPath(); g.rect(x, y, o.w, o.h); g.clip(); person(g, { x: o.x + Math.sin(age * 0.5) * o.w * 0.06, y: o.y + o.h * 0.04, size: Math.min(o.w, o.h) * 0.32, swing: Math.sin(age * 1.7) * 0.3, flat: BLACK }); g.restore(); }
+        if (on && o.type) { g.save(); g.translate(o.x, o.y); g.fillStyle = BLACK; draw(g, o.f.cut, o.f.w, o.f.h, t, "punch"); g.restore(); } else if (on) { g.save(); g.beginPath(); g.rect(x, y, o.w, o.h); g.clip(); place(g, lit("backlit", BLUE, { lift: 0.12 }), o.x + Math.sin(age * 0.5) * o.w * 0.04, o.y, { w: o.w * 1.15, h: o.h * 1.15 }); g.restore(); }
         g.fillStyle = BLUE.low; g.fillRect(x - o.w * 0.03, y + o.h, o.w * 1.06, H * 0.014);
       }
     };
@@ -267,7 +211,7 @@ Show.tailor((kit) => {
       g.save(); g.beginPath(); g.roundRect(m, m + hop, W - m * 2, H * (tall ? 0.72 : 0.8), m * 1.6); g.clip(); g.fillStyle = PINK.mid; g.fillRect(0, 0, W, H); g.fillStyle = PINK.hi; g.beginPath(); g.arc(W * (0.8 - age * 0.004), H * (tall ? 0.52 : 0.36), Math.min(W, H) * 0.15, 0, TAU); g.fill();
       hill(g, t, 0.25, 0.76, 0.16, 0.42, PINK.low); hill(g, t, 0.7, 0.84, 0.14, 0.3, BLUE.mid); hill(g, t, 1.7, 0.9, 0.09, 0.22, BLACK); g.fillStyle = "#c01470"; for (let i = -1; i < 3; i++) { const x = W * (((i + 1 - (t * 0.75 + off)) % 3 + 3) % 3 - 0.5) * 1.1; g.fillRect(x, H * 0.02, W * 0.008, H); g.fillRect(x - W * 0.03, H * 0.62, W * 0.068, H * 0.008); }
       rows.forEach((r, i) => printRow(g, env, r, t, BLACK, PINK.low)); g.restore();
-      const at = { x: W * (tall ? 0.7 : 0.83), y: H * (tall ? 0.79 : 0.72) + hop * 2, size: s }; behind(g, { ...at, size: s * 1.05, flat: BLACK }); behind(g, { ...at, ink: BLUE });
+      place(g, lit("braid", BLUE), W * (tall ? 0.66 : 0.83), H * 1.06 + hop * 2, { h: H * (tall ? 0.42 : 0.74), ay: 1 });
     };
   }
 
@@ -288,50 +232,44 @@ Show.tailor((kit) => {
     };
   }
 
-  // A line of her, arms up, going off into the distance, each printed in the wrong colour.
+  // Her shoes, going off into the distance, all on the beat and each printed in the wrong colour.
   function dance(env, words) {
-    const { W, H } = env, tall = !wide(env), rows = stack(env, words, { x: W * 0.05, y: H * (tall ? 0.06 : 0.05), w: W * 0.9, h: H * (tall ? 0.36 : 0.36) }, { most: tall ? 4 : 2, quickest: 0.36 }), n = 9;
-    const limb = (g, w, pts) => { g.lineWidth = w; g.beginPath(); g.moveTo(...pts[0]); g.quadraticCurveTo(...pts[1], ...pts[2]); g.stroke(); };
+    const { W, H } = env, tall = !wide(env), rows = stack(env, words, { x: W * 0.05, y: H * 0.05, w: W * 0.9, h: H * (tall ? 0.4 : 0.38) }, { most: tall ? 4 : 2, quickest: 0.36 }), n = 7;
     return (g, t, age) => {
-      mix(g); const f = g.createLinearGradient(0, H * 0.5, 0, H); f.addColorStop(0, BLACK); f.addColorStop(1, "#231019"); g.fillStyle = f; g.fillRect(-W, H * 0.5, W * 3, H); g.lineCap = g.lineJoin = "round";
+      mix(g); const f = g.createLinearGradient(0, H * 0.5, 0, H); f.addColorStop(0, BLACK); f.addColorStop(1, BLUE.off); g.fillStyle = f; g.fillRect(-W, H * 0.5, W * 3, H);
       for (let i = n - 1; i >= 0; i--) {
-        const z = 1 / (1 + i * 0.36), s = H * (tall ? 0.5 : 0.6) * z, x = lerp(W * 0.06, W * (tall ? 0.8 : 0.86), z ** 0.9) - i * W * 0.004, y = lerp(H * (tall ? 0.6 : 0.62), H * 1.0, z), ink = i % 2 ? BLUE : PINK, a = t * 5.2 - i * 0.55, hip = Math.sin(a) * 0.05, arm = Math.sin(a * 0.5) * 0.12;
-        g.save(); g.translate(x, y); g.scale(s, s); g.strokeStyle = g.fillStyle = shade(g, 0.16, -1, -0.2, -0.1, ink, 1.2);
-        for (const k of [-1, 1]) { limb(g, 0.085, [[hip + k * 0.045, -0.5], [hip * 1.6 + k * 0.08, -0.26], [k * 0.06, -0.02]]); limb(g, 0.045, [[-hip * 0.6 + k * 0.085, -0.76], [k * 0.23 + arm, -0.88], [k * 0.1 + arm, -1.13]]); }
-        g.beginPath(); g.moveTo(-hip * 0.6 - 0.1, -0.79); g.quadraticCurveTo(-hip * 0.6, -0.82, -hip * 0.6 + 0.1, -0.79); g.quadraticCurveTo(hip * 0.3 + 0.05, -0.64, hip + 0.105, -0.5); g.lineTo(hip + 0.1, -0.42); g.lineTo(hip - 0.1, -0.42); g.lineTo(hip - 0.105, -0.5); g.quadraticCurveTo(hip * 0.3 - 0.05, -0.64, -hip * 0.6 - 0.1, -0.79); g.fill(); g.fillRect(-hip * 0.6 - 0.025, -0.86, 0.05, 0.08);
-        g.translate(-hip * 0.8, -0.93); g.rotate(-hip * 2); g.scale(0.068, 0.068); g.fillStyle = BLACK; g.fill(BOB); g.fillStyle = ink.low; g.fill(BOB); g.strokeStyle = ink.mid; g.save(); g.clip(BOB); sheen(g, BACKSTRANDS, 0.04); g.restore(); g.restore();
+        const z = 1 / (1 + i * 0.42), h = H * (tall ? 0.36 : 0.56) * z, x = lerp(W * 0.02, W * (tall ? 0.6 : 0.76), z ** 0.8), y = lerp(H * 0.56, H * 0.98, z), beat = t * 2.6 - i * 0.28, tap = Math.abs(Math.sin(beat * Math.PI / 2)), flip = Math.floor(beat / 2) % 2 === 0;
+        place(g, plate("heel", i % 2 ? [BLUE.low, BLUE.mid, BLUE.hi, WHITE] : [PINK.low, PINK.mid, PINK.hi, WHITE], { contrast: 1.6, dots: 3 }), x + (flip ? 0.03 : -0.03) * W * z, y - tap * h * 0.16, { h, ay: 1, turn: (flip ? 1 : -1) * tap * 0.22, flip: i % 2 === 1 });
       }
       print(g, env, rows, t, 1);
     };
   }
 
-  // A French exit. No goodbye; she just gets smaller. What's left behind catches the light.
+  // A French exit. No goodbye; she's out of the frame, the door swings to, and her sunglasses are still here.
   function leaving(env, words, { shot }) {
     const { W, H, cast } = env, tall = !wide(env), long = shot.until - shot.from, walk = Math.min(long * 0.62, 22), dh = H * (tall ? 0.42 : 0.6), dw = Math.min(dh * 0.46, W * 0.5), dx = W * (tall ? 0.5 : 0.62), floor = H * (tall ? 0.62 : 0.74);
     const fin = fit(setType([{ text: "FIN", start: 0, end: 0.1 }], cast.loud[0], true), W * (tall ? 0.6 : 0.34), H * (tall ? 0.09 : 0.24), 1.4), gx = W * (tall ? 0.5 : 0.45), gy = H * (tall ? 0.79 : 0.875);
     return (g, t, age) => {
-      mix(g); const p = clamp(age / walk), z = lerp(1, 0.1, p ** 0.62), step = age * 3.6, shut = inOut((age - walk) / 3) * 0.86, w = dw * (1 - shut), left = dx + dw / 2 - w;
+      mix(g); const shut = inOut((age - walk) / 3) * 0.86, w = dw * (1 - shut), left = dx + dw / 2 - w;
       const f = g.createLinearGradient(0, floor, 0, H); f.addColorStop(0, BLUE.mid); f.addColorStop(1, BLUE.off); g.fillStyle = f; g.beginPath(); g.moveTo(left, floor); g.lineTo(dx + dw / 2, floor); g.lineTo(dx + dw * (tall ? 1.1 : 0.4), H * 1.1); g.lineTo(lerp(dx - dw * (tall ? 1.4 : 2.9), dx + dw * 0.1, shut), H * 1.1); g.fill();
       const l = g.createLinearGradient(0, floor - dh, 0, floor); l.addColorStop(0, BLUE.mid); l.addColorStop(1, BLUE.hi); g.fillStyle = l; g.fillRect(left, floor - dh, w, dh);
-      if (p < 1) {
-        g.save(); g.beginPath(); g.rect(-W, -H, W * 3, floor + H * (p < 0.3 ? 2 : 1)); g.clip(); const s = dh * 0.78 * z, sway = 0.01 * Math.sin(step); g.translate(lerp(dx - dw * 0.35, dx, clamp(p * 3)), lerp(H, floor - dh * 0.05, out(p * 1.6)) - Math.abs(Math.sin(step)) * s * 0.015); g.scale(s, s);
-        g.fillStyle = BLACK; for (const k of [-1, 1]) { const lift = Math.max(0, Math.sin(step + (k > 0 ? Math.PI : 0))) * 0.05; g.fillRect(k * 0.06 - 0.028, -0.36, 0.056, 0.35 - lift); g.fillRect(k * 0.06 - 0.034, -0.03 - lift, 0.068, 0.03); }
-        g.strokeStyle = g.fillStyle = shade(g, 0.2, -0.8, -0.24, -0.3, PINK, 1.2); g.beginPath(); g.moveTo(-0.11, -0.78); g.lineTo(0.11, -0.78); g.lineTo(0.2 + sway, -0.28); g.lineTo(-0.2 + sway, -0.28); g.fill(); g.lineWidth = 0.05; g.lineCap = "round"; g.beginPath(); g.moveTo(-0.1, -0.74); g.lineTo(-0.17 - sway * 2, -0.46); g.moveTo(0.1, -0.74); g.lineTo(0.17 - sway * 2, -0.46); g.stroke();
-        g.translate(0, -0.89); g.rotate(Math.sin(step) * 0.03); g.scale(0.095, 0.095); g.fillStyle = BLACK; g.fill(BOB); g.save(); g.clip(BOB); g.strokeStyle = PINK.low; sheen(g, BACKSTRANDS, 0.05); g.restore(); g.restore();
-      }
-      const seen = clamp((age - walk * 0.45) / 1.5); if (seen) { g.globalAlpha = seen; glasses(g, gx, gy, Math.min(W, H) * 0.14, PINK.mid, WHITE); g.globalAlpha = 1; }
+      const seen = clamp((age - walk * 0.3) / 1.5); if (seen) { g.globalAlpha = seen; place(g, plate("wayfarer", [BLACK, PINK.low, PINK.hi, WHITE], { contrast: 1.5, dots: 3 }), gx, gy, { w: Math.min(W * 0.5, H * 0.42), turn: 0.05 }); g.globalAlpha = 1; }
+      const gone = clamp(age / (walk * 0.42)); if (gone < 1) { const step = age * 4, h = H * (tall ? 0.62 : 1.05); place(g, lit("braid"), lerp(W * (tall ? 0.5 : 0.34), W + h * 0.45, gone ** 1.7), H * (tall ? 0.72 : 0.6) - Math.abs(Math.sin(step)) * h * 0.018, { h, turn: Math.sin(step) * 0.02 }); }
       if (age > long - 6 && age > walk) { g.save(); g.translate(W * (tall ? 0.5 : 0.24), H * (tall ? 0.1 : 0.34)); g.fillStyle = PINK.mid; draw(g, fin.cut, fin.w, fin.h, 1e9); g.restore(); } else subtitle(g, env, words, t, WHITE, H * (tall ? 0.92 : 0.08));
     };
   }
 
   /* ---------- The script ---------- */
 
+  const SHOWN = ["braid", "rose", "wayfarer", "heel", "nails"];
+
   const CUES = [
     [/\bdance\b/, "dance", [NIGHT]],
     [/\b(whisper\w*|answer|whatever|even if)\b/, "whisper", [NIGHT, HIS]],
     [/\b(bed|beside)\b/, "bed", [NIGHT]],
     [/\bcountry\b/, "train", [NIGHT]],
-    [/\b(phone|attention)\b/, "lenses", [NIGHT, HERS]],
+    [/\bphone\b/, "cameo", [HERS, HIS], "phone"],
+    [/\battention\b/, "lenses", [NIGHT, HERS]],
     [/\b(apartment|streets?|rent)\b/, "facade", [NIGHT]],
     [/\bfrance\b/, "flag", [NIGHT]],
     [/\b(dead|puppy|hell)\b/, "heart", [NIGHT]],
@@ -339,7 +277,7 @@ Show.tailor((kit) => {
 
   function script({ lines, roll, duration, title = "Louise", artist = "TV Girl" }) {
     const shots = [], lastSung = lines.map((l) => l.chorus).lastIndexOf(true), names = { n: 0 };
-    let ground = NIGHT, plain = 0;
+    let ground = NIGHT, plain = 0, seen = 0;
     // Somebody talking before the music gets going.
     const talk = lines.slice(0, 4).findIndex((l, i) => lines[i + 1] && lines[i + 1].start - l.end > 5);
     const pick = (list) => { const other = list.filter((w) => w !== ground); return (ground = roll.pick(other.length ? other : list)); };
@@ -355,8 +293,8 @@ Show.tailor((kit) => {
       else {
         // The cue can be anywhere in the line, so a line cut into phrases stays in one place.
         const cue = CUES.find(([re]) => re.test(l.label.toLowerCase()));
-        if (cue) Object.assign(shot, { scene: cue[1], way: pick(cue[2]) });
-        else { const at = plain++ % 4; Object.assign(shot, { scene: ["cameo", "card", "cameo", "pair"][at], way: (ground = [NIGHT, HERS, HERS, NIGHT][at]) }); if (at === 1 && plain > 4) shot.way = ground = HIS; }
+        if (cue) Object.assign(shot, { scene: cue[1], way: pick(cue[2]), thing: cue[3] });
+        else { const at = plain++ % 4; Object.assign(shot, { scene: ["cameo", "card", "cameo", "pair"][at], way: (ground = [NIGHT, HERS, HERS, NIGHT][at]) }); if (at === 1 && plain > 4) shot.way = ground = HIS; if (shot.scene === "cameo") shot.thing = SHOWN[seen++ % SHOWN.length]; }
       }
       if (shots.length && shot.from <= shots[shots.length - 1].from) shot.from = shots[shots.length - 1].from + 0.05;
       shots.push(shot);
@@ -371,6 +309,6 @@ Show.tailor((kit) => {
     match: (title, artists) => /^louise$/i.test(title) && artists.some((a) => /^tv girl$/i.test(a)),
     casts: [{ loud: ["any", "bowlby"], voice: "any", odd: "any" }],
     hits: ["stamp", "slam", "punch"], knock: 0.4, shout: 1, gusto: 0.7, grit: 1.7, ways: [NIGHT, HERS, HIS], wipes: ["cut", "iris"], odds: { ribbon: 2 }, titles: ["ribbon", "wheel", "crowd"],
-    inks: INKS, scenes: { leader, titles, card, cameo, pair, name, sheet, lenses, whisper, bed, facade, train, flag, heart, dance, leaving }, script,
+    photos: ["braid", "backlit", "wayfarer", "heel", "rose", "phone", "nails", "palm", "sheets"], inks: INKS, scenes: { leader, titles, card, cameo, pair, name, sheet, lenses, whisper, bed, facade, train, flag, heart, dance, leaving }, script,
   };
 });

@@ -42,7 +42,9 @@ To change how a style behaves, edit `MOODS` in `show.js`. To change which genres
 
 ### Made for one song
 
-Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie. "Louise" by TV Girl is pink and blue silhouettes lit out of black, after the band's own covers. "FEVER" by Buckshot and fakemink is shot on a thermal camera. To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
+Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie with real reptiles towering over the city. "Louise" by TV Girl is photographs lit pink and blue out of black, after the band's own covers. "FEVER" by Buckshot and fakemink is shot on a thermal camera. To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
+
+The pictures are grey photos in `photos/`, printed in each song's colours by `plate` in `show.js`. They're all licensed CC BY 2.0 and credited in `photos/credits.html`, which the app links to while one of these styles is on. To add one, credit it there, list it in the song's `photos` and in `sw.js`, and raise the cache number.
 
 ## Where the lyrics come from
 

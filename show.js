@@ -1399,7 +1399,22 @@
       const mine = ++ready;
       const cut = shots;
       // Anything measured before its typeface arrived has to be set again.
-      loadCast(cast).then(() => { if (mine === ready) for (const s of cut) s.paint = null; });
+      (mood.photos || []).forEach(develop);
+      loadCast(cast).then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+    }
+
+    // Inking a photo takes long enough to be seen, so each kind of shot is run once out of sight, a little at a time.
+    async function rehearse(cut, current) {
+      const scrap = document.createElement("canvas").getContext("2d"), seen = new Set(), rest = () => new Promise((go) => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 500 }) : setTimeout(go, 60)));
+      scrap.canvas.width = scrap.canvas.height = 8;
+      await Promise.all(mood.photos.map((p) => develop(p).arrived));
+      for (const s of cut) {
+        const kind = `${s.scene}/${s.way}/${s.thing}`;
+        if (seen.has(kind)) continue;
+        seen.add(kind); await rest();
+        if (!current()) return;
+        shoot(scrap, s, s.from + 0.6);
+      }
     }
 
     // Two deep colours from the cover, melted together.
@@ -1544,7 +1559,51 @@
     g.restore();
   }
 
-  const kit = { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, overprint, joltAt, beats, stack, printRow };
+  /* ---------- Photographs ---------- */
+
+  // Grey pictures in `photos/`, most of them cut out, waiting for ink. Nothing is drawn until one has arrived.
+  const shelf = new Map();
+  function develop(name) {
+    let p = shelf.get(name);
+    if (!p) {
+      p = { img: new Image(), prints: new Map(), ready: false };
+      p.arrived = new Promise((go) => { p.img.onload = () => go((p.ready = true)); p.img.onerror = () => go(shelf.delete(name)); }); // after an error, ask again next time
+      p.img.src = `photos/${name}.webp`; shelf.set(name, p);
+    }
+    return p;
+  }
+  // The photo in a few inks, darkest first; `null` leaves the paper bare. With `dots` it's a halftone of that pitch, in the picture's own pixels.
+  function plate(name, inks, { contrast = 1.3, lift = 0, dots = 0 } = {}) {
+    const p = develop(name);
+    if (!p.ready) return null;
+    const key = `${inks}|${contrast}|${lift}|${dots}`;
+    if (p.prints.has(key)) return p.prints.get(key);
+    const w = p.img.naturalWidth, h = p.img.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"); g.drawImage(p.img, 0, 0);
+    const pic = g.getImageData(0, 0, w, h), px = pic.data, last = inks.length - 1, rgba = inks.map((i) => (i ? [1, 3, 5].map((k) => parseInt(i.slice(k, k + 2), 16)).concat(1) : null));
+    rgba.forEach((v, i) => { if (!v) rgba[i] = [...(rgba[i + 1] || rgba[i - 1]).slice(0, 3), 0]; });
+    const turn = 0.5, cos = (Math.cos(turn) * TAU) / (dots || 1), sin = (Math.sin(turn) * TAU) / (dots || 1);
+    for (let i = 0, y = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      if (!px[i + 3]) continue;
+      let v = clamp((px[i] / 255 - 0.5) * contrast + 0.5 + lift) * last, k = Math.min(last - 1, Math.floor(v)); v -= k;
+      if (dots) v = clamp((v - 0.5 - 0.25 * (Math.cos(x * cos + y * sin) + Math.cos(y * cos - x * sin))) * 3 + 0.5);
+      const a = rgba[k], b = rgba[k + 1];
+      px[i] = lerp(a[0], b[0], v); px[i + 1] = lerp(a[1], b[1], v); px[i + 2] = lerp(a[2], b[2], v); px[i + 3] *= lerp(a[3], b[3], v);
+    }
+    g.putImageData(pic, 0, 0);
+    if (p.prints.size > 23) p.prints.delete(p.prints.keys().next().value);
+    p.prints.set(key, c);
+    return c;
+  }
+  // Puts a print down by its middle, or by the point (`ax`, `ay`) of it. Give a width, a height, or both to fill a box.
+  function place(g, print, x, y, { w, h, flip = false, turn = 0, ax = 0.5, ay = 0.5 }) {
+    if (!print) return;
+    const k = w && h ? Math.max(w / print.width, h / print.height) : w ? w / print.width : h / print.height, pw = print.width * k, ph = print.height * k;
+    g.save(); g.translate(x, y); g.rotate(turn); if (flip) g.scale(-1, 1);
+    g.imageSmoothingQuality = "high"; g.drawImage(print, -pw * ax, -ph * ay, pw, ph); g.restore();
+  }
+
+  const kit = { plate, place, clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, overprint, joltAt, beats, stack, printRow };
 
   window.Show = {
     create: createShow,
@@ -1552,6 +1611,8 @@
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
     /** The style made for this song, if there is one. */
+    // Whether a style is made with other people's photos, which have to be credited.
+    hasPhotos: (id) => Boolean(MOODS[id] && MOODS[id].photos),
     tailored(title, artists) {
       const found = Object.entries(MOODS).find(([, m]) => isTailored(m) && m.match(title, artists));
       return found ? { id: found[0], name: found[1].name } : null;

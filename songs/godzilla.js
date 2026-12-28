@@ -1,8 +1,8 @@
-// "Godzilla" by Eminem and Juice WRLD, as a monster movie. The spines along his back charge up
-// all song long, and the fast last verse is what comes out.
+// "Godzilla" by Eminem and Juice WRLD, as a monster movie made the cheap old way: real reptiles,
+// printed enormous and stood behind a city. The fast last verse is what comes out of its mouth.
 Show.tailor((kit) => {
   "use strict";
-  const { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, joltAt, beats, stack, printRow } = kit;
+  const { plate, place, clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, joltAt, beats, stack, printRow } = kit;
 
   // Poster, night, paper, maw, atomic.
   const [POSTER, NIGHT, PAPER, MAW, ATOMIC] = [0, 1, 2, 3, 4];
@@ -13,57 +13,17 @@ Show.tailor((kit) => {
     { ground: "#4a070b", hero: "#f8ebcf", a: "#c9281b", b: "#7c1113", mode: "screen" },
     { ground: "#04262d", hero: "#e6fff4", a: "#1fc3c9", b: "#0b6470", mode: "screen" },
   ];
-  const BLOOD = "#b5140f", GLOW = "#5ff2e6";
+  const BLOOD = "#b5140f";
   const FAST = 0.84; // how far through the song the last verse takes off
 
-  /* ---------- The monster ---------- */
+  /* ---------- The monsters ---------- */
 
-  // A smooth closed outline through a list of points.
-  function outline(points) {
-    const p = new Path2D(), n = points.length, at = (i) => points[(i + n) % n];
-    p.moveTo(...points[0]);
-    for (let i = 0; i < n; i++) {
-      const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], k = b[2] || c[2] ? 0 : 1 / 6; // a third value marks a corner
-      p.bezierCurveTo(b[0] + (c[0] - a[0]) * k, b[1] + (c[1] - a[1]) * k, c[0] - (d[0] - b[0]) * k, c[1] - (d[1] - b[1]) * k, c[0], c[1]);
-    }
-    p.closePath();
-    return p;
-  }
-  // One unit tall, standing on y = 0 and looking left.
-  const BODY = outline([
-    [-0.345, -0.862, 1], [-0.335, -0.892], [-0.29, -0.912], [-0.245, -0.945], [-0.19, -0.965], [-0.13, -0.95], [-0.075, -0.9], [-0.035, -0.82], [0.02, -0.72],
-    [0.095, -0.6], [0.155, -0.46], [0.215, -0.33], [0.32, -0.215], [0.48, -0.135], [0.68, -0.095], [0.88, -0.12], [1.04, -0.2], [1.13, -0.31, 1],
-    [1.09, -0.17], [0.95, -0.05], [0.72, -0.005], [0.45, -0.01], [0.25, -0.06], [0.08, -0.13], [-0.06, -0.2], [-0.12, -0.32], [-0.145, -0.46], [-0.135, -0.6], [-0.125, -0.71], [-0.14, -0.79], [-0.165, -0.822, 1],
-    [-0.2, -0.836, 1], [-0.215, -0.818, 1], [-0.23, -0.842, 1], [-0.25, -0.822, 1], [-0.265, -0.848, 1], [-0.285, -0.826, 1], [-0.3, -0.853, 1], [-0.32, -0.832, 1],
-  ]);
-  const JAW = outline([[0.02, -0.02], [-0.04, 0.0, 1], [-0.06, -0.022, 1], [-0.075, 0.003, 1], [-0.095, -0.02, 1], [-0.11, 0.007, 1], [-0.13, -0.014, 1], [-0.148, 0.012, 1], [-0.142, 0.035], [-0.08, 0.05], [-0.01, 0.062], [0.04, 0.04]]);
-  const LEG = outline([[-0.09, -0.34], [0.09, -0.36], [0.13, -0.22], [0.08, -0.11], [0.085, -0.035], [0.075, 0, 1], [-0.13, 0, 1], [-0.115, -0.022], [-0.085, -0.03, 1], [-0.1, -0.042], [-0.045, -0.07], [-0.03, -0.13], [-0.09, -0.22]]);
-  const ARM = outline([[0.045, -0.05], [-0.02, -0.06], [-0.06, 0.03], [-0.125, 0.05], [-0.175, 0.035, 1], [-0.145, 0.065], [-0.18, 0.08, 1], [-0.135, 0.09], [-0.14, 0.118, 1], [-0.09, 0.098], [-0.01, 0.09], [0.05, 0.03]]);
-  const FIN = new Path2D("M-.5 .1 L-.62 -.32 L-.34 -.3 L-.36 -.72 L-.1 -.62 L.06 -1.1 L.2 -.6 L.46 -.68 L.4 -.28 L.66 -.24 L.5 .1 Z");
-  // Where the spines stand: x, y, size, lean.
-  const SPINES = [[-0.055, -0.885, 0.05, 0.9], [-0.01, -0.8, 0.085, 0.95], [0.045, -0.7, 0.13, 0.98], [0.108, -0.585, 0.17, 1.02], [0.163, -0.455, 0.165, 1.0], [0.228, -0.33, 0.13, 0.85], [0.32, -0.225, 0.1, 0.6], [0.43, -0.16, 0.078, 0.35], [0.55, -0.12, 0.06, 0.2], [0.67, -0.1, 0.048, 0.05], [0.79, -0.11, 0.04, -0.15]];
-
-  // `lit` is how much of the spine has charged, from the tail up.
-  function monster(g, { x, y, size, skin, lit = 0, step = 0, open = 0, tilt = 0, glow = GLOW, eye = "#f7b524", t = 0 }) {
-    g.save();
-    g.translate(x, y - Math.abs(Math.sin(step)) * size * 0.012); g.scale(size, size); g.rotate(tilt);
-    const leg = (dx, turn) => { g.save(); g.translate(dx, -0.3); g.rotate(turn); g.translate(0, 0.3 - Math.max(0, turn) * 0.12); g.fill(LEG); g.restore(); };
-    g.fillStyle = skin;
-    leg(0.13, -Math.sin(step) * 0.2);
-    SPINES.forEach(([sx, sy, s, lean], i) => {
-      const on = clamp(lit * SPINES.length - (SPINES.length - 1 - i));
-      g.save(); g.translate(sx, sy); g.rotate(lean); g.scale(s, s);
-      g.fillStyle = skin; g.fill(FIN);
-      if (on > 0) { g.translate(0, -0.12); g.scale(0.66, 0.7); g.globalAlpha *= on * (0.88 + 0.12 * Math.sin(t * 5 + i)); g.fillStyle = glow; g.fill(FIN); }
-      g.restore();
-    });
-    g.fillStyle = skin; g.fill(BODY);
-    leg(0.02, Math.sin(step) * 0.2);
-    g.save(); g.translate(-0.155, -0.805); g.rotate(-0.62 * open); g.fill(JAW); g.restore();
-    g.save(); g.translate(-0.09, -0.6); g.rotate(Math.sin(step + 1) * 0.12 - open * 0.25); g.fill(ARM); g.restore();
-    g.fillStyle = eye; g.beginPath(); g.moveTo(-0.27, -0.902); g.lineTo(-0.225, -0.922); g.lineTo(-0.222, -0.898); g.closePath(); g.fill();
-    g.restore();
-  }
+  // Shadow, middle and light for each way of printing them.
+  const SKIN = { [POSTER]: ["#1a0907", "#8f1a10", "#ffe3b0"], [NIGHT]: ["#060817", "#2f4384", "#f8ebcf"], [PAPER]: ["#1c0c0a", "#c23a1e", "#f3e4c3"], [MAW]: ["#1d0204", "#8d1713", "#f8ebcf"], [ATOMIC]: ["#01090b", "#0b6470", "#c9fff2"] };
+  const beast = (name, way, more) => plate(name, SKIN[way], { contrast: 1.5, dots: 5, ...more });
+  // The split between his upper and lower teeth, as fractions of the picture.
+  const BITE = [[0, 0.45], [0.42, 0.47], [0.565, 0.47], [0.575, 0.6], [0.625, 0.6], [0.635, 0.5], [0.8, 0.565], [1, 0.52]];
+  const jaw = (g, w, h, upper) => { g.beginPath(); BITE.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x * w, y * h)); g.lineTo(w, upper ? 0 : h); g.lineTo(0, upper ? 0 : h); g.closePath(); };
 
   /* ---------- The city ---------- */
 
@@ -84,20 +44,18 @@ Show.tailor((kit) => {
 
   // The poster itself: sun or moon, monster, city, and the words in the sky.
   function rampage(env, words, { shot }) {
-    const { W, H, roll, way } = env, tall = H > W * 1.1, moon = shot.moon;
-    const rows = stack(env, words, tall ? { x: W * 0.04, y: H * 0.03, w: W * 0.92, h: H * 0.44 } : { x: W * 0.035, y: H * 0.05, w: W * 0.56, h: H * 0.72, left: true });
-    const near = buildCity(W, H, 11, tall ? 0.13 : 0.2), far = buildCity(W, H, 5, tall ? 0.2 : 0.3), size = tall ? Math.min(H * 0.52, W * 1.05) : H * 0.93;
-    const x0 = tall ? W * 0.52 : W * 0.8, base = H * 0.99, titled = !tall && roll() < 0.5;
+    const { W, H, roll, way } = env, tall = H > W * 1.1, moon = shot.moon, id = moon ? NIGHT : POSTER;
+    const rows = stack(env, words, tall ? { x: W * 0.04, y: H * 0.03, w: W * 0.92, h: H * 0.42 } : { x: W * 0.035, y: H * 0.05, w: W * 0.5, h: H * 0.72, left: true });
+    // Which animal, how wide on a wide screen and a tall one, and where its middle goes.
+    const [name, wideBy, tallBy, dx, dy, flip] = [["snarl", 1.16, 1.3, 0.01, 0, true], ["spines", 0.98, 1.12, 0, 0.02, false], ["gape", 1, 1.12, 0, 0, false]][moon ? 1 : Math.floor(roll() * 3)];
+    const near = buildCity(W, H, 11, tall ? 0.13 : 0.2), far = buildCity(W, H, 5, tall ? 0.19 : 0.3), x0 = tall ? W * 0.52 : W * 0.755, y0 = H * (tall ? 0.7 : 0.49), size = tall ? W * tallBy : H * wideBy, titled = !tall && roll() < 0.5;
     const title = setType([{ text: "ゴジラ", start: 0, end: 0.1 }], "any", false).cuts[0];
     return (g, t, age) => {
-      const stride = shot.from * 2.2 + age * 2.6, x = x0 - age * W * 0.012, y = base + size * 0.03;
-      g.globalCompositeOperation = "source-over";
-      const R = size * (moon ? 0.44 : 0.36) * (1 + 0.03 * joltAt(words, t));
-      g.fillStyle = moon ? way.hero : way.a; g.beginPath(); g.arc(x - size * 0.1, y - size * (moon ? 0.68 : 0.62), R, 0, TAU); g.fill();
-      if (moon) { g.fillStyle = way.ground; g.globalAlpha = 0.12; for (const [a, b, r] of [[-0.4, -0.3, 0.2], [0.35, -0.5, 0.13], [0.45, 0.2, 0.22], [-0.55, 0.35, 0.12]]) { g.beginPath(); g.arc(x - size * 0.1 + a * R, y - size * 0.68 + b * R, r * R, 0, TAU); g.fill(); } g.globalAlpha = 1; }
-      far(g, base, way.b, moon ? way.a : way.a);
-      monster(g, { x, y, size, step: stride, skin: moon ? "#070a1a" : way.hero, lit: clamp(t / shot.fast), open: 0.75 * joltAt(words, t), t });
-      near(g, base, moon ? "#070a1a" : way.hero, way.a);
+      const hit = joltAt(words, t), up = back(age / 0.35), R = size * (moon ? 0.5 : 0.42) * (1 + 0.03 * hit);
+      g.globalCompositeOperation = "source-over"; g.fillStyle = moon ? way.hero : way.a; g.beginPath(); g.arc(x0, y0 - H * 0.03, R, 0, TAU); g.fill();
+      far(g, H * 0.99, way.b, way.a);
+      place(g, beast(name, id), x0 + dx * W - age * W * 0.008, lerp(H * 1.4, y0 + dy * H, up), { w: size * (1 + age * 0.012 + hit * 0.05), flip, turn: (name === "snarl" ? 0.12 : 0) + hit * 0.03 + Math.sin(age * 2.6) * 0.012 });
+      near(g, H * 0.99 + hit * H * 0.006, SKIN[id][0], way.a);
       if (titled) {
         g.save(); g.translate(W * 0.965, H * 0.2); const s = (H * 0.05) / 200;
         ["ゴ", "ジ", "ラ"].forEach((c, i) => { g.save(); g.translate(0, i * H * 0.062); g.scale(s, s); g.font = title.font; g.textAlign = "center"; g.fillStyle = moon ? way.hero : "#fff3d6"; g.fillText(c, 0, 0); g.restore(); });
@@ -109,25 +67,15 @@ Show.tailor((kit) => {
 
   // Inside his mouth. It opens on the word and bites down on the way out.
   function jaws(env, words, { shot }) {
-    const { W, H, roll, way } = env, n = W > H ? 9 : 5, gum = H * 0.1, long = H * (W > H ? 0.17 : 0.13), step = (W * 1.1) / n;
-    const rows = stack(env, words, { x: W * 0.06, y: H * 0.29, w: W * 0.88, h: H * 0.42 }, { most: W > H ? 2 : 3, quickest: 0.55, enters: ["punch"] });
-    const teeth = Array.from({ length: n + 1 }, () => 0.72 + roll() * 0.33), start = words[0].start, end = shot.next ? shot.next.from : 1e9;
+    const { W, H, way } = env, tall = H > W, rows = stack(env, words, { x: W * 0.06, y: H * (tall ? 0.33 : 0.3), w: W * 0.88, h: H * (tall ? 0.32 : 0.4) }, { most: tall ? 3 : 2, quickest: 0.55, enters: ["punch"] });
+    const w = W * 2.9, h = w * 0.586, start = words[0].start, end = shot.next ? shot.next.from : 1e9;
     return (g, t, age) => {
-      g.globalCompositeOperation = "source-over";
-      for (let i = 4; i > 0; i--) { g.fillStyle = i % 2 ? way.b : way.ground; g.beginPath(); g.ellipse(W / 2, H / 2, W * (0.17 * i + 0.02 * Math.sin(age * 3 + i)), H * 0.15 * i, 0, 0, TAU); g.fill(); }
+      const print = beast("snarl", MAW, { dots: 3.2 }), f = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.6); f.addColorStop(0, way.b); f.addColorStop(1, "#170103");
+      g.globalCompositeOperation = "source-over"; g.fillStyle = f; g.fillRect(-W, -H, W * 3, H * 3);
       rows.forEach((r) => printRow(g, env, r, t, way.hero, way.a));
-      const wide = out((t - start + 0.12) / 0.2) - 0.92 * inOut((t - end + 0.2) / 0.18), shut = (1 - wide) * H * 0.3;
-      for (const side of [-1, 1]) {
-        g.save(); g.translate(W / 2, H / 2); g.scale(1, side); g.translate(-W * 0.55, -H / 2 + shut);
-        teeth.forEach((k, i) => {
-          const x = (i + (side > 0 ? 0 : 0.5)) * step - step * 0.25, h = long * k * (i % 2 ? 0.78 : 1);
-          g.fillStyle = way.hero; g.beginPath(); g.moveTo(x - step * 0.48, gum * 0.7); g.quadraticCurveTo(x - step * 0.3, gum + h * 0.55, x, gum + h); g.quadraticCurveTo(x + step * 0.3, gum + h * 0.55, x + step * 0.48, gum * 0.7); g.fill();
-          g.fillStyle = "#e0b98a"; g.beginPath(); g.moveTo(x + step * 0.12, gum * 0.7); g.quadraticCurveTo(x + step * 0.2, gum + h * 0.5, x, gum + h); g.quadraticCurveTo(x + step * 0.3, gum + h * 0.55, x + step * 0.48, gum * 0.7); g.fill();
-        });
-        g.fillStyle = way.a; g.beginPath(); g.moveTo(-W * 0.1, -H); g.lineTo(W * 1.2, -H); g.lineTo(W * 1.2, gum * 0.7);
-        for (let i = n + 1; i >= -1; i--) { const x = (i + (side > 0 ? 0 : 0.5)) * step - step * 0.25; g.quadraticCurveTo(x, gum * 1.5, x - step * 0.5, gum * 0.72); }
-        g.closePath(); g.fill(); g.restore();
-      }
+      if (!print) return;
+      const wide = out((t - start + 0.12) / 0.2) - 0.95 * inOut((t - end + 0.2) / 0.18), gap = H * (0.03 + (tall ? 0.2 : 0.24) * wide), shake = Math.sin(age * 31) * H * 0.003 * wide;
+      for (const upper of [true, false]) { g.save(); g.translate(W * 1.03 - w, H / 2 - h * 0.51 + (upper ? -gap : gap - (tall ? 0 : H * 0.17 * wide)) + shake); jaw(g, w, h, upper); g.clip(); g.drawImage(print, 0, 0, w, h); g.restore(); }
     };
   }
 
@@ -182,30 +130,23 @@ Show.tailor((kit) => {
     };
   }
 
-  // The words pile up, and then the last one lands on them with a foot attached.
+  // The words pile up, and then the last one lands on them.
   function stomp(env, words) {
     const { W, H, roll, way, cast } = env, tall = H > W, list = beats(words, 6, 0.3), last = list[list.length - 1], rest = list.slice(0, -1).flat();
     const rows = stack(env, rest, { x: W * 0.04, y: H * 0.06, w: W * 0.92, h: H * 0.88 }, { most: tall ? 4 : 3, quickest: 0.3 });
-    const type = setType(last, cast.loud[env.lean % cast.loud.length], true), hit = type.start, w = tall ? W * 0.9 : Math.min(W * 0.7, H * 1.05), f = fit(type, w * 0.86, H * (tall ? 0.26 : 0.4), 1.6), cx = W * (0.5 + (tall ? 0 : (roll() - 0.5) * 0.12));
+    const type = setType(last, cast.loud[env.lean % cast.loud.length], true), hit = type.start, f = fit(type, W * 0.9, H * (tall ? 0.4 : 0.6), 1.7), slab = f.h * 1.16, cx = W * 0.5;
     const cracks = Array.from({ length: 11 }, (_, i) => { const a = Math.PI + (i / 10) * Math.PI, pts = []; let r = 0.35; for (let k = 0; k < 5; k++) { pts.push([a + (roll() - 0.5) * 0.22, (r += 0.1 + roll() * 0.13)]); } return pts; });
     return (g, t) => {
-      const fall = clamp((t - hit + 0.12) / 0.12) ** 2, after = Math.max(0, t - hit), flat = t >= hit ? 0.2 + 0.05 * Math.exp(-after * 9) * Math.cos(after * 40) : 1, floor = H * 0.97;
-      g.save(); g.translate(0, floor); g.scale(1 + (1 - flat) * 0.06, flat); g.translate(0, -floor);
-      rows.forEach((r) => printRow(g, env, r, t));
-      g.restore();
+      const fall = clamp((t - hit + 0.12) / 0.12) ** 2, after = Math.max(0, t - hit), left = clamp((H * 0.97 - slab) / (H * 0.9), 0.1, 1) * 0.85, flat = t >= hit ? left + 0.05 * Math.exp(-after * 9) * Math.cos(after * 40) : 1, floor = H * 0.97;
+      g.save(); g.scale(1, flat); rows.forEach((r) => printRow(g, env, r, t)); g.restore();
       g.globalCompositeOperation = "source-over";
       if (t >= hit) {
         g.strokeStyle = way.hero; g.lineWidth = Math.min(W, H) * 0.008; g.lineJoin = "round"; const R = Math.max(W, H) * 0.75 * out(after / 0.18);
-        for (const c of cracks) { g.beginPath(); g.moveTo(cx, floor); for (const [a, r] of c) g.lineTo(cx + Math.cos(a) * R * r, floor + Math.sin(a) * R * r * 0.8); g.stroke(); }
+        for (const c of cracks) { g.beginPath(); g.moveTo(cx, floor - slab); for (const [a, r] of c) g.lineTo(cx + Math.cos(a) * R * r, floor - slab + Math.sin(a) * R * r * 0.6); g.stroke(); }
       }
       if (fall <= 0) return;
-      const y = lerp(-H * 0.2, floor, fall), s = w / 2;
-      g.save(); g.translate(cx, y); g.fillStyle = way.hero;
-      g.beginPath(); g.moveTo(-s * 0.72, -H * 1.6); g.lineTo(-s * 0.76, -H * 0.5); g.bezierCurveTo(-s * 0.86, -H * 0.24, -s * 1.02, -H * 0.16, -s * 1.02, -H * 0.05); g.lineTo(s * 1.02, -H * 0.05); g.bezierCurveTo(s * 1.02, -H * 0.16, s * 0.86, -H * 0.24, s * 0.76, -H * 0.5); g.lineTo(s * 0.72, -H * 1.6); g.fill();
-      for (let i = -1.5; i <= 1.5; i++) { g.beginPath(); g.ellipse(i * s * 0.52, -H * 0.055, s * 0.3, H * 0.075, 0, 0, TAU); g.fill(); }
-      g.fillStyle = way.a;
-      for (let i = -1.5; i <= 1.5; i++) { const x = i * s * 0.52; g.beginPath(); g.moveTo(x - s * 0.13, -H * 0.075); g.quadraticCurveTo(x, -H * 0.13, x + s * 0.13, -H * 0.075); g.lineTo(x, H * 0.022); g.closePath(); g.fill(); }
-      g.translate(0, -H * (tall ? 0.36 : 0.42)); g.fillStyle = way.ground; draw(g, f.cut, f.w, f.h, 1e9); g.restore();
+      const y = lerp(-H * 0.2, floor, fall); g.fillStyle = way.hero; g.fillRect(-W, y - slab, W * 3, H * 2);
+      g.save(); g.translate(cx, y - slab / 2); g.fillStyle = way.ground; draw(g, f.cut, f.w, f.h, 1e9); g.restore();
     };
   }
 
@@ -228,7 +169,7 @@ Show.tailor((kit) => {
   // Atomic breath. Every word is spat out of his mouth and sticks where it lands.
   function breath(env, _words, { shot }) {
     const { W, H, roll, way, cast } = env, tall = H > W * 1.1;
-    const mx = W * (tall ? 0.6 : 0.68), my = H * (tall ? 0.655 : 0.42), size = tall ? H * 0.62 : H * 1.4, tilt = tall ? 0.5 : 0.1;
+    const mx = W * (tall ? 0.6 : 0.68), my = H * (tall ? 0.655 : 0.42), bx = W * (tall ? 0.6 : 0.8), by = H * (tall ? 0.72 : 0.42), size = tall ? W * 1.25 : W * 0.52;
     // How far the beam has spread at x, above and below its middle.
     const spread = (x) => H * lerp(0.44, 0.035, clamp(x / mx) ** 0.85);
     const groups = shot.groups.map((words) => {
@@ -249,7 +190,7 @@ Show.tailor((kit) => {
         });
       }) };
     });
-    const far = buildCity(W, H, 31, 0.16), begin = shot.from;
+    const far = buildCity(W, H, 31, tall ? 0.09 : 0.16);
     return (g, t, age) => {
       const fire = shot.first ? out(age / 0.5) : 1, wob = (i) => 1 + 0.05 * Math.sin(t * 23 + i * 1.9) + 0.03 * Math.sin(t * 37 + i * 3.1);
       g.globalCompositeOperation = "source-over";
@@ -257,11 +198,11 @@ Show.tailor((kit) => {
       const beam = (k, colour) => {
         g.fillStyle = colour; g.beginPath();
         if (tall) {
-          const e = 1 + (k - 1) * 0.5; g.moveTo(mx + W * 0.03 * k, my); g.lineTo(W * (0.5 + 0.62 * e), H * 0.5 * wob(1)); g.lineTo(W * 1.3, -H * 0.2); g.lineTo(-W * 0.3, -H * 0.2); g.lineTo(-W * 0.3, H * (0.6 + 0.05 * k) * wob(2)); g.lineTo(mx - W * 0.03 * k, my + H * 0.012 * k);
+          const e = 1 + (k - 1) * 0.5; g.moveTo(bx + W * 0.03 * k, by); g.lineTo(W * (0.5 + 0.62 * e), H * 0.5 * wob(1)); g.lineTo(W * 1.3, -H * 0.2); g.lineTo(-W * 0.3, -H * 0.2); g.lineTo(-W * 0.3, H * (0.6 + 0.05 * k) * wob(2)); g.lineTo(bx - W * 0.03 * k, by + H * 0.012 * k);
         } else {
-          const far = lerp(mx, -W * 0.05, fire);
-          for (let i = 0; i <= 12; i++) { const x = lerp(mx, far, i / 12); g.lineTo(x, my - spread(x) * k * wob(i)); }
-          for (let i = 12; i >= 0; i--) { const x = lerp(mx, far, i / 12); g.lineTo(x, my + spread(x) * k * wob(i + 40)); }
+          const far = lerp(bx, -W * 0.05, fire);
+          for (let i = 0; i <= 12; i++) { const x = lerp(bx, far, i / 12); g.lineTo(x, my - spread(x) * k * wob(i)); }
+          for (let i = 12; i >= 0; i--) { const x = lerp(bx, far, i / 12); g.lineTo(x, my + spread(x) * k * wob(i + 40)); }
         }
         g.closePath(); g.fill();
       };
@@ -277,9 +218,8 @@ Show.tailor((kit) => {
       });
       if (i && t < groups[i].start + 0.05) show(groups[i - 1], inOut((t - groups[i].start + 0.08) / 0.13));
       show(groups[i], 0);
-      // His mouth is at (-0.25, -0.83) of his own height.
-      const c = Math.cos(tilt), s = Math.sin(tilt), hx = -0.215 * c + 0.815 * s, hy = -0.215 * s - 0.815 * c, shake = joltAt(shot.words, t) * 0.004;
-      monster(g, { x: mx - hx * size + W * shake, y: my - hy * size, size, tilt, open: 1, lit: 1, step: 0.3, skin: "#02090b", eye: way.hero, t });
+      // The back of his throat is about halfway along the picture.
+      const shake = joltAt(shot.words, t) * 0.006, turn = tall ? 0.8 : 0.03; place(g, beast("snarl", ATOMIC), bx + W * shake + Math.sin(t * 41) * W * 0.0015, by, { w: size, flip: true, turn, ax: 0.52, ay: 0.53 });
       gauge(g, env, t, shot.starts, way.a);
     };
   }
@@ -298,14 +238,14 @@ Show.tailor((kit) => {
     };
   }
 
-  // The way these films always finish.
+  // The way these films always finish: he goes back into the sea.
   function fin(env) {
-    const { W, H, way } = env, end = setType([{ text: "終", start: 0, end: 0.1 }], "any", false), f = fit(end, W * 0.6, H * 0.5, 1), size = Math.min(W, H) * 0.2;
-    const sea = buildCity(W, H, 47, 0.07);
+    const { W, H, way } = env, end = setType([{ text: "終", start: 0, end: 0.1 }], "any", false), f = fit(end, W * 0.6, H * 0.5, 1), size = Math.min(W * 0.8, H * 0.75), tall = H > W;
     return (g, t, age) => {
-      g.globalCompositeOperation = "source-over";
-      monster(g, { x: W * 0.8 - age * W * 0.02, y: H * 0.985, size, step: age * 5, skin: way.hero, lit: 0.1, t }); sea(g, H * 0.99, way.hero, way.a);
-      g.translate(W / 2, H * 0.42); g.fillStyle = BLOOD; draw(g, f.cut, f.w, f.h, 1e9);
+      const sea = H * 0.86, down = clamp(age / 7) ** 1.4; g.globalCompositeOperation = "source-over";
+      g.save(); g.beginPath(); g.rect(-W, -H, W * 3, H + sea); g.clip(); place(g, beast("spines", PAPER), W * (tall ? 0.6 : 0.8), sea + size * lerp(0.1, 0.75, down), { w: size, turn: -0.05 }); g.restore();
+      g.fillStyle = way.hero; g.beginPath(); g.moveTo(-W, H * 2); for (let i = 0; i <= 40; i++) { const x = W * (i / 36 - 0.05); g.lineTo(x, sea + H * 0.012 * Math.sin(i * 0.8 + age * 1.7) + H * 0.007 * Math.sin(i * 1.9 - age * 1.1)); } g.lineTo(W * 2, H * 2); g.fill();
+      g.translate(W * (tall ? 0.5 : 0.36), H * 0.42); g.fillStyle = BLOOD; draw(g, f.cut, f.w, f.h, 1e9);
     };
   }
 
@@ -364,6 +304,6 @@ Show.tailor((kit) => {
     match: (title, artists) => /^godzilla$/i.test(title) && artists.some((a) => /^eminem$/i.test(a)),
     casts: [{ loud: ["any", "anton"], voice: "marker", odd: "bowlby" }],
     hits: ["slam", "stamp", "slam", "punch"], knock: 1.3, shout: 0.85, grit: 1.7, ways: [NIGHT, PAPER, POSTER], wipes: ["cut"], odds: {}, titles: ["crowd", "tunnel", "cutout"],
-    inks: INKS, scenes: { rampage, jaws, blood, skyline, stomp, breath, wall, fin }, script,
+    photos: ["snarl", "spines", "gape"], inks: INKS, scenes: { rampage, jaws, blood, skyline, stomp, breath, wall, fin }, script,
   };
 });

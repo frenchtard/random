@@ -10,7 +10,7 @@ test("sw.js lists exactly the files the app is made of", () => {
   const listed = [...read("sw.js").matchAll(/^  "(.+)",$/gm)].map((m) => (m[1] === "./" ? "index.html" : m[1])).sort();
   const actual = fs.readdirSync(root, { recursive: true })
     .map((f) => f.split(path.sep).join("/"))
-    .filter((f) => !/^(\.|test\/|node_modules)/.test(f) && /\.(html|js|css|png|woff2|webmanifest)$/.test(f) && f !== "sw.js").sort();
+    .filter((f) => !/^(\.|test\/|node_modules)/.test(f) && /\.(html|js|css|png|webp|woff2|webmanifest)$/.test(f) && f !== "sw.js").sort();
   assert.deepEqual(listed, actual);
 });
 
