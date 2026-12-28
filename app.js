@@ -100,10 +100,14 @@ async function matchMood(s) {
 }
 
 // What the listener chose for this artist wins over what the genre suggests.
+// A song with a style of its own remembers its choice separately, so the artist's doesn't hide it.
+const choiceKey = (s) => (Show.tailored(L.cleanTitle(s.title), s.artists) ? `mood.song.${s.key}` : `mood.${s.artistKey}`);
+
 function applyMood(s) {
-  const chosen = store.get(`mood.${s.artistKey}`) || "";
-  const mood = chosen || s.matched || "pop";
-  picker.options[0].textContent = s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
+  const chosen = store.get(choiceKey(s)) || "";
+  const own = Show.tailored(L.cleanTitle(s.title), s.artists);
+  const mood = chosen || (own && own.id) || s.matched || "pop";
+  picker.options[0].textContent = own ? "Made for this song" : s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
   picker.value = chosen;
   if (mood === s.mood) return;
   s.mood = mood;
@@ -484,7 +488,7 @@ $("later").onclick = () => setOffset(offset - 0.1);
 $("remix").onclick = remix;
 picker.onchange = () => {
   if (!song) return;
-  store.set(`mood.${song.artistKey}`, picker.value || null);
+  store.set(choiceKey(song), picker.value || null);
   applyMood(song);
   picker.blur();
 };

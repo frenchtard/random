@@ -229,6 +229,11 @@
     },
   };
 
+  // Styles made for one song (see songs/). On top of the above:
+  //   match   (title, artists) => is this the song?     inks     its own colourways
+  //   scenes  scenes only it has                        script   ({ lines, roll, duration, tall }) => every shot, in order
+  const isTailored = (m) => typeof m.match === "function";
+
   const loaded = new Map();
   function loadFace(family, file) {
     if (!loaded.has(family)) {
@@ -1257,7 +1262,7 @@
     const sung = song.lines || [], isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
     // One scene per phrase: a long line gets several.
     const lines = sung.flatMap((l, i) => (calm || !l.words.length ? [l.words] : window.Lyrics.phrases(l.words)).map((words, k) => ({
-      label: l.text, chorus: isChorus[i], opens: !k && isChorus[i] && !isChorus[i - 1], last: i > lastChorus - 6 && i > sung.length * 0.6,
+      line: i, label: l.text, chorus: isChorus[i], opens: !k && isChorus[i] && !isChorus[i - 1], last: i > lastChorus - 6 && i > sung.length * 0.6,
       start: words.length ? words[0].start : l.start, end: words.length ? words[words.length - 1].end : l.end,
       text: words.map((w) => w.text + (w.space ? " " : "")).join("").trim() || l.text,
       words: calm || mood.gusto === 0 ? words : window.Sense.castWords(words, mood.gusto),
@@ -1267,6 +1272,11 @@
       const seen = (act) => i > 1 && [1, 2].every((k) => lines[i - k].words.some((w) => w.act === act));
       l.words = l.words.map((w) => (w.act && seen(w.act) ? { ...w, act: undefined } : w));
     });
+    if (mood.script && lines.length && !calm) {
+      const cut = mood.script({ lines, roll, tall, duration: song.duration || lines[lines.length - 1].end });
+      cut.forEach((s, i) => { s.seed ??= Math.floor(roll() * 1e9); s.next = cut[i + 1]; });
+      return cut;
+    }
     const title = (from, until) => {
       // Songs with nothing to sing along to still get a title that won't sit still.
       let n = 0;
@@ -1379,7 +1389,7 @@
       mood = MOODS[song.mood] || MOODS.pop;
       const colour = readCover(cover);
       if (mood.drab) colour.c *= mood.drab;
-      ways = colourways(colour);
+      ways = mood.inks || colourways(colour);
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
       cast = mood.casts[seed % mood.casts.length];
@@ -1445,7 +1455,7 @@
       if (!s.paint) {
         const roll = dice(s.seed);
         const env = (s.env = { W, H, roll, way, cast, mood, plate, melted, photo, force: s.force || 1, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
-        s.paint = SCENES[s.scene](env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way] });
+        s.paint = ((mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene])(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s });
       }
       g.globalCompositeOperation = "source-over";
       g.fillStyle = way.ground;
@@ -1515,5 +1525,17 @@
     return show;
   }
 
-  window.Show = { create: createShow, moods: Object.entries(MOODS).map(([id, m]) => ({ id, name: m.name })) };
+  const kit = { clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, overprint, joltAt, beats };
+
+  window.Show = {
+    create: createShow,
+    moods: Object.entries(MOODS).map(([id, m]) => ({ id, name: m.name })),
+    /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
+    tailor(make) { const m = make(kit); MOODS[m.id] = m; },
+    /** The style made for this song, if there is one. */
+    tailored(title, artists) {
+      const found = Object.entries(MOODS).find(([, m]) => isTailored(m) && m.match(title, artists));
+      return found ? { id: found[0], name: found[1].name } : null;
+    },
+  };
 })();
