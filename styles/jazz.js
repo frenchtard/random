@@ -18,7 +18,7 @@ Show.style((kit) => {
         const u = t - r.type.start; if (u < -0.14) return; const p = snap((u + 0.14) / 0.24), room = W - m * 2 - r.f.w - m, long = room * p * (0.955 + 0.045 * Math.sin(t * 2.1 + n * 1.7)) + push * m * 1.6 * (n % 2 ? 1 : -1), x0 = r.left ? W - m - long : m, h = r.h * 0.84;
         g.fillStyle = r.ink; const each = h / r.bars; for (let k = 0; k < r.bars; k++) g.fillRect(x0, r.y - h / 2 + k * each, long * (r.bars > 1 ? 0.76 + 0.2 * Math.sin(t * 2.4 + k * 1.9 + n) : 1), each * (r.bars > 1 ? 0.62 : 1));
         const x = r.left ? lerp(W + r.f.w, m + r.f.w / 2, p) : lerp(-r.f.w, W - m - r.f.w / 2, p);
-        g.save(); g.translate(x, r.y); g.fillStyle = way.hero; draw(g, r.f.cut, r.f.w, r.f.h, 1e9); g.restore();
+        g.save(); g.translate(x, r.y); g.fillStyle = way.hero; draw(g, r.f.cut, r.f.w, r.f.h, 1e9, "slam", { held: t }); g.restore();
       });
     };
   }
@@ -35,7 +35,7 @@ Show.style((kit) => {
         g.fillStyle = r.ink; g.fillRect(r.x - w / 2, top, w, H * 1.2 - top);
         for (let k = 1; k < 4; k++) g.fillRect(r.x - w / 2, top - H * 0.028 * k * p, w, H * 0.028 * (0.62 - k * 0.14)); // the echo above each step
         if (p <= 0) return; g.save(); g.beginPath(); g.rect(r.x - w / 2, top, w, H * 1.2); g.clip();
-        g.translate(r.x, r.upright ? top + m + r.f.w / 2 : top + m + r.f.h / 2); if (r.upright) g.rotate(-Math.PI / 2); g.fillStyle = way.hero; draw(g, r.f.cut, r.f.w, r.f.h, 1e9); g.restore();
+        g.translate(r.x, r.upright ? top + m + r.f.w / 2 : top + m + r.f.h / 2); if (r.upright) g.rotate(-Math.PI / 2); g.fillStyle = way.hero; draw(g, r.f.cut, r.f.w, r.f.h, 1e9, "slam", { held: t }); g.restore();
       });
     };
   }

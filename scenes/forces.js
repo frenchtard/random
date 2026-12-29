@@ -1,6 +1,6 @@
 // Scenes any genre can draw on, where the words have weight: they fall, snap together, topple and stretch.
 "use strict";
-Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, leaves, picture }) => {
+Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, leaves, picture, says, lag }) => {
   /* ---------- Pile-up ---------- */
   // Solid blocks: gravity, spin, friction and stacking, worked out ahead so the scene can be played from anywhere.
   function overlap(A, B) {
@@ -72,14 +72,18 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), pick = face(env, 0), family = pick === "any" ? "any125" : pick, font = `${EM}px "${family}", "any100", sans-serif`, ruler = board(1, 1).getContext("2d"); ruler.font = font;
     const loud = roll() < 0.75, sets = gather(words, bites(words, tall ? 9 : 13), 0.3), seen = (c) => Math.abs(light(c) - light(way.ground)), clear = (c) => { for (let k = 0; k < 1; k += 0.15) { const q = blend(c, way.hero, k); if (seen(q) > 0.34) return q; } return way.hero; }, inks = [way.hero, way.a, way.b, blend(way.a, way.hero, 0.45)].map(clear), stock = [], size = new Map(), rise = tall ? 1.5 : 1;
     const wide = (c) => { let s = size.get(c); if (!s) { const q = ruler.measureText(c); size.set(c, (s = { w: Math.max(q.width, EM * 0.2), a: q.actualBoundingBoxAscent, d: q.actualBoundingBoxDescent })); } return s; };
-    const lines = sets.map((set) => { const all = set.map((w) => (loud ? w.text.toUpperCase() : w.text)), n = all.join(" ").length, rows = []; for (const [i, s] of all.entries()) { const row = rows[rows.length - 1]; if (row && row.s.length + s.length < (tall ? 8 : n > 14 ? 9 : 99)) row.s += ` ${s}`; else rows.push({ s, i }); } return { rows, t: set[0].start }; });
+    const lines = sets.map((set) => { const all = set.map((w) => (loud ? says(w).toUpperCase() : says(w))), n = all.join(" ").length, rows = []; for (const [i, s] of all.entries()) {
+      // The extra letters of a held word come over one by one, as it's sung.
+      const w = set[i], late = [...s].map((_, k) => (w.run && k >= w.run[0] ? w.start - set[0].start + lag(w, k) : 0)), row = rows[rows.length - 1];
+      if (row && row.s.length + s.length < (tall ? 8 : n > 14 ? 9 : 99)) { row.s += ` ${s}`; row.late.push(0, ...late); } else rows.push({ s, i, late });
+    } return { rows, t: set[0].start }; });
     let slot = 0; const spot = () => { const a = env.phase + slot++ * 2.39996, r = [1.02, 0.86, 1.12][slot % 3]; return { x: W * (0.5 + 0.47 * clamp(Math.cos(a) * r * 1.12, -1.04, 1.04)), y: H * (0.5 + 0.46 * clamp(Math.sin(a) * r * 1.12, -1.04, 1.04)), z: (m * (0.15 + roll() * 0.09)) / EM, turn: (roll() - 0.5) * 1.7, s: 1 }; };
     const at = (q, t) => { let i = q.keys.length - 1; while (i > 0 && t < q.keys[i].t) i--; const k = q.keys[i]; if (!i) return k.to; const u = t - k.t, p = k.fling ? out(u / 0.42) : spring(u, 19, 0.1), r = {}; for (const f of ["x", "y", "z", "turn", "s"]) r[f] = lerp(k.from[f], k.to[f], p); return r; };
     const add = (c) => { const q = { c, ink: inks[(c.codePointAt(0) * 7 + stock.length) % 4], keys: [{ t: -1e9, to: spot() }], busy: -1 }; stock.push(q); return q; };
     const go = (q, t, to, fling) => { const from = at(q, t); q.keys.push({ t, to, from, fling, word: to.word }); };
     lines.forEach((line, n) => {
       const widths = line.rows.map((r) => [...r.s].reduce((s, c) => s + wide(c).w, 0)), high = EM * 0.95 * rise, z = Math.min((W * 0.86) / Math.max(...widths), (H * (tall ? 0.5 : 0.72)) / (line.rows.length * high), (H * 0.62) / EM / rise), used = new Set();
-      line.rows.forEach((row, j) => { let x = W / 2 - (widths[j] * z) / 2; [...row.s].forEach((c, k) => { const w = wide(c).w * z; if (c !== " ") { const q = stock.filter((s) => s.c === c && s.busy !== n).sort((a, b) => b.busy - a.busy)[0] || add(c); q.busy = n; used.add(q); go(q, line.t - 0.12 + k * 0.012, { x: x + w / 2, y: H / 2 + (j - (line.rows.length - 1) / 2) * high * z, z, turn: (roll() - 0.5) * 0.09, s: rise, word: true }); } x += w; }); });
+      line.rows.forEach((row, j) => { let x = W / 2 - (widths[j] * z) / 2; [...row.s].forEach((c, k) => { const w = wide(c).w * z; if (c !== " ") { const q = stock.filter((s) => s.c === c && s.busy !== n).sort((a, b) => b.busy - a.busy)[0] || add(c); q.busy = n; used.add(q); go(q, line.t - 0.12 + (row.late[k] || k * 0.012), { x: x + w / 2, y: H / 2 + (j - (line.rows.length - 1) / 2) * high * z, z, turn: (roll() - 0.5) * 0.09, s: rise, word: true }); } x += w; }); });
       // The ones nobody wants any more get thrown back.
       for (const q of stock) if (q.busy === n - 1 && !used.has(q)) { const last = q.keys.pop(); go(Object.assign(q, { keys: [...q.keys, last] }), line.t - 0.13, spot(), true); }
     });

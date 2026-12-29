@@ -290,23 +290,34 @@
   const graphemes = (s) => (typeof Intl !== "undefined" && Intl.Segmenter
     ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)].map((x) => x.segment) : Array.from(s));
 
+  // A word as it's sung ("ruuuun"), which can be longer than how it's written.
+  const says = (w) => w.sung ?? w.text;
+  /** How long after its word starts letter `k` of `says(w)` arrives. The extra ones keep coming while the note is held. */
+  function lag(w, k) {
+    if (!w.run) return 0;
+    const [at, n] = w.run, held = w.end - w.start, quick = Math.min(0.12, held * 0.15), drawn = Math.max(quick, Math.min(held * 0.72, held - 0.12));
+    if (k < at) return (quick * k) / at;
+    return k < at + n ? quick + ((drawn - quick) * (k - at + 1)) / (n + 1) : drawn + 0.03 * Math.min(4, k - at - n);
+  }
+
   // A few words set in one face. Whole words move together; only long notes spell themselves out.
   function setIn(family, words, shout) {
     ruler.font = fontOf(family);
     const parts = [];
     let text = "";
     words.forEach((w, i) => {
-      const word = shout ? w.text.toUpperCase() : w.text;
+      const word = shout ? says(w).toUpperCase() : says(w);
       const held = w.end - w.start;
       const x0 = ruler.measureText(text).width, wide = ruler.measureText(word).width;
-      const long = held > 0.9;
+      const long = held > 0.9 || Boolean(w.run);
       const bits = (long || w.act) && !JOINED.test(word) ? graphemes(word) : [word];
       const spread = long ? Math.min(held * 0.35, 0.45) : 0;
       bits.forEach((s, k) => {
-        const x = ruler.measureText(text).width;
+        const x = ruler.measureText(text).width, late = w.run ? lag(w, k) : (spread * k) / bits.length;
         text += s;
-        const p = { s, x, w: ruler.measureText(s).width, t: w.start + (spread * k) / bits.length, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
-        if (w.act) p.act = { play: ACTS[w.act], k, n: bits.length, held, gusto: w.gusto, late: (spread * k) / bits.length, r: (hash(word + k) % 997) / 997, off: (x + p.w / 2 - x0 - wide / 2) / EM };
+        const p = { s, x, w: ruler.measureText(s).width, t: w.start + late, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
+        if (w.act) p.act = { play: ACTS[w.act], k, n: bits.length, held, gusto: w.gusto, late, r: (hash(word + k) % 997) / 997, off: (x + p.w / 2 - x0 - wide / 2) / EM };
+        if (w.run && k >= w.run[0]) p.trail = true;
         parts.push(p);
       });
       if (w.space && i < words.length - 1) text += " ";
@@ -314,7 +325,7 @@
     for (const p of parts) p.mid ??= p.x + p.w / 2;
     const m = ruler.measureText(text);
     const l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
-    return { font: fontOf(family), text, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), done: words.some((w) => w.act) ? Infinity : parts[parts.length - 1].t + SETTLE };
+    return { font: fontOf(family), text, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), done: words.some((w) => w.act) ? Infinity : Math.max(...parts.map((p) => p.t)) + SETTLE };
   }
 
   // A poster lockup: small words stacked as high as the capitals, next to the big ones.
@@ -335,7 +346,7 @@
       ruler.font = fontOf(family);
       // A small "I" passes for an apostrophe, so it stands as tall as its neighbours.
       const n = r.words.length, upright = n === 1 && /^i$/i.test(r.words[0].text), step = a / (upright ? 1 : Math.max(2, n));
-      const set = r.words.map((w) => { const s = shout ? w.text.toUpperCase() : w.text, m = ruler.measureText(s); return { w, s, m, wide: Math.max(1, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) }; });
+      const set = r.words.map((w) => { const s = shout ? says(w).toUpperCase() : says(w), m = ruler.measureText(s); return { w, s, m, wide: Math.max(1, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) }; });
       // A lone one sits up by the capitals before a word, or down on the line after it.
       const first = n === 1 && i && !upright ? 1 : 0, rows = set.map((o) => Math.min((step * 0.88) / Math.max(EM * 0.5, o.m.actualBoundingBoxAscent), (EM * 1.5) / o.wide));
       const col = Math.max(...set.map((o, k) => o.wide * rows[k]));
@@ -351,7 +362,7 @@
 
   // The same words in a face; flexible faces keep every cut and choose per shape.
   function setType(words, face, shout) {
-    const text = words.map((w) => w.text).join("");
+    const text = words.map(says).join("");
     const plain = /[^\u0000-\u00ff\u2010-\u2026]/.test(text);
     const set = words.some((w) => w.tuck) ? lockUp : setIn;
     const cuts = plain ? [set("plain", words, false)] : face === "any" ? FLEX.map((w) => set(`any${w}`, words, shout)) : [set(face, words, shout)];
@@ -430,8 +441,9 @@
   const sway = (words, t, fade = 0.32, speed = 11) => { let v = 0; for (let i = 0; i < words.length; i++) { const u = t - words[i].start; if (u > 0 && u < fade * 6) v += (i % 2 ? -1 : 1) * Math.exp(-u / fade) * Math.sin(u * speed); } return v * life; };
 
   // Draw a cut so its ink is centred on 0,0 and measures w by h.
-  // `landed` leaves out words still in the air.
-  function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false } = {}) {
+  // `landed` leaves out words still in the air. Scenes that move a finished row themselves draw it at the end of
+  // time (1e9) and pass the real one as `held`, so the extra letters of a long note still come as they're sung.
+  function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false, held = t } = {}) {
     g.save();
     g.scale(w / cut.w, h / cut.h);
     g.translate(cut.l - cut.w / 2, cut.a - cut.h / 2);
@@ -439,11 +451,11 @@
     g.textBaseline = "alphabetic";
     if (stroke) { g.lineWidth = stroke; g.lineJoin = "round"; }
     const put = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
-    if (t >= cut.done && cut.text !== null && !life) put(cut.text, 0, 0);
+    if (Math.min(t, held) >= cut.done && cut.text !== null && !life) put(cut.text, 0, 0);
     else {
       const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift", swell = life * (soft ? 1.3 : 1), up0 = cut.a * 0.45;
       for (const l of cut.parts) {
-        const since = t - l.t, flight = soft ? 0.3 : FLIGHT, z = l.k || 1;
+        const since = (l.trail ? held : t) - l.t, flight = soft ? 0.3 : FLIGHT, z = l.k || 1;
         if (since <= -flight || (landed && since < 0 && !soft)) continue;
         if (l.act || !life) {
           if (since >= SETTLE && !l.act) {
@@ -533,11 +545,11 @@
     const out = [];
     for (const w of words) {
       const cur = out[out.length - 1];
-      const letters = cur ? cur.reduce((n, x) => n + x.text.length, 0) : 0;
-      if (cur && !RTL.test(w.text) && w.start - cur[0].start < quickest && w.end - w.start < 0.8 && letters + w.text.length <= 13) cur.push(w);
+      const letters = cur ? cur.reduce((n, x) => n + says(x).length, 0) : 0;
+      if (cur && !RTL.test(w.text) && w.start - cur[0].start < quickest && w.end - w.start < 0.8 && letters + says(w).length <= 13) cur.push(w);
       else out.push([w]);
     }
-    const size = (b) => b.reduce((n, w) => n + w.text.length + 1, 0);
+    const size = (b) => b.reduce((n, w) => n + says(w).length + 1, 0);
     while (out.length > limit) {
       let at = 0;
       for (let i = 1; i < out.length - 1; i++) if (size(out[i]) + size(out[i + 1]) < size(out[at]) + size(out[at + 1])) at = i;
@@ -549,7 +561,7 @@
   function gather(words, limit, quickest) {
     if (words.some((w) => RTL.test(w.text))) return beats(words, limit, quickest);
     const minor = (w) => !w.act && w.end - w.start < 0.75 && window.Sense.isSmall(w.text);
-    const letters = (b) => b.reduce((n, w) => n + (minor(w) ? 0.4 : 1) * w.text.length, 0);
+    const letters = (b) => b.reduce((n, w) => n + (minor(w) ? 0.4 : 1) * says(w).length, 0);
     const sets = beats(words, limit, quickest);
     const joins = (a, b) => a && b && b[0].start - a[a.length - 1].start < 1.1 && a.length + b.length <= 5 && letters(a) + letters(b) <= 13;
     for (let i = 0; i < sets.length;) {
@@ -583,7 +595,7 @@
     const { W, H, roll, way } = env;
     const items = gather(words, rows ? 6 : 8).map((b, i) => ({
       type: setType(b, face(env, i), roll() < env.mood.shout),
-      size: 1 + Math.min(1.6, b.reduce((n, w) => n + w.text.length, 0) / 9),
+      size: 1 + Math.min(1.6, b.reduce((n, w) => n + says(w).length, 0) / 9),
       enter: roll.pick(env.mood.hits),
       fill: roll() < 0.42 ? roll.pick(["a", "b"]) : null,
       flip: env.turn ? -env.turn : roll.sign(), // never upside down
@@ -811,10 +823,14 @@
       const early = since < -FLIGHT;
       if (early) { row(g, before, t, H * 0.5, (H * 0.62) / Math.max(1, before.length)); return; }
       const grow = out(since / Math.max(0.6, len)), fade = out((t - star.end) / 0.5);
-      const box = fit(star, W * 0.62, H * 0.34, 1.6);
-      const copies = 8;
+      const box = fit(star, W * (H > W ? 0.7 : 0.62), H * 0.34, H > W ? 3 : 1.6); // tall and narrow on a phone, or a long word is tiny
+      const copies = 8, rows = (after.length ? after : before).length, half = (box.h * 1.6) / 2, deep = H * (0.15 * rows + 0.03);
+      // Clear of the lines above or below it, as far as there's room.
+      let y = H / 2;
+      if (after.length) y = Math.max(half + H * 0.03, Math.min(y, H * 0.96 - deep - half));
+      else if (rows) y = Math.min(H * 0.97 - half, Math.max(y, H * 0.04 + deep + half));
       g.save();
-      g.translate(W / 2, H / 2 + lift * H * 0.02);
+      g.translate(W / 2, y + lift * H * 0.02);
       for (let k = copies; k >= 1; k--) {
         const s = 1 + k * 0.3 * grow * (1 - fade * 0.6) + ((since * 0.22) % 0.3);
         g.save(); g.rotate(twist * k * grow * (1 + since * 0.4)); g.scale(s, s);
@@ -1006,7 +1022,7 @@
     const name = env.cast.loud[env.lean % 2], odd = words.some((w) => /[^\u0000-\u00ff\u2010-\u2026]/.test(w.text));
     const cut = setIn(odd ? "plain" : name === "any" ? "any100" : name, words, roll() < env.mood.shout);
     ruler.font = cut.font;
-    const longest = Math.max(...words.map((w) => ruler.measureText(w.text.toUpperCase()).width));
+    const longest = Math.max(...words.map((w) => ruler.measureText(says(w).toUpperCase()).width));
     // Small enough that the longest word still fits on screen.
     const s = Math.min(Math.min(H * 0.27, W * 0.34) / cut.h, (W * 0.84) / longest), size = s * cut.h, letters = spell(cut);
     const mids = words.map((w) => { const l = letters.filter((x) => x.t >= w.start - 1e-6 && x.t < w.end); return l.length ? { t: w.start, x: ((l[0].x + l.at(-1).x + l.at(-1).w) / 2) * s } : null; }).filter(Boolean);
@@ -1625,7 +1641,12 @@
       return cut;
     }
     // Commas and brackets are for reading, not for posters.
-    if (!mood.only && !calm) lines.forEach((l) => { l.words = l.words.map((w) => { const text = w.text.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""); return /[\p{L}\p{N}]/u.test(text) ? { ...w, text } : w; }); });
+    if (!mood.only && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
+      const bare = (s) => s.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""), text = bare(w.text);
+      if (!/[\p{L}\p{N}]/u.test(text)) return w;
+      const front = w.run ? w.sung.match(/^[("“”«\[{]*/)[0].length : 0;
+      return { ...w, text, ...(w.sung && { sung: bare(w.sung) }), ...(w.run && { run: [w.run[0] - front, w.run[1]] }) };
+    }); });
     // What to spell out while nobody sings: the title, the artist, or the word that was just held longest.
     const short = (s) => { const kept = (s || "").replace(/\s*[([].*$|\s+-\s.*$/, "").trim() || s || ""; return kept.length <= 22 ? kept : kept.split(/\s+/).reduce((a, w) => (a.length + w.length < 20 ? `${a} ${w}`.trim() : a), "") || kept.slice(0, 18); };
     const name = short(song.title), by = short(song.artists && song.artists[0]);
@@ -2021,7 +2042,7 @@
   const settle = (c) => { if (!window.OffscreenCanvas) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
   const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
 
-  const kit = { settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow };
+  const kit = { settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
 
   window.Show = {
     create: createShow,

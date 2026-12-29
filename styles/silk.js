@@ -34,8 +34,8 @@ Show.style((kit) => {
         const gone = next ? out((t - next.type.start + 0.24) / 0.42) : 0; if (gone > 0.97) return; const long = clamp(it.type.end - it.type.start + 0.25, 0.5, 1.6);
         g.save(); g.translate(W / 2 + it.side * W * (0.012 * since + 0.03 * gone), H * it.y - H * 0.05 * gone); const z = 1 + since * 0.012 + gone * 0.07; g.scale(z, z);
         const p = (since + 0.12) / long, keep = (1 - gone) ** 1.5;
-        g.fillStyle = sweep(g, it.f.cut, p, blend(way.ground, "#000000", 0.4), blend(way.ground, "#000000", 0.4), 0.55 * keep); g.save(); g.translate(0, it.f.h * 0.045); draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore();
-        g.fillStyle = sweep(g, it.f.cut, p, way.hero, light, keep); draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore();
+        g.fillStyle = sweep(g, it.f.cut, p, blend(way.ground, "#000000", 0.4), blend(way.ground, "#000000", 0.4), 0.55 * keep); g.save(); g.translate(0, it.f.h * 0.045); draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "slam", { held: t }); g.restore();
+        g.fillStyle = sweep(g, it.f.cut, p, way.hero, light, keep); draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "slam", { held: t }); g.restore();
       });
     };
   }
@@ -50,8 +50,8 @@ Show.style((kit) => {
       items.forEach((it, i) => {
         const next = items[i + 1], since = t - it.type.start; if (since < -0.12) return; const gone = next ? out((t - next.type.start + 0.24) / 0.42) : 0; if (gone > 0.97) return;
         const { cut, w, h } = it.f, p = (since + 0.12) / clamp(it.type.end - it.type.start + 0.2, 0.45, 1.4), keep = 1 - gone, x = W / 2 + (i % 2 ? 1 : -1) * W * (0.05 * gone + 0.008 * since), foot = (cut.h - cut.a) * (h / cut.h);
-        g.save(); g.beginPath(); g.rect(-W, line, W * 3, H); g.clip(); g.translate(x, line + h / 2 - foot + h * 0.02); g.scale(1, -0.92); g.fillStyle = sweep(g, cut, p, way.a, way.hero, 0.34 * keep); draw(g, cut, w, h, 1e9); g.restore();
-        g.save(); g.translate(x, line - h / 2 + foot); g.fillStyle = sweep(g, cut, p, way.hero, light, keep); draw(g, cut, w, h, 1e9); g.restore();
+        g.save(); g.beginPath(); g.rect(-W, line, W * 3, H); g.clip(); g.translate(x, line + h / 2 - foot + h * 0.02); g.scale(1, -0.92); g.fillStyle = sweep(g, cut, p, way.a, way.hero, 0.34 * keep); draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
+        g.save(); g.translate(x, line - h / 2 + foot); g.fillStyle = sweep(g, cut, p, way.hero, light, keep); draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
       });
       const fade = g.createLinearGradient(0, line, 0, line + H * 0.36); fade.addColorStop(0, thin(dark, 0)); fade.addColorStop(1, thin(dark, 1)); g.fillStyle = fade; g.fillRect(-W, line, W * 3, H * 2);
     };
@@ -63,6 +63,6 @@ Show.style((kit) => {
     hits: ["drift"], knock: 0, shout: 0, gusto: 0, grit: 0.3, ways: [1, 3], single: true, soft: 0.7, wipes: ["cut"], backdrop: satin,
     only: { satinWords: 3, lacquer: 2.4, signs: 1.5 }, titles: ["satinWords", "lacquer"], rest: "sheen",
     // Nobody singing: the title, barely there, catching the light.
-    scenes: { satinWords, lacquer, sheen: (env, _, { shot }) => { const { W, H, way } = env, words = window.Lyrics.splitWords(shot.motif || shot.label || " ").slice(0, 6).map((w) => ({ ...w, start: 0, end: 0.1 })), type = setType(words, env.cast.voice, false), f = fit(type, W * 0.7, H * 0.3, 1.02); return (g, t, age) => { solid(g); g.translate(W / 2, H / 2); g.fillStyle = sweep(g, f.cut, 1, way.hero, way.hero, 0.16 * clamp(age)); draw(g, f.cut, f.w, f.h, 1e9); const p = (age % 5) / 3.4; if (p < 1) { const e = lerp(-0.2, 1.2, p), s = g.createLinearGradient(-f.cut.l, 0, f.cut.w, 0); s.addColorStop(0, thin(way.hero, 0)); s.addColorStop(clamp(e - 0.2), thin(way.hero, 0)); s.addColorStop(clamp(e), thin(way.hero, 0.85)); s.addColorStop(clamp(e + 0.12), thin(way.hero, 0)); s.addColorStop(1, thin(way.hero, 0)); g.fillStyle = s; draw(g, f.cut, f.w, f.h, 1e9); } }; } },
+    scenes: { satinWords, lacquer, sheen: (env, _, { shot }) => { const { W, H, way } = env, words = window.Lyrics.splitWords(shot.motif || shot.label || " ").slice(0, 6).map((w) => ({ ...w, start: 0, end: 0.1 })), type = setType(words, env.cast.voice, false), f = fit(type, W * 0.7, H * 0.3, 1.02); return (g, t, age) => { solid(g); g.translate(W / 2, H / 2); g.fillStyle = sweep(g, f.cut, 1, way.hero, way.hero, 0.16 * clamp(age)); draw(g, f.cut, f.w, f.h, 1e9); const p = (age % 5) / 3.4; if (p < 1) { const e = lerp(-0.2, 1.2, p), s = g.createLinearGradient(-f.cut.l, 0, f.cut.w, 0); s.addColorStop(0, thin(way.hero, 0)); s.addColorStop(clamp(e - 0.2), thin(way.hero, 0)); s.addColorStop(clamp(e), thin(way.hero, 0.85)); s.addColorStop(clamp(e + 0.12), thin(way.hero, 0)); s.addColorStop(1, thin(way.hero, 0)); g.fillStyle = s; draw(g, f.cut, f.w, f.h, 1e9, "slam", { held: t }); } }; } },
   };
 });

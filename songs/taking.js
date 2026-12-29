@@ -7,7 +7,7 @@ Show.tailor((kit) => {
   const BLACK = "#070104", INK = "#12030b", WHITE = "#fbe9f3", PINK = "#ee2189", HOT = "#ff5fb0", ROSE = "#8a0d52", BLUE = "#1f5fd0", SKY = "#5aa2ff", NAVY = "#102e70";
   const DARK = { ground: BLACK, hero: WHITE, a: PINK, b: BLUE, mode: "screen" }, LOUD = { ground: PINK, hero: BLACK, a: WHITE, b: BLUE, mode: "multiply" }, CHILL = { ground: "#1a4fb4", hero: WHITE, a: HOT, b: BLACK, mode: "screen" };
   const INKS = [DARK, LOUD, CHILL], NIGHT = 0, POSTER = 1, COLD = 2;
-  const TALL = "gothic", FAT = "abril", pen = globalThis.document && document.createElement("canvas").getContext("2d"), plain = (w) => w.text.replace(/^[("“]+|[,.;:!?)"”]+$/g, "");
+  const TALL = "gothic", FAT = "abril", pen = globalThis.document && document.createElement("canvas").getContext("2d"), plain = (w) => (w.sung ?? w.text).replace(/^[("“]+|[,.;:!?)"”]+$/g, "");
   const thin = (hex, a) => { const [r, q, b] = rgb(hex); return `rgba(${r},${q},${b},${a})`; };
   const over = (g, mode = "source-over") => (g.globalCompositeOperation = mode);
 
@@ -303,8 +303,8 @@ Show.tailor((kit) => {
   function lineup(env, words) {
     const { W, H } = env, tall = H > W, m = Math.min(W, H), all = words.flatMap((w) => plain(w).split("-").filter(Boolean).map((s, i, bits) => ({ s: s.toUpperCase(), t: w.start + ((w.end - w.start) * i) / bits.length }))), floor = H * 0.95, high = H * 0.82, calls = [];
     // Called in a few at a time.
-    for (const o of all) { const c = calls[calls.length - 1], size = c ? c.reduce((n, q) => n + q.s.length, 0) + o.s.length : 99; if (!c || size > (tall ? 6 : 12) || (/crook/i.test(o.s) && !/crook/i.test(c[0].s))) calls.push([o]); else c.push(o); }
-    calls.forEach((row, k) => { const width = row.map((o) => 0.8 + o.s.length), sum = width.reduce((a, b) => a + b, 0); let x = W * 0.1; row.forEach((o, i) => { const w = (W * 0.88 * width[i]) / sum, grow = /crook/i.test(o.s) ? 0.94 : 0.62 + 0.32 * chance(i + k * 7, 5), word = spell(o.s, TALL, w * 0.92, high * grow); o.word = word; o.x = x + w / 2; x += w; }); });
+    for (const o of all) { const c = calls[calls.length - 1], size = c ? c.reduce((n, q) => n + q.s.length, 0) + o.s.length : 99; if (!c || size > (tall ? 6 : 12) || (/cro+k/i.test(o.s) && !/cro+k/i.test(c[0].s))) calls.push([o]); else c.push(o); }
+    calls.forEach((row, k) => { const width = row.map((o) => 0.8 + o.s.length), sum = width.reduce((a, b) => a + b, 0); let x = W * 0.1; row.forEach((o, i) => { const w = (W * 0.88 * width[i]) / sum, grow = /cro+k/i.test(o.s) ? 0.94 : 0.62 + 0.32 * chance(i + k * 7, 5), word = spell(o.s, TALL, w * 0.92, high * grow); o.word = word; o.x = x + w / 2; x += w; }); });
     return (g, t) => {
       over(g); const f = g.createLinearGradient(0, 0, W, H); f.addColorStop(0, HOT); f.addColorStop(0.7, PINK); f.addColorStop(1, "#a8115f"); g.fillStyle = f; g.fillRect(-W, -H, W * 3, H * 3); g.fillStyle = "#7d0b49"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.font = `${m * 0.04}px "gothic", sans-serif`;
       for (let i = 0; i <= 12; i++) { const y = floor - (high * i) / 12, big = i % 3 === 0; g.fillRect(0, y, big ? W : W * 0.035, big ? m * 0.005 : m * 0.003); if (big) g.fillText(`${3 + i / 3}'0"`, W * 0.012, y - m * 0.012); }

@@ -160,8 +160,10 @@
       // unless the end is only a copy of the next line's start.
       const last = words && words[words.length - 1];
       if (last && line.end > last.start && line.end < limit - 0.01) last.end = line.end;
-      if (!words || !words.length) words = estimateWords(line.text, line.start, limit);
-      lines.push({ text: line.text, start: line.start, end: words[words.length - 1].end, words });
+      const guess = !words || !words.length;
+      if (guess) words = estimateWords(line.text, line.start, limit);
+      // `guess`: only the line's start is known, so how long each word is held is not.
+      lines.push({ text: line.text, start: line.start, end: words[words.length - 1].end, words, ...(guess && { guess }) });
     });
     return lines;
   }

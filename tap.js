@@ -131,7 +131,7 @@
             const guess = old[m - n + 1], at = m < n ? t[m].at : from + (guess.start - zero) * pace;
             const nextAt = m + 1 < n ? t[m + 1].at : m + 1 < l.words.length ? from + (old[m - n + 2].start - zero) * pace : limit;
             const natural = m < n && n > 1 ? at + 0.6 : from + (guess.end - zero) * pace; // a quick tap is a short word
-            return { text: w.text, space: w.space, start: at, end: Math.max(at + 0.05, Math.min(nextAt, (t[m] && t[m].end) || natural)) };
+            return { text: w.text, space: w.space, ...((m >= n || n === 1) && !(t[m] && t[m].end) && { loose: true }), start: at, end: Math.max(at + 0.05, Math.min(nextAt, (t[m] && t[m].end) || natural)) };
           });
           const end = words[words.length - 1].end;
           out.push({ text: l.text, start: words[0].start, end, words, tapped: true });
@@ -150,13 +150,13 @@
     .map((t) => ({ text: t, words: L.splitWords(t) }));
 
   const r2 = (x) => Math.round(x * 100) / 100;
-  const pack = (lines, rest = []) => JSON.stringify({ v: 1, rest, lines: lines.map((l) => [l.text, l.tapped ? 1 : 0, l.words.map((w) => [w.text, w.space ? 1 : 0, r2(w.start), r2(w.end)])]) });
+  const pack = (lines, rest = []) => JSON.stringify({ v: 1, rest, lines: lines.map((l) => [l.text, l.tapped ? 1 : 0, l.words.map((w) => [w.text, w.space ? 1 : 0, r2(w.start), r2(w.end), ...(l.guess || w.loose ? [1] : [])])]) });
   function unpack(text) {
     try {
       const { v, lines, rest } = JSON.parse(text);
       if (v !== 1 || !lines.length) return null;
       return { rest: rest.join("\n"), lines: lines.map(([t, tapped, ws]) => {
-        const words = ws.map(([w, space, start, end]) => ({ text: w, space: !!space, start, end }));
+        const words = ws.map(([w, space, start, end, loose]) => ({ text: w, space: !!space, start, end, ...(loose && { loose: true }) }));
         return { text: t, start: words[0].start, end: words[words.length - 1].end, words, tapped: !!tapped };
       }) };
     } catch { return null; }

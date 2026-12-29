@@ -198,7 +198,7 @@ Show.tailor((kit) => {
 
   // A circle of the words themselves, round a candle. More rings light up on each beat.
   function circle(env, words, { shot, title }) {
-    const { W, H } = env, m = Math.min(W, H), tall = !wide(env), text = `${words.length ? words.map((w) => w.text).join(" ") : title} `, x = W / 2, y = H * 0.5;
+    const { W, H } = env, m = Math.min(W, H), tall = !wide(env), text = `${words.length ? words.map((w) => w.sung ?? w.text).join(" ") : title} `, x = W / 2, y = H * 0.5;
     const rows = words.length ? [settle(row(words.slice(-1), "pirata", x, y + m * 0.02, m * (tall ? 0.86 : 0.8), m * 0.34, "slam"))] : [];
     return (g, t, age) => {
       const p = pulse(t), first = words.length ? words[0].start : shot.from, done = words.length ? words[words.length - 1].start : shot.from + 0.8, seen = clamp((t - first + 0.1) / Math.max(0.3, done - first));
@@ -273,7 +273,7 @@ Show.tailor((kit) => {
     }
   }
   function permanent(env, words, { shot }) {
-    const { W, H, roll } = env, at = Math.max(0, words.findIndex((w) => /perman/i.test(w.text))), mark = words.slice(at, at + 1).map((w) => ({ ...w, text: w.text.replace(/[^\p{L}]/gu, "") })), lead = words.slice(0, at), rest = words.slice(at + 1), tall = !wide(env);
+    const { W, H, roll } = env, at = Math.max(0, words.findIndex((w) => /perman/i.test(w.text))), mark = words.slice(at, at + 1).map((w) => ({ ...w, text: w.text.replace(/[^\p{L}]/gu, ""), sung: w.sung && w.sung.replace(/[^\p{L}]/gu, "") })), lead = words.slice(0, at), rest = words.slice(at + 1), tall = !wide(env);
     const k = Math.min(shot.k || 0, (tall ? 7 : STAINS) - 2), free = H * (1 - (k + 1) / (tall ? 7 : STAINS));
     const small = lead.length ? settle(row(lead, "bodoni", W / 2, free * 0.2, W * 0.7, Math.min(free * 0.26, H * 0.16), "slam")) : null;
     const cuts = rest.map((w) => setType([w], "bodoni", false).cuts[0]), gap = 60, run = cuts.reduce((n, c) => n + c.w + gap, -gap), size = Math.min((W * (tall ? 0.82 : 0.72)) / run, (free * 0.4) / Math.max(1, ...cuts.map((c) => c.a)));

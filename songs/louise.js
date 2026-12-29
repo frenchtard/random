@@ -89,7 +89,7 @@ Show.tailor((kit) => {
 
   // Heavy lettering, and the first word down the side the way they set "Natalie Wood".
   function card(env, words) {
-    const { W, H, cast, roll } = env, tall = !wide(env), first = words[0], letters = [...first.text.replace(/[^\p{L}\p{N}']/gu, "").toUpperCase()], strip = words.length > 2 && letters.length > 1 && letters.length < 8, sw = strip ? Math.min(W * (tall ? 0.2 : 0.15), H * 0.2) : 0;
+    const { W, H, cast, roll } = env, tall = !wide(env), first = words[0], letters = [...(first.sung ?? first.text).replace(/[^\p{L}\p{N}']/gu, "").toUpperCase()], strip = words.length > 2 && letters.length > 1 && letters.length < 8, sw = strip ? Math.min(W * (tall ? 0.2 : 0.15), H * 0.2) : 0;
     const lh = (H * 0.86) / letters.length, side = strip ? letters.map((c, i) => ({ y: H * 0.07 + lh * (i + 0.5), f: fit(setType([{ text: c, start: first.start, end: first.end }], cast.loud[0], true), sw * 0.8, lh * 0.84, 1.5) })) : [];
     const rows = stack(env, strip ? words.slice(1) : words, { x: W * 0.06 + sw, y: H * (tall ? 0.14 : 0.08), w: W * 0.88 - sw, h: H * (tall ? 0.72 : 0.84) }, { most: tall ? 5 : 3, quickest: 0.4, enters: ["stamp", "slam"] }), from = Math.floor(roll() * 2);
     return (g, t) => { paper(g, env); if (strip) { g.fillStyle = BLACK; g.fillRect(-W, -H, W + W * 0.035 + sw, H * 3); g.fillStyle = env.way === INKS[HIS] ? PINK.mid : BLUE.hi; for (const l of side) { g.save(); g.translate(W * 0.03 + sw / 2, l.y); draw(g, l.f.cut, l.f.w, l.f.h, t, "slam"); g.restore(); } } print(g, env, rows, t, from); };

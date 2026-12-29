@@ -26,7 +26,7 @@ let staged = null, stagedCover = null;
 function stageSong(s, img) {
   staged = s;
   if (img !== undefined) stagedCover = img;
-  const { ground, hero } = show.load(s, img);
+  const { ground, hero } = show.load(s.lines && s.lines.length ? { ...s, lines: sungLines(s) } : s, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
 }
@@ -144,6 +144,7 @@ const say = (text) => { if ($("status").textContent !== text) $("status").textCo
 
 function setSong(s) {
   if (tapping) endTaps(true);
+  if (spelling) $("speller").close();
   song = s;
   $("title").textContent = s ? s.title : "";
   $("artist").textContent = s ? s.artists.join(", ") : "";
@@ -467,10 +468,105 @@ $("report").onclick = async () => {
 };
 $("close-report").onclick = () => $("report-box").close();
 
+/* ---------- Spelling words the way they're sung ---------- */
+
+let spelling = null; // while the list is open: { song, edits, picked: { key, said, buttons }, changed }
+const canSpell = (s) => connected && s && !s.demo && s.lines && s.lines.length > 0;
+const stretches = () => store.get("stretch") !== "off";
+function editsOf(s) {
+  try { return JSON.parse(store.get(`spell.${s.key}`)) || {}; } catch { return {}; }
+}
+function sungLines(s) {
+  try { return Trail.sing(s.lines, { auto: stretches(), edits: s.demo ? {} : editsOf(s) }); } catch { return s.lines; }
+}
+
+function startSpelling() {
+  if (!canSpell(song)) return;
+  spelling = { song, edits: editsOf(song), picked: null, changed: false, lang: Trail.tongue(song.lines) };
+  $("spell-title").textContent = `Spelling: ${song.title}`;
+  $("spell-auto").checked = stretches();
+  $("spell-note").textContent = "";
+  $("spell-word").hidden = true;
+  listWords();
+  $("speller").showModal();
+  // Open at the line being sung.
+  const at = clock.now() + offset, now = song.lines.findLast((l) => l.start <= at);
+  const row = now && [...$("spell-lines").children].find((li) => li.dataset.line === now.text);
+  if (row) { row.scrollIntoView({ block: "center" }); row.querySelector("button").focus({ preventScroll: true }); }
+}
+
+function listWords() {
+  const { song: s, edits } = spelling, seen = new Set(), picked = spelling.picked && spelling.picked.key, rows = [];
+  for (const l of Trail.sing(s.lines, { auto: stretches(), edits })) {
+    if (seen.has(l.text)) continue;
+    seen.add(l.text);
+    const li = document.createElement("li");
+    li.dataset.line = l.text;
+    l.words.forEach((w, i) => {
+      const b = document.createElement("button"), key = Trail.keyOf(l, i);
+      b.type = "button";
+      b.textContent = w.sung ?? w.text;
+      b.classList.toggle("mine", key in edits);
+      b.setAttribute("aria-pressed", key === picked);
+      b.onclick = () => pickWord(key, w.text, b);
+      if (key === picked) spelling.picked.button = b;
+      li.append(b, ...(w.space ? [" "] : []));
+    });
+    rows.push(li);
+  }
+  const top = $("spell-lines").scrollTop;
+  $("spell-lines").replaceChildren(...rows);
+  $("spell-lines").scrollTop = top;
+}
+
+function pickWord(key, said, button) {
+  if (spelling.picked) spelling.picked.button.setAttribute("aria-pressed", false);
+  spelling.picked = { key, said, button };
+  button.setAttribute("aria-pressed", true);
+  $("spell-word").hidden = false;
+  $("spell-note").textContent = "";
+  $("spell-text").value = button.textContent;
+  $("spell-reset").disabled = !(key in spelling.edits);
+  button.scrollIntoView({ block: "nearest" });
+}
+
+// `text` is the new spelling; null goes back to what it was.
+function respell(text, typing) {
+  const { song: s, edits, picked } = spelling;
+  if (text === null) delete edits[picked.key]; else edits[picked.key] = text;
+  spelling.changed = true;
+  const saved = Object.keys(edits).length ? JSON.stringify(edits) : null;
+  store.set(`spell.${s.key}`, saved);
+  $("spell-note").textContent = (store.get(`spell.${s.key}`) || null) === saved ? "" : "This browser is out of room, so this won't be saved.";
+  listWords();
+  if (!typing) $("spell-text").value = picked.button.textContent;
+  $("spell-reset").disabled = !(picked.key in edits);
+}
+const nudgeWord = (by) => respell(Trail.nudge($("spell-text").value.trim() || spelling.picked.said, spelling.picked.said, by, spelling.lang));
+
+$("spell").onclick = startSpelling;
+$("spell-more").onclick = () => nudgeWord(1);
+$("spell-less").onclick = () => nudgeWord(-1);
+$("spell-reset").onclick = () => respell(null);
+$("spell-text").oninput = (e) => respell(e.target.value.replace(/\s+/g, " ").trim() || null, true);
+$("spell-text").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); spelling.picked.button.focus(); } };
+$("spell-auto").onchange = (e) => {
+  store.set("stretch", e.target.checked ? null : "off");
+  spelling.changed = true;
+  listWords();
+  if (spelling.picked) $("spell-text").value = spelling.picked.button.textContent;
+};
+$("spell-done").onclick = () => $("speller").close();
+$("speller").onclose = () => {
+  const { song: s, changed } = spelling;
+  spelling = null;
+  if (changed && song === s) stageSong(s);
+};
+
 /* ---------- Timing a song by tapping along ---------- */
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
-const offerTaps = () => { $("tap").hidden = !canTap(song); };
+const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); };
 
 function startTaps() {
   if (!canTap(song)) return;
