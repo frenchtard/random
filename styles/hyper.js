@@ -57,8 +57,8 @@ Show.style((kit) => {
 
   return {
     id: "hyper", name: "Hyperpop", spot: [330, 1],
-    casts: [{ loud: ["bagel", "jersey"], voice: "silkscreen", odd: "climate" }, { loud: ["jersey", "any"], voice: "silkscreen", odd: "bagel" }, { loud: ["any", "bagel"], voice: "silkscreen", odd: "climate" }],
-    needs: ["bagel", "silkscreen"], hits: ["punch", "slam", "whip", "flip", "rise"], knock: 0.9, drive: 0.6, shout: 0.35, split: true, backdrop: checks, ways: [2, 0, 3, 1], wipes: ["cut", "drop", "blinds"],
+    casts: [{ loud: ["bagel", "jersey"], voice: "silkscreen", odd: "climate" }, { loud: ["jersey", "any"], voice: "silkscreen", odd: "bagel" }, { loud: ["any", "bagel"], voice: "silkscreen", odd: "climate" }, { loud: ["unbounded", "kablammo"], voice: "silkscreen", odd: "glitch" }, { loud: ["modak", "syne"], voice: "silkscreen", odd: "rampart" }],
+    needs: ["bagel", "silkscreen"], hits: ["punch", "slam", "whip", "flip", "rise", "squash", "launch", "tumble", "squash"], knock: 0.9, drive: 0.6, shout: 0.35, split: true, backdrop: checks, ways: [2, 0, 3, 1], wipes: ["cut", "drop", "blinds", "tiles", "stairs", "twist"],
     odds: { crowd: 1, stack: 1, slam: 1.4, chase: 1, tunnel: 1.2, wheel: 0.6, march: 2, murmur: 0.2, ribbon: 0.6, cutout: 0.6, columns: 0.8, elastic: 1.8, pile: 1.6, magnets: 1.5, signs: 0.8, dominoes: 0.8, flaps: 0.8, lift: 0.6, swarm: 1.3, kaleido: 1.8, melt: 1.5, shatter: 1.2, crossword: 1.3, marquee: 0.9, stitched: 0.4, globe: 1.4 }, own: { popups: 12, jelly: 10 }, titles: ["popups", "jelly", "tunnel"], lift: "burst",
     scenes: { popups, jelly },
   };

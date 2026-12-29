@@ -10,7 +10,7 @@ test("a song gets a handful of scenes, and what's kept for the chorus stays ther
   for (let seed = 1; seed < 40; seed++) for (const [v, c, b] of [[20, 12, 4], [140, 40, 30], [6, 0, 0], [0, 9, 0]]) {
     const cast = D.cast(lines(v, c, b), dice(seed)), all = [...cast.verse, ...cast.chorus, ...cast.bridge];
     assert.equal(new Set(all).size, all.length, "nobody plays two parts");
-    assert.ok(all.length <= 18 && (v ? cast.verse.size >= 4 : true) && (c ? cast.chorus.size >= 3 : !cast.chorus.size), `${v}/${c}/${b}`);
+    assert.ok(all.length <= 19 && (v ? cast.verse.size >= 4 : true) && (c ? cast.chorus.size >= 3 : !cast.chorus.size), `${v}/${c}/${b}`);
     assert.deepEqual([...D.cast(lines(v, c, b), dice(seed)).verse], [...cast.verse], "the same song always gets the same cast");
   }
 });
@@ -53,4 +53,15 @@ test("a chorus is found whole in songs where nearly everything repeats", () => {
   assert.equal(mark("v w a b c d e f g p p q q r r s s x y a b c d e f g i i j j k k l l a b c d"), "..xxxxxxx..........xxxxxxx........xxxx");
   // What a song opens with is a verse, even if it comes back.
   assert.equal(mark("a b c p q r a b c p q r p q r a p"), "...xxx...xxxxxx..");
+});
+
+test("a genre's own scene always gets a part, in the chorus if there is one", () => {
+  for (let seed = 1; seed < 30; seed++) {
+    const odds = Object.fromEntries([..."abcdefghijkl"].map((k) => [k, 5])), all = (chorus) => ({ chorus, odds: { ...odds, own: 0.01 } });
+    const sung = D.cast([...Array(12).fill(all(false)), ...Array(8).fill(all(true))], dice(seed), "own");
+    assert.ok(sung.chorus.has("own") && !sung.verse.has("own"));
+    assert.ok(sung.chorus.size <= 5);
+    assert.ok(D.cast(Array(12).fill(all(false)), dice(seed), "own").verse.has("own"));
+    assert.ok(!D.cast(Array(12).fill({ chorus: false, odds }), dice(seed), "own").verse.has("own"), "nothing suits it");
+  }
 });

@@ -50,7 +50,7 @@ Show.extend("street", ({ clamp, lerp, out, dice, fit, setType, draw, gather, fac
   function spray(env, words) {
     const { W, H, roll, way } = env, tall = H > W, sets = gather(words, tall ? 6 : 3, 0.35), m = Math.min(W, H), high = (H * 0.84) / sets.length, inks = [way.hero, legible(way.a, way.ground, way.mode === "screen" ? "#ffffff" : way.hero, 0.36)];
     const rows = sets.map((b, i) => {
-      const type = setType(b, i % 2 ? env.cast.voice : "marker", roll() < 0.75), f = fit(type, W * 0.88, high * 0.86, 1.4), y = H * 0.47 + (i - (sets.length - 1) / 2) * high, x = W / 2 + (roll() - 0.5) * W * 0.05, r = dice(Math.floor(roll() * 1e9));
+      const type = setType(b, i % 2 ? env.cast.voice : "marker", roll() < 0.75), f = fit(type, W * (tall ? 0.8 : 0.88), high * 0.86, tall ? 2.6 : 1.4), y = H * 0.47 + (i - (sets.length - 1) / 2) * high, x = W / 2 + (roll() - 0.5) * W * (tall ? 0.02 : 0.05), r = dice(Math.floor(roll() * 1e9));
       return { type, f, x, y, turn: (roll() - 0.5) * 0.1, ink: inks[(i + env.lean) % 2], runs: Array.from({ length: 5 + Math.floor(f.w / m * 5) }, () => ({ x: (r() - 0.5) * 0.92, y: 0.1 + r() * 0.3, long: high * (0.16 + r() ** 2 * 0.7), wide: m * (0.004 + r() * 0.006), wait: 0.08 + r() * 0.5, slow: 0.7 + r() * 1.6 })), mist: Array.from({ length: 70 }, () => { const a = r() * TAU, d = 0.5 + r() ** 2 * 0.35; return [Math.cos(a) * d * f.w * 1.02, Math.sin(a) * d * f.h * 1.15, m * (0.0015 + r() ** 3 * 0.006)]; }) };
     });
     return (g, t) => {

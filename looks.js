@@ -29,7 +29,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.riso = {
     name: "Riso print", genres: { pop: 1, indie: 1.2, groove: 0.8, punk: 0.7, country: 0.4, retro: 0.5 }, vibes: { sunny: 1.6, party: 1.2, flirty: 1.2, tender: 1, sad: 0.5 },
     casts: [{ loud: ["any", "bagel"], voice: "jost", odd: "brush" }, { loud: ["bowlby", "abril"], voice: "marker", odd: "any" }], needs: ["jost"],
-    wear: "copy", wipes: ["cut", "side", "pan"], odds: { cutout: 1.6, crowd: 1.3, wheel: 1.3, tunnel: 0.5, signs: 0.2, marquee: 0.3, melt: 0.4 },
+    wear: "copy", wipes: ["cut", "side", "pan", "up", "twist"], odds: { cutout: 1.6, crowd: 1.3, wheel: 1.3, tunnel: 0.5, signs: 0.2, marquee: 0.3, melt: 0.4 },
     ways(colour, spot) {
       const [h1, h2, c] = hues(colour, spot), far = Math.abs(((h2 - h1 + 540) % 360) - 180) < 40 ? (h1 + 150) % 360 : h2, paper = ink(0.955, 0.018, 85), hot = ink(0.72, 0.21 * c, h1), cool = ink(0.66, 0.16 * c, far), deep = ink(0.33, 0.14 * c, far);
       return [{ ground: paper, hero: deep, a: hot, b: ink(0.83, 0.13 * c, far), mode: "multiply" }, { ground: deep, hero: paper, a: ink(0.6, 0.2 * c, h1), b: ink(0.45, 0.15 * c, far), mode: "screen" }, { ground: ink(0.8, 0.16 * c, h1), hero: deep, a: ink(0.75, 0.15 * c, far), b: paper, mode: "multiply" }, { ground: ink(0.86, 0.1 * c, far), hero: ink(0.32, 0.13 * c, h1), a: hot, b: cool, mode: "multiply" }];
@@ -52,7 +52,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.swiss = {
     name: "Swiss poster", genres: { neon: 1.1, pop: 1, indie: 1, hyper: 0.6, street: 0.7, jazz: 0.5 }, vibes: { party: 0.8, fierce: 1, sunny: 0.6, dark: 0.6, sad: 0.5 },
     casts: [{ loud: ["any", "any"], voice: "jost", odd: "jost" }, { loud: ["anton", "any"], voice: "jost", odd: "any" }], needs: ["jost"],
-    glass: true, wipes: ["side", "drop", "cut", "blinds"], sway: false, hits: ["whip", "stamp", "slam", "rise"], odds: { columns: 2, march: 1.8, chase: 1.4, stack: 1.5, ribbon: 0.2, wheel: 0.6, crossword: 1.4, stitched: 0, marquee: 0.2, kaleido: 0.3, melt: 0.2, signs: 0.2 },
+    glass: true, wipes: ["side", "drop", "cut", "blinds", "stairs", "lift"], sway: false, hits: ["whip", "stamp", "slam", "rise", "plunge", "launch"], odds: { columns: 2, march: 1.8, chase: 1.4, stack: 1.5, ribbon: 0.2, wheel: 0.6, crossword: 1.4, stitched: 0, marquee: 0.2, kaleido: 0.3, melt: 0.2, signs: 0.2 },
     ways(colour, spot) {
       const [h1, h2, c] = hues(colour, spot), hot = ink(0.62, 0.22 * c, olive(h1)), other = ink(0.5, 0.19 * c, olive(h2)), white = "#f5f4f0", black = "#0f0f10";
       return [{ ground: white, hero: black, a: hot, b: ink(0.84, 0.02, h1), mode: "multiply" }, { ground: black, hero: white, a: ink(0.55, 0.22 * c, olive(h1)), b: "#2c2c2f", mode: "screen" }, { ground: ink(0.68, 0.21 * c, h1), hero: black, a: white, b: ink(0.78, 0.15 * c, h1), mode: "multiply" }, { ground: ink(0.44, 0.18 * c, rust(h2)), hero: white, a: other, b: ink(0.34, 0.14 * c, rust(h2)), mode: "screen" }];
@@ -75,7 +75,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.super = {
     name: "Supergraphic", genres: { groove: 1.3, retro: 1, pop: 0.9, country: 0.7, silk: 0.6, indie: 0.5 }, vibes: { sunny: 1.6, flirty: 1.1, tender: 1.1, party: 1.1, sultry: 0.6 },
     casts: [{ loud: ["shrikhand", "chango"], voice: "righteous", odd: "bagel" }, { loud: ["righteous", "shrikhand"], voice: "yellowtail", odd: "chango" }, { loud: ["bagel", "abril"], voice: "righteous", odd: "yellowtail" }],
-    wear: "print", wipes: ["iris", "side", "pan"], hits: ["swing", "punch", "rise", "stamp"], odds: { ribbon: 1.6, wheel: 1.4, echo: 1.3, march: 0.6, signs: 0.3, shatter: 0.1, crossword: 0.5 },
+    wear: "print", wipes: ["iris", "side", "pan", "twist", "up"], hits: ["swing", "punch", "rise", "stamp", "squash", "launch"], odds: { ribbon: 1.6, wheel: 1.4, echo: 1.3, march: 0.6, signs: 0.3, shatter: 0.1, crossword: 0.5 },
     ways(colour, spot) {
       const [h1, , c] = hues(colour, spot), warm = lerp(((h1 + 180) % 360) - 180, 50, 0.35), k = Math.max(0.75, c), gold = Math.min(warm + 38, 82), cream = ink(0.93, 0.045, 85), brown = ink(0.28, 0.07, warm);
       return [{ ground: cream, hero: brown, a: ink(0.68, 0.18 * k, warm), b: ink(0.82, 0.15 * k, gold), mode: "multiply" }, { ground: brown, hero: cream, a: ink(0.58, 0.18 * k, warm), b: ink(0.7, 0.15 * k, gold), mode: "screen" }, { ground: ink(0.81, 0.15 * k, gold), hero: brown, a: ink(0.62, 0.19 * k, warm), b: cream, mode: "multiply" }, { ground: ink(0.5, 0.16 * k, warm - 8), hero: cream, a: ink(0.74, 0.15 * k, gold), b: brown, mode: "screen" }];
@@ -95,7 +95,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.scissors = {
     name: "Cut paper", genres: { jazz: 1.1, heavy: 0.8, street: 0.8, punk: 0.8, retro: 0.8, indie: 0.7, pop: 0.6 }, vibes: { dark: 1.7, fierce: 1.3, sad: 0.9, sultry: 1, party: 0.5 },
     casts: [{ loud: ["bowlby", "gothic"], voice: "grace", odd: "climate" }, { loud: ["any", "gothic"], voice: "marker", odd: "bowlby" }],
-    wear: "print", wipes: ["cut", "side", "drop"], hits: ["stamp", "skid", "hurl", "slam"], odds: { cutout: 1.8, slam: 1.3, shatter: 1.5, dominoes: 1.4, pile: 1.4, signs: 0.2, marquee: 0.1, globe: 0.2, stitched: 0.8, swarm: 0.4 },
+    wear: "print", wipes: ["cut", "side", "drop", "jaws", "down"], hits: ["stamp", "skid", "hurl", "slam", "plunge", "tumble"], odds: { cutout: 1.8, slam: 1.3, shatter: 1.5, dominoes: 1.4, pile: 1.4, signs: 0.2, marquee: 0.1, globe: 0.2, stitched: 0.8, swarm: 0.4 },
     ways(colour, spot) {
       const [h1, h2, c] = hues(colour, spot), k = Math.max(0.8, c), hot = ink(0.6, 0.21 * k, olive(h1)), black = "#121013", bone = "#f1ebdc", other = ink(0.72, 0.16 * k, olive(h2));
       return [{ ground: bone, hero: black, a: hot, b: other, mode: "multiply" }, { ground: black, hero: bone, a: hot, b: ink(0.42, 0.15 * k, rust(h2)), mode: "source-over" }, { ground: ink(0.65, 0.2 * k, olive(h1)), hero: black, a: bone, b: other, mode: "multiply" }, { ground: ink(0.47, 0.16 * k, rust(h2)), hero: bone, a: black, b: hot, mode: "source-over" }];
@@ -113,7 +113,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.phosphor = {
     name: "Phosphor", genres: { neon: 1, hyper: 1, street: 0.5, heavy: 0.3 }, vibes: { dark: 1.5, sad: 0.9, fierce: 1, party: 0.4, dreamy: 0.6 }, glass: true,
     casts: [{ loud: ["jersey", "vt"], voice: "vt", odd: "silkscreen" }, { loud: ["silkscreen", "jersey"], voice: "vt", odd: "michroma" }], needs: ["vt"],
-    wipes: ["blinds", "cut", "drop"], hits: ["punch", "whip", "stamp"], odds: { march: 1.6, columns: 1.6, flaps: 1.4, swarm: 1.5, crossword: 1.4, stitched: 0, ribbon: 0.2, cutout: 0.1, melt: 0.5, signs: 0.6, ink: 0.2, origami: 0.1, emboss: 0, vellum: 0, typed: 0.4, mobile: 0.1, sunpatch: 0.2, fogged: 0.2 },
+    wipes: ["blinds", "cut", "drop", "tiles", "stairs"], hits: ["punch", "whip", "stamp", "unfold", "plunge"], odds: { march: 1.6, columns: 1.6, flaps: 1.4, swarm: 1.5, crossword: 1.4, stitched: 0, ribbon: 0.2, cutout: 0.1, melt: 0.5, signs: 0.6, ink: 0.2, origami: 0.1, emboss: 0, vellum: 0, typed: 0.4, mobile: 0.1, sunpatch: 0.2, fogged: 0.2 },
     ways(colour, spot) {
       const [h1, , c] = hues(colour, spot), k = Math.max(0.75, c), w = (g, h, a, b, d = 0) => ({ ground: ink(g, 0.035 * k, h1 + d), hero: ink(h, 0.16 * k, h1 + d), a: ink(a, 0.17 * k, h1 + d), b: ink(b, 0.09 * k, h1 + d), mode: "screen" });
       return [w(0.17, 0.88, 0.52, 0.32), w(0.12, 0.84, 0.46, 0.26), w(0.24, 0.92, 0.56, 0.38), w(0.15, 0.86, 0.5, 0.3, 14)];
@@ -136,7 +136,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.flyer = {
     name: "Rave flyer", genres: { hyper: 1.1, neon: 0.9, punk: 0.6, street: 0.5, pop: 0.5, heavy: 0.4 }, vibes: { party: 1.6, fierce: 1.3, dark: 0.8, flirty: 0.5 },
     casts: [{ loud: ["climate", "any"], voice: "michroma", odd: "mania" }, { loud: ["audiowide", "any"], voice: "michroma", odd: "climate" }], needs: ["michroma"],
-    wear: "print", wipes: ["through", "blinds", "cut"], hits: ["slam", "whip", "punch", "flip"], odds: { tunnel: 1.6, kaleido: 1.6, wheel: 1.4, melt: 1.4, stitched: 0, murmur: 0.3, crossword: 0.4 },
+    wear: "print", wipes: ["through", "blinds", "cut", "lift", "tiles"], hits: ["slam", "whip", "punch", "flip", "launch", "unfold"], odds: { tunnel: 1.6, kaleido: 1.6, wheel: 1.4, melt: 1.4, stitched: 0, murmur: 0.3, crossword: 0.4 },
     ways(colour, spot) {
       const [h1, h2, c] = hues(colour, spot), k = Math.max(0.85, c), acid = ink(0.84, 0.21 * k, h1), acid2 = ink(0.8, 0.2 * k, h2), black = "#0b0a0e";
       return [{ ground: acid, hero: black, a: ink(0.66, 0.21 * k, h2), b: ink(0.74, 0.2 * k, h1), mode: "multiply" }, { ground: black, hero: acid, a: ink(0.52, 0.22 * k, olive(h2)), b: ink(0.32, 0.12 * k, h1), mode: "screen" }, { ground: ink(0.24, 0.1 * k, olive(h2)), hero: acid, a: ink(0.55, 0.22 * k, olive(h2)), b: ink(0.38, 0.14 * k, h1), mode: "screen" }, { ground: acid2, hero: black, a: acid, b: ink(0.7, 0.19 * k, h2), mode: "multiply" }];
@@ -158,7 +158,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.bill = {
     name: "Playbill", genres: { country: 1.3, punk: 0.5, indie: 0.7, jazz: 0.5, heavy: 0.4 }, vibes: { sad: 0.9, tender: 0.8, fierce: 0.8, sunny: 0.8, dark: 0.8 },
     casts: [{ loud: ["slab", "gothic"], voice: "playfair", odd: "sancreek" }, { loud: ["holtwood", "gothic"], voice: "playfair", odd: "rye" }, { loud: ["abril", "gothic"], voice: "playfair", odd: "smokum" }],
-    wear: "wood", wipes: ["cut", "drop", "side"], hits: ["stamp", "stamp", "slam", "rise"], odds: { stack: 2, slam: 1.4, columns: 1.3, signs: 0.1, swarm: 0.3, kaleido: 0.2, tunnel: 0.3, melt: 0.2 },
+    wear: "wood", wipes: ["cut", "drop", "side", "jaws", "up"], hits: ["stamp", "stamp", "slam", "rise", "plunge", "squash"], odds: { stack: 2, slam: 1.4, columns: 1.3, signs: 0.1, swarm: 0.3, kaleido: 0.2, tunnel: 0.3, melt: 0.2 },
     ways(colour, spot) {
       const [h1, , c] = hues(colour, spot), k = Math.max(0.7, c), sheet = ink(0.9, 0.045, 82), old = ink(0.82, 0.07, 76), red = ink(0.5, 0.18 * k, rust(h1)), black = "#1c1614";
       return [{ ground: sheet, hero: black, a: red, b: ink(0.76, 0.06, 78), mode: "multiply" }, { ground: ink(0.21, 0.02, 60), hero: sheet, a: ink(0.52, 0.18 * k, olive(h1)), b: ink(0.34, 0.04, 65), mode: "screen" }, { ground: old, hero: black, a: red, b: sheet, mode: "multiply" }, { ground: ink(0.42, 0.15 * k, rust(h1)), hero: sheet, a: black, b: ink(0.33, 0.12 * k, rust(h1)), mode: "source-over" }];
@@ -179,7 +179,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   looks.wide = {
     name: "Widescreen", genres: { pop: 0.7, silk: 0.8, retro: 0.7, neon: 0.4, indie: 0.6, street: 0.4, jazz: 0.4 }, vibes: { sad: 1.9, sultry: 1.5, dark: 1.2, tender: 1.2, dreamy: 1.5 }, glass: true,
     casts: [{ loud: ["italiana", "bodoni"], voice: "garamond", odd: "jost" }, { loud: ["jost", "abril"], voice: "garamond", odd: "italiana" }],
-    wipes: ["cut", "iris"], hits: ["punch", "drift", "rise"], shout: 0.25, odds: { murmur: 1.6, echo: 1.4, swarm: 1.6, shadows: 1.6, projector: 1.5, signs: 1.5, cutout: 0.1, stitched: 0.1, crossword: 0.2, pile: 0.4, dominoes: 0.5 },
+    wipes: ["cut", "iris", "lift", "up"], hits: ["punch", "drift", "rise", "unfold"], shout: 0.25, odds: { murmur: 1.6, echo: 1.4, swarm: 1.6, shadows: 1.6, projector: 1.5, signs: 1.5, cutout: 0.1, stitched: 0.1, crossword: 0.2, pile: 0.4, dominoes: 0.5 },
     ways(colour, spot) {
       const [h1, h2, c] = hues(colour, spot), k = Math.max(0.6, c), warm = ink(0.93, 0.05, 80), w = (g, h, a, b) => ({ ground: ink(g, 0.05 * k, h), hero: warm, a: ink(0.58, 0.18 * k, olive(a)), b: ink(0.4, 0.13 * k, olive(b)), mode: "screen" });
       return [w(0.19, h2, h1, h2), w(0.14, h1, h2, h1), w(0.22, h1, h1, h2), w(0.17, h2, h2, h1)];
@@ -190,7 +190,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
       for (let i = 0; i < 11; i++) { const near = 0.4 + 0.6 * at(i, 71), x = W * wrap(at(i, 72 + phase) + t * 0.012 * near, 1.2) - W * 0.1, y = H * (0.2 + 0.6 * at(i, 73)), a = (0.35 + 0.3 * Math.sin(t * 0.7 + i * 2)) * near, c = i % 3 ? way.a : way.b; lamp(g, lit(c), x, y, m * 0.16 * near, a); if (i % 3 === 0) { g.save(); g.translate(x, y); g.scale(1, 0.02 + 0.012 * jolt); lamp(g, lit(blend(c, "#ffffff", 0.35)), 0, 0, big * (0.7 + 0.7 * v), a * (0.6 + 0.6 * v)); g.restore(); } }
       solid(g);
     },
-    finish(g, { W, H }, t, info, F, v) { const bar = H * lerp(0.075, 0.012, inOut(clamp((v - 0.2) / 0.6))); g.fillStyle = "#000"; g.fillRect(0, 0, W, bar); g.fillRect(0, F - bar, W, bar); },
+    finish(g, { W, H }, t, info, F, v) { if (F > W * 1.1) return; const bar = H * lerp(0.075, 0.012, inOut(clamp((v - 0.2) / 0.6))); g.fillStyle = "#000"; g.fillRect(0, 0, W, bar); g.fillRect(0, F - bar, W, bar); },
   };
 
   /* ---------- Cyanotype ---------- */
