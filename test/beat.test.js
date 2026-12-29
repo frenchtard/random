@@ -138,3 +138,20 @@ test("one round of taps moves a heard beat for the whole song", () => {
   const both = Beat.join([{ run: 0, taps: taps(10, 10) }, { run: 0, taps: taps(270, 10) }], 0, b);
   assert.ok(!both.why && Math.abs(Beat.late(both, real[150])) < 0.03);
 });
+
+test("snapping puts sloppy taps back on the beat, in order, without touching the lyrics", () => {
+  const b = Beat.solve([taps(0, 60, { by: 0 })]), p = b.period, truth = [0, 1, 1.5, 2, 3, 4, 4.5, 5.5].map((k) => b.at + (12 + k) * p);
+  const slips = [0.06, 0.02, 0.09, 0.05, 0.08, 0.03, 0.07, 0.04], words = truth.map((t, i) => ({ text: `w${i}`, start: t + slips[i], end: t + slips[i] + 0.2, space: true }));
+  const line = { text: "w", start: words[0].start, end: words[7].end, words }, before = JSON.stringify(line), [out] = Beat.snap([line], b);
+  out.words.forEach((w, i) => near(w.start, truth[i], 0.02));
+  assert.equal(JSON.stringify(line), before);
+  assert.equal(out.start, out.words[0].start);
+  for (let i = 0; i < 8; i++) { assert.ok(out.words[i].end > out.words[i].start); if (i) assert.ok(out.words[i].start > out.words[i - 1].start && out.words[i].start >= out.words[i - 1].end - 1e-9); }
+});
+test("snapping leaves alone what it can't place", () => {
+  const b = Beat.solve([taps(0, 60, { by: 0 })]), run = Array.from({ length: 30 }, (_, i) => ({ text: "x", start: 8 + i * 0.04, end: 8.03 + i * 0.04 }));
+  const fast = { text: "x", start: 8, end: 9.3, words: run }, blank = { text: "", start: 10, end: 12, words: [] }, far = { text: "y", start: 900, end: 901, words: [{ text: "y", start: 900, end: 901 }] };
+  const out = Beat.snap([fast, blank, far], Beat.solve([taps(10, 10)]));
+  assert.equal(out[0], fast); assert.equal(out[1], blank); assert.equal(out[2], far);
+  assert.deepEqual(Beat.snap([], b), []);
+});

@@ -246,7 +246,58 @@
     } catch { return null; }
   }
 
-  const api = { ENOUGH, solve, heard, join, count: countAt, when, sure, reach, late, warmed, tighten, pack, unpack };
+  /**
+   * The same lines with every word on the nearest beat, half beat or quarter beat, for words timed by hand or by guesswork.
+   * A whole line is placed at once, so words keep their order and never share a spot. Beats are likelier than the gaps
+   * between them. Lines too fast for that, or where nobody knows the beat, stay as they were.
+   */
+  const HAND = 0.055; // how far out a tapped word tends to be
+  const REACH = 0.17; // further than this isn't a slip
+  function place(l, b, lag, step) {
+    const n = l.words.length, first = countAt(b, l.words[0].start - lag);
+    if (!n || !sure(b, l.start) || !sure(b, l.end) || !Number.isFinite(first)) return null;
+    let cost = 0, ways = null;
+    const back = [];
+    for (const w of l.words) {
+      const t = w.start - lag, near = Math.round(countAt(b, t) / step), found = [];
+      for (let k = near - 3; k <= near + 3; k++) {
+        const at = when(b, k * step), off = at - t;
+        if (Math.abs(off) > REACH) continue;
+        const beats = k * step, odd = Number.isInteger(beats) ? 0 : Number.isInteger(beats * 2) ? 0.3 : 1.1;
+        let from = null;
+        if (ways) { for (const p of ways) if (p.k < k && (!from || p.sum < from.sum)) from = p; if (!from) continue; }
+        found.push({ k, at, from, sum: (from ? from.sum : 0) + (off / HAND) ** 2 + odd });
+      }
+      if (!found.length) return null;
+      back.push(ways = found);
+    }
+    let end = ways.reduce((a, c) => (c.sum < a.sum ? c : a));
+    cost = end.sum;
+    const at = Array(n);
+    for (let i = n - 1; i >= 0; i--) { at[i] = end.at; end = end.from; }
+    return { at, cost };
+  }
+  function snap(lines, b) {
+    const step = b.period * 0.25 >= 0.1 ? 0.25 : 0.5;
+    // People tap a little late, by about the same each time, and that shouldn't push words on to the wrong spot.
+    let best = null;
+    for (let lag = -0.1; lag <= 0.101; lag += 0.02) {
+      const put = lines.map((l) => (l.words.length ? place(l, b, lag, step) : null));
+      const cost = put.reduce((s, p, i) => s + (p ? p.cost : lines[i].words.length * 3), 0) + (lag / 0.06) ** 2;
+      if (!best || cost < best.cost) best = { cost, put };
+    }
+    return lines.map((l, i) => {
+      const p = best.put[i];
+      if (!p) return l;
+      const words = l.words.map((w, k) => {
+        const start = p.at[k], next = p.at[k + 1] ?? Infinity;
+        return { ...w, start, end: Math.max(start + 0.05, Math.min(next, w.end + start - w.start)) };
+      });
+      return { ...l, words, start: words[0].start, end: Math.max(l.end, words[words.length - 1].end) };
+    });
+  }
+
+  const api = { ENOUGH, snap, solve, heard, join, count: countAt, when, sure, reach, late, warmed, tighten, pack, unpack };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Beat = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

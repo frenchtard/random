@@ -40,7 +40,9 @@ Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, 
 
 ### Vibes
 
-Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Tender, Heartbroken, Dark, Fierce, Party, Sunny or Dreamy. `vibe.js` reads it from the words that are sung and, when [ReccoBeats](https://reccobeats.com) knows the recording, from how energetic, cheerful, danceable and acoustic it is. Strong lyrics outrank the measurements, and if nothing stands out there's no vibe at all.
+Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flirty, Tender, Heartbroken, Dark, Fierce, Party, Sunny or Dreamy. `vibe.js` reads it from the words that are sung and, when [ReccoBeats](https://reccobeats.com) knows the recording, from how energetic, cheerful, danceable and acoustic it is. Strong lyrics outrank the measurements, and if nothing stands out there's no vibe at all.
+
+Swearing only counts as Fierce when the recording is energetic, and words in the title count for more than the same words further down. When MusicBrainz has no useful tags for an artist, the app sends the artist's name and the song's title to the iTunes Search API and goes by the genre the song is sold under. The answer is kept in your browser.
 
 A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour. If it misreads a song, pick another vibe from the menu, or **Genre only** for none; that's remembered for the song. Songs with their own film have no vibe.
 
@@ -67,6 +69,8 @@ When several people have timed the same recording, their versions are compared, 
 **Tap timing** plays along with Spotify while you tap each word (or just each line) as you hear it. Click, touch, or press space, `F` or `J`, and hold for long notes. Lines you don't tap keep the timing they had, so you can fix only the bad parts and add more later. It also works for lyrics nobody has timed. Your timing is kept in that browser only, and wins over LRCLIB's until you press **Remove my timing**. The logic is in `tap.js`.
 
 **Tap beat** (`B`) is for songs that keep one tempo. Tap along for at least eight beats, and cuts, pulses and slow movement land on them; calm songs breathe with the beat instead of being knocked by it. Words only move if they were within about six hundredths of a second of a beat or half beat. Taps are never perfectly even, so one round is only sure for a while either side of it, which the bar at the bottom shows. Another round further on carries it through the song. If the taps don't make one steady tempo, it says so and saves nothing.
+
+**Snap to beat** (`S`) goes further, for lyrics that are a little sloppy: every word moves to the nearest beat, half beat or quarter beat, by at most about a sixth of a second. It places a line at a time, so words never swap or pile up, and it allows for taps that are all a bit late. It needs a beat, tapped or looked up, and leaves lines alone where the beat isn't known or the words are too fast. It starts switched on for songs you timed yourself with **Tap timing**, and off for the rest, because a singer who drifts off the beat on purpose gets straightened out. The app remembers your choice for each song.
 
 Spotify's idea of where you are is off by a slightly different amount every play. Eight taps on a beat you saved before show by how much, and move the lyrics to match until you pause or skip. That lines things up with the play you first tapped on, so get the lyrics in sync before you tap. The beat is kept in that browser, per song. The sums are in `beat.js`. Songs with their own film keep their own cuts.
 
