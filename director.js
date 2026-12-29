@@ -23,14 +23,16 @@
   }
 
   /** Which scenes this song gets. `lines` as [{ chorus, bridge, odds }], odds being what each line would suit.
-   *  -> { verse, chorus, bridge }, each a Set of names. What's kept for the chorus or the bridge isn't in a verse. */
-  function cast(lines, roll) {
+   *  -> { verse, chorus, bridge }, each a Set of names. What's kept for the chorus or the bridge isn't in a verse.
+   *  `star` always gets a part, as long as some line suits it: it's the genre's own scene, and there's no mistaking the genre with it on. */
+  function cast(lines, roll, star) {
     const sum = (list) => { const all = {}; for (const l of list) { const total = Object.values(l.odds).reduce((a, b) => a + b, 0) || 1; for (const k in l.odds) all[k] = (all[k] || 0) + l.odds[k] / total; } return all; };
     const without = (odds, ...sets) => Object.fromEntries(Object.entries(odds).filter(([k]) => !sets.some((s) => s.has(k))));
     const chorus = lines.filter((l) => l.chorus), bridge = lines.filter((l) => l.bridge && !l.chorus), verse = lines.filter((l) => !l.chorus && !l.bridge);
     // A long, wordy song needs a few more to live on.
-    const big = new Set(draw(sum(chorus), chorus.length && clamp(Math.round(2.6 + chorus.length / 12), 3, 5), roll));
-    const plain = new Set(draw(without(sum(verse), big), clamp(Math.round(3 + verse.length / 14), 4, 8), roll));
+    const front = (list, n) => { const odds = sum(list), names = draw(odds, n, roll); if (n && star && odds[star] > 0 && !names.includes(star)) { if (names.length >= n) names.pop(); names.unshift(star); } return new Set(names); };
+    const big = front(chorus, chorus.length && clamp(Math.round(3 + chorus.length / 12), 3, 5));
+    const many = clamp(Math.round(3.6 + verse.length / 12), 4, 9), plain = big.size ? new Set(draw(without(sum(verse), big), many, roll)) : front(verse, many);
     return { chorus: big, verse: plain, bridge: new Set(draw(without(sum(bridge), big, plain), bridge.length && clamp(Math.round(1.6 + bridge.length / 9), 2, 5), roll)) };
   }
 

@@ -78,8 +78,8 @@ Show.style((kit) => {
 
   return {
     id: "indie", name: "Indie", spot: [40, 0.8],
-    casts: [{ loud: ["grace", "abril"], voice: "brush", odd: "gochi" }, { loud: ["abril", "gochi"], voice: "grace", odd: "any" }, { loud: ["any", "grace"], voice: "gochi", odd: "abril" }],
-    hits: ["punch", "slam", "stamp", "swing", "flip"], knock: 0.45, shout: 0.12, gusto: 0.8, backdrop: "leak", drab: 0.85, ways: [0, 1, 2, 3], wipes: ["cut", "pan", "side", "cut"],
+    casts: [{ loud: ["grace", "abril"], voice: "brush", odd: "gochi" }, { loud: ["abril", "gochi"], voice: "grace", odd: "any" }, { loud: ["any", "grace"], voice: "gochi", odd: "abril" }, { loud: ["instrument", "londrina"], voice: "grace", odd: "rampart" }, { loud: ["dela", "instrument"], voice: "beanie", odd: "sedgwick" }],
+    hits: ["punch", "slam", "stamp", "swing", "flip", "squash", "tumble", "unfold"], knock: 0.45, shout: 0.12, gusto: 0.8, backdrop: "leak", drab: 0.85, ways: [0, 1, 2, 3], wipes: ["cut", "pan", "side", "cut", "up", "tiles", "twist"],
     odds: { crowd: 0.8, stack: 1.2, slam: 0.6, chase: 1.1, tunnel: 0.2, wheel: 0.6, murmur: 1.8, ribbon: 1.2, cutout: 1.4, columns: 0.5, magnets: 1.6, flaps: 1.2, signs: 0.8, dominoes: 0.8, elastic: 0.8, lift: 0.8, pile: 0.6, swarm: 0.8, kaleido: 0.6, melt: 0.8, shatter: 0.5, crossword: 1.6, marquee: 0.8, stitched: 2.2, globe: 1 }, own: { slides: 9, film: 8 }, titles: ["slides", "film", "cutout"], backdrop: leak,
     scenes: { slides, film },
   };

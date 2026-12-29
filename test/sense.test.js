@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { actOf, castWords, isSmall } = require("../sense.js");
+const { actOf, castWords, isSmall, signIn } = require("../sense.js");
 
 test("words, their forms and their accents find the right act", () => {
   for (const [word, act] of Object.entries({
@@ -32,4 +32,15 @@ test("filler words only act when they're held", () => {
 test("only words that hold a sentence together count as small", () => {
   for (const word of ["the", "Of", "I'm", "you're,", "les", "el", "の", "って"]) assert.equal(isSmall(word), true, word);
   for (const word of ["love", "never", "no", "go", "夜", "騒がしい", "fuego", "!"]) assert.equal(isSmall(word), false, word);
+});
+
+test("a phrase that names a thing says which, and how it moves", () => {
+  const say = (s) => s.split(" ").map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.3 }));
+  assert.equal(signIn(say("dancing in the moonlight")).sign, "🌙");
+  assert.equal(signIn(say("dancing in the moonlight")).i, 3);
+  assert.equal(signIn(say("you broke my heart")).sign, "💔");
+  assert.equal(signIn(say("my heart is yours")).sign, "❤");
+  assert.equal(signIn(say("nothing here at all")), null);
+  const held = say("fire and rain"); held[2].end += 2;
+  assert.equal(signIn(held).sign, "🌧", "the one held longest");
 });

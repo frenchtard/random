@@ -11,12 +11,15 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, b
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), night = blend(way.ground, "#05060d", light(way.ground) > 0.4 ? 0.9 : 0.72), sets = gather(words, bites(words, 8), 0.5), gap = m * 1.5, F = m * 1.15;
     const spare = env.mood.spot[0], gases = [vivid(way.a, spare, 0.7, 0.2), vivid(way.b, spare + 40, 0.76, 0.16), vivid(blend(way.hero, way.a, 0.5), spare, 0.8, 0.13)];
     const items = sets.map((b, i) => {
-      const type = setType(b, face(env, i), roll() < 0.6), f = fit(type, W * (tall ? 0.67 : 0.56), H * (tall ? 0.24 : 0.36), 1.4), gas = gases[(i + env.lean) % 3], pad = m * (tall ? 0.075 : 0.13), k = 0.8, w = f.w + pad * 2, h = f.h + pad * 2;
+      // On a phone the signs hang down the wall, one letter under the other, like they do outside.
+      const alone = tall && b.length === 1 && /^[\p{Script=Latin}'’]{2,11}$/u.test(says(b[0])), spell = alone ? [...says(b[0]).toUpperCase().replace(/['’]/g, "")].map((s) => ({ ...b[0], text: s, sung: s, act: null })) : tall && b.length > 1 ? b : null, look = face(env, i);
+      const type = setType(b, look, roll() < 0.6), f = spell ? { w: W * (alone ? 0.42 : 0.62), h: Math.min(H * 0.62, W * (alone ? 0.42 : 0.4) * spell.length) } : fit(type, W * (tall ? 0.7 : 0.56), H * (tall ? 0.34 : 0.36), tall ? 1.9 : 1.4), gas = gases[(i + env.lean) % 3], pad = m * (tall ? 0.075 : 0.13), k = 0.8, w = f.w + pad * 2, h = f.h + pad * 2;
+      const cells = spell && spell.map((s) => fit(setType([{ ...s, tuck: false }], look, true), f.w, (f.h / spell.length) * 0.9, 2.2));
       const print = (lit) => {
         const c = board(w * k, h * k), g = c.getContext("2d"); g.scale(k, k); g.translate(w / 2, h / 2);
         g.lineJoin = g.lineCap = "round"; const box = [-f.w / 2 - pad * 0.42, -f.h / 2 - pad * 0.42, f.w + pad * 0.84, f.h + pad * 0.84];
         g.fillStyle = blend(night, gas, lit ? 0.13 : 0.05); g.beginPath(); g.roundRect(...box, pad * 0.3); g.fill();
-        const frame = (g, wide, colour) => { g.strokeStyle = colour; g.lineWidth = wide; g.beginPath(); g.roundRect(...box, pad * 0.3); g.stroke(); }, tube = (g, wide, colour) => { g.strokeStyle = colour; draw(g, f.cut, f.w, f.h, 1e9, "slam", { stroke: wide, landed: true }); };
+        const frame = (g, wide, colour) => { g.strokeStyle = colour; g.lineWidth = wide; g.beginPath(); g.roundRect(...box, pad * 0.3); g.stroke(); }, tube = (g, wide, colour) => { g.strokeStyle = colour; if (!spell) return draw(g, f.cut, f.w, f.h, 1e9, "slam", { stroke: wide, landed: true }); cells.forEach((l, n) => { g.save(); g.translate(0, f.h * ((n + 0.5) / spell.length - 0.5)); draw(g, l.cut, l.w, l.h, 1e9, "slam", { stroke: wide, landed: true }); g.restore(); }); };
         if (lit) {
           // The glow is drawn tiny and blown up, which blurs it for next to nothing.
           g.globalCompositeOperation = "lighter"; g.imageSmoothingQuality = "high";
@@ -97,7 +100,11 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, b
       ground = 1 + Math.floor(roll() * 30), up = roll() < 0.75 ? 1 : -1, steel = blend(blend(way.ground, "#8d929c", 0.45), way.a, 0.6), slab = H * 0.13, tread = H + slab;
     const dw = W * (tall ? 0.94 : 0.86), dh = H * 0.86, back = 0.74, bw = dw * back, bh = dh * back;
     const door = (() => { const c = board(dw / 2, dh), g = c.getContext("2d"), f = g.createLinearGradient(0, 0, c.width, 0); [[0, -0.25], [0.22, 0.2], [0.5, 0], [0.78, 0.28], [1, -0.12]].forEach(([p, v]) => f.addColorStop(p, blend(steel, v < 0 ? "#000000" : "#ffffff", Math.abs(v)))); g.fillStyle = f; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 0.06; for (let i = 0; i < 260; i++) { g.fillStyle = i % 2 ? "#ffffff" : "#000000"; g.fillRect(roll() * c.width, 0, 1 + roll() * 2, c.height); } g.globalAlpha = 1; return c; })();
-    const items = sets.map((b, i) => { const room = rooms[(i + env.lean) % 4], type = setType(b, face(env, i), roll() < 0.75), f = fit(type, bw * 0.95, bh * (tall ? 0.42 : 0.72), tall ? 2.4 : 1.6); return { t: b[0].start, type, f, room, ink: inkOn(way, room), no: String(ground + i * up), print: picture2(f, inkOn(way, room)) }; });
+    const items = sets.map((b, i) => { const room = rooms[(i + env.lean) % 4], look = face(env, i), type = setType(b, look, roll() < 0.75), ink = inkOn(way, room), base = { t: b[0].start, type, room, ink, no: String(ground + i * up) };
+      // A tall wall takes its words one above the other, and a long one on its side.
+      if (tall && b.length > 1) { const h = Math.min(bh * 0.86, bw * 0.62 * b.length), rows = b.map((w) => fit(setType([{ ...w, tuck: false }], look, true), bw * 0.95, (h / b.length) * 0.92, 2)), c = board(bw * 0.98, h * 1.02), g = c.getContext("2d"); g.fillStyle = ink; rows.forEach((f, k) => { g.save(); g.translate(c.width / 2, c.height * ((k + 0.5) / b.length)); draw(g, f.cut, f.w, f.h, 1e9); g.restore(); }); return { ...base, print: c }; }
+      if (tall && says(b[0]).length > 4) { const flat = picture2(fit(type, bh * 0.84, bw * 0.82, 1.7), ink), c = board(flat.height, flat.width), g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.rotate(((i % 2 ? 1 : -1) * Math.PI) / 2); g.drawImage(flat, -flat.width / 2, -flat.height / 2); return { ...base, print: c }; }
+      return { ...base, print: picture2(fit(type, bw * 0.95, bh * (tall ? 0.6 : 0.78), tall ? 2.6 : 1.7), ink) }; });
     function picture2(f, colour) { const c = board(f.w * 1.04, f.h * 1.04), g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.fillStyle = colour; draw(g, f.cut, f.w, f.h, 1e9); return c; }
     return (g, t, age) => {
       const wall = blend(way.ground, "#000000", 0.5); flood(g, W, H, wall); let at = 0; items.forEach((it, i) => { if (i) at += spring(t - it.t + 0.25, 14, 0.13); });

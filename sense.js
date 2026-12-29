@@ -72,7 +72,21 @@
     el los las lo del al y o u por para con que te tu su mi un una se si es yo`.split(/\s+/));
   const isSmall = (text) => /^[\u3040-\u309f]{1,2}$/.test(text) || SMALL.has(plain(text));
 
-  const api = { actOf, castWords, isSmall, acts: Object.keys(ACTS) };
+  // Things that can be drawn: the sign for each, how it moves, and the words for it. Only what a song would mean literally
+  // enough to want to see. "Love" isn't here, or there'd be nothing but hearts.
+  const SIGNS = `❤ beat heart hearts heartbeat coeur corazon|💔 fall heartbreak heartbroken heartache|🔥 lick fire flame flames burn burning burnin feu fuego|🌙 sway moon moonlight midnight lune luna|⭐ spin star stars etoile etoiles estrella estrellas|☀ spin sun sunshine sunlight sunday summer soleil ete verano|🌧 sway rain raining rainy storm pluie lluvia|💧 fall tear tears teardrop larmes lagrimas|🌊 sway ocean sea wave waves mer mar|❄ spin snow winter frozen neige hiver nieve invierno|🚗 drive car cars drive driving ride wheel highway voiture coche carro|📞 ring phone telephone calling telefono|👑 beat crown king queen throne roi reine corona rey reina|💵 fall money cash dollar dollars rich argent dinero|💎 sway diamond diamonds jewel jewels diamant diamante|🌹 sway rose roses rosa|🌸 spin flower flowers bloom petals spring fleur fleurs flor flores|🔑 sway key keys clef llave|🚪 sway door doors porte puerta|⏰ ring clock alarm oclock reloj|⌛ sway hourglass|💣 beat bomb bombs dynamite bombe bomba|⚡ beat lightning thunder electric electricity eclair|🦋 sway butterfly butterflies papillon mariposa mariposas|🕊 rise dove doves bird birds oiseau paloma|✈ drive plane planes airplane airport avion|🚀 rise rocket rockets spaceship|⛵ sway boat ship sail sailing bateau barco|🚂 drive train trains tren|🏠 sway house home casa maison|🌃 sway city downtown skyline ville ciudad|⛰ sway mountain mountains montagne montana|🌴 sway palm palms island tropical paradise california|🍂 fall leaves autumn feuilles hojas|🍒 sway cherry cherries cerise|🍭 spin candy sugar lollipop sucre bonbon azucar|🍯 sway honey miel|🍷 sway wine vin vino|☕ sway coffee cafe|🚬 sway cigarette cigarettes smoking cigarro|🎵 sway song songs melody music musique chanson cancion musica|🎸 beat guitar guitare guitarra|🥁 beat drum drums tambour|🎤 sway microphone mic|📻 beat radio stereo|📷 beat camera picture pictures photograph photo photos foto fotos|📺 sway television tv|✉ sway letter letters lettre carta|🎁 beat present gift christmas cadeau regalo|🔔 ring bell bells cloche campana|🎈 rise balloon balloons|🍾 beat champagne|💊 spin pill pills medicine drug drugs|🔪 sway knife blade cuchillo|💋 beat kiss kisses kissing lips baiser beso besos labios|💍 spin ring marry wedding anillo|👗 sway dress robe vestido|👠 sway heels shoes stilettos|🪞 sway mirror mirrors miroir espejo|🕯 sway candle candles candlelight bougie vela|🎲 spin dice gamble|🌍 spin world earth monde mundo tierra|🧭 spin compass|⚓ sway anchor|☂ sway umbrella umbrellas|🪽 sway wings wing angel angels ailes ange angel alas|⛓ sway chain chains chained cadenas|🔒 sway lock locked|🧲 beat magnet magnetic|🕶 sway sunglasses shades|🪐 spin planet planets saturn universe space|☄ drive comet meteor|🍑 beat peach peaches|🍋 spin lemon lemonade lemons|🪩 spin disco dancefloor|🌈 rise rainbow rainbows|☁ rise cloud clouds nuage nuages nube nubes|🍦 sway icecream|🏍 drive motorcycle motorbike|🎧 beat headphones|🏆 beat trophy champion champions|🎯 beat target bullseye|🧊 spin ice glace hielo|🛏 sway bed bedroom lit cama|🪜 rise ladder|👁 beat eye eyes yeux ojos`;
+  const DRAWN = new Map();
+  for (const row of SIGNS.split("|")) { const [sign, how, ...names] = row.split(" "); for (const n of names) if (!DRAWN.has(n)) DRAWN.set(n, { sign, how }); }
+  /** The thing a phrase names, if it can be drawn: { sign, how, i } with `i` the word it is. The one held longest wins. */
+  function signIn(words) {
+    let best = null;
+    words.forEach((w, i) => { const found = DRAWN.get(plain(w.text)); if (found && (!best || w.end - w.start > words[best.i].end - words[best.i].start)) best = { ...found, i }; });
+    // A broken heart isn't a beating one.
+    if (best && best.sign === "❤" && words.some((w) => actOf(w.text) === "break")) return { ...best, sign: "💔", how: "fall" };
+    return best;
+  }
+
+  const api = { actOf, castWords, isSmall, signIn, acts: Object.keys(ACTS) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sense = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

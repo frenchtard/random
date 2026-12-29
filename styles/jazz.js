@@ -53,8 +53,8 @@ Show.style((kit) => {
 
   return {
     id: "jazz", name: "Jazz", spot: [250, 0.8],
-    casts: [{ loud: ["gothic", "gothic"], voice: "limelight", odd: "bodoni" }, { loud: ["gothic", "abril"], voice: "bodoni", odd: "gothic" }, { loud: ["any", "gothic"], voice: "limelight", odd: "unica" }],
-    hits: ["punch", "whip", "flip", "rise"], knock: 0, shout: 0.3, gusto: 0.4, backdrop: "blocks", ways: [2, 0, 3, 1], wipes: ["cut", "side", "blinds"],
+    casts: [{ loud: ["gothic", "gothic"], voice: "limelight", odd: "bodoni" }, { loud: ["gothic", "abril"], voice: "bodoni", odd: "gothic" }, { loud: ["any", "gothic"], voice: "limelight", odd: "unica" }, { loud: ["gravitas", "sixcaps"], voice: "poiret", odd: "limelight" }, { loud: ["gloock", "any"], voice: "poiret", odd: "gravitas" }],
+    hits: ["punch", "whip", "flip", "rise", "unfold", "squash", "launch"], knock: 0, shout: 0.3, gusto: 0.4, backdrop: "blocks", ways: [2, 0, 3, 1], wipes: ["cut", "side", "blinds", "stairs", "lift", "twist"],
     odds: { crowd: 0.4, stack: 0.8, slam: 0.3, chase: 0.4, tunnel: 0, wheel: 0.7, march: 0.6, ribbon: 0.4, murmur: 1, cutout: 1.2, columns: 1, signs: 1.6, flaps: 0.9, lift: 0.8, dominoes: 0.5, elastic: 0.5, magnets: 0.4, pile: 0, swarm: 0.6, kaleido: 0.9, melt: 0.4, shatter: 0.3, crossword: 1.4, marquee: 1.8, stitched: 0.4, globe: 1 }, own: { sleeve: 9, steps: 7 }, titles: ["sleeve", "steps", "cutout"],
     scenes: { sleeve, steps },
   };

@@ -184,6 +184,24 @@ async function matchFacts(s) {
   if (song === s && !applyMood(s) && staged === s) stageSong(s);
 }
 
+// The colours an artist keeps going back to, from up to eight of their covers. Only fills in what this song's own cover hasn't got.
+async function matchTones(s) {
+  if (s.demo || !s.artist || Tones.waysOf(s.artists)) return;
+  const key = `tones.${s.artistKey}`, known = store.get(key);
+  let tones = null;
+  if (known !== null) { try { tones = JSON.parse(known); } catch { /* look again next time */ } } else {
+    const res = await fetch(`https://itunes.apple.com/search?${new URLSearchParams({ term: s.artist.name, entity: "album", limit: 25 })}`, { signal: AbortSignal.timeout(15000) }).catch(() => null);
+    if (!res || !res.ok) return;
+    const same = (name) => name && name.toLowerCase() === s.artist.name.toLowerCase(), albums = ((await res.json()).results || []).filter((a) => same(a.artistName) && a.artworkUrl100).slice(0, 8);
+    const covers = await Promise.all(albums.map((a) => new Promise((done) => { const img = new Image(); img.crossOrigin = "anonymous"; img.onload = () => { try { done(Show.readCover(img)); } catch { done(null); } }; img.onerror = () => done(null); img.src = a.artworkUrl100; })));
+    tones = Tones.common(covers);
+    store.set(key, JSON.stringify(tones));
+  }
+  if (!tones) return;
+  s.tones = tones;
+  if (song === s && staged === s) stageSong(s);
+}
+
 const asked = new Map(); // artists being looked up right now
 // -> how much the artist's tags say for each genre, or null.
 async function genreFor(s) {
@@ -503,6 +521,7 @@ function hear(state, sent, got) {
   fetchLyrics(song);
   matchMood(song);
   matchFacts(song).then(() => matchPulse(s));
+  matchTones(song).catch(() => {});
 }
 
 async function poll() {
@@ -540,6 +559,7 @@ async function poll() {
 
 function connect() {
   connected = true;
+  showFlash();
   ahead.allowed = true;
   document.body.classList.add("connected");
   $("connect").hidden = true;
@@ -557,6 +577,7 @@ function disconnect(note = "") {
   $("connect").hidden = false;
   $("disconnect").hidden = $("report").hidden = $("tap").hidden = true;
   previous = "";
+  showFlash();
   playDemo(note);
 }
 
@@ -1240,11 +1261,14 @@ vibePicker.onchange = () => {
   applyMood(song);
   vibePicker.blur();
 };
-// Off unless someone asks: it goes past what's safe for people with photosensitive epilepsy.
-const setFlash = (on) => { store.set("flash", on ? "1" : null); $("flash").setAttribute("aria-pressed", on); show.setBold(on); };
+// It goes past what's safe for people with photosensitive epilepsy. So a stranger watching the demo never gets it unasked;
+// it's on for whoever has signed in to their own Spotify, until they turn it off.
+const flashes = () => (store.get("flash") === null ? Boolean(store.get("refresh")) : store.get("flash") === "1");
+const showFlash = () => { $("flash").setAttribute("aria-pressed", flashes()); show.setBold(flashes()); };
 $("flash").onclick = () => {
-  const on = !store.get("flash");
-  setFlash(on);
+  const on = !flashes();
+  store.set("flash", on ? "1" : "0");
+  showFlash();
   say(on ? "Choruses now flash hard. Turn it off if anyone watching is sensitive to flashing lights." : "Flashing is back to gentle.");
 };
 $("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
@@ -1314,7 +1338,7 @@ async function start() {
   addEventListener("resize", fit);
   calm.addEventListener("change", () => show.setCalm(calm.matches));
   show.setCalm(calm.matches);
-  setFlash(Boolean(store.get("flash")));
+  showFlash();
   new MutationObserver(fit).observe(document.body, { attributeFilter: ["class"] });
 
   const back = new URLSearchParams(location.search);

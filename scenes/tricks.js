@@ -131,7 +131,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, 
       // It gives way from the middle, and the big outer pieces go last.
       for (const b of old.bits) {
         const w = Math.max(0, v - b.k * 0.035), e = w / 0.95, dx = b.x - old.hx, dy = b.y - old.hy, d = Math.hypot(dx, dy) || 1, push = far * 0.55 * b.v * out(e * 1.3) * (0.35 + 0.65 * (1 - Math.min(1, d / far))), x = b.x + (dx / d) * push, y = b.y + (dy / d) * push + H * 1.5 * w * w, s = 1 + 0.9 * e * b.v; if (y > H * 1.6) continue;
-        g.save(); g.translate(x, y); g.rotate(b.spin * w); g.scale(s * Math.max(0.12, Math.abs(Math.cos(b.spin * w * 1.4))), s); g.beginPath(); b.p.forEach(([px, py]) => g.lineTo(px - b.x, py - b.y)); g.closePath(); g.save(); g.clip(); g.drawImage(old.pane, -b.x, -b.y, W, H); const shine = 0.5 * Math.max(0, Math.sin(b.tip + w * 9)); if (w > 0) { g.globalAlpha = shine * 0.6; g.fillStyle = "#ffffff"; g.fillRect(-W, -H, W * 2, H * 2); } g.restore(); g.globalAlpha = 0.55; g.strokeStyle = "#ffffff"; g.lineWidth = 1.2; g.stroke(); g.restore();
+        g.save(); g.translate(x, y); g.rotate(b.spin * w); g.scale(s * Math.max(0.12, Math.abs(Math.cos(b.spin * w * 1.4))), s); g.beginPath(); b.p.forEach(([px, py]) => g.lineTo(px - b.x, py - b.y)); g.closePath(); g.save(); g.clip(); g.drawImage(old.pane, -b.x, -b.y, W, H); const shine = 0.5 * Math.max(0, Math.sin(b.tip + w * 9)); if (w > 0) { g.globalAlpha = shine * 0.42 * Math.min(1, w * 5); g.fillStyle = "#ffffff"; g.fillRect(-W, -H, W * 2, H * 2); } g.restore(); g.globalAlpha = 0.55; g.strokeStyle = "#ffffff"; g.lineWidth = 1.2; g.stroke(); g.restore();
       }
     };
   }

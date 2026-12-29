@@ -4,13 +4,17 @@ Kinetic typography for whatever you're playing on Spotify. Every line of the son
 
 Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
 
-Twenty-eight scenes are shared between the genres (they live in `scenes/`): words pile up, get sewn on, melt, shatter like glass, swarm out of thousands of specks, light up as theatre bulbs, cross through each other like a crossword. Each genre and each vibe has its own favourites.
+Fifty-six scenes are shared between the genres (they live in `scenes/`): words pile up, melt, shatter like glass, climb a flight of steps, bulge under a lens, stretch like taffy, stand as monoliths, fly past the camera, ripple on water. Each genre and each vibe has its own favourites. Every genre also has one signature scene that nobody else gets and that's in every one of its songs: fly-posters for Hip-hop, a forge for Heavy, a dragged photocopy for Punk, a lit paper cut-out for Quiet, painted planks for Country (`styles/loud.js`, `styles/warm.js`).
+
+Lettering fills the screen. Every shot is a camera move, cuts go up and down as well as across, and a held word grows taller as well as longer. On a phone held upright, one-row scenes turn on their side, and neon signs hang letter by letter.
+
+About ninety things you can picture (*moon*, *fire*, *rain*, *heart*) get a picture as big as the screen behind the line, from the bold cut of [Noto Emoji](https://github.com/googlefonts/noto-emoji). Any one picture comes up at most twice in a song, and never in "reduce motion".
 
 No song uses all of them. `director.js` gives each one a small cast of scenes for its verses and another for its choruses, one idea that keeps coming back (a sun, a frame, the song's own title), and a climb: verses stand back, each chorus moves in closer than the last, and the final one gets everything.
 
 Eight of the scenes were made for quiet songs, which have the longest lines and the fewest places to hide: words wiped into a fogged window, pressed into thick paper, laid on tracing paper, hung from threads, thrown on a wall by late sun. Nothing in them shakes.
 
-It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe; it is off until you press it, and it isn't safe for people with photosensitive epilepsy.
+It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe, which isn't safe for people with photosensitive epilepsy. It's off in the demo and on once you've signed in to Spotify; press it to turn it off, and that's remembered.
 
 ## Run it
 
@@ -59,6 +63,8 @@ Hopeful goes further and takes the whole song outdoors (`hopeful.js`): words sta
 
 Colours follow the cover's own shades at their own brightness. A black and white cover stays black and white, plus one accent: the faint tint or small patch of colour it has, or else the genre's `spot`.
 
+Artists have colours too. `tones.js` looks up as many as eight of the artist's album covers on iTunes, finds the shades that keep coming back, and mixes them with the current cover's. A few bands are so tied to a palette that it's written down: TV Girl is always their pink and blue.
+
 How hard words shake the screen follows the song's pace as well as its genre: a slow song barely moves, and Dreamy and Quiet never shake.
 
 ### Complete looks
@@ -78,7 +84,7 @@ Two pop songs needn't look related. `looks.js` holds ten complete looks, each wi
 
 A song keeps its look once it has settled in, until you remix it or change its genre or vibe. All of this stays in your browser. **Forget my taste** wipes what it learned.
 
-To change how a style behaves, edit `MOODS` in `show.js`, or its file in `styles/`. The genres there each have scenes nobody else gets: slides and film for Indie, ransom notes and torn paper for Punk, satin and lacquer for R&B, record sleeves for Jazz, playbills and sunsets for Country, a night drive and a bad VHS tape for Retro, pop-up windows and jelly letters for Hyperpop. `styles/signatures.js` adds one each to Heavy, Electronic, Hip-hop and Groovy. To add a genre, copy one of them, give it tags in `genre.js`, and list the file in `index.html` and `sw.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
+To change how a style behaves, edit `MOODS` in `show.js`, or its file in `styles/`. The genres there each have scenes nobody else gets: slides and film for Indie, ransom notes and torn paper for Punk, satin and lacquer for R&B, record sleeves for Jazz, playbills and sunsets for Country, a night drive and a bad VHS tape for Retro, pop-up windows and jelly letters for Hyperpop. `styles/signatures.js`, `styles/loud.js` and `styles/warm.js` add one or two more to every genre. To add a genre, copy one of them, give it tags in `genre.js`, and list the file in `index.html` and `sw.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
 
 ### Made for one song
 
