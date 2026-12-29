@@ -25,7 +25,7 @@ Show.style((kit) => {
 
   // Lettering that hangs like cloth: painted flat on a sheet of its own, then let go in thin strips, each a little late.
   function drape(W, H) {
-    const q = Math.min(1.5, window.devicePixelRatio || 1), flat = document.createElement("canvas"), hung = document.createElement("canvas"); for (const s of [flat, hung]) { s.width = Math.ceil(W * q); s.height = Math.ceil(H * q); } const f = flat.getContext("2d"), z = hung.getContext("2d"), n = Math.min(150, Math.ceil(W / 7)), sw = flat.width / n;
+    const q = Math.min(1.5, kit.screen.dpr), flat = document.createElement("canvas"), hung = document.createElement("canvas"); for (const s of [flat, hung]) { s.width = Math.ceil(W * q); s.height = Math.ceil(H * q); } const f = flat.getContext("2d"), z = hung.getContext("2d"), n = Math.min(150, Math.ceil(W / 7)), sw = flat.width / n;
     return {
       ink: f, clear() { f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, flat.width, flat.height); f.scale(q, q); },
       /** Hang it: `lift(x)` is how far down each strip sits, `x` from 0 to 1. */

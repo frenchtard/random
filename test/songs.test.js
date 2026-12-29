@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const L = require("../lyrics.js");
+require("../outdoors.js");
 
 // Load a tailored style with stand-ins for the browser's drawing parts.
 function load(file) {

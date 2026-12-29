@@ -13,6 +13,7 @@ const store = {
 const clock = Clock.create();
 let song = null; // { key, title, artists, album, duration, url, cover, lines, look }
 let offset = Number(store.get("offset")) || 0;
+let clipping = null; // while making a clip: see startClip
 let tapping = null; // while timing a song by hand: { song, lines, taps, drawn, fingers }
 
 /* ---------- Putting it on stage ---------- */
@@ -26,6 +27,7 @@ let staged = null, stagedCover = null;
 function stageSong(s, img) {
   staged = s;
   if (img !== undefined) stagedCover = img;
+  if (clipping) return; // the stage is taken; whatever is playing by then goes up when the clip is done
   const beat = s.demo ? null : beatOf(s);
   const { ground, hero } = show.load({ ...s, beat, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
@@ -38,9 +40,10 @@ function frame(stamp) {
   requestAnimationFrame(frame);
   const took = stamp - lastFrame;
   lastFrame = stamp;
-  if (took < 200) slow = clamp(slow + (took > 24 ? 1 : -0.5), 0, 60);
+  if (took < 200 && !(clipping && clipping.stop)) slow = clamp(slow + (took > 24 ? 1 : -0.5), 0, 60);
   if (slow === 60) { slow = 0; show.soften(); }
 
+  if (clipping) return void followClip();
   if (tapping) return void followTaps();
   if (beating) return void followBeat();
   if (feeling) return void followFeel();
@@ -804,6 +807,118 @@ $("feeler").onkeydown = (e) => {
 };
 addEventListener("keyup", (e) => { if (feeling && (e.key === "ArrowUp" || e.key === "ArrowDown")) feeling.keys = 0; });
 
+/* ---------- Saving part of a song as a video ---------- */
+
+const CLIP = { w: 405, h: 720 }; // the clip as the scenes see it: about a phone, held upright
+let clipHow = null; // how this device can make one, if it can
+Clip.able().then((how) => { clipHow = how; offerTaps(); }).catch(() => {});
+const canClip = (s) => connected && clipHow && s && !s.demo && s.lines && s.lines.length > 0;
+
+function startClip() {
+  if (!canClip(song) || asking() || staged !== song) return;
+  const lines = song.lines.filter((l) => l.words.length), now = clock.now() + offset;
+  clipping = { song, lines, line: Math.max(0, lines.findLastIndex((l) => l.start <= now + 0.3)), want: Number(store.get("clip")) || 15, from: 0, to: 1, began: 0, file: null, url: null, stop: null, note: "" };
+  show.film({ ...CLIP, dpr: Math.min(2, devicePixelRatio || 1), from: 0 });
+  $("clip-title").textContent = `Save a clip of ${song.title}`;
+  $("clip-from").max = lines.length - 1;
+  chooseClip();
+  $("clipper").showModal();
+}
+
+/** Work out the stretch from the line and length picked, and play it round and round. */
+function chooseClip() {
+  const c = clipping, line = c.lines[c.line], cuts = show.shots.map((s) => s.from);
+  const at = Math.max(line.start - 1, cuts.findLast((t) => t <= line.start) ?? 0, 0);
+  Object.assign(c, Clip.span(at, c.want, cuts, c.song.duration), { began: performance.now(), file: null, note: "" });
+  if (c.url) URL.revokeObjectURL(c.url);
+  c.url = null;
+  show.film({ ...CLIP, dpr: Math.min(2, devicePixelRatio || 1), from: c.from + LEAD + 0.01 });
+  clipButtons();
+}
+
+const chorusAfter = (c) => { const starts = show.shots.filter((s) => s.drop && s.words.length).map((s) => c.lines.findIndex((l) => l.end > s.words[0].start)).filter((i) => i >= 0); return starts.find((i) => i > c.line) ?? starts[0]; };
+function clipButtons() {
+  const c = clipping, busy = !!c.stop, line = c.lines[c.line];
+  $("clip-from").value = c.line;
+  $("clip-from").setAttribute("aria-valuetext", `${minutes(line.start)}, ${line.text}`);
+  $("clip-line").textContent = `${minutes(line.start)}  ${line.text}`;
+  for (const b of $("clip-long").children) { b.setAttribute("aria-pressed", Number(b.value) === c.want); b.disabled = busy; }
+  $("clip-from").disabled = $("clip-chorus").disabled = $("clip-save").disabled = busy;
+  $("clip-chorus").hidden = chorusAfter(c) === undefined;
+  $("clip-close").textContent = busy ? "Stop" : "Close";
+  $("clip-save").hidden = !!c.file;
+  $("clip-file").hidden = !c.file;
+  $("clip-share").hidden = !c.file || !navigator.canShare?.({ files: [c.file] });
+  $("clip-done").hidden = !busy;
+  $("clip-where").hidden = busy;
+  $("clip-hint").textContent = c.note || (c.file ? `Your clip is ready. It has no sound, so add the song where you post it and start it at ${minutes(c.from)}.`
+    : busy ? "Making your clip. Keep this page open." : `${Math.round(c.to - c.from)} seconds, from ${minutes(c.from)} to ${minutes(c.to)}. The video has no sound.`);
+}
+
+function showClip() {
+  const v = $("clip-view"), s = $("stage");
+  if (v.width !== s.width || v.height !== s.height) { v.width = s.width; v.height = s.height; }
+  v.getContext("2d").drawImage(s, 0, 0);
+}
+function followClip() {
+  const c = clipping;
+  if (c.stop) return;
+  show.paint(c.from + LEAD + (((performance.now() - c.began) / 1000) % (c.to - c.from)));
+  showClip();
+}
+
+async function makeClip() {
+  const c = clipping;
+  if (c.stop) return;
+  c.stop = new AbortController(); c.note = "";
+  const { signal } = c.stop, done = (p) => { $("clip-done").firstElementChild.style.transform = `scaleX(${p})`; };
+  done(0); clipButtons();
+  const film = { ...CLIP, from: c.from + LEAD + 0.01 };
+  let blob = null, n = 0;
+  try {
+    show.film({ ...film, dpr: Clip.WIDE / CLIP.w, sharp: true });
+    await show.dressed;
+    // Run through it once out of sight, so anything that loads or warms up on first use is ready.
+    for (const [i, s] of show.shots.entries()) if (!signal.aborted && s.from < c.to && (i + 1 === show.shots.length || show.shots[i + 1].from > c.from)) { show.paint(clamp(s.from + 0.6, c.from, c.to)); await new Promise((r) => setTimeout(r, 60)); }
+    await new Promise((r) => setTimeout(r, 200));
+    if (!signal.aborted) blob = await Clip.make({ canvas: $("stage"), how: clipHow, from: c.from, to: c.to, signal, paint: (t) => { show.paint(t + LEAD); if (n++ % 3 === 0) showClip(); }, progress: done });
+  } catch { c.note = "This device couldn't make the clip. A shorter one may work."; }
+  if (clipping !== c) return;
+  c.stop = null;
+  if (blob) {
+    const name = `${c.song.title} lyrics`.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim().slice(0, 80);
+    c.file = new File([blob], `${name}.mp4`, { type: "video/mp4" });
+    c.url = URL.createObjectURL(c.file);
+    Object.assign($("clip-file"), { href: c.url, download: c.file.name });
+  }
+  show.film({ ...film, dpr: Math.min(2, devicePixelRatio || 1) });
+  c.began = performance.now();
+  clipButtons();
+  if (blob) ($("clip-share").hidden ? $("clip-file") : $("clip-share")).focus();
+}
+
+function endClip() {
+  const c = clipping;
+  if (!c) return;
+  if (c.stop) c.stop.abort();
+  // Give the browser time to finish saving it.
+  if (c.url) setTimeout(() => URL.revokeObjectURL(c.url), 60000);
+  clipping = null;
+  $("clipper").close();
+  show.film(null);
+  stageSong(song || nothing, stagedCover);
+}
+
+$("clip").onclick = startClip;
+$("clip-from").oninput = () => { clipping.line = Number($("clip-from").value); chooseClip(); };
+for (const b of $("clip-long").children) b.onclick = () => { clipping.want = Number(b.value); store.set("clip", b.value); chooseClip(); };
+$("clip-chorus").onclick = () => { clipping.line = chorusAfter(clipping); chooseClip(); };
+$("clip-save").onclick = makeClip;
+$("clip-share").onclick = () => navigator.share({ files: [clipping.file] }).catch(() => {});
+$("clip-close").onclick = () => { if (clipping && clipping.stop) { clipping.stop.abort(); } else endClip(); };
+$("clipper").oncancel = (e) => { e.preventDefault(); $("clip-close").click(); };
+$("clipper").onclose = endClip;
+
 /* ---------- Spelling words the way they're sung ---------- */
 
 let spelling = null; // while the list is open: { song, edits, picked: { key, said, buttons }, changed }
@@ -902,7 +1017,7 @@ $("speller").onclose = () => {
 /* ---------- Timing a song by tapping along ---------- */
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
-const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); markSnap(); };
+const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song); markSnap(); };
 
 function startTaps() {
   if (!canTap(song)) return;
@@ -1100,6 +1215,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "r" || e.key === "R") remix();
   if (e.key === "b" || e.key === "B") startBeat();
   if (e.key === "e" || e.key === "E") startFeel();
+  if (e.key === "c" || e.key === "C") startClip();
   if (e.key === "s" || e.key === "S") $("snap").click();
   if (e.key === "[") $("later").click();
   if (e.key === "]") $("earlier").click();
