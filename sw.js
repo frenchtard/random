@@ -9,6 +9,7 @@ const CACHE = `${PREFIX}4`;
 const CORE = [
   "./",
   "app.js",
+  "clip.js",
   "clock.js",
   "genre.js",
   "lyrics.js",

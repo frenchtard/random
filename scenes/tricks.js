@@ -1,10 +1,10 @@
 // Scenes any genre can draw on that do something to the lettering itself: scatter it, mirror it, melt it, break it.
 "use strict";
-Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
+Show.share(({ screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
   // Thin or striped faces fall apart in here.
   const FRAIL = new Set(["monoton", "beanie", "garamond", "italiana", "gochi", "unica", "limelight", "sancreek", "smokum"]), sturdy = (f) => (FRAIL.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
-  const crisp = () => Math.min(2, window.devicePixelRatio || 1);
+  const crisp = () => Math.min(2, screen.dpr);
   const loud = (way, c) => legible(c, way.ground, light(way.ground) > 0.5 ? "#000000" : "#ffffff", 0.36);
 
   /* ---------- Swarm ---------- */

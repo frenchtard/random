@@ -1126,6 +1126,9 @@
   }
 
   // Words cut out of the page, with the album cover showing through.
+  // What the show is played on: the window, or while a clip is being made, the clip. `film` is then { w, h, dpr, from, sharp }.
+  const screen = { h: 0, dpr: 1, film: null };
+
   const sheet = document.createElement("canvas");
   function cutout(env, words) {
     const { W, H, roll, way } = env;
@@ -1133,7 +1136,7 @@
     const cuts = rows.map((r) => r.type.cut((W * 0.94 * rows.length) / (H * (upright ? 1.8 : 0.9))));
     const tall = cuts.map((c) => Math.min((W * 0.94 * c.h) / c.w * (upright ? 2.3 : 1.7), H * 0.7)), sum = tall.reduce((a, b) => a + b, 0), room = H * 0.92, squash = Math.min(1.25, room / sum);
     const gap = Math.min(W, H) * 0.02, drift = roll.sign();
-    const q = Math.min(1.5, window.devicePixelRatio || 1);
+    const q = Math.min(1.5, screen.dpr);
     return (g, t, age) => {
       if (sheet.width !== Math.round(W * q) || sheet.height !== Math.round(H * q)) { sheet.width = Math.round(W * q); sheet.height = Math.round(H * q); }
       const c = sheet.getContext("2d"), jolt = joltAt(words, t);
@@ -1832,14 +1835,17 @@
     const g = canvas.getContext("2d", { alpha: false });
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
+    let dressing = Promise.resolve();
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
     const specks = new Map(), stock = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, quality);
-      W = window.innerWidth; H = Math.max(120, window.innerHeight - inset);
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(window.innerHeight * dpr);
+      const { film } = screen;
+      dpr = screen.dpr = film ? film.dpr : Math.min(window.devicePixelRatio || 1, quality);
+      screen.h = film ? film.h : window.innerHeight;
+      W = film ? film.w : window.innerWidth; H = film ? film.h : Math.max(120, window.innerHeight - inset);
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(screen.h * dpr);
       veil.width = canvas.width; veil.height = canvas.height;
       for (const s of shots) s.paint = null;
       // Turning the phone calls for a different set of scenes.
@@ -1890,7 +1896,7 @@
       photos = new Map(); shades = new Map();
       // On a black and white cover the accent is kept to one colourway in four.
       const spare = !mood.inks && grey && mood.ways.includes(2) && !mood.only;
-      shots = direct(song, seed, calm, { ...mood, bold, ...(spare && { ways: [0, 1, 2, 3] }) }, tall, shape);
+      shots = direct(song, seed, calm, { ...mood, bold: bold && !screen.film, ...(spare && { ways: [0, 1, 2, 3] }) }, tall, shape);
       if (beat && !isTailored(mood)) onBeat(shots);
       const mine = ++ready;
       const cut = shots;
@@ -1898,7 +1904,9 @@
       if (GROUND && !isTailored(mood)) for (const way of new Set(cut.map((s) => ways[s.way]))) (window.requestIdleCallback || setTimeout)(() => mine === ready && worn({ scene: "", seed: 0 }, way, 0));
       // Anything measured before its typeface arrived has to be set again.
       (mood.photos || []).forEach(develop);
-      loadCast(cast, mood.needs).then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+      const arrived = loadCast(cast, mood.needs);
+      dressing = Promise.all([arrived, ...(mood.photos || []).map((p) => develop(p).arrived)]).catch(() => {});
+      arrived.then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
     }
 
     // Cuts wait for a beat, or come early to catch one, as long as that spoils nothing that's being sung.
@@ -2001,10 +2009,10 @@
 
     // Only for people who asked for it: words in a chorus flip the whole picture to its negative, and the first beat of one strobes.
     function strobe(s, t) {
-      if (!bold || calm || !(mood.knock > 0.3) || !s.chorus) return;
+      if (!bold || screen.film || calm || !(mood.knock > 0.3) || !s.chorus) return;
       const age = t - s.from, word = s.words.findLast((w) => w.start <= t);
       if (!(s.drop && age < 0.5 ? Math.floor(age * 20) % 2 : word && t - word.start < 0.05)) return;
-      g.save(); g.globalCompositeOperation = "difference"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, window.innerHeight); g.restore();
+      g.save(); g.globalCompositeOperation = "difference"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, screen.h); g.restore();
     }
 
     // The lights: down in the quiet parts, up for the big ones. As a build goes on they close in, and then they're thrown open.
@@ -2018,7 +2026,7 @@
         x.fillStyle = r; x.fillRect(0, 0, n, n); shades.set(key, c);
       }
       g.save(); g.globalCompositeOperation = "source-over"; g.globalAlpha = Math.min(0.9, dim);
-      g.drawImage(shades.get(key), 0, 0, W, window.innerHeight); g.restore();
+      g.drawImage(shades.get(key), 0, 0, W, screen.h); g.restore();
     }
 
     /** How wound up we are before a chorus, 0 to 1, and how long ago one last burst open. */
@@ -2048,7 +2056,7 @@
       }
       g.globalCompositeOperation = "source-over";
       g.fillStyle = way.ground;
-      g.fillRect(0, 0, W, window.innerHeight);
+      g.fillRect(0, 0, W, screen.h);
       g.save();
       g.globalCompositeOperation = way.mode;
       if (!calm) {
@@ -2074,7 +2082,7 @@
       const film = isTailored(mood) || !GROUND;
       if (!film) {
         const [tile, x, y] = worn(s, way, t);
-        g.save(); g.globalCompositeOperation = "source-over"; g.translate(-x, -y); g.fillStyle = tile; g.fillRect(x, y, W, window.innerHeight); g.restore();
+        g.save(); g.globalCompositeOperation = "source-over"; g.translate(-x, -y); g.fillStyle = tile; g.fillRect(x, y, W, screen.h); g.restore();
       }
       if (shape) lights(g, s, t, wound);
       if (burst && !mood.world) {
@@ -2086,7 +2094,7 @@
         }
       }
       if (mood.tear && !calm) tear(g, s.words, t);
-      if (film) { g.globalCompositeOperation = "source-over"; g.fillStyle = speckle(way.ground); g.fillRect(0, 0, W, window.innerHeight); }
+      if (film) { g.globalCompositeOperation = "source-over"; g.fillStyle = speckle(way.ground); g.fillRect(0, 0, W, screen.h); }
     }
 
     const show = {
@@ -2099,6 +2107,11 @@
       setCalm(v) { calm = v; if (song) plan(); },
       /** Flash as hard as the song wants, past what's safe for everyone. */
       setBold(v) { bold = v; if (song) plan(); },
+      /** Play on a frame of another size: { w, h, dpr }, `from` where nothing before shows, `sharp` for as sharp as it gets, however slow. null: back to the window.
+       *  Whoever sees a clip never agreed to be flashed at, so it's always gentle. */
+      film(frame) { screen.film = frame; resize(); if (song) plan(); return show.dressed; },
+      /** Done once the lettering and pictures for this song have arrived. */
+      get dressed() { return dressing; },
       /** Call again whenever the song's lines, cover or look change. */
       load(next, img) {
         if (img !== undefined || !cover) { cover = img || blankCover(); plate = makePlate(cover); }
@@ -2110,7 +2123,7 @@
         if (!song || !shots.length) return "";
         let lo = 0, hi = shots.length;
         while (lo < hi) { const m = (lo + hi) >> 1; if (shots[m].from <= t) lo = m + 1; else hi = m; }
-        const s = shots[Math.max(0, lo - 1)], before = shots[lo - 2];
+        const s = shots[Math.max(0, lo - 1)], before = screen.film && s.from <= screen.film.from ? null : shots[lo - 2];
         show.now = s;
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const first = s.words.length ? s.words[0].start : s.from + 0.2;
@@ -2123,11 +2136,11 @@
           g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = inOut(soft); g.drawImage(veil, 0, 0); g.restore();
         } else if (p < 1 && MOVES[s.wipe]) {
           const [leave, arrive] = MOVES[s.wipe], q = inOut(p);
-          g.save(); leave(g, W, window.innerHeight, q); shoot(g, before, t); g.restore();
-          g.save(); arrive(g, W, window.innerHeight, q); shoot(g, s, t); g.restore();
+          g.save(); leave(g, W, screen.h, q); shoot(g, before, t); g.restore();
+          g.save(); arrive(g, W, screen.h, q); shoot(g, s, t); g.restore();
         } else if (p < 1) {
           shoot(g, before, t);
-          g.save(); g.beginPath(); WIPES[s.wipe](g, W, window.innerHeight, inOut(p)); g.clip();
+          g.save(); g.beginPath(); WIPES[s.wipe](g, W, screen.h, inOut(p)); g.clip();
           shoot(g, s, t);
           g.restore();
         } else shoot(g, s, t);
@@ -2222,7 +2235,7 @@
   const settle = (c) => { if (!window.OffscreenCanvas) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
   const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
 
-  const kit = { vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
+  const kit = { screen, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
 
   window.Show = {
     create: createShow,

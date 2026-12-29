@@ -273,7 +273,7 @@ Show.tailor((kit) => {
   let pic = null, twice = null, haze = null;
   function setUp(env) {
     if (env.low) return env.low;
-    const high = Math.max(env.H, typeof window === "undefined" ? 0 : window.innerHeight || 0), k = 264 / Math.min(env.W, high);
+    const high = Math.max(env.H, kit.screen.h), k = 264 / Math.min(env.W, high);
     return (env.low = { w: Math.round(env.W * k), h: Math.round(high * k), seen: Math.round(env.H * k), high, tall: env.W < high * 0.95 });
   }
   // `paint(c, w, h)` works in small pixels. Whatever the console drew goes underneath.

@@ -6,7 +6,7 @@
   let made = null;
   root.Outdoors = (kit) => (made ||= make(kit));
 
-  function make({ clamp, lerp, TAU, dice }) {
+  function make({ clamp, lerp, TAU, dice, screen }) {
     const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
     const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); }, land = (x) => 1 - (1 - clamp(x)) ** 3, mix = (a, b, u) => a.map((x, i) => lerp(x, b[i], u));
     const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
@@ -196,13 +196,14 @@
     // never misses a frame is offered more, once per size: if that turns out to be too much, it goes back and stays there.
     let fine = 430, roof = 760, slow = 0, easy = 0, last = 0;
     function pace() {
-      const now = performance.now(), d = now - last; last = now; if (d > 250) return;
+      const now = performance.now(), d = now - last; last = now; if (d > 250 || (screen.film && screen.film.sharp)) return;
       slow = d > 30 ? slow + 1 : Math.max(0, slow - 0.5); easy = d > 21 ? Math.max(0, easy - 12) : easy + 1;
       if (slow > 22 && fine > 220) { roof = fine = Math.round(fine * 0.82); slow = easy = 0; }
       else if (easy > 240 && fine * 1.2 < roof) { fine = Math.round(fine * 1.2); easy = slow = 0; }
     }
     function setUp(env) {
-      if (env.fine !== fine) { const high = Math.max(env.H, typeof window === "undefined" ? 0 : window.innerHeight || 0), k = Math.min(1, fine / Math.min(env.W, high)), w = Math.max(2, Math.round(env.W * k)), h = Math.max(2, Math.round(high * k)), s = Math.min(w, h) / 2; env.fine = fine; env.low = { w, h, high, s, ex: w / 2 / s, ey: h / 2 / s, tall: w < h * 0.95, foot: 1 - env.H / high }; }
+      const film = screen.film, sharp = film && film.sharp ? 720 : fine; // a clip can take as long as it likes
+      if (env.fine !== sharp) { const high = Math.max(env.H, screen.h), k = Math.min(film ? 2 : 1, sharp / Math.min(env.W, high)), w = Math.max(2, Math.round(env.W * k)), h = Math.max(2, Math.round(high * k)), s = Math.min(w, h) / 2; env.fine = sharp; env.low = { w, h, high, s, ex: w / 2 / s, ey: h / 2 / s, tall: w < h * 0.95, foot: 1 - env.H / high }; }
       return env.low;
     }
     // Two sheets of tracing paper over the lens: one for writing (red is furthest off, then green, then blue), one for lights.

@@ -1,9 +1,9 @@
 // Scenes any genre can draw on that build the words out of something: squares, light bulbs, thread, a turning globe.
 "use strict";
-Show.share(({ vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
+Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
   const STRIPED = new Set(["monoton"]), whole = (f) => (STRIPED.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
-  const crisp = () => Math.min(2, window.devicePixelRatio || 1);
+  const crisp = () => Math.min(2, screen.dpr);
 
   /* ---------- Crossword ---------- */
   // Each word is written through the last one, at a letter they share.

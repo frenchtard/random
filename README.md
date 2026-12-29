@@ -34,6 +34,7 @@ The app itself is stored on the phone. It still needs the internet to ask Spotif
 | --- | --- |
 | `F` | Full screen |
 | `R` | Remix: give this song a different look |
+| `C` | Save part of the song as a video |
 | `[` `]` | Show lyrics later or earlier, by 0.1 s (handy for Bluetooth delay) |
 
 ## Styles
@@ -91,6 +92,14 @@ The app never hears the music, so `shape.js` works out how a song goes from its 
 **Draw energy** (`E`) replaces the guess. Slide a finger or the mouse up and down while the song plays: high for huge, low for quiet. Whatever you don't draw keeps the guess. It's kept in that browser, per song.
 
 Words held for a long note are spelled the way they're sung: "run" turns into "ruuuuun", and the extra letters arrive while the note lasts. At most one word in a short line stretches, or two in a long one. Lines that only have a start time are left alone, because how long each word is held is a guess, and so are scripts other than Latin. **Spelling** lists the song's words, so you can make one longer or shorter or spell it the way you hear it ("gonna"), and switch the automatic part off. Your spellings are kept in that browser, per song, and apply everywhere the line comes back. The rules are in `trail.js`; a scene gets the spelling from `says(word)` and each letter's arrival from `lag(word, letter)`.
+
+## Saving a clip
+
+**Save clip** (`C`) turns 10, 15 or 30 seconds of a song into an upright 1080 × 1920 video, ready to post. Slide to the line it starts on or jump to a chorus, watch it go round, and make it. It ends at a cut near the length you picked, so no word gets chopped.
+
+The clip isn't a recording of your screen. Every scene is worked out from the time in the song, so `clip.js` draws the frames one by one at full sharpness and takes as long as it needs. A slow phone gets the same smooth 30 frames a second as a fast one. It's all done on your device, and nothing is uploaded.
+
+It has no sound, because Spotify doesn't share it. Add the song where you post the clip; the app tells you what moment to start it at. **Flash harder** is always off in clips. The button only shows up in browsers that can make video (H.264 through WebCodecs).
 
 ## Tests
 

@@ -107,7 +107,7 @@ Show.tailor((kit) => {
     const o = get(name); if (!o || alpha < 0.01) return; const k = size / Math.max(o.w, o.h), w = o.w * k * wide, h = (o.h * k) / wide, [phase, pace, side] = LOOSE[name], far = name === "ruin" ? 0.22 : 0.44; // all those bars hide too much
     const ay = clamp(yaw + loose * (0.17 * Math.sin(T * pace + phase) + 0.2 * kick * side), -far, far), ax = clamp(pitch + loose * (0.08 * Math.sin(T * pace * 0.8 + phase * 2) + 0.06 * kick), -0.3, 0.3);
     g.save(); g.translate(x, y); g.rotate(turn + loose * 0.03 * kick * side); g.scale(flip, 1); g.globalAlpha = alpha; over(g);
-    const q = spun(name, o, ay, ax, clamp(pink), clamp(blue), size * Math.min(1.6, window.devicePixelRatio || 1));
+    const q = spun(name, o, ay, ax, clamp(pink), clamp(blue), size * Math.min(1.6, kit.screen.dpr));
     if (q) { g.drawImage(q.c, 0, 0, q.w, q.h, -w * 0.62, -h * 0.62, w * 1.24, h * 1.24); g.restore(); return; }
     g.scale(Math.cos(ay), 1); g.drawImage(o.shape, -w / 2, -h / 2, w, h); over(g, "screen");
     [pink, blue].forEach((v, i) => { if (v > 0.01) { g.globalAlpha = clamp(v) * alpha; g.drawImage(o.dyed[i], -w / 2, -h / 2, w, h); } }); g.restore();

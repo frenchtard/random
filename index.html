@@ -43,6 +43,7 @@
     <button id="snap" type="button" aria-pressed="false" title="Move every word to the nearest beat ( S )" hidden>Snap to beat</button>
     <button id="feel" type="button" title="Draw how big each part of the song is ( E )" hidden>Draw energy</button>
     <button id="spell" type="button" title="Spell words the way they're sung" hidden>Spelling</button>
+    <button id="clip" type="button" title="Save part of the song as a video ( C )" hidden>Save clip</button>
     <button id="report" type="button" title="Copy details to share when lyrics are out of time" hidden>Copy timing report</button>
     <button id="disconnect" type="button" hidden>Disconnect</button>
     <button id="connect" class="primary" type="button">Connect Spotify</button>
@@ -169,6 +170,31 @@
   </footer>
 </dialog>
 
+<dialog id="clipper" class="pads" aria-labelledby="clip-title">
+  <header>
+    <h1 id="clip-title"></h1>
+    <p id="clip-hint" role="status"></p>
+  </header>
+  <div id="clip-frame"><canvas id="clip-view" aria-hidden="true"></canvas></div>
+  <div id="clip-where">
+    <output id="clip-line" for="clip-from"></output>
+    <input id="clip-from" type="range" min="0" step="1" aria-label="First line">
+  </div>
+  <div id="clip-done"><i></i></div>
+  <footer>
+    <div id="clip-long" role="group" aria-label="Length">
+      <button type="button" value="10">10 s</button>
+      <button type="button" value="15">15 s</button>
+      <button type="button" value="30">30 s</button>
+    </div>
+    <button id="clip-chorus" type="button">Next chorus</button>
+    <button id="clip-close" type="button">Close</button>
+    <a id="clip-file" class="button">Download</a>
+    <button id="clip-share" class="primary" type="button">Share</button>
+    <button id="clip-save" class="primary" type="button">Make clip</button>
+  </footer>
+</dialog>
+
 <dialog id="report-box" aria-labelledby="report-title">
   <h1 id="report-title">Timing report</h1>
   <p>Your browser wouldn't copy it. Select the text and copy it yourself:</p>
@@ -177,6 +203,7 @@
 </dialog>
 
 <script src="vendor/js-yaml.min.js"></script>
+<script src="clip.js"></script>
 <script src="clock.js"></script>
 <script src="lyrics.js"></script>
 <script src="tap.js"></script>

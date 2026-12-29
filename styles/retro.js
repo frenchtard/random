@@ -45,7 +45,7 @@ Show.style((kit) => {
   function tracking(env, words) {
     const { W, H, roll, way } = env, tall = H > W, k = 0.5, sets = gather(words, tall ? 6 : 4, 0.4), rows = sets.map((b, i) => ({ type: setType(b, face(env, i), roll() < 0.6) })), high = (H * 0.72) / rows.length; rows.forEach((r, i) => { r.f = fit(r.type, W * 0.86, high * 0.9, 1.9); r.y = H * 0.46 + (i - (rows.length - 1) / 2) * high; });
     const blue = mixInk(way.b, 0.25), red = mixInk(way.a, 0.25), pad = (n) => String(Math.floor(n)).padStart(2, "0");
-    const played = document.createElement("canvas"), r = played.getContext("2d"), dpr = Math.min(1.5, window.devicePixelRatio || 1); played.width = Math.ceil(W * dpr); played.height = Math.ceil(H * dpr); r.scale(dpr, dpr);
+    const played = document.createElement("canvas"), r = played.getContext("2d"), dpr = Math.min(1.5, kit.screen.dpr); played.width = Math.ceil(W * dpr); played.height = Math.ceil(H * dpr); r.scale(dpr, dpr);
     return (g, t, age) => {
       if (tape.width !== Math.round(W * k * 2) || tape.height !== Math.round(H * k * 2)) { tape.width = Math.round(W * k * 2); tape.height = Math.round(H * k * 2); }
       const jolt = joltAt(words, t), tick = Math.floor(t * 18), roll2 = dice(tick + 5), slip = Math.min(W, H) * (0.007 + 0.03 * jolt);
