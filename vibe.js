@@ -58,10 +58,12 @@
     }
     // What a song is called is usually what it's about.
     const called = new Set(plain(title || "").split(/\s+/));
+    // But one everyday word up there says nothing about hope: "Blinding Lights" isn't a sunrise. Two begin to paint one, like "A Sky Full of Stars".
+    const everyday = (w) => LOOSE.has(w) || EVERYDAY.has(w), painted = [...heard.keys()].filter((w) => called.has(w) && everyday(w) && KNOWN.get(w).includes("hopeful")).length > 1;
     for (const [w, n] of heard) {
       // Hope is mostly made of other songs' words (light, sky, home), so it counts them without taking any away from the rest.
       const whose = KNOWN.get(w), named = called.has(w), much = 1 + Math.log(n) + (named ? 1.5 : 0), others = whose.length - (whose.includes("hopeful") ? 1 : 0);
-      for (const id of whose) score[id] += id === "hopeful" ? (much * (LOOSE.has(w) || EVERYDAY.has(w) ? (named ? 0.9 : 0.35) : 1)) / whose.length ** 0.5 : (much * (LOOSE.has(w) ? 0.35 : 1)) / others;
+      for (const id of whose) score[id] += id === "hopeful" ? (everyday(w) ? (named && painted ? much * 0.9 : (1 + Math.log(n)) * 0.35) : much) / whose.length ** 0.5 : (much * (LOOSE.has(w) ? 0.35 : 1)) / others;
     }
     const hot = heat(facts);
     for (const n of swears.values()) score.fierce += (1 + Math.log(n)) * 0.7 * hot;

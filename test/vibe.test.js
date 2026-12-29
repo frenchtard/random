@@ -63,3 +63,7 @@ test("hope has to be sung about, and a close call stays with the other vibe", ()
   // Its everyday words are borrowed: the vibe they belong to counts them in full.
   assert.equal(Vibe.read(say("Sunshine on the beach, summer sky, happy, happy day", "Laughing in the sun, flowers and rainbows, paradise")).id, "sunny");
 });
+test("one everyday word in the title doesn't make a song hopeful", () => {
+  const lonely = say("I drive around alone and I can't sleep until I see you", "The city's cold and empty, no one's around to judge me", "I can't see clearly when you're gone, all the lights are out");
+  for (const title of ["Lights", "Around the World", undefined]) assert.notEqual((Vibe.read(lonely, null, title) || {}).id, "hopeful", title);
+});
