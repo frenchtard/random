@@ -35,3 +35,22 @@ test("every vibe has a name and a look", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../airs.js"), "utf8");
   for (const { id, name } of Vibe.list) { assert.ok(name); assert.match(src, new RegExp(`\\n    ${id}: \\{ air:`)); }
 });
+
+test("swearing is only rage when the recording is", () => {
+  const cheeky = say("Damn boy you're so fucking cute, call me", "Pretty girl, shit, you got me blushing on the phone", "Baby tease me, that's my bitch, she's a freak"), calm = { energy: 0.5, valence: 0.5, dance: 0.88, acoustic: 0.2 }, loud = { energy: 0.92, valence: 0.4, dance: 0.6, acoustic: 0 };
+  assert.equal(Vibe.read(cheeky, calm).id, "flirty");
+  const row = say("Fuck this shit, damn, get out of the way", "Bitch we came to fight, start a war, burn it", "Fucking scream");
+  assert.equal(Vibe.read(row, loud).id, "fierce");
+  assert.ok(Vibe.read(row, loud).fit.fierce > 2 * ((Vibe.read(row, calm) || { fit: { fierce: 0 } }).fit.fierce));
+});
+test("a title counts for more than the same word further down", () => {
+  const lines = say("I keep on waiting by the window for you to come around", "Such misery and I dream of the stars tonight again and again");
+  const plain = Vibe.read(lines, { energy: 0.4, valence: 0.3, dance: 0.45 }), named = Vibe.read(lines, { energy: 0.4, valence: 0.3, dance: 0.45 }, "Misery");
+  assert.equal(named.id, "sad");
+  assert.ok(!plain || named.fit.sad > plain.fit.sad);
+});
+test("shop shelves and mixed rap tags lead to a genre", () => {
+  const from = (...names) => Genre.moodFrom(names.map((name) => ({ name, count: 1 })));
+  assert.equal(from("Hip-Hop/Rap"), "street"); assert.equal(from("R&B/Soul"), "silk"); assert.equal(from("Electronic"), "neon"); assert.equal(from("French Pop"), "pop"); assert.equal(from("Alternative"), "indie"); assert.equal(from("Soundtrack"), null); assert.equal(from(""), null);
+  assert.equal(from("emo rap", "emo trap", "cloud rap"), "street");
+});

@@ -30,6 +30,7 @@ function stageSong(s, img) {
   const { ground, hero } = show.load({ ...s, beat, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
+  if (s === song) markSnap();
 }
 
 let slow = 0, lastFrame = 0;
@@ -89,6 +90,24 @@ async function findScores(artist) {
   const found = await brainz("artist", { query: `artist:"${artist.name.replace(/["\\]/g, " ")}"`, limit: 3 });
   const same = ((found && found.artists) || []).find((x) => x.score >= 95 && x.name.toLowerCase() === artist.name.toLowerCase());
   return Genre.scoresFrom(tagsOf(same));
+}
+
+// Nobody has tagged most small artists on MusicBrainz, but the iTunes shop files every song it sells under something.
+const shopping = new Map();
+async function shopGenre(s) {
+  const key = `shop.${s.key}`, known = store.get(key);
+  if (known !== null) return Genre.scoresFrom([{ name: known, count: 1 }]);
+  if (!s.artist || s.demo) return null;
+  if (!shopping.has(key)) shopping.set(key, (async () => {
+    const term = `${s.artist.name} ${L.cleanTitle(s.title)}`, res = await fetch(`https://itunes.apple.com/search?${new URLSearchParams({ term, entity: "song", limit: 5 })}`, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`iTunes ${res.status}`);
+    const flat = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), who = flat(s.artist.name);
+    const found = who && ((await res.json()).results || []).find((x) => flat(x.artistName).includes(who));
+    const name = (found && found.primaryGenreName) || "";
+    store.set(key, name);
+    return Genre.scoresFrom([{ name, count: 1 }]);
+  })().finally(() => shopping.delete(key)));
+  return shopping.get(key).catch(() => null);
 }
 
 /* ---------- What the recording is like, from ReccoBeats ---------- */
@@ -170,7 +189,9 @@ async function genreFor(s) {
   return asked.get(key).catch(() => null);
 }
 async function matchMood(s) {
-  const scores = await genreFor(s);
+  let scores = await genreFor(s);
+  if (song !== s) return;
+  if (!Genre.pick(scores)) scores = await shopGenre(s);
   if (song !== s) return;
   s.scores = scores;
   applyMood(s);
@@ -182,7 +203,7 @@ const choiceKey = (s) => (Show.tailored(L.cleanTitle(s.title), s.artists) ? `moo
 function applyMood(s) {
   const chosen = store.get(choiceKey(s)) || "", feel = store.get(`vibe.${s.key}`) || "";
   const own = Show.tailored(L.cleanTitle(s.title), s.artists), tailored = chosen ? Show.isTailored(chosen) : !!own;
-  const heard = s.demo || tailored ? null : Vibe.read(s.lines, s.facts), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
+  const heard = s.demo || tailored ? null : Vibe.read(s.lines, s.facts, L.cleanTitle(s.title)), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
   // An artist's tags can pull several ways. How this song feels decides between them.
   s.matched = Genre.pick(s.scores, vibe ? (m) => Vibe.pull(vibe, m) : undefined);
   const mood = chosen || (own && own.id) || s.matched || "pop";
@@ -667,6 +688,25 @@ $("beat-again").onclick = () => { beating.rounds = []; weighBeat(); $("beat-pad"
 $("beat-remove").onclick = () => { const { song: s, saved } = beating; store.set(`beat.${s.key}`, saved.length || muted(s) ? null : "off"); endBeat(false); stageSong(s); };
 $("beater").oncancel = (e) => { e.preventDefault(); if (beating && !beating.rounds.some((r) => r.taps.length >= Beat.ENOUGH)) endBeat(false); };
 
+/* ---------- Snapping words to the beat ---------- */
+
+const canSnap = (s) => connected && s && !s.demo && s.lines && s.lines.length > 0 && s.duration > 0;
+// Fingers are less exact than singers, so timing somebody tapped themselves is snapped unless they'd rather not.
+const snaps = (s) => { const kept = store.get(`snap.${s.key}`); return kept ? kept === "on" : !!s.own; };
+function markSnap() {
+  $("snap").hidden = !canSnap(song);
+  $("snap").setAttribute("aria-pressed", !!(canSnap(song) && beatOf(song) && snaps(song)));
+}
+$("snap").onclick = () => {
+  const s = song;
+  if (!canSnap(s)) return;
+  if (!beatOf(s)) return void tell(s, "This song needs a beat to snap to. Tap one with Tap beat first.");
+  const on = !snaps(s);
+  store.set(`snap.${s.key}`, on ? "on" : "off");
+  stageSong(s);
+  tell(s, on ? "Words now land on the nearest beat." : "Words are back where they were timed.");
+};
+
 /* ---------- Drawing how big each part is ---------- */
 
 let feeling = null; // while drawing: { song, drawing, guess, before, touched, level, held, finger }
@@ -773,7 +813,7 @@ function editsOf(s) {
   try { return JSON.parse(store.get(`spell.${s.key}`)) || {}; } catch { return {}; }
 }
 function sungLines(s, beat) {
-  try { return Trail.sing(beat ? Beat.tighten(s.lines, beat) : s.lines, { auto: stretches(), edits: s.demo ? {} : editsOf(s) }); } catch { return s.lines; }
+  try { return Trail.sing(!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : Beat.tighten(s.lines, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }); } catch { return s.lines; }
 }
 
 function startSpelling() {
@@ -862,7 +902,7 @@ $("speller").onclose = () => {
 /* ---------- Timing a song by tapping along ---------- */
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
-const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); };
+const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); markSnap(); };
 
 function startTaps() {
   if (!canTap(song)) return;
@@ -1060,6 +1100,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "r" || e.key === "R") remix();
   if (e.key === "b" || e.key === "B") startBeat();
   if (e.key === "e" || e.key === "E") startFeel();
+  if (e.key === "s" || e.key === "S") $("snap").click();
   if (e.key === "[") $("later").click();
   if (e.key === "]") $("earlier").click();
 });

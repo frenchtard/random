@@ -4,6 +4,23 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
   // Lights are kept per colour, since making one costs more than drawing it.
   const lights = new Map();
   const lit = (colour, edge) => { const k = colour + (edge ? "o" : ""); if (!lights.has(k)) { if (lights.size > 60) lights.clear(); lights.set(k, glow(colour, edge)); } return lights.get(k); };
+  // A shiny ball lit from the top left by a window, with light bouncing back up from the floor.
+  const balls = new Map();
+  function ball(colour) {
+    if (balls.has(colour)) return balls.get(colour);
+    if (balls.size > 40) balls.clear();
+    const c = document.createElement("canvas"), R = 160, g = c.getContext("2d"); c.width = c.height = R * 2;
+    const round = (x, y, r0, r1, stops) => { const f = g.createRadialGradient(x, y, r0, x, y, r1); stops.forEach(([p, k]) => f.addColorStop(p, k)); g.fillStyle = f; g.fillRect(0, 0, R * 2, R * 2); };
+    g.beginPath(); g.arc(R, R, R - 1.5, 0, TAU); g.clip();
+    round(R * 0.72, R * 0.6, 0, R * 1.55, [[0, blend(colour, "#ffffff", 0.42)], [0.3, colour], [0.72, blend(colour, "#000000", 0.42)], [1, blend(colour, "#000000", 0.62)]]);
+    round(R * 1.25, R * 1.62, 0, R * 0.75, [[0, `${blend(colour, "#ffffff", 0.35)}88`], [1, `${colour}00`]]);
+    // The window's reflection bends with the ball, and is brighter towards the top.
+    const shine = g.createLinearGradient(R * 0.4, R * 0.25, R * 0.8, R * 0.95); shine.addColorStop(0, "rgba(255,255,255,.95)"); shine.addColorStop(1, "rgba(255,255,255,.12)");
+    g.fillStyle = shine; g.beginPath(); g.moveTo(R * 0.36, R * 0.78); g.quadraticCurveTo(R * 0.42, R * 0.36, R * 0.86, R * 0.26); g.quadraticCurveTo(R * 0.92, R * 0.42, R * 0.88, R * 0.54); g.quadraticCurveTo(R * 0.6, R * 0.6, R * 0.52, R * 0.86); g.quadraticCurveTo(R * 0.42, R * 0.86, R * 0.36, R * 0.78); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.3)"; g.lineWidth = R * 0.035; g.lineCap = "round"; g.beginPath(); g.arc(R, R, R * 0.9, 0.25, 1.15); g.stroke();
+    balls.set(colour, c);
+    return c;
+  }
   const wrap = (x) => ((x % 1) + 1) % 1;
   const at = (i, k) => wrap(Math.sin(i * 127.1 + k * 311.7) * 43758.5); // the same scatter every time
   const soft = (g) => (g.globalCompositeOperation = "source-over");
@@ -17,6 +34,19 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
       lamp(g, lit(bright(way, blend(way.b, "#ff5a3c", 0.25), 0.6)), W * (0.85 + 0.07 * Math.cos(t * 0.27 + phase)), H * (0.15 + 0.06 * Math.sin(t * 0.37)), big * 1.05, (0.55 + 0.15 * jolt) * (1.9 - flick));
       const smoke = lit(blend(way.hero, way.a, 0.5));
       for (let k = 0; k < 2; k++) for (let i = 0; i < 16; i++) { const p = i / 15, y = 1.1 - p * 1.25; lamp(g, smoke, W * (0.3 + k * 0.42 + (0.05 + 0.13 * p) * Math.sin(p * 5 - t * 0.7 + k * 2.4 + phase)), H * y, Math.min(W, H) * (0.16 + 0.34 * p), 0.085 * Math.sin(p * Math.PI)); }
+    },
+    // Lacquered balls, like sweets or nail varnish, that hop when a word lands. The small ones are further off.
+    gloss(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const m = Math.min(W, H), skins = [blend(way.a, way.ground, 0.12), blend(way.b, way.ground, 0.15), blend(way.a, way.hero, 0.3)], n = 12;
+      for (let i = 0; i < n; i++) {
+        const near = i / (n - 1), r = m * (0.045 + 0.15 * near ** 1.6), hop = Math.abs(Math.sin(t * (2.1 - 0.8 * near) + i * 1.7 + phase)), side = i % 2 ? 1 : -1;
+        // They keep to the edges, so the words have the middle.
+        const x = W * (0.5 + side * (0.2 + 0.32 * at(i, 23))) + m * 0.02 * Math.sin(t * 0.6 + i), y = H * (0.1 + 0.86 * at(i, 22)) - m * (0.08 * hop + 0.05 * jolt * (0.4 + near));
+        // One squashes as it touches down and stretches on the way up.
+        const flat = 1 + 0.12 * (0.5 - hop) + 0.05 * jolt;
+        g.globalAlpha = 0.55 + 0.4 * near; g.drawImage(ball(skins[i % 3]), x - r * flat, y - r / flat, r * 2 * flat, (r * 2) / flat);
+      }
+      g.globalAlpha = 1;
     },
     // Lights out of focus, drifting up.
     bokeh(g, { W, H, way, phase }, t, jolt) {
@@ -73,6 +103,7 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
   //   knock   times how hard words land    odds   times how likely each scene is        sway   whether everything rocks
   return {
     sultry: { air: AIR.candle, ways: [1, 3, 1], knock: 0.75, sway: true, odds: { shadows: 2.6, ink: 2.4, chrome: 2, projector: 1.8, signs: 2, elastic: 1.6, satinWords: 1.3, dominoes: 0.4, flaps: 0.3, march: 0.4, pile: 0.4, lift: 0.4, magnets: 0.3, crowd: 0.6, wheel: 0.5 } },
+    flirty: { air: AIR.gloss, ways: [0, 2, 1], lift: true, knock: 0.7, sway: true, odds: { elastic: 2.4, magnets: 2, chrome: 1.8, wheel: 1.6, dominoes: 1.5, signs: 1.4, cutout: 1.3, ribbon: 1.2, slam: 0.4, pile: 0.8, murmur: 0.4, ink: 0.5, shadows: 0.6, tunnel: 0.5 } },
     tender: { air: AIR.bokeh, ways: [0, 2, 3], knock: 0.4, odds: { ink: 2.2, origami: 1.8, ribbon: 1.8, shadows: 1.7, elastic: 1.6, cutout: 1.4, murmur: 1.8, slam: 0.4, pile: 0.3, chase: 0.4, march: 0.3, tunnel: 0.3, chrome: 0.4 } },
     sad: { air: AIR.rain, ways: [1, 3, 1], knock: 0.5, odds: { ink: 2.8, shadows: 2.2, projector: 2.2, murmur: 2, echo: 1.3, signs: 1.4, wheel: 0.2, crowd: 0.5, march: 0.3, magnets: 0.3, pile: 0.5, chase: 0.5, ribbon: 0.5 } },
     dark: { air: AIR.fog, ways: [1], knock: 1, odds: { shadows: 3, projector: 2.2, ink: 2, tunnel: 1.5, echo: 1.5, signs: 1.3, wheel: 0.1, ribbon: 0.2, magnets: 0.1, origami: 0.4, crowd: 0.6 } },
