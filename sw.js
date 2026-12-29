@@ -15,6 +15,8 @@ const CORE = [
   "sense.js",
   "tap.js",
   "show.js",
+  "scenes/forces.js",
+  "scenes/places.js",
   "styles/country.js",
   "styles/hyper.js",
   "styles/indie.js",

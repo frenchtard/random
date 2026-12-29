@@ -79,7 +79,7 @@ Show.style((kit) => {
     id: "indie", name: "Indie", spot: [40, 0.8],
     casts: [{ loud: ["grace", "abril"], voice: "brush", odd: "gochi" }, { loud: ["abril", "gochi"], voice: "grace", odd: "any" }, { loud: ["any", "grace"], voice: "gochi", odd: "abril" }],
     hits: ["punch", "slam", "stamp"], knock: 0.45, shout: 0.12, gusto: 0.8, grit: 1.4, ways: [0, 1, 2, 3], wipes: ["cut", "pan", "side", "cut"],
-    odds: { crowd: 0.8, stack: 1.2, slam: 0.6, chase: 1.1, tunnel: 0.2, wheel: 0.6, murmur: 1.8, ribbon: 1.2, cutout: 1.4, columns: 0.5 }, own: { slides: 9, film: 8 }, titles: ["slides", "film", "cutout"], backdrop: leak,
+    odds: { crowd: 0.8, stack: 1.2, slam: 0.6, chase: 1.1, tunnel: 0.2, wheel: 0.6, murmur: 1.8, ribbon: 1.2, cutout: 1.4, columns: 0.5, magnets: 1.6, flaps: 1.2, signs: 0.8, dominoes: 0.8, elastic: 0.8, lift: 0.8, pile: 0.6 }, own: { slides: 9, film: 8 }, titles: ["slides", "film", "cutout"], backdrop: leak,
     scenes: { slides, film },
   };
 });

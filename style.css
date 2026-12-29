@@ -89,6 +89,7 @@ select:hover { border-color: var(--ink); }
 button:hover { border-color: var(--ink); }
 button.primary { background: var(--ink); color: var(--ground); font-weight: 700; }
 button.primary:hover { background: var(--quiet); }
+button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
 /* Setup */

@@ -612,6 +612,13 @@ picker.onchange = () => {
   applyMood(song);
   picker.blur();
 };
+// Off unless someone asks: it goes past what's safe for people with photosensitive epilepsy.
+const setFlash = (on) => { store.set("flash", on ? "1" : null); $("flash").setAttribute("aria-pressed", on); show.setBold(on); };
+$("flash").onclick = () => {
+  const on = !store.get("flash");
+  setFlash(on);
+  say(on ? "Choruses now flash hard. Turn it off if anyone watching is sensitive to flashing lights." : "Flashing is back to gentle.");
+};
 $("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 
 /* ---------- Installing ---------- */
@@ -675,6 +682,7 @@ async function start() {
   addEventListener("resize", fit);
   calm.addEventListener("change", () => show.setCalm(calm.matches));
   show.setCalm(calm.matches);
+  setFlash(Boolean(store.get("flash")));
   new MutationObserver(fit).observe(document.body, { attributeFilter: ["class"] });
 
   const back = new URLSearchParams(location.search);
