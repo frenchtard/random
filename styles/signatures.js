@@ -27,7 +27,7 @@ Show.extend("neon", ({ clamp, lerp, out, fit, setType, draw, gather, bites, face
   // A lighting rig over a dark room: the beams swing on every word and the lettering is what they hit.
   function lasers(env, words) {
     const { W, H, roll, way } = env, tall = H > W, sets = gather(words, bites(words, 9), 0.45), hot = [blend(way.a, "#ffffff", 0.25), blend(way.hero, "#ffffff", 0.1)], R = Math.hypot(W, H) * 1.3;
-    const items = sets.map((b, i) => { const type = setType(b, face(env, i), roll() < 0.7); return { type, f: fit(type, W * 0.88, H * (tall ? 0.3 : 0.5), 1.5) }; }), rigs = [[0.08, -0.03], [0.92, -0.03], [0.36, 1.03], [0.64, 1.03]];
+    const items = sets.map((b, i) => { const type = setType(b, face(env, i), roll() < 0.7); return { type, f: fit(type, W * 0.86, H * (tall ? 0.36 : 0.62), tall ? 1.9 : 1.5) }; }), rigs = [[0.08, -0.03], [0.92, -0.03], [0.36, 1.03], [0.64, 1.03]];
     return (g, t) => {
       let i = 0; while (i < items.length - 1 && t >= items[i + 1].type.start - FLIGHT) i++; const it = items[i], since = t - it.type.start, jolt = joltAt(words, t); let swing = 0; items.forEach((x) => (swing += out((t - x.type.start + 0.06) / 0.22)));
       g.globalCompositeOperation = "source-over"; g.fillStyle = blend(way.ground, "#000000", 0.55); g.fillRect(-W, -H, W * 3, H * 3); g.globalCompositeOperation = "screen";
@@ -36,6 +36,8 @@ Show.extend("neon", ({ clamp, lerp, out, fit, setType, draw, gather, bites, face
         for (let j = 0; j < n; j++) { const a = aim + (j / (n - 1) - 0.5) * spread * 2, ex = Math.cos(a), ey = Math.sin(a); for (const [wide, al] of [[0.02, 0.09], [0.0045, 0.34 + 0.2 * jolt]]) { g.fillStyle = thin(c, al); g.beginPath(); g.moveTo(W * x, H * y); g.lineTo(W * x + ex * R - ey * R * wide, H * y + ey * R + ex * R * wide); g.lineTo(W * x + ex * R + ey * R * wide, H * y + ey * R - ex * R * wide); g.fill(); } }
       });
       g.globalCompositeOperation = "source-over"; g.translate(W / 2, H / 2); const z = 1 + Math.max(0, since) * 0.03; g.scale(z, z); const { cut, w, h } = it.f;
+      // It's burned into the smoke behind, again and again, on the way back.
+      for (let k = 5; k >= 1; k--) { const far = 1 + k * (0.13 + 0.05 * jolt) + 0.03 * Math.sin(t * 2.2 - k * 0.8), a = (0.42 - 0.07 * k) * clamp((since - k * 0.035) / 0.05); if (a <= 0) continue; g.save(); g.translate(W * 0.018 * k * Math.sin(t * 0.9 + i), H * 0.02 * k * Math.cos(t * 0.7 + i)); g.scale(far, far); g.globalCompositeOperation = "screen"; g.strokeStyle = thin(hot[(k + i) % 2], a); draw(g, cut, w, h, t - k * 0.035, "punch", { stroke: 5 / far, landed: true }); g.restore(); }
       for (const [s, al] of [[52, 0.1], [30, 0.16], [14, 0.4]]) { g.strokeStyle = thin(hot[0], al); draw(g, cut, w, h, t, "punch", { stroke: s, landed: true }); }
       g.fillStyle = blend(way.ground, "#000000", 0.7); draw(g, cut, w, h, t, "punch", { landed: true });
       g.save(); const lit = clamp(since / 0.05) * (0.7 + 0.3 * Math.exp(-Math.max(0, since - 0.2) / 0.9) + 0.08 * Math.sin(t * 6)); g.globalAlpha = clamp(lit); g.fillStyle = way.hero; draw(g, cut, w, h, t, "punch", { landed: true }); g.restore();

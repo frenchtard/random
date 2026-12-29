@@ -1,18 +1,21 @@
 // Quiet scenes. Nothing here hits anything: the words turn up through light, paper, thread and glass.
 "use strict";
-Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, gather, bites, face, blend, spring, over, flood, light, board, inkOn, legible, glow, lamp, picture, soften, says, rgb }) => {
+Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, gather, bites, face, blend, spring, over, flood, light, board, inkOn, legible, glow, lamp, picture, soften, says, rgb, sway }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   const palest = (way) => [way.a, way.b, way.hero, way.ground].reduce((x, c) => (light(c) > light(x) ? c : x)), darkest = (way) => [way.a, way.b, way.hero, way.ground].reduce((x, c) => (light(c) < light(x) ? c : x));
   const paperOf = (way, white = 0.55) => { let c = blend(palest(way), "#fffdf7", white); for (let k = 0; light(c) < 0.8 && k < 9; k++) c = blend(c, "#ffffff", 0.2); return c; };
   const deepOf = (way, dark = 0.55) => { let c = blend(darkest(way), "#0a0912", dark); for (let k = 0; light(c) > 0.16 && k < 9; k++) c = blend(c, "#05040a", 0.3); return c; };
   /** Words set in a few rows, each as big as it can be, filling a box round the middle. */
-  function rowsOf(env, words, { most = 2, w = 0.82, h = 0.86, give = 1.2, quickest = 1, voice } = {}) {
+  function rowsOf(env, words, { most = 2, w = 0.82, h = 0.86, give = 1.2, quickest = 1, voice, high: most1 = 0.24 } = {}) {
     const { W, H, roll } = env, tall = H > W, sets = gather(words, Math.min(tall ? most + 2 : most, Math.max(bites(words, 9), Math.ceil(words.length / 3))), quickest), high = (H * (tall ? h * 0.84 : h)) / sets.length;
-    const list = sets.map((b, i) => { const type = setType(b, voice || face(env, i), false), f = fit(type, W * w, Math.min(high * 0.84, H * (tall ? 0.24 : 0.56)), give); return { type, f, t: type.start, w: f.w, h: f.h }; });
+    const list = sets.map((b, i) => { const type = setType(b, voice || face(env, i), false), f = fit(type, W * w, Math.min(high * 0.84, H * (tall ? most1 : 0.56)), give); return { type, f, t: type.start, w: f.w, h: f.h }; });
     const all = list.reduce((a, r) => a + r.h, 0), gap = Math.min(H * 0.07, all * 0.16); let y = H / 2 - (all + gap * (list.length - 1)) / 2;
     list.forEach((r, i) => { r.y = y + r.h / 2; y += r.h + gap; r.x = W / 2 + ((i + env.lean) % 2 ? 1 : -1) * (W * 0.46 - r.w / 2) * 0.42 * (list.length > 1); });
     return list;
   }
+
+  // Turned to run up a phone, a scene's height is the screen's width, and there's nothing kept free below it.
+  const across = (H) => (H < screen.h * 0.7 ? H : screen.h);
 
   /* ---------- Fogged glass ---------- */
   // Wiped into a misted window with a fingertip. What's outside shows through, and then it starts to run.
@@ -38,9 +41,9 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Strings ---------- */
   // Taut lines right across the frame. A word is where they lift, and every one of them sets the rest humming.
   function strings(env, words) {
-    const { W, H, way } = env, tall = H > W, sets = gather(words, bites(words, 6), 0.7), n = Math.round((tall ? 74 : 54) * (screen.h / H)), cols = tall ? 110 : 210, bed = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#050409", 0.4), ink = legible(way.hero, bed, light(bed) > 0.5 ? "#000000" : "#ffffff", 0.45), dim = blend(bed, way.a, 0.7), F = screen.h, top = H * 0.08, step = (F - top) / n;
+    const { W, H, way } = env, tall = H > W, sets = gather(words, bites(words, 6), 0.7), F = across(H), n = Math.round((tall ? 74 : 54) * (F / H)), cols = tall ? 110 : 210, bed = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#050409", 0.4), ink = legible(way.hero, bed, light(bed) > 0.5 ? "#000000" : "#ffffff", 0.45), dims = [blend(bed, way.a, 0.75), blend(bed, way.b, 0.75)], top = H * 0.05, step = (F - top) / n;
     const items = sets.map((b, i) => {
-      const type = setType(b, face(env, i), false), f = fit(type, W * 0.86, H * (tall ? 0.3 : 0.56), tall ? 1.6 : 1.35), c = board(cols, n), z = c.getContext("2d", { willReadFrequently: true });
+      const type = setType(b, face(env, i), false), f = fit(type, W * 0.9, H * (tall ? 0.34 : 0.7), tall ? 1.8 : 1.5), c = board(cols, n), z = c.getContext("2d", { willReadFrequently: true });
       z.scale(cols / W, n / (F - top)); z.translate(W / 2, H / 2 - top); z.fillStyle = z.strokeStyle = "#fff"; draw(z, f.cut, f.w, f.h, 1e9); draw(z, f.cut, f.w, f.h, 1e9, "drift", { stroke: 9 });
       const d = z.getImageData(0, 0, cols, n).data, a = new Float32Array(cols * n); for (let k = 0; k < a.length; k++) a[k] = d[k * 4 + 3] / 255;
       // Eased along each string, since a string can't turn a corner.
@@ -51,14 +54,16 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
       flood(g, W, H, bed); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - 0.22) i++;
       const now = items[i], old = items[i - 1], u = t - now.t + 0.22, come = clamp(u / 0.5), gone = old ? 1 - clamp(u / 0.4) : 0, high = step * 2.1, hum = Math.exp(-Math.max(0, u - 0.2) / 0.7) * (u > 0 ? 1 : 0); g.lineJoin = "round";
       const hot = [new Path2D(), new Path2D()];
+      // Every word plucks them, and the pluck runs outwards from where it was sung.
+      const plucks = words.filter((w) => t > w.start && t - w.start < 1.8).map((w, k) => ({ v: t - w.start, x: 0.5 + 0.34 * Math.sin(w.start * 7.3), y: n * (0.5 + 0.3 * Math.cos(w.start * 5.1)) }));
       for (let y = 0; y < n; y++) {
-        const o = y * cols, base = top + (y + 0.5) * step, path = new Path2D(), slow = 0.5 * step * Math.sin(t * 0.7 + y * 0.22), buzz = step * 0.5 * hum * Math.sin(t * 31 + y * 1.3); let on = false;
+        const o = y * cols, base = top + (y + 0.5) * step, path = new Path2D(), slow = 1.5 * step * Math.sin(t * 1.1 + y * 0.16), buzz = step * 0.5 * hum * Math.sin(t * 31 + y * 1.3); let on = false;
         for (let x = 0; x < cols; x++) {
-          const p = x / (cols - 1), wave = Math.sin(p * Math.PI), sweep = clamp((come * 1.5 - Math.abs(p - 0.5)) * 3), e = sweep * sweep * (3 - 2 * sweep), v = now.s[o + x] * e + (old ? old.s[o + x] * gone * (1 - e) : 0), Y = base - high * v * (1 + 0.12 * Math.sin(t * 1.6 + x * 0.09)) + slow * wave * Math.sin(p * 5 + t * 0.5) + buzz * wave * Math.sin(p * 9), X = p * W * 1.04 - W * 0.02;
+          const p = x / (cols - 1), wave = Math.sin(p * Math.PI), sweep = clamp((come * 1.5 - Math.abs(p - 0.5)) * 3), e = sweep * sweep * (3 - 2 * sweep), v = now.s[o + x] * e + (old ? old.s[o + x] * gone * (1 - e) : 0), Y = base - high * v * (1 + 0.12 * Math.sin(t * 1.6 + x * 0.09)) + slow * wave * Math.sin(p * 5 + t * 0.5) + buzz * wave * Math.sin(p * 9) + plucks.reduce((a, q) => { const far = Math.hypot((p - q.x) * 2.4, (y - q.y) / n) - q.v * 1.5; return a + step * 2.6 * Math.exp(-q.v / 0.6 - far * far * 26) * Math.sin(q.v * 24); }, 0), X = p * W * 1.04 - W * 0.02;
           if (x) path.lineTo(X, Y); else path.moveTo(X, Y);
           if (v > 0.32) { if (on) hot[y % 2].lineTo(X, Y); else hot[y % 2].moveTo(X, Y); on = true; } else on = false;
         }
-        g.strokeStyle = dim; g.lineWidth = step * 0.13; g.stroke(path);
+        g.strokeStyle = dims[Math.floor(y / 3) % 2]; g.lineWidth = step * (0.13 + 0.09 * Math.sin(y * 0.31 - t * 1.4) ** 2); g.stroke(path);
       }
       g.strokeStyle = ink; g.lineWidth = step * 0.62; g.stroke(hot[0]); g.stroke(hot[1]);
     };
@@ -90,21 +95,24 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Emboss ---------- */
   // Pressed into thick cotton paper. Before the ink arrives there's only the light, coming in low from one side and going round.
   function emboss(env, words) {
-    const { W, H, roll, way } = env, m = Math.min(W, H), rows = rowsOf(env, words), paper = blend(paperOf(way, 0.35), way.a, 0.06), low = blend(blend(paper, darkest(way), 0.62), way.a, 0.2), foil = legible(way.a, paper, darkest(way), 0.44), bright = blend(foil, "#ffffff", 0.45);
+    const { W, H, roll, way } = env, m = Math.min(W, H), rows = rowsOf(env, words, { give: 1.45, h: 0.92, w: 0.86 }), paper = blend(paperOf(way, 0.35), way.a, 0.06), low = blend(blend(paper, darkest(way), 0.62), way.a, 0.2), foil = legible(way.a, paper, darkest(way), 0.44), bright = blend(foil, "#ffffff", 0.45);
     const items = rows.flatMap((r) => { const K = Math.min(1, 900 / r.w); return [{ ...r, K, plate: ["#ffffff", low].map((c) => { const p = picture(r.f, c, K), b = board(p.width + 60, p.height + 60); b.getContext("2d").drawImage(p, 30, 30); return soften(b, 2); }) }]; });
     const pulp = board(300, 300), z = pulp.getContext("2d"); for (let i = 0; i < 2600; i++) { z.fillStyle = i % 2 ? "rgba(255,255,255,.22)" : veil(low, 0.09); const a = roll() * TAU, x = roll() * 300, y = roll() * 300, l = 1 + roll() * 5; z.save(); z.translate(x, y); z.rotate(a); z.fillRect(0, 0, l, 0.8); z.restore(); }
+    // The whole sheet is pressed with the line, over and over, too faint to read before it's sung.
+    const size = m * 0.13, font = setTypeFont(env.cast.voice, size), said = words.map((w) => w.text).join(" ") + "   "; z.font = font; const wide = Math.max(60, Math.ceil(z.measureText(said).width)), blind = board(Math.min(1600, wide), Math.ceil(size * 2.5)); { const q = blind.getContext("2d"), d = m * 0.0035; q.scale(blind.width / wide, 1); q.font = font; for (const [c, o, al] of [[low, d, 0.42], ["#ffffff", -d, 0.9]]) { q.fillStyle = c; q.globalAlpha = al; q.fillText(said, o, size + o); for (const x of [-0.5, 0.5]) q.fillText(said, wide * x + o, size * 2.25 + o); } } let press = null;
     let cotton = null;
     return (g, t, age) => {
-      const turn = -2.3 + env.phase * 0.2 + age * 0.33, lx = Math.cos(turn), ly = Math.sin(turn); flood(g, W, H, paper);
+      const turn = -2.3 + env.phase * 0.2 + age * 0.62, lx = Math.cos(turn), ly = Math.sin(turn); flood(g, W, H, paper);
       const s = 1.02 + age * 0.008; g.translate(W / 2, H / 2); g.scale(s, s); g.translate(-W / 2, -H / 2); g.fillStyle = cotton ||= g.createPattern(pulp, "repeat"); g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 2);
       const wash = g.createLinearGradient(W / 2 + lx * W * 0.6, H / 2 + ly * H * 0.6, W / 2 - lx * W * 0.6, H / 2 - ly * H * 0.6); wash.addColorStop(0, "rgba(255,255,255,.55)"); wash.addColorStop(1, veil(low, 0.42)); g.fillStyle = wash; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 2);
+      press ||= g.createPattern(blind, "repeat"); { const x = t * m * 0.045, y = t * m * 0.02; g.save(); g.rotate(-0.09); g.translate(-x, -y); g.fillStyle = press; g.fillRect(x - H * 0.12, y - H * 0.02, W * 1.02 + H * 0.14, H * 1.05 + W * 0.12); g.restore(); }
       for (const it of items) {
-        const u = t - it.t + 0.5; if (u <= 0) continue; const press = spring(u, 5, 0.2) * m * 0.014, w = it.plate[0][0].width / it.K, h = it.plate[0][0].height / it.K; g.save(); g.translate(it.x, it.y);
+        const u = t - it.t + 0.5; if (u <= 0) continue; const press = spring(u, 5, 0.2) * m * 0.014, w = it.plate[0][0].width / it.K, h = it.plate[0][0].height / it.K; g.save(); g.translate(it.x, it.y); g.globalAlpha = clamp(u * 3); g.globalAlpha *= 0.8; g.strokeStyle = paper; draw(g, it.f.cut, it.w, it.h, 1e9, "drift", { stroke: 30 }); g.globalAlpha = 1;
         // Lit on the far lip, in shadow on the near one.
         for (const [pic, k, a, blur] of [[1, 1.7, 0.4, 2], [1, 0.75, 0.75, 1], [0, -1, 1, 1], [0, -0.5, 1, 0]]) { g.globalAlpha = a * clamp(u * 3); g.drawImage(it.plate[pic][blur], -w / 2 + lx * press * k, -h / 2 + ly * press * k, w, h); }
         g.globalAlpha = clamp(u * 3); g.fillStyle = blend(paper, low, 0.13); draw(g, it.f.cut, it.w, it.h, 1e9); g.globalAlpha = 1;
         // The foil goes down a word at a time, and catches the lamp as it comes past.
-        const c = it.f.cut, p = ((turn * 0.55) % 1 + 1) % 1, shine = g.createLinearGradient(-c.l + c.w * (p * 1.8 - 0.75), 0, -c.l + c.w * (p * 1.8 - 0.35), c.h * 0.6); shine.addColorStop(0, foil); shine.addColorStop(0.5, bright); shine.addColorStop(1, foil); g.fillStyle = shine; draw(g, c, it.w, it.h, t, "punch", { landed: true }); g.restore();
+        const c = it.f.cut, p = ((turn * 0.6) % 1 + 1) % 1, shine = g.createLinearGradient(-c.l + c.w * (p * 1.8 - 0.75), 0, -c.l + c.w * (p * 1.8 - 0.35), c.h * 0.6); shine.addColorStop(0, foil); shine.addColorStop(0.5, bright); shine.addColorStop(1, foil); g.fillStyle = shine; draw(g, c, it.w, it.h, t, "punch", { landed: true }); g.restore();
       }
     };
   }
@@ -112,10 +120,14 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Mobile ---------- */
   // Words hung on threads from the ceiling, turning in whatever air there is. The wall behind keeps count.
   function mobile(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), wall = light(way.ground) > 0.4 ? way.ground : blend(way.ground, way.b, 0.3), rows = rowsOf(env, words, { most: 3, w: tall ? 0.78 : 0.62, h: 0.84, quickest: 0.7 }), inks = [way.hero, way.a].map((c) => legible(c, wall, light(wall) > 0.5 ? "#08070d" : "#ffffff", 0.5)), shade = blend(wall, "#000000", 0.7), sun = glow(blend(wall, "#ffffff", 0.6));
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), wall = light(way.ground) > 0.4 ? way.ground : blend(way.ground, way.b, 0.3), rows = rowsOf(env, words, { most: 3, w: tall ? 0.8 : 0.66, h: 0.8, quickest: 0.7, give: 1.7, high: 0.27 }), inks = [way.hero, way.a].map((c) => legible(c, wall, light(wall) > 0.5 ? "#08070d" : "#ffffff", 0.5)), shade = blend(wall, "#000000", 0.7), sun = glow(blend(wall, "#ffffff", 0.6));
     const items = rows.map((r, i) => { const K = Math.min(1.4, 1000 / r.w), p = picture(r.f, shade, Math.min(1, 500 / r.w)), b = board(p.width + 60, p.height + 60); b.getContext("2d").drawImage(p, 30, 30); return { ...r, x: tall ? r.x : W / 2 + ((i + env.lean) % 2 ? 1 : -1) * Math.min(W * 0.2, (W * 0.86 - r.w) / 2) * (rows.length > 1), pic: picture(r.f, inks[(i + env.lean) % 2], K), dark: soften(b, 3)[3], dw: (b.width * r.w) / p.width, dh: (b.height * r.w) / p.width, p1: roll() * TAU, slow: 0.42 + roll() * 0.25, spin: roll.sign(), arm: 0.32 + roll() * 0.12, dot: m * (0.018 + roll() * 0.022) }; });
+    // Painted leaves on wires, wherever the words leave room.
+    const top = Math.min(...items.map((it) => it.y - it.h / 2)), foot = Math.max(...items.map((it) => it.y + it.h / 2)), leafs = []; for (const [a, b] of [[0, top - m * 0.08], [foot + m * 0.02, H]]) if (b - a > m * 0.16) for (let i = 0; i < 4; i++) leafs.push({ x: W * ((i + 0.2 + roll() * 0.6) / 4), y: a + (b - a) * (0.25 + roll() * 0.6), r: Math.min(m * 0.17, (b - a) * 0.42) * (0.6 + roll() * 0.5), c: blend([way.a, way.b, way.hero][(i + env.lean) % 3], wall, 0.12), turn: (roll() - 0.5) * 1.1, p: roll() * TAU, v: (0.5 + roll() * 0.5) * roll.sign() });
+    const leaf = (g, r) => { g.beginPath(); g.moveTo(-r * 1.25, 0); g.bezierCurveTo(-r * 0.7, -r * 0.95, r * 0.75, -r * 0.85, r * 1.1, -r * 0.05); g.bezierCurveTo(r * 0.9, r * 0.55, -r * 0.5, r * 0.75, -r * 1.25, 0); g.fill(); };
     return (g, t, age) => {
       flood(g, W, H, wall); lamp(g, sun, W * 0.22, H * 0.1, Math.max(W, H) * 1.3, 0.6);
+      for (const pass of [0, 1]) for (const l of leafs) { const a = t * l.v + l.p + 0.5 * sway(words, t), c = Math.cos(a), x = l.x + m * 0.04 * Math.sin(t * 0.6 + l.p), y = l.y + m * 0.012 * Math.sin(t * 0.9 + l.p); g.save(); if (!pass) { g.globalAlpha = 0.14; g.translate(m * 0.09, m * 0.08); g.fillStyle = shade; } else { g.strokeStyle = blend(wall, inks[0], 0.5); g.lineWidth = Math.max(1, m * 0.0022); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + m * 0.05 * Math.sin(l.p), y - H * 0.4, x - m * 0.1, -H); g.stroke(); g.fillStyle = blend(l.c, c > 0 ? "#ffffff" : "#000000", 0.14 * Math.abs(c)); } g.translate(x, y); g.rotate(l.turn); g.scale(c, 1); leaf(g, l.r); g.restore(); }
       const pose = items.map((it) => { const u = t - it.t + 0.55, p = u <= 0 ? 0 : 1 - Math.exp(-u * 4) * Math.cos(u * 5.2), a = it.spin * (2.6 * Math.exp(-Math.max(0, u) * 2.1) + 0.42 * Math.sin(t * it.slow * 1.6 + it.p1)); return { u, a, x: it.x + m * 0.02 * Math.sin(t * it.slow + it.p1), y: it.y - (1 - p) * H * 1.05, tip: 0.035 * Math.sin(t * it.slow * 1.9 + it.p1) + 0.1 * Math.exp(-Math.max(0, u - 0.2) * 1.8) * Math.sin(u * 5.5) }; });
       items.forEach((it, i) => { const o = pose[i]; if (o.u <= 0) return; g.save(); g.globalAlpha = 0.34; g.translate(o.x + m * 0.12, o.y + m * 0.1); g.rotate(o.tip); g.transform(Math.cos(o.a) * 1.05, Math.sin(o.a) * 0.06, 0, 1.05, 0, 0); g.drawImage(it.dark, -it.dw / 2, -it.dh / 2, it.dw, it.dh); g.restore(); });
       items.forEach((it, i) => {
@@ -130,9 +142,9 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Contours ---------- */
   // Rings travel out from the edge of the lettering, like a map of a hill that won't stop growing. A new word's rings push the old ones off.
   function contours(env, words) {
-    const { W, H, way } = env, tall = H > W, sets = gather(words, bites(words, 6), 0.65), F = screen.h, cols = Math.round(Math.sqrt(84000 * (W / F))), high = Math.round((cols * F) / W), cell = W / cols, sheet = board(cols, high), z = sheet.getContext("2d"), img = z.createImageData(cols, high), px = new Uint32Array(img.data.buffer);
+    const { W, H, way } = env, tall = H > W, sets = gather(words, bites(words, 6), 0.65), F = across(H), cols = Math.round(Math.sqrt(84000 * (W / F))), high = Math.round((cols * F) / W), cell = W / cols, sheet = board(cols, high), z = sheet.getContext("2d"), img = z.createImageData(cols, high), px = new Uint32Array(img.data.buffer);
     const items = sets.map((b, i) => {
-      const type = setType(b, face(env, i), false), f = fit(type, W * 0.76, H * (tall ? 0.26 : 0.46), 1.3), c = board(cols, high), k = c.getContext("2d", { willReadFrequently: true }); k.scale(1 / cell, 1 / cell); k.translate(W / 2, H / 2); k.fillStyle = "#fff"; draw(k, f.cut, f.w, f.h, 1e9, "drift", { stroke: 0 });
+      const type = setType(b, face(env, i), false), f = fit(type, W * 0.88, H * (tall ? 0.32 : 0.62), tall ? 1.8 : 1.45), c = board(cols, high), k = c.getContext("2d", { willReadFrequently: true }); k.scale(1 / cell, 1 / cell); k.translate(W / 2, H / 2); k.fillStyle = "#fff"; draw(k, f.cut, f.w, f.h, 1e9, "drift", { stroke: 0 });
       // How far every point is from the nearest ink: two passes over the picture, there and back.
       const a = k.getImageData(0, 0, cols, high).data, N = cols * high, near = new Int32Array(N).fill(-1), d = new Float32Array(N).fill(1e9);
       for (let q = 0; q < N; q++) if (a[q * 4 + 3] > 110) { near[q] = q; d[q] = 0; }
@@ -144,11 +156,13 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
       return { t: type.start, type, f, d };
     });
     // Colours by height, dark by the word and lighter away from it, looked up instead of worked out for every point.
-    const near = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#05040a", 0.2), ink = legible(way.hero, near, light(near) > 0.5 ? "#07060c" : "#ffffff", 0.5), bands = [near, blend(near, way.a, 0.55), blend(near, way.b, 0.6), blend(near, way.a, 0.85)], N = 1024, ramp = new Uint32Array(N), gap = Math.max(cols, high) / 26;
+    const near = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#05040a", 0.2), ink = legible(way.hero, near, light(near) > 0.5 ? "#07060c" : "#ffffff", 0.5), bands = [near, blend(near, way.a, 0.55), blend(near, way.b, 0.6), blend(near, way.a, 0.85)], N = 1024, ramp = new Uint32Array(N), gap = Math.max(cols, high) / 24;
+    // The rings never run quite parallel: two slow swells push them about.
+    const push = [0, 1].map((s) => { const a = new Float32Array(cols * high); for (let y = 0, q = 0; y < high; y++) for (let x = 0; x < cols; x++, q++) { const X = (x / cols) * (W / F), Y = y / high; a[q] = 0.42 * Math.sin(X * (4.1 + s) + Y * (3.3 - s * 7) + s * 2) + 0.26 * Math.sin(Y * 8.7 - X * (6.2 - s * 9) + s); } return a; });
     for (let i = 0; i < N; i++) { const v = (i / N) * bands.length, k = Math.floor(v), f = clamp((v - k - 0.86) / 0.14), [r, q, b] = rgb(blend(bands[k], bands[(k + 1) % bands.length], f)); ramp[i] = (255 << 24) | (b << 16) | (q << 8) | r; }
     return (g, t, age) => {
-      over(g); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - 0.12) i++; const now = items[i].d, old = items[i - 1] ? items[i - 1].d : null, u = Math.max(0, t - items[i].t + 0.12), front = old ? gap * (0.4 + 9 * u + 14 * u * u) : 1e9, go = age * 0.55, turns = N / bands.length;
-      for (let q = 0; q < px.length; q++) { const d = now[q], v = d < front ? d / gap - go : old[q] / gap - go - 0.5; px[q] = ramp[((v * turns) % N + N) & (N - 1)]; }
+      over(g); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - 0.12) i++; const now = items[i].d, old = items[i - 1] ? items[i - 1].d : null, u = Math.max(0, t - items[i].t + 0.12), front = old ? gap * (0.4 + 9 * u + 14 * u * u) : 1e9, go = age * 0.75 + words.reduce((a, w) => a + 0.45 * (w.start > t ? 0 : 1 - Math.exp(-(t - w.start) / 0.3)), 0), turns = N / bands.length, [p0, p1] = push, c0 = Math.cos(t * 0.8), c1 = Math.sin(t * 0.8);
+      for (let q = 0; q < px.length; q++) { const d = now[q], bent = d < gap * 1.2 ? 0 : p0[q] * c0 + p1[q] * c1, v = d < front ? d / gap - go + bent : old[q] / gap - go - 0.5 + bent; px[q] = ramp[((v * turns) % N + N) & (N - 1)]; }
       z.putImageData(img, 0, 0); g.imageSmoothingQuality = "high"; const s = 1.02 + age * 0.006; g.translate(W / 2, H / 2); g.scale(s, s); g.drawImage(sheet, -W / 2, -H / 2, W, F);
       const { cut, w, h } = items[i].f; g.fillStyle = near; draw(g, cut, w, h, 1e9, "drift", { stroke: 14 }); g.globalAlpha = 1; g.fillStyle = g.strokeStyle = near; draw(g, cut, w, h, 1e9, "drift", { stroke: 20 }); g.fillStyle = ink; draw(g, cut, w, h, t, "drift", {});
     };
@@ -177,19 +191,24 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   // Close enough to a typewriter to see the ribbon. The type always strikes the same spot; it's the paper that travels.
   function typed(env, words) {
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), paper = paperOf(way, 0.6), ink = legible(blend(darkest(way), "#0b0a10", 0.45), paper, "#050408", 0.62), red = legible(way.a, paper, ink, 0.34), family = document.fonts.check(`20px "elite"`) ? "elite" : env.cast.voice;
-    const per = tall ? 9 : 17, lines = [[]]; let col = 0; for (const w of words) { const s = [...says(w)]; if (col && col + s.length > per) { lines.push([]); col = 0; } lines[lines.length - 1].push({ w, s, col }); col += s.length + 1; }
+    const per = tall ? 8 : 15, lines = [[]]; let col = 0; for (const w of words) { const s = [...says(w)]; if (col && col + s.length > per) { lines.push([]); col = 0; } lines[lines.length - 1].push({ w, s, col }); col += s.length + 1; }
     const cw = (W * 0.84) / Math.max(tall ? 7 : 11, Math.min(per, Math.max(...lines.map((l) => { const e = l[l.length - 1]; return e ? e.col + e.s.length : 0; })))), lh = cw * 2.05, size = cw * 1.62, longest = words.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a), words[0]);
     const keys = lines.flatMap((l, row) => l.flatMap(({ w, s, col }) => s.map((c, k) => ({ c, row, col: col + k, t: w.start + Math.min(0.11, Math.max(0.03, ((w.end - w.start) * 0.7) / s.length)) * k, dx: (roll() - 0.5) * cw * 0.05, dy: (roll() - 0.5) * cw * 0.07, turn: (roll() - 0.5) * 0.035, thin: 0.78 + roll() * 0.22, red: w === longest && w.end - w.start > 0.7 })))).sort((a, b) => a.t - b.t);
     const pulp = board(280, 280), z = pulp.getContext("2d"); for (let i = 0; i < 1500; i++) { z.fillStyle = i % 3 ? veil(ink, 0.035) : "rgba(255,255,255,.3)"; z.fillRect(roll() * 280, roll() * 280, 1 + roll() * 4, 0.9); } let grain = null;
-    const strike = [W * (tall ? 0.62 : 0.6), H * (tall ? 0.52 : 0.6)], where = (k) => [strike[0] - (k.col + 0.5) * cw, strike[1] - k.row * lh], start = [strike[0] - cw * 0.5, strike[1] - H * 0.02];
+    const strike = [W * (tall ? 0.62 : 0.6), H * (tall ? 0.76 : 0.7)], rollerY = strike[1] + lh * 0.62, steel = blend(darkest(way), "#08070c", 0.6), where = (k) => [strike[0] - (k.col + 0.5) * cw, strike[1] - k.row * lh], start = [strike[0] - cw * 0.5, strike[1] - H * 0.02];
     return (g, t, age) => {
       flood(g, W, H, paper); let [x, y] = start, hit = 0; for (let i = 0; i < keys.length; i++) { const u = t - keys[i].t + 0.05; if (u <= 0) break; const p = i && keys[i].row === keys[i - 1].row ? out(u / 0.09) : inOut(clamp((u + 0.1) / 0.34)), [a, b] = where(keys[i]); x += (a - x) * p; y += (b - y) * p; if (t >= keys[i].t) hit = Math.exp(-(t - keys[i].t) / 0.06); }
       // A long line drifts back towards the middle once it's down, so all of it can be read.
-      const done = keys.filter((k) => k.t <= t), last = done[done.length - 1]; if (last) { const wide = Math.max(...done.filter((k) => k.row > last.row - 2).map((k) => k.col)), mid = W / 2 - ((wide + 1) / 2) * cw, calm = inOut(clamp((t - last.t - 0.12) / 0.9)); x += (mid - x) * Math.max(calm, last.row ? 0.8 : 0.55); }
+      const done = keys.filter((k) => k.t <= t), last = done[done.length - 1]; if (last) { const wide = Math.max(...done.filter((k) => k.row > last.row - 2).map((k) => k.col)), mid = W / 2 - ((wide + 1) / 2) * cw, calm = inOut(clamp((t - last.t - 0.12) / 0.9)); x += (mid - x) * Math.max(calm, last.row ? 0.93 : 0.84); }
       g.save(); g.translate(W / 2, H / 2); g.rotate(-0.022 + 0.004 * Math.sin(t * 0.5)); g.translate(-W / 2, -H / 2); g.save(); g.translate(x % 280, y % 280); g.fillStyle = grain ||= g.createPattern(pulp, "repeat"); g.fillRect(-W - 560, -H - 560, W * 3 + 1120, H * 3 + 1120); g.restore();
       g.font = setTypeFont(family, size); g.textAlign = "center"; g.textBaseline = "alphabetic";
+      // The same line, typed all the way down the sheet before we came in.
+      g.fillStyle = ink; for (let row = -1; y + row * lh > -lh; row--) { const l = lines[((row % lines.length) + lines.length) % lines.length], a = 0.3 - 0.035 * Math.min(5, -row); g.globalAlpha = a; for (const { s, col } of l) s.forEach((c, k) => g.fillText(c, x + (col + k + 0.5) * cw + Math.sin(row * 7 + k * 3) * cw * 0.03, y + row * lh + size * 0.3 + Math.cos(row * 5 + k * 4) * cw * 0.04)); } g.globalAlpha = 1;
       for (const k of done) { const u = t - k.t, X = x + (k.col + 0.5) * cw + k.dx, Y = y + k.row * lh + size * 0.3 + k.dy; if (X < -cw || X > W + cw || Y < -lh || Y > H + lh) continue; const wet = Math.exp(-u / 0.5); g.save(); g.translate(X, Y); g.rotate(k.turn); const big = 1 + 0.1 * Math.exp(-u / 0.05); g.scale(big, big); g.fillStyle = k.red ? red : ink; g.globalAlpha = 0.16; g.fillText(k.c, cw * 0.022, cw * 0.022); g.globalAlpha = Math.min(1, k.thin + 0.3 * wet); g.fillText(k.c, 0, 0); g.restore(); }
       g.restore(); g.textAlign = "start"; g.globalAlpha = 1;
+      // The roller the paper comes round, with its scale running along under the strike.
+      const drum = g.createLinearGradient(0, rollerY, 0, H * 1.05); drum.addColorStop(0, blend(steel, "#ffffff", 0.3)); drum.addColorStop(0.1, blend(steel, "#ffffff", 0.1)); drum.addColorStop(0.4, steel); drum.addColorStop(1, "#000000"); const under = g.createLinearGradient(0, rollerY - lh * 0.5, 0, rollerY); under.addColorStop(0, veil(ink, 0)); under.addColorStop(1, veil(ink, 0.35)); g.fillStyle = under; g.fillRect(-W, rollerY - lh * 0.5, W * 3, lh * 0.5); g.fillStyle = drum; g.fillRect(-W, rollerY, W * 3, H * 2);
+      g.fillStyle = blend(steel, paper, 0.75); for (let i = Math.floor(-x / cw) - 1; i * cw + x < W + cw; i++) g.fillRect(x + i * cw - 1, rollerY + m * 0.02, Math.max(1.5, m * 0.004), m * (i % 5 ? 0.022 : 0.045)); g.fillStyle = red; const tip = rollerY - m * 0.006 - m * 0.018 * hit; g.beginPath(); g.moveTo(strike[0], tip); g.lineTo(strike[0] - m * 0.022, tip + m * 0.05); g.lineTo(strike[0] + m * 0.022, tip + m * 0.05); g.fill();
       const fall = g.createLinearGradient(0, 0, 0, screen.h); fall.addColorStop(0, veil(blend(paper, ink, 0.6), 0.42)); fall.addColorStop(0.3, veil(paper, 0)); fall.addColorStop(0.78, veil(paper, 0)); fall.addColorStop(1, veil(blend(paper, ink, 0.7), 0.5)); g.fillStyle = fall; g.fillRect(-W, -H * 0.1, W * 3, H * 3);
     };
   }

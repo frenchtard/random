@@ -4,7 +4,7 @@ Kinetic typography for whatever you're playing on Spotify. Every line of the son
 
 Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
 
-Fifty-six scenes are shared between the genres (they live in `scenes/`): words pile up, melt, shatter like glass, climb a flight of steps, bulge under a lens, stretch like taffy, stand as monoliths, fly past the camera, ripple on water. Each genre and each vibe has its own favourites. Every genre also has one signature scene that nobody else gets and that's in every one of its songs: fly-posters for Hip-hop, a forge for Heavy, a dragged photocopy for Punk, a lit paper cut-out for Quiet, painted planks for Country (`styles/loud.js`, `styles/warm.js`).
+Sixty-one scenes are shared between the genres (they live in `scenes/`): words pile up, melt, shatter like glass, climb a flight of steps, bulge under a lens, stretch like taffy, stand as monoliths, fly past the camera, ripple on water. Each genre and each vibe has its own favourites. Every genre also has one signature scene that nobody else gets and that's in every one of its songs: fly-posters for Hip-hop, a forge for Heavy, a dragged photocopy for Punk, a lit paper cut-out for Quiet, painted planks for Country (`styles/loud.js`, `styles/warm.js`).
 
 Lettering fills the screen. Every shot is a camera move, cuts go up and down as well as across, and a held word grows taller as well as longer. On a phone held upright, one-row scenes turn on their side, and neon signs hang letter by letter.
 

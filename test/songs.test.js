@@ -139,8 +139,8 @@ test("No Other Heart shows every word once, whole lines or cut into phrases", ()
 });
 
 test("no song's own scene takes the name of a shared one", () => {
-  const show = require("node:fs").readFileSync(require("node:path").join(__dirname, "../show.js"), "utf8");
-  const shared = show.match(/const SCENES = \{(.*)\};/)[1].match(/\b[a-z]+(?=[,:])/g);
+  const fs = require("node:fs"), root = require("node:path").join(__dirname, ".."), read = (f) => fs.readFileSync(`${root}/${f}`, "utf8");
+  const shared = [read("show.js").match(/const SCENES = \{(.*)\};/)[1], ...fs.readdirSync(`${root}/scenes`).map((f) => read(`scenes/${f}`).match(/scenes: \{([^}]*)\}/)[1])].flatMap((s) => s.match(/\b[a-zA-Z]+\b/g));
   assert.ok(shared.includes("slam") && shared.includes("swell"));
   for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
 });
