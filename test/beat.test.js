@@ -107,3 +107,34 @@ test("the clock keeps what the listener told it until a pause or a skip", () => 
   near(c.now(), 100 + (now - from) / 1000 - 1.5, 0.05);
   assert.notEqual(c.run, again);
 });
+
+/* Beats looked up rather than tapped: a band that speeds up as it goes. */
+const drifting = (n = 300, p = 0.5) => { const out = [0.6]; for (let i = 1; i < n; i++) out.push(out[i - 1] + p * (1 - 0.00012 * i)); return out; };
+const heardAs = (list) => list.map((t) => Math.round(t / 0.0116) * 0.0116);
+
+test("a heard beat is followed as it drifts, and jumps aren't trusted", () => {
+  const real = drifting(), b = Beat.heard(heardAs(real), 120);
+  assert.ok(b);
+  for (let i = 0; i < 300; i++) assert.ok(Math.abs(Beat.when(b, i) - real[i]) < 0.008);
+  for (const t of [0.1, 30, 77.7, 200]) assert.ok(Math.abs(Beat.when(b, Beat.count(b, t)) - t) < 1e-6);
+  const cut = heardAs(real).map((t, i) => (i >= 150 ? t + 0.21 : t)), c = Beat.heard(cut, 120);
+  assert.equal(c.ok.length, 2);
+  assert.ok(!Beat.sure(c, (cut[149] + cut[150]) / 2) && Beat.sure(c, 30) && Beat.sure(c, 100));
+  assert.equal(Beat.heard(heardAs(real), 97), null, "another tempo");
+  assert.equal(Beat.heard(heardAs(real).map((t, i) => t + (i % 3) * 0.13), 0), null, "all over the place");
+  for (const bad of [null, [], [1, 2, 3], Array(50).fill(1)]) assert.equal(Beat.heard(bad), null);
+});
+
+test("one round of taps moves a heard beat for the whole song", () => {
+  const real = drifting(), b = Beat.heard(heardAs(real.map((t) => t + 0.2)), 120), taps = (from, n, by = 1) => real.filter((_, i) => i >= from && (i - from) % by === 0).slice(0, n);
+  const one = Beat.join([{ run: 0, taps: taps(20, 10) }], 120, b);
+  assert.ok(!one.why && one.times);
+  for (const i of [30, 150, 280]) assert.ok(Math.abs(Beat.late(one, real[i])) < 0.03, `beat ${i}`);
+  // Tapped half as often, it's every other beat, and the right ones.
+  const slow = Beat.join([{ run: 0, taps: taps(21, 10, 2) }], 120, b);
+  assert.ok(Math.abs(slow.period - 1) < 0.03);
+  assert.ok(Math.abs(Beat.late(slow, real[201])) < 0.03 && Math.abs(Beat.late(slow, real[200])) > 0.4);
+  // A later round that no longer fits one steady tempo still fits the beat that was heard.
+  const both = Beat.join([{ run: 0, taps: taps(10, 10) }, { run: 0, taps: taps(270, 10) }], 0, b);
+  assert.ok(!both.why && Math.abs(Beat.late(both, real[150])) < 0.03);
+});

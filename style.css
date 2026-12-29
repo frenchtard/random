@@ -157,6 +157,14 @@ dialog :focus-visible { outline-color: var(--ground); }
 #beat-map b { position: absolute; inset: -5px auto; width: 3px; margin-left: -1px; background: var(--ground); }
 #beat-again { margin-right: auto; }
 
+/* Drawing the energy */
+#feel-pad { position: relative; cursor: ns-resize; }
+#feel-chart { position: absolute; inset: 26px 0; width: 100%; height: calc(100% - 52px); }
+#feel-pad .end { position: absolute; left: 0; font-size: 14px; pointer-events: none; }
+#feel-pad .end:first-of-type { top: 0; }
+#feel-pad .end:last-of-type { bottom: 0; }
+#feel-again { margin-right: auto; }
+
 /* Spelling words as they're sung */
 #speller {
   width: min(760px, 100vw); height: min(860px, 100dvh); max-width: none; max-height: none;
@@ -192,7 +200,7 @@ dialog :focus-visible { outline-color: var(--ground); }
   #controls { order: 4; width: 100%; }
   #connect, #disconnect { margin-left: auto; }
   #controls { gap: 0; flex-wrap: wrap; }
-  #mood { max-width: 7.4em; }
+  #mood { max-width: 13.5em; }
   #controls button { padding: 0 9px; }
   #controls #nudge button { padding: 0; width: 36px; }
   #nudge output { min-width: 3.6em; }

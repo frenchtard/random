@@ -27,7 +27,7 @@ function stageSong(s, img) {
   staged = s;
   if (img !== undefined) stagedCover = img;
   const beat = s.demo ? null : beatOf(s);
-  const { ground, hero } = show.load({ ...s, beat, ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
+  const { ground, hero } = show.load({ ...s, beat, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
 }
@@ -42,6 +42,7 @@ function frame(stamp) {
 
   if (tapping) return void followTaps();
   if (beating) return void followBeat();
+  if (feeling) return void followFeel();
   const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
   const label = show.paint(real + (song ? offset + LEAD : 0));
   if (frame.label !== label) $("stage").setAttribute("aria-label", (frame.label = label));
@@ -52,6 +53,8 @@ function frame(stamp) {
 
 const picker = $("mood");
 for (const { id, name } of Show.moods) picker.add(new Option(name, id));
+const vibePicker = $("vibe");
+for (const { id, name } of [...Vibe.list, { id: "none", name: "Genre only" }]) vibePicker.add(new Option(name, id));
 
 const BRAINZ = "https://musicbrainz.org/ws/2";
 let lastAsk = 0;
@@ -73,78 +76,126 @@ async function brainz(path, params, tries = 5) {
 
 const tagsOf = (artist) => (artist ? [...(artist.genres || []), ...(artist.tags || [])].filter((t) => t.count > 0) : []);
 
-async function findMood(artist) {
+async function findScores(artist) {
   // The artist's Spotify page is an exact match; the name is a decent guess.
   if (artist.id) {
     const page = await brainz("url", { resource: `https://open.spotify.com/artist/${artist.id}`, inc: "artist-rels" });
     const match = page && (page.relations || []).find((r) => r.artist);
     if (match) {
-      const mood = Genre.moodFrom(tagsOf(await brainz(`artist/${match.artist.id}`, { inc: "genres+tags" })));
-      if (mood) return mood;
+      const scores = Genre.scoresFrom(tagsOf(await brainz(`artist/${match.artist.id}`, { inc: "genres+tags" })));
+      if (Genre.pick(scores)) return scores;
     }
   }
   const found = await brainz("artist", { query: `artist:"${artist.name.replace(/["\\]/g, " ")}"`, limit: 3 });
   const same = ((found && found.artists) || []).find((x) => x.score >= 95 && x.name.toLowerCase() === artist.name.toLowerCase());
-  return Genre.moodFrom(tagsOf(same));
+  return Genre.scoresFrom(tagsOf(same));
 }
 
 /* ---------- What the recording is like, from ReccoBeats ---------- */
 
 const facting = new Map(); // songs being looked up right now
-// -> { tempo, energy }, both measured from the recording, or null if it isn't known there.
+// -> { tempo, energy, valence, dance, acoustic, isrc }, all but the last measured from the recording, or null if it isn't known there.
 async function factsFor(s) {
   const id = (/^spotify:track:(\w+)$/.exec(s.key) || [])[1];
   if (!id) return null;
-  try { const known = JSON.parse(store.get(`facts.${id}`)); if (known) return known; } catch {}
+  let known = null;
+  try { known = JSON.parse(store.get(`facts.${id}`)); } catch {}
+  if (known && "valence" in known) return known;
   if (!facting.has(id)) facting.set(id, (async () => {
     // It can take ten seconds to answer.
     const res = await fetch(`https://api.reccobeats.com/v1/audio-features?ids=${id}`, { signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error(`ReccoBeats ${res.status}`);
     const f = ((await res.json()).content || []).find((x) => String(x.href).endsWith(id));
     if (!f || !(f.tempo > 30 && f.tempo < 300) || !(f.energy >= 0 && f.energy <= 1)) return null;
-    const facts = { tempo: f.tempo, energy: f.energy };
+    const facts = { tempo: f.tempo, energy: f.energy, valence: f.valence ?? null, dance: f.danceability ?? null, acoustic: f.acousticness ?? null, isrc: /^\w{12}$/.test(f.isrc) ? f.isrc : "" };
     store.set(`facts.${id}`, JSON.stringify(facts));
     return facts;
-  })().catch(() => { facting.delete(id); return null; }));
+  })().catch(() => { facting.delete(id); return known; }));
   return facting.get(id);
+}
+
+/* ---------- When every beat falls, from AcousticBrainz ---------- */
+
+const ACOUSTIC = "https://acousticbrainz.org/api/v1";
+const SAME = 0.2; // seconds two copies of a recording may differ in length and still start at the same moment
+const pulsing = new Map();
+// Beats are kept as the milliseconds from one to the next.
+const packBeats = (list) => { let was = 0; return list.map((t) => { const at = Math.round(t * 1000), gap = at - was; was = at; return gap.toString(36); }).join(" "); };
+const unpackBeats = (text) => { let at = 0; return text.split(" ").map((x) => (at += parseInt(x, 36)) / 1000); };
+
+// -> [seconds], or null if nobody ever sent in this copy of the recording. They stopped taking new ones in 2022.
+async function pulseFor(s) {
+  const kept = store.get(`pulse.${s.key}`);
+  if (kept) return kept === "-" ? null : unpackBeats(kept);
+  if (!pulsing.has(s.key)) pulsing.set(s.key, (async () => {
+    const facts = await factsFor(s);
+    if (!facts || !facts.isrc) return null;
+    const none = () => { store.set(`pulse.${s.key}`, "-"); return null; };
+    const ids = (((await brainz(`isrc/${facts.isrc}`, {})) || {}).recordings || []).slice(0, 3).map((r) => r.id);
+    if (!ids.length) return none();
+    const get = async (path) => { const res = await fetch(`${ACOUSTIC}/${path}`, { signal: AbortSignal.timeout(90000) }); if (!res.ok) throw new Error(`AcousticBrainz ${res.status}`); return res.json(); };
+    // Several people may have sent it in, from an album, a single or a video. Only the copy that's as long as Spotify's will do.
+    const asked = ids.flatMap((id) => Array.from({ length: 8 }, (_, n) => `${id}:${n}`)), found = await get(`low-level?${new URLSearchParams({ recording_ids: asked.join(";"), features: "metadata.audio_properties" })}`);
+    const copies = ids.flatMap((id) => Object.entries(found[id] || {}).map(([n, x]) => ({ id, n, off: Math.abs(((((x || {}).metadata || {}).audio_properties || {}).length || 0) - s.duration) }))).sort((a, b) => a.off - b.off);
+    if (!copies.length || copies[0].off > SAME) return none();
+    const list = ((await get(`${copies[0].id}/low-level?n=${copies[0].n}`)).rhythm || {}).beats_position;
+    if (!Array.isArray(list) || !Beat.heard(list, facts.tempo)) return none();
+    store.set(`pulse.${s.key}`, packBeats(list));
+    return list;
+  })().catch(() => { pulsing.delete(s.key); return null; }));
+  return pulsing.get(s.key);
+}
+
+async function matchPulse(s) {
+  const list = await pulseFor(s), heard = list && Beat.heard(list, s.facts ? s.facts.tempo : 0);
+  if (!heard) return;
+  s.heard = heard;
+  if (song === s && staged === s) stageSong(s);
 }
 
 async function matchFacts(s) {
   const facts = await factsFor(s);
   if (!facts) return;
   s.facts = facts;
-  if (song === s && staged === s) stageSong(s);
+  if (song === s && !applyMood(s) && staged === s) stageSong(s);
 }
 
 const asked = new Map(); // artists being looked up right now
+// -> how much the artist's tags say for each genre, or null.
 async function genreFor(s) {
-  const key = `genre.${s.artistKey}`, known = store.get(key);
-  if (known !== null || !s.artist) return known;
-  if (!asked.has(key)) asked.set(key, findMood(s.artist).then((mood) => { store.set(key, mood || ""); return mood; }).finally(() => asked.delete(key)));
-  return asked.get(key).catch(() => "");
+  const key = `tags.${s.artistKey}`, known = store.get(key);
+  if (known !== null) { try { return JSON.parse(known); } catch { return null; } }
+  if (!s.artist) return null;
+  if (!asked.has(key)) asked.set(key, findScores(s.artist).then((scores) => { store.set(key, JSON.stringify(scores)); return scores; }).finally(() => asked.delete(key)));
+  return asked.get(key).catch(() => null);
 }
-
 async function matchMood(s) {
-  const mood = await genreFor(s);
+  const scores = await genreFor(s);
   if (song !== s) return;
-  s.matched = mood || null;
+  s.scores = scores;
   applyMood(s);
 }
 
-// What the listener chose for this artist wins over what the genre suggests.
-// A song with a style of its own remembers its choice separately, so the artist's doesn't hide it.
 const choiceKey = (s) => (Show.tailored(L.cleanTitle(s.title), s.artists) ? `mood.song.${s.key}` : `mood.${s.artistKey}`);
 
+/** Settle on a genre and a vibe from everything known so far. -> whether that changed the look. */
 function applyMood(s) {
-  const chosen = store.get(choiceKey(s)) || "";
-  const own = Show.tailored(L.cleanTitle(s.title), s.artists);
+  const chosen = store.get(choiceKey(s)) || "", feel = store.get(`vibe.${s.key}`) || "";
+  const own = Show.tailored(L.cleanTitle(s.title), s.artists), tailored = chosen ? Show.isTailored(chosen) : !!own;
+  const heard = s.demo || tailored ? null : Vibe.read(s.lines, s.facts), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
+  // An artist's tags can pull several ways. How this song feels decides between them.
+  s.matched = Genre.pick(s.scores, vibe ? (m) => Vibe.pull(vibe, m) : undefined);
   const mood = chosen || (own && own.id) || s.matched || "pop";
   picker.options[0].textContent = own ? "Made for this song" : s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
   picker.value = chosen;
+  vibePicker.options[0].textContent = heard ? `Match vibe (${Vibe.nameOf(heard.id)})` : "Match vibe";
+  vibePicker.value = feel;
+  vibePicker.hidden = tailored || !!s.demo;
   $("credits").hidden = !Show.hasPhotos(mood);
-  if (mood === s.mood) return;
-  s.mood = mood;
+  if (mood === s.mood && vibe === (s.vibe ?? null)) return false;
+  Object.assign(s, { mood, vibe });
   stageSong(s);
+  return true;
 }
 
 function remix() {
@@ -176,6 +227,7 @@ function setSong(s) {
   if (tapping) endTaps(true);
   if (spelling) $("speller").close();
   if (beating) endBeat(true, true);
+  if (feeling) endFeel(true, true);
   song = s;
   $("title").textContent = s ? s.title : "";
   $("artist").textContent = s ? s.artists.join(", ") : "";
@@ -251,7 +303,7 @@ async function fetchLyrics(s, tries = 0) {
   const own = Tap.unpack(store.get(`taps.${s.key}`));
   if (own) {
     Object.assign(s, { lines: own.lines, plain: own.rest, own: true, about: null });
-    stageSong(s);
+    if (!applyMood(s)) stageSong(s);
     say("");
     return offerTaps();
   }
@@ -260,7 +312,7 @@ async function fetchLyrics(s, tries = 0) {
     const { lines, note, about, plain } = await lyricsFor(s);
     if (song !== s) return;
     Object.assign(s, { lines, about, plain, own: false });
-    if (lines.length) stageSong(s);
+    if (!applyMood(s) && lines.length) stageSong(s);
     offerTaps();
     say(note);
   } catch {
@@ -351,7 +403,7 @@ async function lookAhead() {
     if (song && s.key === song.key) return;
     if (!store.get(`taps.${s.key}`)) lyricsFor(s).catch(() => {});
     genreFor(s);
-    factsFor(s);
+    pulseFor(s); // which needs its facts as well
     if (s.cover) { ahead.cover = new Image(); ahead.cover.crossOrigin = "anonymous"; ahead.cover.src = s.cover; }
   } catch {}
 }
@@ -372,7 +424,7 @@ function hear(state, sent, got) {
   setSong(s);
   fetchLyrics(song);
   matchMood(song);
-  matchFacts(song);
+  matchFacts(song).then(() => matchPulse(s));
 }
 
 async function poll() {
@@ -386,6 +438,7 @@ async function poll() {
     if (!connected) return;
     if (res.status === 200) {
       const state = await res.json();
+      if (!connected) return; // disconnected while the answer was arriving
       hear(state, sent, got);
       // Check in quickly at the start of a song to pin the timing down, then settle.
       if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 8 || clock.unsure ? 1.2 : 3);
@@ -505,7 +558,12 @@ $("close-report").onclick = () => $("report-box").close();
 
 let beating = null; // while tapping: { song, saved, rounds, found, nudge, fingers }
 const canBeat = (s) => connected && s && !s.demo && s.duration > 0;
-const beatOf = (s) => { const saved = Beat.unpack(store.get(`beat.${s.key}`)); return saved && Beat.solve(saved.rounds, saved.bpm); };
+const muted = (s) => store.get(`beat.${s.key}`) === "off";
+// Taps win over what was looked up, but borrow from it.
+function beatOf(s) {
+  const saved = Beat.unpack(store.get(`beat.${s.key}`));
+  return saved ? Beat.join(saved.rounds, saved.bpm, s.heard) : muted(s) ? null : s.heard || null;
+}
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const tempo = (b) => (60 / b.period).toFixed(1).replace(/\.0$/, "");
 
@@ -542,8 +600,8 @@ const goodRounds = () => beating.rounds.filter((r) => r.taps.length >= Beat.ENOU
 
 // What all the taps so far add up to.
 function weighBeat() {
-  const { song: s, saved, rounds, bpm } = beating, known = saved.length ? Beat.solve(saved, bpm) : null, mine = goodRounds(), round = rounds[rounds.length - 1];
-  const found = (beating.found = mine.length ? Beat.solve([...saved, ...mine], bpm) : known || { why: "few" }), good = !found.why;
+  const { song: s, saved, rounds, bpm } = beating, known = beatOf(s), mine = goodRounds(), round = rounds[rounds.length - 1];
+  const found = (beating.found = mine.length ? Beat.join([...saved, ...mine], bpm, s.heard) : known || { why: "few" }), good = !found.why;
   // How far ahead of the beat we've been running this time, which goes for the lyrics too.
   beating.nudge = (good && mine.length && -found.ahead[mine[mine.length - 1].run]) || 0;
   const shown = good ? found : known;
@@ -552,7 +610,8 @@ function weighBeat() {
   bar.style.left = `${share(from)}%`; bar.style.width = `${share(to) - share(from)}%`;
   $("beat-save").disabled = !good || !mine.length;
   $("beat-again").hidden = !rounds.length;
-  $("beat-remove").hidden = !saved.length;
+  $("beat-remove").hidden = !saved.length && !s.heard;
+  $("beat-remove").textContent = saved.length ? "Remove beat" : muted(s) ? "Turn beat on" : "Turn beat off";
   $("beat-cancel").textContent = rounds.length ? "Discard" : "Close";
 }
 
@@ -565,7 +624,10 @@ function beatHint() {
   if (found.why === "between") return "Those taps fall between the beats you saved. Start over on the beat, or remove the old one.";
   if (found.why === "tempo") return `This part goes at ${(60 / found.now).toFixed(0)} a minute and the rest at ${(60 / found.was).toFixed(0)}. This only works for songs that keep one tempo.`;
   if (found.why === "far") return `That's too far from your other taps to be sure. Tap some more around ${minutes(found.between)}.`;
+  if (!saved.length && !rounds.length) return "This song's beat was looked up for you. If the ring is off, tap 8 beats to put it right.";
   const [from, to] = Beat.reach(found), lined = rounds.length ? "" : saved.length ? "Lyrics off today? Tap 8 beats to line them up. " : "";
+  // A looked-up beat runs from the first drum to the last.
+  if (found.ok) return "Your taps set the beat for the whole song.";
   if (to >= s.duration - 1) return `${lined}${from > 5 ? `The beat is locked in from ${minutes(from)} to the end.` : "The beat is locked in for the whole song."}`;
   return `${lined}The beat is locked in until ${minutes(to)}. Let it play, then tap 8 more at about ${minutes(to)} to carry it further.`;
 }
@@ -576,7 +638,7 @@ function followBeat() {
   if ($("beat-hint").textContent !== hint) $("beat-hint").textContent = hint;
   $("beat-map").lastElementChild.style.left = `${clamp(at / beating.song.duration, 0, 1) * 100}%`;
   // The ring shows the beat we think you mean.
-  const u = known ? (at + beating.nudge - known.at) / known.period : 0, push = known && clock.playing ? Math.exp(-(u - Math.floor(u)) * 5) : 0;
+  const u = known ? Beat.count(known, at + beating.nudge) : 0, push = known && clock.playing ? Math.exp(-(u - Math.floor(u)) * 5) : 0;
   $("beat-ring").style.transform = `scale(${calm.matches ? 1 : 0.8 + 0.2 * push})`;
   $("beat-ring").style.opacity = 0.14 + 0.2 * push;
 }
@@ -589,7 +651,7 @@ function endBeat(keep, leaving) {
   if (!keep || !mine.length || found.why) return;
   // Once the clock has been put right, this run's taps count as right as well.
   const now = mine[mine.length - 1].run, here = !leaving && now === runId(s, saved);
-  const all = [...saved, ...mine.map((r) => (here && r.run === now ? { run: r.run, taps: r.taps.map((t) => t + nudge) } : r))];
+  const all = [...(found.alone ? [] : saved), ...(found.alone ? mine.slice(-1) : mine).map((r) => (here && r.run === now ? { run: r.run, taps: r.taps.map((t) => t + nudge) } : r))];
   const text = Beat.pack(all.length > 12 ? [all[0], ...all.slice(-11)] : all, found.measured ? bpm : 0);
   store.set(`beat.${s.key}`, text);
   if (here) clock.shift(nudge);
@@ -602,8 +664,105 @@ $("beat").onclick = startBeat;
 $("beat-save").onclick = () => endBeat(true);
 $("beat-cancel").onclick = () => endBeat(false);
 $("beat-again").onclick = () => { beating.rounds = []; weighBeat(); $("beat-pad").focus(); };
-$("beat-remove").onclick = () => { const s = beating.song; store.set(`beat.${s.key}`, null); endBeat(false); stageSong(s); };
+$("beat-remove").onclick = () => { const { song: s, saved } = beating; store.set(`beat.${s.key}`, saved.length || muted(s) ? null : "off"); endBeat(false); stageSong(s); };
 $("beater").oncancel = (e) => { e.preventDefault(); if (beating && !beating.rounds.some((r) => r.taps.length >= Beat.ENOUGH)) endBeat(false); };
+
+/* ---------- Drawing how big each part is ---------- */
+
+let feeling = null; // while drawing: { song, drawing, guess, before, touched, level, held, finger }
+const LATE = 0.2; // seconds a hand trails what the ear hears
+// A film made for one song already knows how it goes.
+const canFeel = (s) => connected && s && !s.demo && s.duration > 0 && !Show.isTailored(s.mood);
+
+function startFeel() {
+  if (!canFeel(song) || asking()) return;
+  const saved = Shape.unpack(store.get(`energy.${song.key}`));
+  feeling = { song, saved: !!saved, before: saved ? saved.dots : [], drawing: Shape.sketch(saved ? saved.dots : []), guess: Shape.read(song.lines, song.duration, song.facts ? song.facts.energy : null), touched: false, level: 0.5, finger: null, keys: 0, typing: false };
+  $("feel-title").textContent = `The energy of ${song.title}`;
+  feelButtons();
+  $("feeler").showModal();
+  $("feel-pad").focus();
+}
+
+function feelButtons() {
+  const { touched, saved } = feeling;
+  $("feel-save").disabled = $("feel-again").disabled = !touched;
+  $("feel-remove").hidden = !saved;
+  $("feel-cancel").textContent = touched ? "Discard" : "Close";
+}
+
+const levelAt = (e) => { const box = $("feel-pad").getBoundingClientRect(), edge = 40; return clamp(1 - (e.clientY - box.top - edge) / Math.max(1, box.height - edge * 2), 0, 1); };
+
+// Runs every frame in place of the show.
+let feltAt = 0;
+function followFeel() {
+  const { drawing, guess, song: s } = feeling, stamp = performance.now(), dt = Math.min(0.1, (stamp - feltAt) / 1000), at = clock.now() + offset;
+  feltAt = stamp;
+  if (feeling.keys) feeling.level = clamp(feeling.level + feeling.keys * dt * 0.8, 0, 1);
+  const down = feeling.finger !== null || feeling.typing;
+  if (down && clock.playing) {
+    drawing.draw(at - LATE, feeling.level);
+    if (!feeling.touched) { feeling.touched = true; feelButtons(); }
+  } else drawing.lift();
+  const hint = !clock.playing ? "Paused. Press play in Spotify to carry on." : down ? "Up when it gets big, down when it goes quiet."
+    : drawing.empty ? "Hold and slide up and down while the song plays. The faint line is the app's guess." : "Hold to carry on drawing. Parts you skip keep the app's guess, and drawing over a part replaces it.";
+  if ($("feel-hint").textContent !== hint) $("feel-hint").textContent = hint;
+  const now = Math.round((down ? feeling.level : guess ? guess.at(at) : 0.5) * 100);
+  if (down && $("feel-pad").getAttribute("aria-valuenow") !== String(now)) $("feel-pad").setAttribute("aria-valuenow", now);
+
+  const c = $("feel-chart"), k = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, edge = 14;
+  if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+  const g = c.getContext("2d"), ink = getComputedStyle($("feeler")).color, x = (t) => (t / s.duration) * w, y = (e) => edge + (1 - e) * (h - edge * 2);
+  g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); g.strokeStyle = g.fillStyle = ink; g.lineJoin = g.lineCap = "round";
+  if (guess) { g.globalAlpha = 0.4; g.lineWidth = 2; g.setLineDash([2, 6]); g.beginPath(); for (let i = 0; i <= w; i += 2) g.lineTo(i, y(guess.at((i / w) * s.duration))); g.stroke(); g.setLineDash([]); }
+  const { dots } = drawing;
+  for (let i = 0; i < dots.length; i++) {
+    if (dots[i] == null) continue;
+    let j = i; while (j + 1 < dots.length && dots[j + 1] != null) j++;
+    const a = x(i * Shape.STEP), b = Math.max(a + 2, x(j * Shape.STEP));
+    g.beginPath(); for (let q = i; q <= j; q++) g.lineTo(q === j ? b : x(q * Shape.STEP), y(dots[q]));
+    g.globalAlpha = 1; g.lineWidth = 4; g.stroke(); g.lineTo(b, h); g.lineTo(a, h); g.globalAlpha = 0.22; g.fill();
+    i = j;
+  }
+  g.globalAlpha = 0.8; g.fillRect(x(at) - 1, 0, 2, h);
+  g.globalAlpha = 1; g.beginPath(); g.arc(clamp(x(at), 0, w), y(down ? feeling.level : guess ? guess.at(at) : 0.5), down ? 13 : 7, 0, 7); g.fill();
+}
+
+// `leaving`: another song has started.
+function endFeel(keep, leaving) {
+  const { song: s, drawing, touched } = feeling;
+  feeling = null;
+  $("feeler").close();
+  if (!keep || !touched) return;
+  const text = drawing.pack();
+  store.set(`energy.${s.key}`, text);
+  if (!leaving) stageSong(s);
+  tell(s, store.get(`energy.${s.key}`) === text ? `Saved the energy of ${s.title}.` : "This browser is out of room, so your drawing will be lost when you close the page.");
+}
+
+$("feel").onclick = startFeel;
+$("feel-save").onclick = () => endFeel(true);
+$("feel-cancel").onclick = () => endFeel(false);
+$("feel-again").onclick = () => { Object.assign(feeling, { drawing: Shape.sketch(feeling.before), touched: false, typing: false, keys: 0 }); feelButtons(); $("feel-pad").focus(); };
+$("feel-remove").onclick = () => { const s = feeling.song; store.set(`energy.${s.key}`, null); endFeel(false); stageSong(s); };
+$("feeler").oncancel = (e) => { e.preventDefault(); if (feeling && !feeling.touched) endFeel(false); };
+$("feel-pad").onpointerdown = (e) => {
+  if (!feeling || feeling.finger !== null) return;
+  e.preventDefault();
+  $("feel-pad").focus();
+  $("feel-pad").setPointerCapture(e.pointerId);
+  Object.assign(feeling, { finger: e.pointerId, level: levelAt(e), typing: false });
+};
+$("feel-pad").onpointermove = (e) => { if (feeling && feeling.finger === e.pointerId) feeling.level = levelAt(e); };
+$("feel-pad").onpointerup = $("feel-pad").onpointercancel = $("feel-pad").onlostpointercapture = (e) => { if (feeling && feeling.finger === e.pointerId) feeling.finger = null; };
+// With keys: the arrows move it, and it draws until space stops it.
+$("feeler").onkeydown = (e) => {
+  if (!feeling || e.target !== $("feel-pad") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const way = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+  if (way) { e.preventDefault(); if (!feeling.typing) { const at = clock.now() + offset; feeling.level = feeling.guess ? feeling.guess.at(at) : 0.5; } feeling.typing = true; feeling.keys = way; }
+  if (e.key === " ") { e.preventDefault(); feeling.typing = false; feeling.keys = 0; }
+};
+addEventListener("keyup", (e) => { if (feeling && (e.key === "ArrowUp" || e.key === "ArrowDown")) feeling.keys = 0; });
 
 /* ---------- Spelling words the way they're sung ---------- */
 
@@ -703,7 +862,7 @@ $("speller").onclose = () => {
 /* ---------- Timing a song by tapping along ---------- */
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
-const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); };
+const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); };
 
 function startTaps() {
   if (!canTap(song)) return;
@@ -852,6 +1011,13 @@ picker.onchange = () => {
   applyMood(song);
   picker.blur();
 };
+// How a song feels is about the song, so it isn't remembered for the whole artist.
+vibePicker.onchange = () => {
+  if (!song) return;
+  store.set(`vibe.${song.key}`, vibePicker.value || null);
+  applyMood(song);
+  vibePicker.blur();
+};
 // Off unless someone asks: it goes past what's safe for people with photosensitive epilepsy.
 const setFlash = (on) => { store.set("flash", on ? "1" : null); $("flash").setAttribute("aria-pressed", on); show.setBold(on); };
 $("flash").onclick = () => {
@@ -889,10 +1055,11 @@ if (location.protocol === "https:") navigator.serviceWorker?.register("sw.js").c
 const asking = () => document.querySelector("dialog[open]") !== null;
 
 addEventListener("keydown", (e) => {
-  if (asking() || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (asking() || e.target === picker || e.target === vibePicker || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "f" || e.key === "F") $("full").click();
   if (e.key === "r" || e.key === "R") remix();
   if (e.key === "b" || e.key === "B") startBeat();
+  if (e.key === "e" || e.key === "E") startFeel();
   if (e.key === "[") $("later").click();
   if (e.key === "]") $("earlier").click();
 });

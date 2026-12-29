@@ -38,6 +38,12 @@ The app itself is stored on the phone. It still needs the internet to ask Spotif
 
 Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, Country, Retro and Hyperpop. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another from the menu and it's remembered for that artist.
 
+### Vibes
+
+Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Tender, Heartbroken, Dark, Fierce, Party, Sunny or Dreamy. `vibe.js` reads it from the words that are sung and, when [ReccoBeats](https://reccobeats.com) knows the recording, from how energetic, cheerful, danceable and acoustic it is. Strong lyrics outrank the measurements, and if nothing stands out there's no vibe at all.
+
+A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour. If it misreads a song, pick another vibe from the menu, or **Genre only** for none; that's remembered for the song. Songs with their own film have no vibe.
+
 Colours follow the cover's own shades at their own brightness. A black and white cover stays black and white, plus one accent: the faint tint or small patch of colour it has, or else the genre's `spot`.
 
 How hard words shake the screen follows the song's pace as well as its genre: a slow song barely moves, and Dreamy and Quiet never shake.
@@ -64,11 +70,15 @@ When several people have timed the same recording, their versions are compared, 
 
 Spotify's idea of where you are is off by a slightly different amount every play. Eight taps on a beat you saved before show by how much, and move the lyrics to match until you pause or skip. That lines things up with the play you first tapped on, so get the lyrics in sync before you tap. The beat is kept in that browser, per song. The sums are in `beat.js`. Songs with their own film keep their own cuts.
 
+Many songs released before 2022 need no tapping. The app looks the recording up on MusicBrainz by its ISRC, then asks [AcousticBrainz](https://acousticbrainz.org) for its list of beats. That project stopped collecting in 2022, and it can take most of a minute to answer the first time. A list is only used if it was measured on a copy within 0.2 seconds of Spotify's length, because other copies can start half a beat off. **Tap beat** still works on those songs: one round corrects the whole list, and you can turn the looked-up beat off.
+
 ### How a song goes
 
 The app never hears the music, so `shape.js` works out how a song goes from its timed lyrics: which lines come back, how fast they're sung, how long notes are held, and where the singing stops. That gives an energy from 0 to 1 for every moment. Quiet parts get gentler scenes with the lights down, choruses get the big ones, a bridge gets scenes (and, if there are enough, colours) of its own, and the picture winds up before a chorus and opens on its first word. It's a guess: a quiet last chorus will still look like a big one.
 
 [ReccoBeats](https://reccobeats.com) fills in what lyrics can't say. The app sends it the Spotify ID of the song (and of the next one in your queue), and gets back how energetic the recording is as a whole and its tempo. The first makes a slow song over a wall of guitars look as loud as it is. The second lets one round of **Tap beat** reach much further. Songs it doesn't know go by their lyrics alone. Answers are kept in your browser.
+
+**Draw energy** (`E`) replaces the guess. Slide a finger or the mouse up and down while the song plays: high for huge, low for quiet. Whatever you don't draw keeps the guess. It's kept in that browser, per song.
 
 Words held for a long note are spelled the way they're sung: "run" turns into "ruuuuun", and the extra letters arrive while the note lasts. At most one word in a short line stretches, or two in a long one. Lines that only have a start time are left alone, because how long each word is held is a guess, and so are scripts other than Latin. **Spelling** lists the song's words, so you can make one longer or shorter or spell it the way you hear it ("gonna"), and switch the automatic part off. Your spellings are kept in that browser, per song, and apply everywhere the line comes back. The rules are in `trail.js`; a scene gets the spelling from `says(word)` and each letter's arrival from `lag(word, letter)`.
 

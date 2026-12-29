@@ -117,23 +117,112 @@
     return { ...known, measured: !!period, period: known.period / z, mid: known.mid * z, doubt: [c, k / z, kk / z ** 2] };
   }
 
+  /* ---------- Beats somebody else has already found ---------- */
+  // These are { period, at, times, ok }: `times` is when each beat falls, and `ok` the stretches [from, to] that can be trusted.
+
+  /** From a list of beats a computer heard, and the song's tempo if it's known; null if it isn't worth having. */
+  function heard(beats, bpm = 0) {
+    if (!Array.isArray(beats) || beats.length < 40 || !beats.every((t, i) => Number.isFinite(t) && (!i || t > beats[i - 1]))) return null;
+    const gaps = beats.slice(1).map((t, i) => t - beats[i]), usual = middle(gaps);
+    if (usual < 0.25 || usual > 1.7) return null;
+    if (bpm > 0 && ![0.5, 1, 2].some((x) => Math.abs(usual / ((60 / bpm) * x) - 1) < 0.03)) return null;
+    // A drummer speeds up a little. A computer that has lost the beat jumps.
+    const calm = gaps.map((g, i) => Math.abs(g / middle(gaps.slice(Math.max(0, i - 4), i + 5)) - 1) < 0.12 && Math.abs(g / usual - 1) < 0.2);
+    const times = [...beats], ok = [];
+    let held = 0;
+    for (let i = 0; i < calm.length; i++) {
+      if (!calm[i]) continue;
+      let j = i;
+      while (j + 1 < calm.length && calm[j + 1]) j++;
+      if (j - i >= 15) {
+        // It hears in steps of a hundredth or two, so each beat is set by the few around it.
+        for (let k = i; k <= j + 1; k++) {
+          const near = [];
+          for (let q = Math.max(i, k - 4); q <= Math.min(j + 1, k + 4); q++) near.push([q, beats[q]]);
+          const l = line(near);
+          times[k] = l.at + k * l.period;
+        }
+        ok.push([times[i], times[j + 1]]);
+        held += j - i + 1;
+      }
+      i = j;
+    }
+    return held > gaps.length * 0.6 ? { period: middle(times.slice(1).map((t, i) => t - times[i])), at: times[0], times, ok } : null;
+  }
+
+  /** The same beats, moved to where somebody tapped them, and as often; null if the taps are for something else. */
+  function moved(b, tapped, rounds) {
+    const step = [0.5, 1, 2].find((x) => Math.abs((tapped.period / b.period) / x - 1) < 0.04);
+    if (!step) return null;
+    let { times } = b;
+    if (step === 0.5) times = times.flatMap((t, i) => (i + 1 < times.length ? [t, (t + times[i + 1]) / 2] : [t]));
+    const taps = rounds.flatMap((r) => warmed(r.taps).map((t) => t - (tapped.ahead[r.run] || 0)));
+    // Every other beat, when they tapped half as often: whichever half is nearer.
+    const ways = step === 2 ? [0, 1].map((odd) => times.filter((_, i) => i % 2 === odd)) : [times];
+    const tries = ways.map((ts) => {
+      const way = { ...b, period: tapped.period, times: ts, at: ts[0] }, off = taps.filter((t) => sure(way, t)).map((t) => late(way, t));
+      if (off.length < ENOUGH) return null;
+      // Averaged round the clock, since half a beat late is also half a beat early.
+      let x = 0, y = 0;
+      for (const o of off) { x += Math.cos((o / way.period) * 2 * Math.PI); y += Math.sin((o / way.period) * 2 * Math.PI); }
+      return { way, by: (Math.atan2(y, x) / (2 * Math.PI)) * way.period, tight: Math.hypot(x, y) / off.length };
+    }).filter((w) => w && w.tight > 0.75).sort((a, b) => Math.abs(a.by) - Math.abs(b.by));
+    if (!tries.length) return null;
+    const { way, by } = tries[0];
+    return { ...way, at: way.at + by, times: way.times.map((t) => t + by), ok: way.ok.map((s) => s.map((t) => t + by)) };
+  }
+
+  /** What all the taps come to, with the help of a heard beat if there is one. `alone`: only the last round fits it. */
+  function join(rounds, bpm, b) {
+    const all = solve(rounds, bpm);
+    if (!b) return all;
+    // A band that drifts can seem to change tempo between rounds, but the heard beat drifts with it.
+    const last = rounds.slice(-1), alone = !!all.why, lead = alone ? solve(last, bpm) : all, m = lead.why ? null : moved(b, lead, alone ? last : rounds);
+    return m ? { ...lead, ...m, alone } : all;
+  }
+
+  /** How many beats into the song `t` is, with a fraction. */
+  function countAt(b, t) {
+    if (!b.times) return (t - b.at) / b.period;
+    const { times } = b, n = times.length;
+    if (t <= times[0]) return (t - times[0]) / b.period;
+    if (t >= times[n - 1]) return n - 1 + (t - times[n - 1]) / b.period;
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (times[m] <= t) lo = m; else hi = m; }
+    return lo + (t - times[lo]) / (times[hi] - times[lo]);
+  }
+  /** When beat `n` falls; the other way round. */
+  function when(b, n) {
+    if (!b.times) return b.at + n * b.period;
+    const last = b.times.length - 1, i = clamp(Math.floor(n), 0, last - 1);
+    if (n <= 0) return b.times[0] + n * b.period;
+    if (n >= last) return b.times[last] + (n - last) * b.period;
+    return b.times[i] + (n - i) * (b.times[i + 1] - b.times[i]);
+  }
+  /** Whether the beat can be trusted at `t`. */
+  function sure(b, t) {
+    if (b.ok) return b.ok.some(([from, to]) => t >= from - 0.01 && t <= to + 0.01);
+    const [from, to] = reach(b);
+    return t >= from && t <= to;
+  }
+
   /** The stretch of song, as [from, to], where the beat is sure enough to land things on. */
   function reach(b) {
+    if (b.ok) return [b.ok[0][0], b.ok[b.ok.length - 1][1]];
     const [c, k, kk] = b.doubt, room = (SURE * b.period) ** 2, root = Math.sqrt(Math.max(0, k * k - kk * (c - room)));
     return [(-k - root) / kk, (-k + root) / kk].map((x) => b.at + (b.mid + x) * b.period);
   }
 
   /** How late `t` is for the beat nearest to it; negative is early. `parts` counts half beats (2) and so on. */
   function late(b, t, parts = 1) {
-    const p = b.period / parts, u = (t - b.at) / p;
-    return (u - Math.round(u)) * p;
+    return t - when(b, Math.round(countAt(b, t) * parts) / parts);
   }
 
   // Words that were all but on the beat land exactly on it. The rest are the singer's business.
   function tighten(lines, b) {
-    const [from, to] = reach(b), near = Math.min(0.06, b.period * 0.11);
+    const near = Math.min(0.06, b.period * 0.11);
     return lines.map((l, i) => {
-      if (l.start < from || l.end > to) return l;
+      if (!sure(b, l.start) || !sure(b, l.end)) return l;
       let before = i ? lines[i - 1].start : -1, moved = false;
       const words = l.words.map((w) => {
         const by = late(b, w.start, 2), start = w.start - by;
@@ -157,7 +246,7 @@
     } catch { return null; }
   }
 
-  const api = { ENOUGH, solve, reach, late, warmed, tighten, pack, unpack };
+  const api = { ENOUGH, solve, heard, join, count: countAt, when, sure, reach, late, warmed, tighten, pack, unpack };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Beat = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
