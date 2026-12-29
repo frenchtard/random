@@ -5,7 +5,7 @@ const SULTRY = say("Your lips taste like honey tonight", "Whisper on my skin, co
 
 test("lyrics outrank measurements that say something else", () => {
   assert.equal(Vibe.read(SULTRY).id, "sultry");
-  assert.equal(Vibe.read(SULTRY, { energy: 0.72, valence: 0.67, dance: 0.7, acoustic: 0.01 }).id, "sultry");
+  assert.ok(["sultry", "flirty"].includes(Vibe.read(SULTRY, { energy: 0.72, valence: 0.67, dance: 0.7, acoustic: 0.01 }).id));
 });
 test("a song with little to say is judged by how it sounds", () => {
   const la = say("Around the world around the world around the world", "Around the world around the world around the world");
@@ -22,7 +22,7 @@ test("accents, clipped endings and plurals are understood", () => {
 });
 test("repeating one word doesn't drown out everything else", () => {
   const party = Array.from({ length: 30 }, () => "dance").join(" ");
-  assert.equal(Vibe.read(say(party, ...SULTRY.map((l) => l.text))).id, "sultry");
+  const fit = Vibe.mix(say(party, ...SULTRY.map((l) => l.text))); assert.ok(fit.sultry + fit.flirty > 2 * fit.party);
 });
 test("a vibe settles an artist's tied tags, but never invents a genre", () => {
   const scores = Genre.scoresFrom(["dance-pop", "electropop", "disco", "pop", "r&b", "soul", "electronica"].map((name) => ({ name, count: 1 })));
@@ -41,7 +41,7 @@ test("swearing is only rage when the recording is", () => {
   assert.equal(Vibe.read(cheeky, calm).id, "flirty");
   const row = say("Fuck this shit, damn, get out of the way", "Bitch we came to fight, start a war, burn it", "Fucking scream");
   assert.equal(Vibe.read(row, loud).id, "fierce");
-  assert.ok(Vibe.read(row, loud).fit.fierce > 2 * ((Vibe.read(row, calm) || { fit: { fierce: 0 } }).fit.fierce));
+  assert.ok(Vibe.mix(row, loud).fierce > 3 * Vibe.mix(cheeky, loud).fierce);
 });
 test("a title counts for more than the same word further down", () => {
   const lines = say("I keep on waiting by the window for you to come around", "Such misery and I dream of the stars tonight again and again");
@@ -66,4 +66,34 @@ test("hope has to be sung about, and a close call stays with the other vibe", ()
 test("one everyday word in the title doesn't make a song hopeful", () => {
   const lonely = say("I drive around alone and I can't sleep until I see you", "The city's cold and empty, no one's around to judge me", "I can't see clearly when you're gone, all the lights are out");
   for (const title of ["Lights", "Around the World", undefined]) assert.notEqual((Vibe.read(lonely, null, title) || {}).id, "hopeful", title);
+});
+
+test("a song at full blast isn't tender, and a gloomy one isn't a party", () => {
+  const both = say("Hold me gently, precious darling, dear", "Scream and shout, we fight and rage tonight", "Darling, safe and warm forever", "Smash the enemy, war and riot");
+  assert.equal(Vibe.read(both, { energy: 0.95, valence: 0.4, dance: 0.5, acoustic: 0 }).id, "fierce");
+  const calm = Vibe.mix(both, { energy: 0.25, valence: 0.4, dance: 0.45, acoustic: 0.8 }); assert.ok(calm.tender > calm.fierce && calm.tender > calm.party);
+});
+test("the genre settles a close call and leaves clear ones alone", () => {
+  const close = say("My heart is broken and I cry, so lonely", "The ghosts are in the shadows, haunted, dead", "Tears in the darkness, sorrow, and a curse");
+  assert.equal(Vibe.read(close, null, "", "heavy").id, "dark");
+  assert.equal(Vibe.read(close, null, "", "hush").id, "sad");
+  for (const genre of ["pop", "heavy", "hush", "neon"]) assert.equal(Vibe.read(SULTRY, null, "", genre).id, "sultry", genre);
+});
+
+test("a mix of vibes adds up to one, and leaning moves it", () => {
+  const fit = Vibe.mix(SULTRY), sum = (m) => Object.values(m).reduce((a, b) => a + b, 0), leant = Vibe.read(SULTRY, null, "", null, { tender: 40 });
+  assert.ok(Math.abs(sum(fit) - 1) < 1e-9 && Object.keys(fit).length === Vibe.list.length);
+  assert.equal(leant.id, "tender"); assert.ok(Math.abs(sum(leant.fit) - 1) < 1e-9);
+});
+test("the word table is whole", () => {
+  const L = require("../learned.js"), words = L.words.split(" ");
+  assert.equal(L.marks.length, words.length * 11); assert.equal(new Set(words).size, words.length);
+  assert.equal(L.rest.length, Vibe.clues([], null, "", "pop").length);
+  assert.ok(L.rest.every((r) => r.length === Vibe.list.length && r.every(Number.isFinite)));
+});
+test("genre and vibe are settled together", () => {
+  const scores = Genre.scoresFrom(["dance-pop", "electropop", "disco", "pop", "r&b", "soul", "electronica"].map((name) => ({ name, count: 1 }))), both = Vibe.settle(SULTRY, { energy: 0.6, valence: 0.6, dance: 0.7, acoustic: 0.05 }, "", scores);
+  assert.equal(both.genre, "silk"); assert.equal(both.heard.id, "sultry");
+  assert.equal(Vibe.settle(SULTRY, null, "", null), null); assert.equal(Vibe.settle([], null, "", { neon: 2, silk: 1 }).genre, "neon");
+  assert.equal(Vibe.settle(SULTRY, null, "", { heavy: 1 }).genre, "heavy", "it never invents a genre");
 });

@@ -23,13 +23,14 @@ const LEAD = 0.04; // a word reads as "on time" when it has already landed, not 
 const show = Show.create($("stage"));
 const nothing = { key: "idle", title: "Play something on Spotify", artists: [], lines: [], duration: 600 };
 let staged = null, stagedCover = null;
+let taste = Mind.open(store.get("taste")); // what you seem to like, kept in this browser and nowhere else
 
 function stageSong(s, img) {
   staged = s;
   if (img !== undefined) stagedCover = img;
   if (clipping) return; // the stage is taken; whatever is playing by then goes up when the clip is done
   const beat = s.demo ? null : beatOf(s);
-  const { ground, hero } = show.load({ ...s, beat, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
+  const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
   if (s === song) markSnap();
@@ -116,20 +117,20 @@ async function shopGenre(s) {
 /* ---------- What the recording is like, from ReccoBeats ---------- */
 
 const facting = new Map(); // songs being looked up right now
-// -> { tempo, energy, valence, dance, acoustic, isrc }, all but the last measured from the recording, or null if it isn't known there.
+// -> { tempo, energy, valence, dance, acoustic, loud, speech, played, mode, isrc }, all but the last measured from the recording, or null if it isn't known there.
 async function factsFor(s) {
   const id = (/^spotify:track:(\w+)$/.exec(s.key) || [])[1];
   if (!id) return null;
   let known = null;
   try { known = JSON.parse(store.get(`facts.${id}`)); } catch {}
-  if (known && "valence" in known) return known;
+  if (known && "loud" in known) return known; // older ones lack some of it
   if (!facting.has(id)) facting.set(id, (async () => {
     // It can take ten seconds to answer.
     const res = await fetch(`https://api.reccobeats.com/v1/audio-features?ids=${id}`, { signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error(`ReccoBeats ${res.status}`);
     const f = ((await res.json()).content || []).find((x) => String(x.href).endsWith(id));
-    if (!f || !(f.tempo > 30 && f.tempo < 300) || !(f.energy >= 0 && f.energy <= 1)) return null;
-    const facts = { tempo: f.tempo, energy: f.energy, valence: f.valence ?? null, dance: f.danceability ?? null, acoustic: f.acousticness ?? null, isrc: /^\w{12}$/.test(f.isrc) ? f.isrc : "" };
+    if (!f || !(f.tempo > 30 && f.tempo < 300) || !(f.energy >= 0 && f.energy <= 1)) return known;
+    const facts = { tempo: f.tempo, energy: f.energy, valence: f.valence ?? null, dance: f.danceability ?? null, acoustic: f.acousticness ?? null, loud: f.loudness ?? null, speech: f.speechiness ?? null, played: f.instrumentalness ?? null, mode: f.mode ?? null, isrc: /^\w{12}$/.test(f.isrc) ? f.isrc : "" };
     store.set(`facts.${id}`, JSON.stringify(facts));
     return facts;
   })().catch(() => { facting.delete(id); return known; }));
@@ -179,6 +180,7 @@ async function matchFacts(s) {
   const facts = await factsFor(s);
   if (!facts) return;
   s.facts = facts;
+  s.year = Mind.yearOf(s.released, facts.isrc);
   if (song === s && !applyMood(s) && staged === s) stageSong(s);
 }
 
@@ -206,9 +208,16 @@ const choiceKey = (s) => (Show.tailored(L.cleanTitle(s.title), s.artists) ? `moo
 function applyMood(s) {
   const chosen = store.get(choiceKey(s)) || "", feel = store.get(`vibe.${s.key}`) || "";
   const own = Show.tailored(L.cleanTitle(s.title), s.artists), tailored = chosen ? Show.isTailored(chosen) : !!own;
-  const heard = s.demo || tailored ? null : Vibe.read(s.lines, s.facts, L.cleanTitle(s.title)), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
+  const lean = Mind.leanFor(taste, s.artistKey), called = L.cleanTitle(s.title), plain = s.demo || tailored;
+  // Genre and vibe are worked out together, unless you've settled one of them.
+  const both = plain || chosen ? null : Vibe.settle(s.lines, s.facts, called, s.scores, lean), known = [s.lines, s.facts, called, chosen || (both && both.genre)];
+  const heard = plain ? null : both ? both.heard : Vibe.read(...known, lean), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
+  // Few songs are all one thing, so the whole mix counts, not only the winner. Your word counts for most of it.
+  s.guess = heard && heard.id;
+  s.fit = s.demo || tailored || feel === "none" ? null : heard ? heard.fit : Vibe.mix(...known);
+  if (feel && feel !== "none") s.fit = Object.fromEntries(Vibe.list.map(({ id }) => [id, 0.25 * ((s.fit || {})[id] || 0) + (id === feel ? 0.75 : 0)]));
   // An artist's tags can pull several ways. How this song feels decides between them.
-  s.matched = Genre.pick(s.scores, vibe ? (m) => Vibe.pull(vibe, m) : undefined);
+  s.matched = both && !feel ? both.genre : Genre.pick(s.scores, vibe ? (m) => Vibe.pull(vibe, m) : undefined);
   const mood = chosen || (own && own.id) || s.matched || "pop";
   picker.options[0].textContent = own ? "Made for this song" : s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
   picker.value = chosen;
@@ -222,11 +231,55 @@ function applyMood(s) {
   return true;
 }
 
+/* ---------- What you like ---------- */
+
+/** Remember how you took to what was on: each from -1, can't stand it, to 1. `w` comes from show.wearing. */
+function judge(w, { look = 0, cast = 0, scene = 0 }) {
+  if (!w || !w.free) return;
+  if (look) Mind.learn(taste, `look:${w.look || "own"}`, w.at, look);
+  if (cast) Mind.learn(taste, `cast:${w.cast}`, w.at, cast);
+  if (scene) for (const id of [].concat(w.scene || [])) Mind.learn(taste, `scene:${id}`, w.at, scene);
+  keepTaste();
+}
+function keepTaste() { store.set("taste", taste.times ? JSON.stringify(taste) : null); $("forget").hidden = !taste.times; }
+
+/** The song that was on is over. Sitting through most of it says you didn't mind how it looked, and picking that look out says a lot more. */
+function farewell(s, at) {
+  if (!s || s.demo || staged !== s || clipping) return;
+  const on = Math.min(at, (performance.now() - s.since) / 1000);
+  if (on > 0.55 * s.duration) judge(show.wearing, s.tried ? { look: 0.7, cast: 0.5 } : { look: 0.12, cast: 0.08 });
+}
+/** Once a song has settled in, it keeps its look for good, whatever is learned later. */
+function settle(s) {
+  if (!s || s.demo || s.kept !== undefined || staged !== s || !s.mood || !(s.lines && s.lines.length) || performance.now() - s.since < 25000) return;
+  const w = show.wearing;
+  if (!w.free) return;
+  s.kept = w.look;
+  store.set(`wear.${s.key}`, w.look || "own");
+}
+/** A different genre or vibe calls for a different look. */
+function undress(s) { s.kept = s.tried = undefined; store.set(`wear.${s.key}`, null); }
+
 function remix() {
   const s = song || nothing;
+  const w = staged === s ? show.wearing : null;
   s.look = (s.look || 0) + 1;
+  if (w && w.free) {
+    // On to the look that suits it best out of those you haven't just turned down. After the last, round again.
+    const tried = (s.tried || new Set()).add(w.look), left = w.choices.filter((id) => !tried.has(id));
+    s.tried = left.length ? tried : new Set([w.look]);
+    s.kept = left.length ? left[0] : w.choices.find((id) => id !== w.look) ?? null;
+    if (!s.demo && song) {
+      judge(w, { look: w.choices.length > 1 ? -0.6 : 0, cast: -0.35, scene: -0.25 });
+      store.set(`wear.${s.key}`, s.kept || "own");
+    }
+  }
   if (song && !song.demo) store.set(`look.${s.key}`, s.look);
   stageSong(s);
+  // Saying what it's called makes it easier to say which one you can't stand.
+  if (!show.look || !song || song.demo) return;
+  const note = `Look: ${show.look}`;
+  say(note); setTimeout(() => { if ($("status").textContent === note) say(""); }, 2500);
 }
 
 function loadCover(s) {
@@ -396,10 +449,11 @@ function songFrom(item) {
   const artists = (item.artists || []).map((a) => a.name).filter(Boolean);
   const duration = item.duration_ms / 1000;
   const key = item.uri || `${item.name}/${artists}/${duration}`;
-  const images = (item.album && item.album.images) || [];
+  const images = (item.album && item.album.images) || [], worn = store.get(`wear.${key}`);
   return {
     key, title: item.name, artists, album: (item.album && item.album.name) || "", duration,
-    look: Number(store.get(`look.${key}`)) || 0,
+    look: Number(store.get(`look.${key}`)) || 0, kept: worn === "own" ? null : worn || undefined, since: performance.now(),
+    released: item.album && item.album.release_date, year: Mind.yearOf(item.album && item.album.release_date),
     artist: artists[0] ? { id: item.artists[0].id, name: artists[0] } : null,
     artistKey: (item.artists && item.artists[0] && item.artists[0].id) || artists[0] || "nobody",
     url: item.external_urls && item.external_urls.spotify,
@@ -442,9 +496,9 @@ function hear(state, sent, got) {
     return;
   }
   const s = songFrom(item), fresh = !song || song.key !== s.key;
-  if (fresh && song && !song.demo) previous = describeTiming(song);
+  if (fresh && song && !song.demo) { previous = describeTiming(song); farewell(song, clock.now()); }
   clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, s.duration, fresh);
-  if (!fresh) return;
+  if (!fresh) return settle(song);
   setSong(s);
   fetchLyrics(song);
   matchMood(song);
@@ -890,6 +944,8 @@ async function makeClip() {
     c.file = new File([blob], `${name}.mp4`, { type: "video/mp4" });
     c.url = URL.createObjectURL(c.file);
     Object.assign($("clip-file"), { href: c.url, download: c.file.name });
+    // Nobody saves a clip of something they can't stand.
+    if (!c.praised) { c.praised = true; judge({ ...show.wearing, scene: [...new Set(show.shots.filter((x) => x.words.length && x.from >= c.from - 0.1 && x.from < c.to).map((x) => x.scene))] }, { look: 0.8, cast: 0.6, scene: 0.4 }); }
   }
   show.film({ ...film, dpr: Math.min(2, devicePixelRatio || 1) });
   c.began = performance.now();
@@ -1160,9 +1216,18 @@ $("disconnect").onclick = () => disconnect();
 $("earlier").onclick = () => setOffset(offset + 0.1);
 $("later").onclick = () => setOffset(offset - 0.1);
 $("remix").onclick = remix;
+$("forget").onclick = () => {
+  if (!confirm("Forget what you like? Songs you've already heard keep their looks.")) return;
+  taste = Mind.open(null);
+  keepTaste();
+  if (song) { applyMood(song); stageSong(song); }
+  say("Forgotten. It's back to guessing.");
+};
+$("forget").hidden = !taste.times;
 picker.onchange = () => {
   if (!song) return;
   store.set(choiceKey(song), picker.value || null);
+  undress(song);
   applyMood(song);
   picker.blur();
 };
@@ -1170,6 +1235,8 @@ picker.onchange = () => {
 vibePicker.onchange = () => {
   if (!song) return;
   store.set(`vibe.${song.key}`, vibePicker.value || null);
+  undress(song);
+  if (vibePicker.value && vibePicker.value !== "none") { Mind.correct(taste, song.artistKey, song.guess, vibePicker.value); keepTaste(); }
   applyMood(song);
   vibePicker.blur();
 };

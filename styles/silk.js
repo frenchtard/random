@@ -80,7 +80,7 @@ Show.style((kit) => {
     id: "silk", name: "R&B", spot: [20, 0.9],
     casts: [{ loud: ["playfair", "abril"], voice: "yellowtail", odd: "bodoni" }, { loud: ["bodoni", "yellowtail"], voice: "playfair", odd: "abril" }, { loud: ["abril", "italiana"], voice: "yellowtail", odd: "playfair" }],
     hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 0.7, wipes: ["cut"], backdrop: satin,
-    only: { satinWords: 3, lacquer: 2.4, signs: 1.5, ink: 1.4, shadows: 1.3, chrome: 1.1, swarm: 1.2, melt: 0.9 }, titles: ["satinWords", "lacquer"], rest: "sheen",
+    only: { satinWords: 3, lacquer: 2.4, signs: 1.5, ink: 1.4, shadows: 1.3, chrome: 1.1, swarm: 1.2, melt: 0.9, strings: 1.6, contours: 1.4, fogged: 1.6 }, titles: ["satinWords", "lacquer"], rest: "sheen",
     // Nobody singing: the title, barely there, catching the light.
     scenes: { satinWords, lacquer, sheen: (env, _, { shot }) => { const { W, H, way } = env, words = window.Lyrics.splitWords(shot.motif || shot.label || " ").slice(0, 6).map((w) => ({ ...w, start: 0, end: 0.1 })), type = setType(words, env.cast.voice, false), f = fit(type, W * 0.7, H * 0.3, 1.02); return (g, t, age) => { solid(g); g.translate(W / 2, H / 2); g.fillStyle = sweep(g, f.cut, 1, way.hero, way.hero, 0.16 * clamp(age)); draw(g, f.cut, f.w, f.h, 1e9); const p = (age % 5) / 3.4; if (p < 1) { const e = lerp(-0.2, 1.2, p), s = g.createLinearGradient(-f.cut.l, 0, f.cut.w, 0); s.addColorStop(0, thin(way.hero, 0)); s.addColorStop(clamp(e - 0.2), thin(way.hero, 0)); s.addColorStop(clamp(e), thin(way.hero, 0.85)); s.addColorStop(clamp(e + 0.12), thin(way.hero, 0)); s.addColorStop(1, thin(way.hero, 0)); g.fillStyle = s; draw(g, f.cut, f.w, f.h, 1e9, "slam", { held: t }); } }; } },
   };
