@@ -44,7 +44,7 @@ test("the scenes in scenes/ load, have odds and don't clash with the ones in sho
     assert.deepEqual(Object.keys(more.odds).sort(), Object.keys(more.scenes).sort());
     more.busy.forEach((k) => assert.ok(more.scenes[k], k)); } };
   for (const f of fs.readdirSync(path.join(root, "scenes"))) { new Function("Show", "document", read(`scenes/${f}`))(Show, {}); assert.ok(read("index.html").includes(`scenes/${f}`), f); }
-  assert.equal(seen.size, 20);
+  assert.equal(seen.size, 28);
   assert.equal((show.match(/^\s+only: \{[^}]*signs/gm) || []).length, 1);
 });
 

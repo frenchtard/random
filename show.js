@@ -235,7 +235,7 @@
     haze: {
       name: "Dreamy", spot: [265, 0.8], casts: [{ loud: ["garamond", "playfair"], voice: "italiana", odd: "jost" }, { loud: ["italiana", "bodoni"], voice: "garamond", odd: "jost" }, { loud: ["playfair", "jost"], voice: "garamond", odd: "italiana" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
-      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6, ink: 2.4, shadows: 0.8, swarm: 2.6 }, titles: ["beam", "prism", "deep"], rest: "lull",
+      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6, ink: 2.4, shadows: 0.8, swarm: 2, fogged: 2, strings: 2.4, contours: 2.4, sunpatch: 1, vellum: 0.8 }, titles: ["beam", "prism", "deep"], rest: "lull",
     },
     heavy: {
       name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
@@ -260,7 +260,7 @@
     hush: {
       name: "Quiet", spot: [70, 0.35], rest: "lull", casts: [{ loud: ["garamond", "beanie"], voice: "garamond", odd: "beanie" }, { loud: ["elite", "beanie"], voice: "elite", odd: "garamond" }, { loud: ["italiana", "garamond"], voice: "beanie", odd: "italiana" }],
       backdrop: "pane", hits: ["drift"], knock: 0, shout: 0, gusto: 0.6, ways: [0, 0, 2], single: true, soft: 0.6, wipes: ["cut"],
-      only: { page: 4, murmur: 1.2, stitched: 1.4 }, titles: ["page"],
+      only: { page: 1.6, murmur: 0.8, stitched: 1, ink: 0.7, fogged: 1.4, vellum: 1.8, emboss: 1.8, mobile: 1.6, sunpatch: 1.8, typed: 1.8, strings: 0.7 }, titles: ["page", "emboss", "sunpatch"], needs: ["elite"],
     },
   };
 
@@ -1657,10 +1657,12 @@
   const fold = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
-  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1 };
+  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.4, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8 };
 
+  const factsOf = ({ words, text, start, end }) => ({ n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), letters: text.length, latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
   function suits(line, mood, tall) {
+    if (mood.only) return { odds: Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])), must: [] };
     const { words } = line;
     const n = words.length, len = Math.max(0.2, line.end - line.start);
     const held = Math.max(...words.map((w) => w.end - w.start));
@@ -1681,7 +1683,7 @@
       cutout: n <= 6 && letters < 34 ? 2 : 0,
       solo: n <= 9 && words.some((w) => w.act) ? 9 : 0,
     };
-    const facts = { n, len, held, letters, latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(line.text) };
+    const facts = factsOf(line);
     for (const k in SHARED) odds[k] = SHARED[k](facts);
     for (const k in mood.odds) odds[k] *= mood.odds[k];
     if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
@@ -1693,11 +1695,11 @@
 
   function chooseScene(line, roll, recent, mood, tall, used, cast) {
     if (mood.choose) { const n = line.words.length, len = Math.max(0.2, line.end - line.start); return mood.choose({ ...line, n, len, held: Math.max(...line.words.map((w) => w.end - w.start)), letters: line.text.length }, roll, recent, tall); }
-    if (mood.only) {
+    if (mood.only && !cast) {
       const names = Object.keys(mood.only).filter((k) => mood.only[k] * (k === recent[0] ? 0.4 : 1) > roll() * 3);
       return names.length ? roll.pick(names) : Object.keys(mood.only)[0];
     }
-    if (RTL.test(line.text)) return roll.pick(line.words.length < 7 ? ["slam", "stack", "crowd"] : ["stack", "crowd"]);
+    if (RTL.test(line.text) && !mood.only) return roll.pick(line.words.length < 7 ? ["slam", "stack", "crowd"] : ["stack", "crowd"]);
     let { odds, must } = suits(line, mood, tall);
     if (cast) { const kept = window.Director.pick(odds, cast, line); for (const k of must) kept[k] = odds[k]; odds = kept; }
     // The first line of a chorus is the one everybody waited for.
@@ -1771,7 +1773,7 @@
     const recall = new Map();
     const recent = [], used = new Set();
     // A handful of scenes for the whole song, some of them kept for the chorus.
-    const directed = shape && !mood.only && !mood.choose, troupe = directed ? window.Director.cast(lines.filter((l) => l.words.length && !RTL.test(l.text)).map((l) => ({ chorus: l.chorus, bridge: l.bridge, odds: suits(l, mood, tall).odds })), dice(seed ^ 0x51ed)) : null;
+    const directed = shape && !mood.world && !mood.choose, troupe = directed ? window.Director.cast(lines.filter((l) => l.words.length && !RTL.test(l.text)).map((l) => ({ chorus: l.chorus, bridge: l.bridge, odds: suits(l, mood, tall).odds })), dice(seed ^ 0x51ed)) : null;
     lines.forEach((line, i) => {
       const prev = lines[i - 1];
       const free = prev ? prev.end : 0;
@@ -1812,7 +1814,7 @@
       const free = i && s.from - changed >= (mood.bold ? 0.6 : 1.4) && !calm;
       if (s.bridge && apart !== null && (free || way === null)) { if (way !== apart) changed = s.from; way = apart; }
       // The last chorus gets every colour there is.
-      else if (s.chorus && s.last && directed && free && way === special && others.length > 1) { way = others[at++ % others.length]; changed = s.from; }
+      else if (s.chorus && s.last && directed && !mood.only && free && way === special && others.length > 1) { way = others[at++ % others.length]; changed = s.from; }
       else if (s.chorus && pool !== mood.ways && (free || way === null)) { if (way !== special) changed = s.from; way = special; }
       else if (way === null || (free && (!mood.single || (way === special && pool !== mood.ways) || way === apart))) {
         at = (at + 1 + Math.floor(roll() * (pool.length - 1))) % pool.length;
@@ -1907,9 +1909,9 @@
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
       cast = mood.casts[seed % mood.casts.length];
-      arc = shape && !mood.only && !mood.choose ? window.Director.climb(shape.parts, song.duration) : null; letter = null;
+      arc = shape && !mood.world && !mood.choose ? window.Director.climb(shape.parts, song.duration) : null; letter = null;
       { const word = window.Lyrics.splitWords(song.title || "").map((w) => w.text.replace(/[^\p{L}\p{N}'’]/gu, "")).filter((w) => w.length > 2 && w.length < 12 && !window.Sense.isSmall(w)).sort((a, b) => b.length - a.length)[0];
-        thread = arc ? { kind: window.Director.thread(song.mood, word && !RTL.test(word), dice(seed ^ 0x7e3a)), word, side: seed % 2 ? 1 : -1 } : null; }
+        thread = arc && !mood.only ? { kind: window.Director.thread(song.mood, word && !RTL.test(word), dice(seed ^ 0x7e3a)), word, side: seed % 2 ? 1 : -1 } : null; }
       tall = H > W * 1.2;
       photos = new Map(); shades = new Map();
       // On a black and white cover the accent is kept to one colourway in four.
@@ -2269,7 +2271,7 @@
   const settle = (c) => { if (!window.OffscreenCanvas) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
   const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
 
-  const kit = { screen, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
+  const kit = { screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
 
   window.Show = {
     create: createShow,
