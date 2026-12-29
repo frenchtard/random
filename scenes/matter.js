@@ -4,13 +4,15 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
   const readable = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c.getContext("2d", { willReadFrequently: true }); };
   // Lettering made of parallel lines turns to noise in here.
   const whole = (f) => (f === "monoton" ? "any" : f);
+  // Metal needs strokes with some meat on them.
+  const FRAIL = new Set(["monoton", "rye", "sancreek", "smokum", "holtwood", "mania", "pirata", "fraktur", "beanie", "garamond", "italiana", "bodoni", "limelight", "elite", "vt", "gochi", "grace", "unica"]), sturdy = (f) => (FRAIL.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
 
   /* ---------- Ink ---------- */
   // Every word is dropped into still water, bleeds from its edges, and is carried off when the next one lands.
   function ink(env, words) {
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 7), 0.5), k = Math.sqrt(30000 / (W * H)), w = Math.round(W * k), h = Math.round(H * k), dark = light(way.ground) < 0.42;
-    const inks = [way.hero, way.a, way.b].map((c) => { for (let q = 0; (dark ? light(c) - light(way.ground) : light(way.ground) - light(c)) < 0.42 && q < 9; q++) c = blend(c, dark ? "#ffffff" : "#000000", 0.17); return c; });
+    const inks = [way.hero, way.a, way.b].map((c) => { for (let q = 0; (dark ? light(c) - light(way.ground) : light(way.ground) - light(c)) < 0.55 && q < 9; q++) c = blend(c, dark ? "#ffffff" : "#000000", 0.17); return c; });
     // Two still currents. Turning slowly from one into the other keeps the water moving.
     const flow = () => {
       const waves = Array.from({ length: 9 }, (_, i) => { const f = (1.6 + i * 1.15) / Math.min(w, h), a = roll() * TAU; return [Math.cos(a) * f * TAU, Math.sin(a) * f * TAU, roll() * TAU, 1 / (1 + i * 0.36)]; }), dx = new Float32Array(w * h), dy = new Float32Array(w * h);
@@ -45,7 +47,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
         const it = items[j], u = t - it.t, v = j < i ? t - items[j + 1].t + 0.12 : -1, gone = v > 0 ? clamp(v / 1.05) : 0; if (u < -0.12 || gone >= 1) continue;
         const pushed = v > 0 ? out(v / 1.25) : 0, wide = 3.5 + 6 * out(Math.max(0, u) / 2.2) + 26 * pushed, sink = 1.5 + 4 * out(Math.max(0, u) / 2.5) + 16 * pushed;
         bleed(it, t, wide, sink, 0.42 * clamp((u + 0.05) / 0.16) * (1 - gone) ** 1.3 * (1 + pushed), v > 0 ? lerp(215, 95, clamp(v / 0.35)) : 215); g.drawImage(cloud, 0, 0, W, H);
-        const solid = v > 0.12 ? clamp(1 - (v - 0.12) / 0.22) : 1; if (solid <= 0) continue;
+        const solid = v > 0.08 ? clamp(1 - (v - 0.08) / 0.15) : 1; if (solid <= 0) continue;
         const hit = 1 + 0.13 * Math.exp(-Math.max(0, u) / 0.09) * Math.cos(Math.max(0, u) * 22), bob = Math.sin(t * 1.5 + j) * m * 0.006, place = (c) => { c.translate(it.x, it.y + bob); c.scale(hit, hit); c.rotate(0.008 * Math.sin(t * 1.1 + j * 2)); };
         g.globalAlpha = solid;
         if (u < 0.14) {
@@ -130,12 +132,12 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
   }
   // Chrome that runs from one word into the next.
   function chrome(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 8), 0.4), k = Math.min(1, Math.sqrt(105000 / (W * H))), w = Math.round(W * k), h = Math.round(H * k), bed = blend(way.ground, "#08070d", light(way.ground) > 0.5 ? 0.12 : 0.35), draft = readable(w, h), sheet = draft.createImageData(w, h), px = new Uint32Array(sheet.data.buffer), F = new Float32Array(w * h), R = Math.min(w, h) * (tall ? 0.045 : 0.062);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 8), 0.4), k = Math.min(1, Math.sqrt(105000 / (W * H))), w = Math.round(W * k), h = Math.round(H * k), bed = light(way.ground) > 0.74 ? blend(blend(way.hero, way.a, 0.22), "#08070d", 0.6) : blend(way.ground, "#08070d", light(way.ground) > 0.5 ? 0.12 : 0.35), draft = readable(w, h), sheet = draft.createImageData(w, h), px = new Uint32Array(sheet.data.buffer), F = new Float32Array(w * h), R = Math.min(w, h) * (tall ? 0.045 : 0.062);
     // What it mirrors, from straight up to straight down: a bright sky, a hard horizon, and the light off the floor.
     const sky = [[0, blend(way.a, "#ffffff", 0.8)], [0.16, "#ffffff"], [0.3, blend(way.a, "#ffffff", 0.45)], [0.43, blend(way.a, "#1a1c26", 0.35)], [0.49, "#0d0d15"], [0.54, blend(way.b, "#0d0d15", 0.6)], [0.66, blend(way.b, "#ffffff", 0.3)], [0.78, "#ffffff"], [0.88, blend(way.hero, "#8a90a4", 0.6)], [1, blend(way.b, "#0d0d15", 0.5)]], LUT = new Uint32Array(512);
     for (let i = 0; i < 512; i++) { const p = i / 511; let j = 0; while (j < sky.length - 2 && p > sky[j + 1][0]) j++; const [r, g, b] = rgb(blend(sky[j][1], sky[j + 1][1], clamp((p - sky[j][0]) / (sky[j + 1][0] - sky[j][0])))); LUT[i] = (b << 16) | (g << 8) | r; }
     const measure = (paint) => { draft.setTransform(1, 0, 0, 1, 0, 0); draft.clearRect(0, 0, w, h); draft.fillStyle = "#000"; paint(draft); draft.setTransform(1, 0, 0, 1, 0, 0); const d = draft.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h); for (let o = 0; o < mask.length; o++) mask[o] = d[o * 4 + 3]; return depths(mask, w, h); };
-    const items = sets.map((b, i) => { const type = setType(b, whole(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.42 : 0.66), tall ? 3 : 2); return { t: type.start, get d() { const d = measure((z) => { z.setTransform(k, 0, 0, k, w / 2, h / 2); draw(z, f.cut, f.w, f.h, 1e9); }); Object.defineProperty(this, "d", { value: d }); return d; } }; });
+    const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.42 : 0.66), tall ? 3 : 2); return { t: type.start, get d() { const d = measure((z) => { z.setTransform(k, 0, 0, k, w / 2, h / 2); draw(z, f.cut, f.w, f.h, 1e9); }); Object.defineProperty(this, "d", { value: d }); return d; } }; });
     const puddle = measure((z) => { for (let i = 0; i < 6; i++) { z.beginPath(); z.ellipse(w * (0.2 + 0.12 * i), h * (0.5 + (roll() - 0.5) * 0.1), w * 0.05 * (0.5 + roll()), h * 0.035 * (0.6 + roll()), 0, 0, TAU); z.fill(); } });
     const wx = new Float32Array(w), wy = new Float32Array(h), fx = new Float32Array(w), fy = new Float32Array(h), p1 = roll() * TAU, MELT = 0.3;
     return (g, t, age) => {

@@ -45,7 +45,7 @@ Show.style((kit) => {
   return {
     id: "country", name: "Country", spot: [45, 0.8],
     casts: [{ loud: ["rye", "holtwood"], voice: "smokum", odd: "slab" }, { loud: ["holtwood", "sancreek"], voice: "smokum", odd: "rye" }, { loud: ["slab", "rye"], voice: "sancreek", odd: "smokum" }],
-    hits: ["stamp", "punch"], knock: 0.25, shout: 0.3, gusto: 0.5, grit: 2, ways: [0, 2, 0, 3], wipes: ["cut", "side"],
+    hits: ["stamp", "punch"], knock: 0.25, shout: 0.3, gusto: 0.5, backdrop: "boards", wear: "wood", drab: 0.62, ways: [0, 2, 0, 3], wipes: ["cut", "side"],
     odds: { crowd: 0.5, stack: 1.4, slam: 0.5, chase: 0.7, tunnel: 0, wheel: 1.2, march: 0.6, ribbon: 1, murmur: 0.8, cutout: 1, columns: 0.2, signs: 0.8, pile: 0.6, dominoes: 0.6, elastic: 0.5, magnets: 0.3, flaps: 0.3, lift: 0 }, own: { playbill: 12, sundown: 9 }, titles: ["playbill", "sundown"],
     scenes: { playbill, sundown },
   };

@@ -18,6 +18,7 @@ const CORE = [
   "beat.js",
   "shape.js",
   "show.js",
+  "grounds.js",
   "airs.js",
   "vibe.js",
   "scenes/forces.js",

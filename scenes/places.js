@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are somewhere: a street at night, a departure hall, a lift.
 "use strict";
-Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn, says, lag }) => {
+Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn, says, lag }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   /** Which item is on now, given when each starts. */
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
@@ -9,7 +9,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
   // Drifting down a wet street. Every word is a neon sign that stutters on as you reach it.
   function signs(env, words) {
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), night = blend(way.ground, "#05060d", light(way.ground) > 0.4 ? 0.9 : 0.72), sets = gather(words, bites(words, 8), 0.5), gap = m * 1.5, F = m * 1.15;
-    const gases = [way.a, way.b, blend(way.hero, way.a, 0.5)].map((c) => (light(c) < 0.42 ? blend(c, "#ffffff", 0.38) : c));
+    const spare = env.mood.spot[0], gases = [vivid(way.a, spare, 0.7, 0.2), vivid(way.b, spare + 40, 0.76, 0.16), vivid(blend(way.hero, way.a, 0.5), spare, 0.8, 0.13)];
     const items = sets.map((b, i) => {
       const type = setType(b, face(env, i), roll() < 0.6), f = fit(type, W * (tall ? 0.67 : 0.56), H * (tall ? 0.24 : 0.36), 1.4), gas = gases[(i + env.lean) % 3], pad = m * (tall ? 0.075 : 0.13), k = 0.8, w = f.w + pad * 2, h = f.h + pad * 2;
       const print = (lit) => {
@@ -22,18 +22,22 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
           g.globalCompositeOperation = "lighter"; g.imageSmoothingQuality = "high";
           for (const [small, wide, a] of [[0.05, 26, 0.75], [0.11, 14, 0.7]]) { const q = board(w * small, h * small), z = q.getContext("2d"); z.scale(small, small); z.translate(w / 2, h / 2); z.lineJoin = "round"; tube(z, wide, gas); frame(z, m * 0.02, gas); g.globalAlpha = a; g.drawImage(q, -w / 2, -h / 2, w, h); }
           g.globalAlpha = 1; frame(g, m * 0.007, gas); tube(g, 9, gas); g.globalCompositeOperation = "source-over"; tube(g, 3.6, blend(gas, "#ffffff", 0.82));
-        } else { frame(g, m * 0.006, blend(night, gas, 0.2)); tube(g, 7, blend(night, gas, 0.3)); }
+        } else { frame(g, m * 0.006, blend(night, gas, 0.3)); tube(g, 7, blend(night, gas, 0.42)); }
         return c;
       };
       const side = (i + env.lean) % 2 ? 1 : -1;
       // Off, on, off, half on, on: never the same stutter twice.
       const stutter = [0, 0.05, 0.05 + roll() * 0.03, 0.12 + roll() * 0.04, 0.17 + roll() * 0.06];
-      return { t: type.start, w, h, on: print(true), off: print(false), gas, z: i * gap, x: side * (tall ? W * 0.09 : W * 0.15), y: (roll() - 0.62) * H * 0.14, side, stutter, hum: 3 + roll() * 5, tired: roll() < 0.3 };
+      // What the puddles show: the sign upside down, and soft.
+      const on = print(true), wet = board(w * 0.16, h * 0.16), q = wet.getContext("2d"); q.imageSmoothingQuality = "high"; q.translate(0, wet.height); q.scale(1, -1); q.drawImage(on, 0, 0, wet.width, wet.height);
+      // A word that's gone in a blink can't spend that blink flickering.
+      const until = sets[i + 1] ? sets[i + 1][0].start - type.start : 1; stutter.forEach((v, q) => (stutter[q] = v * clamp(until / 0.9, 0.25, 1)));
+      return { t: type.start, w, h, on, wet, off: print(false), gas, z: i * gap, x: side * (tall ? W * 0.09 : W * 0.15), y: (roll() - 0.62) * H * 0.14, side, stutter, hum: 3 + roll() * 5, tired: roll() < 0.3 };
     });
     const lamps = Array.from({ length: 30 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (0.62 + roll() * 0.9) * W, y: -H * (roll() * 1.15 - 0.22), z: roll() * gap * 6, r: m * (0.006 + roll() * 0.014), c: gases[Math.floor(roll() * 3)], a: 0.25 + roll() * 0.55 }));
     const blocks = Array.from({ length: 12 }, (_, i) => ({ side: i % 2 ? 1 : -1, z: Math.floor(i / 2) * gap + roll() * gap * 0.2, deep: gap * 0.8, lit: Array.from({ length: 48 }, (_, k) => [0.03 + (k % 6) * 0.16, 0.12 + Math.floor(k / 6) * 0.13, gases[Math.floor(roll() * 3)], roll() < 0.3 ? 0.2 + roll() * 0.4 : 0.045]) }));
     const rain = Array.from({ length: 70 }, () => [roll() * 1.2 - 0.1, roll(), 0.6 + roll() * 0.8]);
-    const power = (it, t) => { const u = t - it.t; if (u < 0) return 0; const [, a, b, c, d] = it.stutter; let p = u < a ? 1 : u < b ? 0.15 : u < c ? 0.75 : u < d ? 0.25 : 1; if (it.tired && u > 0.6 && Math.sin(t * it.hum) > 0.965) p = 0.35; return p * (0.95 + 0.05 * Math.sin(t * 50 + it.hum)); };
+    const power = (it, t) => { const u = t - it.t; if (u < 0) return 0; const [, a, b, c, d] = it.stutter; let p = u < a ? 1 : u < b ? 0.2 : u < c ? 0.85 : u < d ? 0.4 : 1; if (it.tired && u > 0.6 && Math.sin(t * it.hum) > 0.975) p = 0.6; return p * (0.95 + 0.05 * Math.sin(t * 50 + it.hum)); };
     return (g, t, age) => {
       flood(g, W, H, night); let z = -gap * 0.35, x = 0; items.forEach((it, i) => { const p = spring(t - it.t + 0.24, 8, 0.12); if (i) z += gap * p; else z += gap * 0.35 * p; x += (it.x - (i ? items[i - 1].x : 0)) * p; }); z += m * 0.1 * (1 - Math.exp(-age / 3));
       const cx = W / 2 - x * 1.3 + Math.sin(age * 0.6) * W * 0.008, cy = H * (tall ? 0.4 : 0.4), wet = H * 0.27, seen = (d) => F / (F + d);
@@ -49,7 +53,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
         const it = items[i], d = it.z - z; if (d < -F * 0.72 || d > gap * 3.2) continue;
         const s = seen(d), p = power(it, t), far = clamp((gap * 3.2 - d) / gap) * clamp((d + F * 0.72) / (F * 0.3)), swing = 0.02 * Math.sin(t * 1.1 + i * 2) + 0.05 * Math.exp(-Math.max(0, t - it.t) / 0.3) * Math.sin((t - it.t) * 14) * (t > it.t ? 1 : 0), w = it.w * s, h = it.h * s, px = cx + it.x * s * 1.6 + it.side * Math.max(0, -d) * 0.9, py = cy + it.y * s, ground = cy + wet * s;
         // The same sign, shaking in the puddles.
-        const strips = 13; for (let k = 0; k < strips && ground < H * 1.1; k++) { const y0 = ground + (ground - py - h / 2) * 0.35 + (k / strips) * h * 0.75, wob = Math.sin(t * 2.4 + k * 1.3 + i) * w * 0.012 * (1 + k * 0.35); g.globalAlpha = far * 0.5 * p * (1 - k / strips); if (g.globalAlpha > 0.01) g.drawImage(it.on, 0, it.on.height * (1 - (k + 1) / strips), it.on.width, it.on.height / strips, px - w / 2 + wob, y0, w, (h * 0.75) / strips + 0.6); }
+        g.imageSmoothingQuality = "high"; const strips = 34, long = h * 1.15; for (let k = 0; k < strips && ground < H * 1.1; k++) { const v = k / strips, y0 = ground + (ground - py - h / 2) * 0.3 + v * long, wob = (Math.sin(t * 2.1 + v * 17 + i) + 0.5 * Math.sin(t * 3.7 - v * 41)) * w * 0.011 * (0.4 + 2.2 * v); g.globalAlpha = far * 0.62 * Math.max(p, 0.12) * (1 - v) ** 1.2; if (g.globalAlpha > 0.01) g.drawImage(it.wet, 0, it.wet.height * v, it.wet.width, it.wet.height / strips, px - w / 2 + wob, y0, w, long / strips + 0.7); }
         g.save(); g.translate(px, py - h * 0.5); g.rotate(swing); g.strokeStyle = blend(night, "#000000", 0.5); g.lineWidth = m * 0.006 * s; g.globalAlpha = far; g.beginPath(); for (const e of [-0.3, 0.3]) { g.moveTo(e * w, h * 0.12); g.lineTo(e * w, -H); } g.stroke(); g.drawImage(it.off, -w / 2, 0, w, h); if (p > 0) { g.globalAlpha = far * p; g.drawImage(it.on, -w / 2, 0, w, h); } g.restore();
       }
       g.globalAlpha = 1; g.strokeStyle = veil(now.gas, 0.13 + 0.1 * glow); g.lineWidth = Math.max(1, m * 0.0016); g.beginPath(); for (const [rx, ry, v] of rain) { const y = ((ry + t * v * 1.7) % 1.1) * H * 1.1 - H * 0.05, px = rx * W + y * 0.05; g.moveTo(px, y); g.lineTo(px + m * 0.003 * v, y + m * 0.05 * v); } g.stroke();
