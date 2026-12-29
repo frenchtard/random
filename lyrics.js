@@ -339,7 +339,14 @@
     return cut ? [...phrases(words.slice(0, cut), most), ...phrases(words.slice(cut), most)] : [words];
   }
 
-  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases };
+  // Words sung a second, while there's singing.
+  function pace(lines) {
+    let n = 0, long = 0;
+    for (const { words } of lines || []) if (words.length > 1) { n += words.length; long += words[words.length - 1].end - words[0].start; }
+    return long > 0 ? n / long : 2;
+  }
+
+  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

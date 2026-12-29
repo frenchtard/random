@@ -214,7 +214,8 @@
   };
   // Art direction by genre. Each song draws one cast: `loud` faces carry the words,
   // `voice` is for asides, `odd` turns up now and then.
-  //   hits    how words arrive          knock   how hard they shake the frame
+  //   hits    how words arrive          knock   how hard they shake the frame, on a quick song
+  //   drive   how much of that is left on a slow one (none unless given)
   //   ways    which colourways          odds    how likely each kind of scene is
   //   wipes   how scenes change         soft    seconds one scene takes to melt into the next
   //   spot    [hue, strength] of the accent for black and white covers      rest    what plays while nobody sings
@@ -227,28 +228,28 @@
       wipes: ["cut", "iris", "blinds", "side", "drop", "through", "pan"], odds: {}, titles: ["crowd", "tunnel", "cutout", "ribbon", "columns", "wheel"], lift: "burst",
     },
     haze: {
-      name: "Dreamy", spot: [265, 0.6], casts: [{ loud: ["garamond", "jost"], voice: "garamond", odd: "italiana" }, { loud: ["italiana", "jost"], voice: "jost", odd: "garamond" }],
+      name: "Dreamy", spot: [265, 0.8], casts: [{ loud: ["garamond", "playfair"], voice: "italiana", odd: "jost" }, { loud: ["italiana", "bodoni"], voice: "garamond", odd: "jost" }, { loud: ["playfair", "jost"], voice: "garamond", odd: "italiana" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
-      only: { bloom: 3, tide: 2 }, titles: ["bloom", "tide"], rest: "lull",
+      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1 }, titles: ["beam", "prism", "deep"], rest: "lull",
     },
     heavy: {
       name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
-      hits: ["slam", "stamp", "hurl", "whip"], knock: 1.8, shout: 0.7, tear: true, grit: 2.2, drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
+      hits: ["slam", "stamp", "hurl", "whip"], knock: 1.8, drive: 0.7, shout: 0.7, tear: true, grit: 2.2, drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
       odds: { slam: 2.4, stack: 1.5, crowd: 1.2, march: 0.6, wheel: 0, murmur: 0.3, ribbon: 0, tunnel: 1.5 }, titles: ["crowd", "tunnel", "cutout", "columns"], lift: "burst",
     },
     neon: {
       name: "Electronic", spot: [330, 1], casts: [{ loud: ["jersey", "any"], voice: "michroma", odd: "monoton" }, { loud: ["climate", "michroma"], voice: "neon", odd: "jersey" }, { loud: ["neon", "any"], voice: "michroma", odd: "monoton" }],
-      hits: ["whip", "punch", "slam", "whip"], knock: 0.7, shout: 0.6, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "through", "cut"],
+      hits: ["whip", "punch", "slam", "whip"], knock: 0.7, drive: 0.5, shout: 0.6, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "through", "cut"],
       odds: { march: 3.5, echo: 1.6, wheel: 1.6, columns: 1.8, crowd: 0.6, murmur: 0.3, tunnel: 3, ribbon: 0.4 }, titles: ["tunnel", "columns", "wheel", "march"], lift: "grid",
     },
     street: {
       name: "Hip-hop", spot: [95, 0.9], casts: [{ loud: ["anton", "any"], voice: "marker", odd: "fraktur" }, { loud: ["any", "bowlby"], voice: "marker", odd: "anton" }],
-      hits: ["slam", "stamp", "stamp", "punch"], knock: 1.35, shout: 0.85, ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
+      hits: ["slam", "stamp", "stamp", "punch"], knock: 1.35, drive: 0.6, shout: 0.85, ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
       odds: { slam: 2.6, chase: 1.8, stack: 1.3, wheel: 0, murmur: 0.2, ribbon: 0, cutout: 2.2 }, titles: ["cutout", "crowd", "tunnel", "columns"], lift: "poster",
     },
     groove: {
       name: "Groovy", spot: [55, 0.9], casts: [{ loud: ["shrikhand", "chango"], voice: "playfair", odd: "monoton" }, { loud: ["chango", "monoton"], voice: "brush", odd: "shrikhand" }],
-      hits: ["hurl", "punch", "whip", "stamp"], knock: 0.5, shout: 0.2, sway: true, backdrop: "rings", ways: [2, 0, 3, 2], wipes: ["iris", "iris", "side"],
+      hits: ["hurl", "punch", "whip", "stamp"], knock: 0.5, drive: 0.35, shout: 0.2, sway: true, backdrop: "rings", ways: [2, 0, 3, 2], wipes: ["iris", "iris", "side"],
       odds: { wheel: 4.5, chase: 1.3, march: 1.4, echo: 1.4, slam: 0.4, ribbon: 5, tunnel: 0.4 }, titles: ["ribbon", "wheel", "crowd", "cutout"],
     },
     hush: {
@@ -469,10 +470,19 @@
   }
 
   // How hard the most recent word just landed.
+  let verve = 1; // less on slow songs
   function joltAt(words, t) {
     let j = 0;
     for (const w of words) if (t >= w.start) j = Math.exp(-(t - w.start) / 0.09) * clamp(0.45 + (w.end - w.start) * 0.6);
-    return j;
+    return j * verve;
+  }
+
+  // The frame shakes for quick songs, and holds still for slow ones. Heavy, electronic and hip-hop always keep some.
+  function paced(mood, lines) {
+    const quick = lerp(mood.drive || 0, 1, clamp((window.Lyrics.pace(lines) - 1.7) / 0.9));
+    if (isTailored(mood)) return { mood, quick: mood.knock ? 1 : 0.4 };
+    if (!mood.knock) return { mood, quick: 0.4 };
+    return { quick: lerp(0.4, 1, quick), mood: { ...mood, knock: mood.knock * quick, shout: mood.shout * lerp(0.45, 1, quick), hits: quick < 0.35 ? ["drift", "drift", "punch"] : mood.hits } };
   }
 
   // Gather words into beats: no beat too brief to see, none too long to fit.
@@ -1198,10 +1208,88 @@
     };
   }
 
-  // Between verses, the title hangs in the fog.
+  // One phrase at a time, as big as it goes, for the scenes below. Each fades as the next one comes.
+  function spotlit(env, words, { most = 3, w = 0.88, h, colours, voice }) {
+    const { W, H, roll, way } = env, wide = W > H, loud = env.cast.loud[env.lean];
+    const list = gather(words, 8, wide ? 1.2 : 0.8).flatMap((b) => (b.length > most + 1 ? [b.slice(0, Math.ceil(b.length / 2)), b.slice(Math.ceil(b.length / 2))] : [b]));
+    return list.map((b, i) => {
+      const type = setType(b, voice || (roll() < 0.18 ? env.cast.odd : loud), false), next = list[i + 1];
+      return { type, start: b[0].start, end: next ? next[0].start : Infinity, prints: (colours || [way.hero, way.a, way.b]).map((c) => photograph(type, W * w, H * (h || (wide ? 0.56 : 0.3)), c)), side: roll.sign() };
+    });
+  }
+  // Seen from just before it's sung until the next has taken over: [how far in, how far gone].
+  const shown = (it, t, lead = 0.35, leave = 0.7) => [inOut(clamp((t - it.start + lead) / (lead + 0.12))), clamp((t - it.end + 0.25) / leave)];
+
+  // Light pours through the letters from a lamp wandering behind them.
+  function beam(env, words, { until }) {
+    const { W, H } = env, items = spotlit(env, words, {}), lights = env.melted ? env.melted.lamps : [glow(env.way.a)], n = 13;
+    return (g, t) => {
+      for (const it of items) {
+        const [come, go] = shown(it, t); if (!come || go >= 1) continue;
+        const u = t - it.start, flash = Math.exp(-Math.max(0, u) / 0.5) * come, x = it.side * W * 0.3 * Math.cos(u * 0.55 + 0.5), y = -H * 0.2 + H * 0.1 * Math.sin(u * 0.6), a = come * (1 - go) ** 1.5, long = 0.055 + 0.03 * flash + 0.03 * go;
+        g.save(); g.translate(W / 2, H * 0.52); g.globalCompositeOperation = "screen";
+        lamp(g, lights[0], x, y, Math.max(W, H) * (0.75 + 0.35 * flash), a * (0.6 + 0.4 * flash));
+        for (let k = n; k >= 1; k--) { const z = 1 + k * long; g.save(); g.translate(x * (1 - z), y * (1 - z)); it.prints[k % 3 ? 1 : 0](g, 1.5 + k * 0.22, a * (0.34 + 0.3 * flash) * (1 - k / (n + 1)), z, true); g.restore(); }
+        g.globalCompositeOperation = "source-over";
+        it.prints[0](g, 3, a * (0.35 + 0.5 * flash), 1.015, true); it.prints[0](g, lerp(4, 0.1, come) + go * 4, a, 1 + u * 0.008 + go * 0.12); g.restore();
+      }
+    };
+  }
+
+  // Floating forwards through the words: each comes into focus as it's sung, then slides past.
+  function deep(env, words) {
+    const { W, H } = env, wide = W > H, items = spotlit(env, words, { most: 2, w: wide ? 0.62 : 0.84, h: wide ? 0.4 : 0.22 });
+    const spot = (i) => [Math.sin(i * 2.4 + env.phase) * W * (wide ? 0.09 : 0.02), Math.cos(i * 1.9 + env.phase) * H * (wide ? 0.13 : 0.15)];
+    return (g, t) => {
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i], u = t - it.start, off = Math.max(0, t - Math.min(it.end - 0.15, it.start + 3)), far = Math.max(0, -u); if (far > 1.6) continue;
+        const z = (1 / (1 + far * 1.5)) * (1 + Math.max(0, u) * 0.05) * Math.exp(off * 2.2), a = far ? clamp(1 - far / 1.6) ** 2 * 0.22 + (far < 0.3 ? 0.78 * (1 - far / 0.3) : 0) : clamp(1 - off / 0.7) ** 1.3; if (a <= 0.01) continue;
+        const [x, y] = spot(i), focus = far ? Math.min(5, 0.6 + far * 7) : Math.min(5, off * 7);
+        g.save(); g.translate(W / 2 + x * z * 1.1, H / 2 + y * z * 1.1); g.rotate(it.side * (0.02 + off * 0.05)); g.globalCompositeOperation = "screen";
+        for (let k = 3; k >= 1; k--) it.prints[1 + (k % 2)](g, Math.min(5, focus + 1 + k * 0.7), a * 0.42, z * (1 - k * 0.075), true);
+        g.globalCompositeOperation = "source-over"; it.prints[0](g, 3.4, a * 0.45, z * 1.02, true); it.prints[0](g, focus, a, z); g.restore();
+      }
+    };
+  }
+
+  // Three colours of light that make white where they meet, which is on the beat.
+  function prism(env, words) {
+    const { W, H } = env, wide = W > H, items = spotlit(env, words, { most: 2, colours: ["#ff4a5e", "#3fe08a", "#5a6bff", env.way.hero] });
+    return (g, t) => {
+      for (const it of items) {
+        const [come, go] = shown(it, t, 0.6); if (!come || go >= 1) continue;
+        const u = Math.max(0, t - it.start), apart = 1 - come + 0.16 * (1 - Math.exp(-u / 1.4)) + go * 0.7, a = Math.min(1, come * 1.4) * (1 - go) ** 1.4, white = Math.exp(-u / 0.35) * (come >= 1 ? 1 : come ** 4);
+        g.save(); g.translate(W / 2, H / 2); g.globalCompositeOperation = "screen";
+        it.prints.slice(0, 3).forEach((print, k) => {
+          const turn = (k * TAU) / 3 + env.phase + t * 0.3, x = Math.cos(turn) * apart * W * 0.12, y = Math.sin(turn) * apart * H * 0.16;
+          g.save(); g.translate(x, y); g.rotate(it.side * apart * 0.12 * (k - 1)); print(g, 3.6, a * 0.7, 1.03, true); print(g, apart * 4, a, 1 + u * 0.01 + apart * 0.1 * k); g.restore();
+        });
+        it.prints[3](g, 4, a * white * 0.6, 1.05, true); it.prints[3](g, 0.1, a * lerp(0.55, 1, white) * clamp(1 - go * 2) * come, 1 + u * 0.01); g.restore();
+      }
+    };
+  }
+
+  // Words lying under water, with their colours a little deeper down.
+  function ripple(env, words) {
+    const { W, H, way } = env, wide = W > H, most = wide ? 3 : 4, rows = beats(words, most, 0.9).map((b) => setType(b, env.cast.loud[env.lean], false)), rh = (H * (wide ? 0.78 : 0.62)) / Math.max(2, rows.length), k = Math.min(1, 1100 / W), pool = document.createElement("canvas"), ink2 = document.createElement("canvas");
+    pool.width = ink2.width = Math.ceil(W * k); pool.height = ink2.height = Math.ceil(H * k);
+    const c = pool.getContext("2d"), d = ink2.getContext("2d"), fits = rows.map((type) => fit(type, W * 0.86, rh * 0.86, 1.05));
+    return (g, t) => {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, pool.width, pool.height); c.setTransform(k, 0, 0, k, 0, 0);
+      fits.forEach((f, i) => { c.save(); c.translate(W / 2 + (i % 2 ? 1 : -1) * W * 0.02, H / 2 + (i - (fits.length - 1) / 2) * rh); c.fillStyle = way.hero; draw(c, f.cut, f.w, f.h, t, "drift"); c.restore(); });
+      const wash = swellAt(words, t), step = Math.max(3, Math.round(pool.height / 130)), warp = (much, phase, y) => much * (Math.sin(y * 0.018 / k - t * 1.7 + phase) + 0.5 * Math.sin(y * 0.047 / k + t * 2.3 + phase * 2));
+      const layer = (from, much, phase, dx, dy, alpha) => { g.globalAlpha = alpha; for (let y = 0; y < pool.height; y += step) g.drawImage(from, 0, y, pool.width, step, dx + warp(much, phase, y), y / k + dy + warp(much * 0.3, phase + 1, y), W, step / k + 0.6); };
+      g.save(); g.globalCompositeOperation = "screen";
+      [[way.a, 2.1, 0.016, 0.03], [way.b, 4, -0.02, 0.06]].forEach(([colour, phase, dx, dy]) => { d.globalCompositeOperation = "copy"; d.drawImage(pool, 0, 0); d.globalCompositeOperation = "source-in"; d.fillStyle = colour; d.fillRect(0, 0, ink2.width, ink2.height); layer(ink2, W * (0.014 + 0.008 * wash), phase, W * dx, H * dy, 0.85); });
+      g.globalCompositeOperation = "source-over"; layer(pool, W * 0.0045, 0, 0, 0, 1); g.restore();
+    };
+  }
+
+  // Between verses, the title hangs in the light.
   function lull(env, _words, { title, shot }) {
     const { W, H, way } = env;
-    const type = setType(window.Lyrics.splitWords((shot && shot.motif) || title).slice(0, 6).map((w) => ({ ...w, start: 0, end: 0.1 })), env.cast.voice, false);
+    const words = window.Lyrics.splitWords((shot && shot.motif) || title).slice(0, 6), type = setType(words.map((w) => ({ ...w, start: 0, end: 0.1 })), env.cast.voice, false);
+    if (env.melted) return env.roll.pick([beam, beam, prism, ripple, deep])(env, words.map((w, i) => ({ ...w, start: shot.from + 1.2 + i * 0.5, end: shot.from + 6 })), {});
     const one = photograph(type, W * 1.5, H * 0.8, way.a), two = photograph(type, W * 1.1, H * 0.6, way.mode === "multiply" ? blend(way.ground, way.hero, 0.5) : way.b);
     return (g, t, age) => {
       const seen = clamp(age / 2.5);
@@ -1239,6 +1327,22 @@
     };
   }
 
+  // A soft round light, or with `edge` one that's out of focus.
+  function glow(colour, edge) {
+    const c = document.createElement("canvas"); c.width = c.height = 192;
+    const g = c.getContext("2d"), f = g.createRadialGradient(96, 96, 0, 96, 96, 96), at = (k, a) => f.addColorStop(k, `rgba(255,255,255,${a})`);
+    if (edge) { at(0, 0.5); at(0.8, 0.6); at(0.9, 0.95); at(0.95, 0.4); at(1, 0); } else for (let i = 0; i <= 10; i++) at(i / 10, Math.cos((i / 10) * Math.PI) * 0.5 + 0.5);
+    g.fillStyle = f; g.fillRect(0, 0, 192, 192); g.globalCompositeOperation = "source-in"; g.fillStyle = colour; g.fillRect(0, 0, 192, 192);
+    return c;
+  }
+  const lamp = (g, light, x, y, size, alpha) => { if (alpha < 0.005) return; g.globalAlpha = clamp(alpha); g.drawImage(light, x - size / 2, y - size / 2, size, size); g.globalAlpha = 1; };
+  // How bright the singing is just now. It comes up quickly and dies away slowly.
+  function swellAt(words, t) {
+    let b = 0;
+    for (const w of words) if (t > w.start - 0.15) b = Math.max(b, clamp((t - w.start + 0.15) / 0.3) * Math.exp(-Math.max(0, t - w.end) / 0.9));
+    return b;
+  }
+
   /* What sits behind everything, by mood. */
   const BACKDROPS = {
     // The cover itself, melted.
@@ -1249,7 +1353,15 @@
         g.save(); g.translate(env.W / 2, env.H / 2); g.rotate(turn); g.scale(z, z); g.globalAlpha = alpha;
         g.drawImage(env.melted, -s / 2, -s / 2, s, s); g.restore();
       }
-      g.globalAlpha = 0.14; g.fillStyle = env.way.ground; g.fillRect(-env.W, -env.H, env.W * 3, env.H * 3);
+      g.globalAlpha = 0.2; g.fillStyle = env.way.ground; g.fillRect(-env.W, -env.H, env.W * 3, env.H * 3);
+      // Coloured lights drifting about, up with the voice and up again for a chorus, and dust close to the lens.
+      g.globalCompositeOperation = "screen";
+      const { W, H } = env, big = Math.max(W, H), up = (env.chorus ? 0.85 : 0.5) + 0.25 * swellAt(env.words, t);
+      env.melted.lamps.forEach((l, i) => lamp(g, l, W * (0.5 + 0.48 * Math.sin(t * (0.13 + i * 0.04) + i * 2.2 + env.phase)), H * (0.5 + 0.45 * Math.cos(t * (0.1 + i * 0.05) + i * 1.7 + env.phase)), big * (0.95 - i * 0.12), up * (0.8 - i * 0.14)));
+      for (let i = 0; i < 16; i++) {
+        const near = 0.3 + ((i * 7) % 10) / 10, y = 1.1 - (((i * 0.618 + t * 0.012 * near) % 1) + 1) % 1 * 1.2, x = (i * 0.381) % 1 + 0.03 * Math.sin(t * 0.3 + i);
+        lamp(g, env.melted.dust, W * x, H * y, Math.min(W, H) * 0.13 * near * near, 0.16 * (0.5 + 0.5 * Math.sin(t * 0.7 + i * 2)) * up);
+      }
       g.globalAlpha = 1;
     },
     // Scan lines that swell where the word lands.
@@ -1397,7 +1509,7 @@
   }
   const BREAKS = new Set(["macro", "orbit", "swell", "slats"]);
 
-  const SCENES = { macro, orbit, swell, slats, crowd, columns, slam, chase, echo, wheel, march, murmur, interlude, still, bloom, tide, lull, page, tunnel, ribbon, cutout, solo, stack: (env, w) => crowd(env, w, { rows: true }) };
+  const SCENES = { macro, orbit, swell, slats, crowd, columns, slam, chase, echo, wheel, march, murmur, interlude, still, bloom, tide, beam, deep, prism, ripple, lull, page, tunnel, ribbon, cutout, solo, stack: (env, w) => crowd(env, w, { rows: true }) };
 
   // Scenes that bring enough scenery of their own.
   const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "murmur", "march"]);
@@ -1597,6 +1709,7 @@
       ways = mood.inks || colourways(colour, mood);
       const grey = !colour.c;
       if (grey && colour.tint != null) { colour.h1 = colour.h2 = colour.tint; colour.c = 0.3; }
+      { const p = paced(mood, song.lines); mood = p.mood; verve = p.quick; }
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
       cast = mood.casts[seed % mood.casts.length];
@@ -1630,7 +1743,9 @@
     function melt(img, { h1, h2, c }) {
       // Yellows and limes turn to mud when they're dark; lean them towards coral.
       const rich = (h) => (h > 45 && h < 140 ? 25 : h);
-      return soften(duotone(img, 256, ink(0.27, 0.16 * c, rich(h2)), ink(0.6, 0.21 * c, rich(h1))), 5)[5];
+      const wash = soften(duotone(img, 256, ink(0.22, 0.15 * c, rich(h2)), ink(0.62, 0.23 * c, rich(h1))), 5)[5];
+      wash.lamps = [rich(h1), rich(h2), rich((h1 + 300) % 360)].map((h, i) => glow(ink([0.66, 0.6, 0.55][i], 0.2 * Math.max(0.5, c), h))); wash.dust = glow("#ffffff", true);
+      return wash;
     }
 
     // Loud music rips the frame sideways for an instant.
@@ -1683,7 +1798,7 @@
       const way = ways[s.way];
       if (!s.paint) {
         const roll = dice(s.seed);
-        const env = (s.env = { W, H, roll, way, cast, mood, plate: (colour) => plate(colour, way.mode === "screen"), melted, photo, force: s.force || 1, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
+        const env = (s.env = { W, H, roll, way, cast, mood, plate: (colour) => plate(colour, way.mode === "screen"), melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
         s.paint = ((mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene])(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s });
       }
       g.globalCompositeOperation = "source-over";

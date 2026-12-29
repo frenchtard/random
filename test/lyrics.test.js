@@ -191,3 +191,13 @@ test("words a machine piled up are spread out again, and fast singing is left al
   const fast = [10, 10.1, 10.19, 10.3, 10.4, 10.5];
   assert.deepEqual(starts(L.buildTimeline([line(fast, "this is just a quick one"), { text: "next", start: 10.7 }], 20)[0]), fast);
 });
+
+test("pace counts the words a second while there's singing", () => {
+  const line = (from, each, n) => ({ words: Array.from({ length: n }, (_, i) => ({ text: "la", start: from + i * each, end: from + (i + 1) * each })) });
+  const sung = [line(0, 0.8, 5), line(60, 0.8, 5)]; // the long gap doesn't make it slower
+  assert.ok(Math.abs(L.pace(sung) - 1.25) < 0.01);
+  assert.ok(L.pace([line(0, 0.2, 10)]) > 4.9);
+  assert.equal(L.pace([]), 2);
+  assert.equal(L.pace(undefined), 2);
+  assert.equal(L.pace([{ words: [] }, line(0, 1, 1)]), 2);
+});
