@@ -12,12 +12,13 @@
     fierce: { name: "Fierce", words: "fight fighting war battle rage ~kill ~burn ~burning ~fire scream screaming shout ~break ~breaking smash destroy enemy enemies ~crown ~king ~queen throne beast savage hate gun guns ~hell revenge soldier army riot rebel ~win winning ~run ~power ~boss ~money guerre feu guerra fuego" },
     party: { name: "Party", words: "dance dancing dancin party floor club dj ~beat bass ~music ~tonight weekend friday saturday drunk drinks drink shots champagne bottles ~hands jump shake ~move groove boogie disco lights ~loud everybody celebrate ~crowd rhythm freak bounce funky danser danse fete soiree bailar baila fiesta musica" },
     sunny: { name: "Sunny", words: "sun sunshine sunny summer happy happiness smile smiling laugh laughing beach ~blue ~sky skies ~bright ~golden ~day ~morning spring flowers flower birds sing singing ~la ~free ~easy ~good fine wonderful paradise joy rainbow lucky holiday soleil ete heureux sourire sol verano feliz sonrisa playa" },
+    hopeful: { name: "Hopeful", words: "hope hopes hoping hopeful alive believe believing faith courage brave stronger survive survived overcome rise rising risen sunrise dawn horizon tomorrow someday healing freedom miracle miracles hallelujah unbreakable unstoppable mountain mountains climb climbing soar soaring wings fly flying shine shining ~light ~lights ~strong ~free ~heal ~breathe ~carry ~stand ~together ~home ~road ~journey ~begin ~beginning ~start ~grow ~growing ~live ~living ~life ~world ~sun ~sky ~stars ~alright ~okay ~better ~dream ~dreams ~beautiful ~day ~good ~new ~open ~change ~found ~finally ~proud ~forever espoir croire vivant lumiere demain liberte vivre esperanza creer vivo libertad volar manana" },
     dreamy: { name: "Dreamy", words: "dream dreams dreaming dreamed float floating drift drifting sleep sleeping stars star moon moonlight space cloud clouds heaven ~sky ocean sea wave waves fade fading glow haze ~slowly ~eyes ~air wind ether galaxy universe reve etoiles lune nuage ciel mer sueno luna estrellas cielo nube" },
   };
   // Where each sits in what can be measured: how energetic, how cheerful, how danceable, how unplugged. Null doesn't matter.
   const PLACE = {
     sultry: [0.55, 0.5, 0.72, null], tender: [0.32, 0.45, 0.48, 0.65], sad: [0.38, 0.2, 0.48, null], dark: [0.55, 0.18, 0.5, null],
-    fierce: [0.9, 0.42, 0.55, null], flirty: [0.64, 0.64, 0.82, null], party: [0.8, 0.8, 0.78, null], sunny: [0.68, 0.9, 0.62, null], dreamy: [0.45, 0.25, 0.3, null],
+    fierce: [0.9, 0.42, 0.55, null], flirty: [0.64, 0.64, 0.82, null], party: [0.8, 0.8, 0.78, null], sunny: [0.68, 0.9, 0.62, null], hopeful: [0.66, 0.45, 0.5, null], dreamy: [0.45, 0.25, 0.3, null],
   };
   // When an artist's tags pull several ways, the vibe has a say. 1 changes nothing.
   const PULL = {
@@ -29,13 +30,14 @@
     fierce: { heavy: 1.7, punk: 1.7, street: 1.5, hyper: 1.2, hush: 0.3, haze: 0.5, jazz: 0.6, silk: 0.6 },
     party: { neon: 1.6, groove: 1.5, hyper: 1.4, street: 1.1, hush: 0.3, haze: 0.4, silk: 0.7 },
     sunny: { groove: 1.4, indie: 1.3, country: 1.3, pop: 1.3, heavy: 0.4, haze: 0.7, retro: 0.9 },
+    hopeful: { indie: 1.4, pop: 1.2, country: 1.2, hush: 1.1, neon: 1, heavy: 0.6, street: 0.8, hyper: 0.6 },
     dreamy: { haze: 1.9, retro: 1.2, indie: 1.2, hush: 1.2, street: 0.6, punk: 0.4, groove: 0.7 },
   };
 
   const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").replace(/[^a-z\s-]/g, " ").replace(/-/g, " ");
   // word -> the vibes it speaks for. One marked ~ could be about anything, so it only counts for a little.
-  const KNOWN = new Map(), LOOSE = new Set();
-  for (const id in VIBES) for (const x of new Set(VIBES[id].words.split(" "))) { const w = x.replace("~", ""); if (w !== x) LOOSE.add(w); KNOWN.set(w, [...(KNOWN.get(w) || []), id]); }
+  const KNOWN = new Map(), LOOSE = new Set(), EVERYDAY = new Set(); // EVERYDAY is the same for Hopeful alone
+  for (const id in VIBES) for (const x of new Set(VIBES[id].words.split(" "))) { const w = x.replace("~", ""); if (w !== x) (id === "hopeful" ? EVERYDAY : LOOSE).add(w); KNOWN.set(w, [...(KNOWN.get(w) || []), id]); }
 
   // Swearing is rage in a loud song and punctuation in a relaxed one.
   const SWEARS = new Set("bitch bitches fuck fucks fucking fucked motherfucker motherfuckers shit damn goddamn ass putain merde puta mierda".split(" "));
@@ -56,7 +58,11 @@
     }
     // What a song is called is usually what it's about.
     const called = new Set(plain(title || "").split(/\s+/));
-    for (const [w, n] of heard) for (const id of KNOWN.get(w)) score[id] += ((1 + Math.log(n) + (called.has(w) ? 1.5 : 0)) * (LOOSE.has(w) ? 0.35 : 1)) / KNOWN.get(w).length;
+    for (const [w, n] of heard) {
+      // Hope is mostly made of other songs' words (light, sky, home), so it counts them without taking any away from the rest.
+      const whose = KNOWN.get(w), named = called.has(w), much = 1 + Math.log(n) + (named ? 1.5 : 0), others = whose.length - (whose.includes("hopeful") ? 1 : 0);
+      for (const id of whose) score[id] += id === "hopeful" ? (much * (LOOSE.has(w) || EVERYDAY.has(w) ? (named ? 0.9 : 0.35) : 1)) / whose.length ** 0.5 : (much * (LOOSE.has(w) ? 0.35 : 1)) / others;
+    }
     const hot = heat(facts);
     for (const n of swears.values()) score.fierce += (1 + Math.log(n)) * 0.7 * hot;
     if (facts) score.fierce *= 0.4 + 0.6 * hot;
@@ -64,6 +70,8 @@
     for (const id in score) score[id] /= Math.sqrt(Math.max(60, all) / 200);
     return { score, all, few: said.size < 25 };
   }
+
+  const clear = (x) => Math.min(1, Math.max(0, (x - 0.6) / 1.2));
 
   /** -> the vibe that fits best and how clearly, or null when nothing stands out. `facts` are the measurements, if there are any, and `title` the song's. */
   function read(lines, facts, title) {
@@ -77,9 +85,13 @@
         near = Math.exp(-off / n / 0.045);
       }
       // How it sounds counts for less when there are plenty of words and none of them agree.
-      fit[id] = score[id] + 3.4 * near * (few || score[id] >= 0.4 ? 1 : 0.65);
+      // Half of all songs sound like they could be hopeful, so that one has to be sung about.
+      fit[id] = score[id] + 3.4 * near * (id === "hopeful" ? clear(score[id]) : few || score[id] >= 0.4 ? 1 : 0.65);
     }
-    const [[id, best], [, next]] = Object.entries(fit).sort((a, b) => b[1] - a[1]);
+    let ranked = Object.entries(fit).sort((a, b) => b[1] - a[1]);
+    // Moving a whole song outdoors is a big step, so a close call goes to whoever came second.
+    if (ranked[0][0] === "hopeful" && ranked[0][1] - ranked[1][1] < 0.7) ranked = ranked.slice(1);
+    const [[id, best], [, next]] = ranked;
     return best >= 2 && best - next >= 0.4 ? { id, sure: Math.min(1, (best - next) / 3), fit } : null;
   }
 

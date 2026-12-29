@@ -272,6 +272,8 @@
   function dressed(mood, vibe) {
     const d = DRESS[vibe];
     if (!d || isTailored(mood)) return mood;
+    // One vibe takes the genre somewhere else altogether. The genre keeps its lettering and its pace.
+    if (d.world) return d.world(mood);
     const m = { ...mood, knock: mood.knock * d.knock }, by = (list) => Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v * (d.odds[k] ?? 1)])), has = (k) => SCENES[k] || (mood.scenes && mood.scenes[k]);
     // Some genres are a world of their own. The vibe picks among what's in it, and leaves the scenery alone.
     if (mood.only) return { ...m, only: by(mood.only) };
@@ -1657,6 +1659,7 @@
     const n = words.length, len = Math.max(0.2, line.end - line.start);
     const held = Math.max(...words.map((w) => w.end - w.start));
     const letters = line.text.length;
+    if (mood.choose) return mood.choose({ ...line, n, len, held, letters }, roll, recent, tall);
     if (mood.only) {
       const names = Object.keys(mood.only).filter((k) => mood.only[k] * (k === recent[0] ? 0.4 : 1) > roll() * 3);
       return names.length ? roll.pick(names) : Object.keys(mood.only)[0];
@@ -1718,7 +1721,7 @@
       return cut;
     }
     // Commas and brackets are for reading, not for posters.
-    if (!mood.only && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
+    if ((!mood.only || mood.world) && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
       const bare = (s) => s.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""), text = bare(w.text);
       if (!/[\p{L}\p{N}]/u.test(text)) return w;
       const front = w.run ? w.sung.match(/^[("“”«\[{]*/)[0].length : 0;
@@ -1732,7 +1735,7 @@
     let turn = 0;
     // A long stretch without words gets several shots; the last one opens on to the next line.
     const rest = (from, until, prev) => {
-      const span = until - from, n = Math.max(1, Math.round(span / (mood.rest ? 11 : 6.5))), motifs = [held(prev), name, by].filter(Boolean);
+      const span = until - from, n = Math.max(1, Math.round(span / (mood.restFor || (mood.rest ? 11 : 6.5)))), motifs = [held(prev), name, by].filter(Boolean);
       for (let k = 0; k < n; k++) {
         const s = { from: from + (span * k) / n, words: [], until: from + (span * (k + 1)) / n, label: song.title, motif: motifs[(k + (mood.rest ? 1 : 0)) % motifs.length] };
         s.scene = mood.rest || (k === n - 1 ? "interlude" : breaks[turn++ % breaks.length]);
@@ -1768,7 +1771,7 @@
       let look = recall.get(key);
       const twice = prev && fold(prev.text) === fold(line.text);
       // Dance tracks can say the same thing thirty times, so after three it's due a change.
-      if (!look || twice || (look.used >= 3 && !mood.only)) {
+      if (!look || twice || (look.used >= 3 && (!mood.only || mood.world))) {
         look = { scene: twice && !mood.only && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent, mood, tall, used), seed: Math.floor(roll() * 1e9) };
         if (!recall.has(key) || recall.get(key).used >= 3) recall.set(key, look);
       }
@@ -1781,7 +1784,7 @@
         force: line.energy != null ? lerp(0.45, 1.6, line.energy) : line.chorus ? (line.last ? 1.5 : 1.25) : builds ? 0.75 : 1 });
     });
     const last = lines[lines.length - 1];
-    if (last && end - last.end > 4) title(last.end + 2.5, end);
+    if (last && end - last.end > 4) { if (mood.world) rest(last.end + 1.2, end, last); else title(last.end + 2.5, end); }
 
     // Colour: change with every cut, but never often enough to flicker. One colourway is saved for the chorus.
     const saved = Math.floor(roll() * mood.ways.length), special = mood.ways[saved];
@@ -1800,12 +1803,13 @@
       }
       s.way = way;
       s.seed ??= Math.floor(roll() * 1e9);
-      s.wipe = s.drop && mood.knock ? "through" : roll.pick(mood.wipes);
+      s.wipe = s.drop && mood.knock && !mood.world ? "through" : roll.pick(mood.wipes);
       // Stripes and bursts whipping past would strobe.
       if (s.wipe === "pan" && (mood.backdrop || (mood.lift && (s.chorus || (shots[i - 1] && shots[i - 1].chorus))))) s.wipe = "side";
       if (calm) { s.wipe = "cut"; s.scene = "still"; if (!s.words.length) s.words = [{ text: song.title, start: 1e9, end: 1e9, space: true }]; }
     });
     shots.forEach((s, i) => (s.next = shots[i + 1]));
+    if (mood.stage && !calm) mood.stage(shots, end || (last ? last.end : 0), roll);
     return shots;
   }
 
@@ -1858,7 +1862,7 @@
 
     // How the ink has worn, or for scenes that aren't print, a little film grain that never sits still.
     function worn(s, way, t) {
-      const glass = GROUND.clean.has(s.scene) || mood.soft, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
+      const glass = GROUND.clean.has(s.scene) || mood.soft || mood.world, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
       if (!stock.has(key)) stock.set(key, g.createPattern(glass ? GROUND.grain(way.mode === "screen" ? "#ffffff" : "#000000") : GROUND.wear(mood.wear, way.ground), "repeat"));
       // Worn somewhere else in every shot, or it looks like dirt on the screen.
       const n = glass ? (life ? Math.floor(t * 12) : 0) : s.seed % 509;
@@ -2005,7 +2009,7 @@
 
     // The lights: down in the quiet parts, up for the big ones. As a build goes on they close in, and then they're thrown open.
     function lights(g, s, t, wound) {
-      const dim = clamp((0.64 - shape.at(t)) / 0.42) * 0.85 + wound * 0.45;
+      const dim = clamp((0.64 - shape.at(t)) / 0.42) * (mood.world ? 0.3 : 0.85) + wound * 0.45;
       if (dim < 0.02) return;
       const key = `${s.way}/${W}x${H}`;
       if (!shades.has(key)) {
@@ -2051,7 +2055,7 @@
         const behind = (s.chorus && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
         const back = typeof behind === "function" ? behind : BACKDROPS[behind];
         if (back) { back(g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
-        if (mood.knock && s.words.length) knock(g, s.words, t, s.force || 1);
+        if (mood.knock && !mood.world && s.words.length) knock(g, s.words, t, s.force || 1);
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
         if (beat && window.Beat.sure(beat, t)) {
           // Loud songs punch in on the beat. Calm ones only breathe with it.
@@ -2060,7 +2064,7 @@
         }
       }
       // One long, slow camera move per shot, so nothing is ever quite parked.
-      if (glides) { const age = Math.max(0, t - s.from), side = s.seed % 2 ? 1 : -1, z = 1.03 + 0.02 * (1 - Math.exp(-age / 2.2)); g.translate(W / 2 + side * W * 0.007 * Math.sin(age * 0.7 + (s.seed % 5)), H / 2 + H * 0.007 * Math.cos(age * 0.55 + (s.seed % 7))); g.rotate(side * 0.0055 * Math.sin(age * 0.5)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
+      if (glides && !mood.world) { const age = Math.max(0, t - s.from), side = s.seed % 2 ? 1 : -1, z = 1.03 + 0.02 * (1 - Math.exp(-age / 2.2)); g.translate(W / 2 + side * W * 0.007 * Math.sin(age * 0.7 + (s.seed % 5)), H / 2 + H * 0.007 * Math.cos(age * 0.55 + (s.seed % 7))); g.rotate(side * 0.0055 * Math.sin(age * 0.5)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
       if (wound || burst) {
         const z = 1 + 0.11 * wound + (burst ? 0.07 * burst.force * Math.exp(-burst.age / 0.28) : 0);
         g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
@@ -2073,7 +2077,7 @@
         g.save(); g.globalCompositeOperation = "source-over"; g.translate(-x, -y); g.fillStyle = tile; g.fillRect(x, y, W, window.innerHeight); g.restore();
       }
       if (shape) lights(g, s, t, wound);
-      if (burst) {
+      if (burst && !mood.world) {
         const q = burst.age / (mood.knock ? 0.9 : 1.6);
         if (q < 1) {
           g.save(); g.globalCompositeOperation = way.mode; g.strokeStyle = way.a; g.globalAlpha = 0.75 * burst.force * (1 - q) ** 1.4;

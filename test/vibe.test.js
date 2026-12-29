@@ -32,8 +32,8 @@ test("a vibe settles an artist's tied tags, but never invents a genre", () => {
   assert.equal(Genre.pick(null, () => 2), null);
 });
 test("every vibe has a name and a look", () => {
-  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../airs.js"), "utf8");
-  for (const { id, name } of Vibe.list) { assert.ok(name); assert.match(src, new RegExp(`\\n    ${id}: \\{ air:`)); }
+  const src = ["airs.js", "hopeful.js"].map((f) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", f), "utf8")).join("\n");
+  for (const { id, name } of Vibe.list) { assert.ok(name); assert.match(src, new RegExp(`\\n    ${id}: \\{ (air|world):`)); }
 });
 
 test("swearing is only rage when the recording is", () => {
@@ -53,4 +53,13 @@ test("shop shelves and mixed rap tags lead to a genre", () => {
   const from = (...names) => Genre.moodFrom(names.map((name) => ({ name, count: 1 })));
   assert.equal(from("Hip-Hop/Rap"), "street"); assert.equal(from("R&B/Soul"), "silk"); assert.equal(from("Electronic"), "neon"); assert.equal(from("French Pop"), "pop"); assert.equal(from("Alternative"), "indie"); assert.equal(from("Soundtrack"), null); assert.equal(from(""), null);
   assert.equal(from("emo rap", "emo trap", "cloud rap"), "street");
+});
+test("hope has to be sung about, and a close call stays with the other vibe", () => {
+  const rise = say("I believe we'll rise again tomorrow", "Hold on to hope, the sunrise is coming", "We are alive, unbreakable, we survived"), facts = { energy: 0.66, valence: 0.45, dance: 0.5, acoustic: 0.1 };
+  assert.equal(Vibe.read(rise).id, "hopeful");
+  assert.equal(Vibe.read(rise, facts).id, "hopeful");
+  const plain = say("I walk around the corner and I look at all the shops again", "Then I turn around and count the windows one by one with you", "Nothing in particular is going on at number twenty four");
+  assert.notEqual((Vibe.read(plain, facts) || {}).id, "hopeful");
+  // Its everyday words are borrowed: the vibe they belong to counts them in full.
+  assert.equal(Vibe.read(say("Sunshine on the beach, summer sky, happy, happy day", "Laughing in the sun, flowers and rainbows, paradise")).id, "sunny");
 });

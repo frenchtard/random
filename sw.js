@@ -20,6 +20,8 @@ const CORE = [
   "show.js",
   "grounds.js",
   "airs.js",
+  "outdoors.js",
+  "hopeful.js",
   "vibe.js",
   "scenes/forces.js",
   "scenes/places.js",
