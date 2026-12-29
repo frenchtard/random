@@ -21,6 +21,7 @@ const CORE = [
   "director.js",
   "show.js",
   "grounds.js",
+  "looks.js",
   "airs.js",
   "outdoors.js",
   "hopeful.js",

@@ -269,11 +269,11 @@
   //   scenes  scenes only it has                        script   ({ lines, roll, duration, tall }) => every shot, in order
   const DRESS = {};
   /** A genre as it looks for a song with this vibe. */
-  function dressed(mood, vibe) {
+  function dressed(mood, vibe, genre) {
     const d = DRESS[vibe];
     if (!d || isTailored(mood)) return mood;
     // One vibe takes the genre somewhere else altogether. The genre keeps its lettering and its pace.
-    if (d.world) return d.world(mood);
+    if (d.world) return d.world(mood, genre);
     const m = { ...mood, knock: mood.knock * d.knock }, by = (list) => Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v * (d.odds[k] ?? 1)])), has = (k) => SCENES[k] || (mood.scenes && mood.scenes[k]);
     // Some genres are a world of their own. The vibe picks among what's in it, and leaves the scenery alone.
     if (mood.only) return { ...m, only: by(mood.only) };
@@ -283,6 +283,25 @@
     if (!d.lift) m.lift = null; // the air swells for a chorus by itself
     if (d.ways) m.ways = d.ways;
     if (d.sway) m.sway = true;
+    return m;
+  }
+
+  // Complete looks, see looks.js. A song's own number decides which it gets, and asking for another goes on to the next.
+  const LOOKS = {};
+  function looksFor(genre, mood, vibe, key) {
+    if (isTailored(mood) || mood.world) return [null];
+    const roll = dice(hash(`look ${key}`)), list = [[null, 1.2]];
+    for (const [id, k] of Object.entries(LOOKS)) { const w = (k.genres[genre] || 0) * (vibe ? k.vibes[vibe] ?? 0.12 : 1); if (w > 0.2) list.push([id, w]); }
+    // Heavier ones tend to come first, in an order that's always the same for this song.
+    return list.map(([id, w]) => [id, Math.max(1e-6, roll()) ** (1 / w)]).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  }
+  function styled(mood, k) {
+    const m = { ...mood, look: k, backdrop: k.backdrop, lift: mood.lift === "burst" || mood.lift === "grid" ? "burst" : null, tear: false, split: false };
+    for (const f of ["casts", "wear", "wipes", "sway", "shout"]) if (f in k) m[f] = k[f];
+    if (k.hits && mood.knock > 0) m.hits = k.hits;
+    if (k.needs) m.needs = [...(mood.needs || []), ...k.needs];
+    if (k.odds && mood.only) m.only = Object.fromEntries(Object.entries(mood.only).map(([n, v]) => [n, v * (k.odds[n] ?? 1)]));
+    if (k.odds && !mood.only) m.odds = { ...mood.odds, ...Object.fromEntries(Object.entries(k.odds).map(([n, v]) => [n, v * ((mood.odds || {})[n] ?? 1)])) };
     return m;
   }
 
@@ -1657,8 +1676,9 @@
   const fold = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
-  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.4, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8 };
+  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.3, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0.3, wheel: -0.3, stripes: -0.3, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.8, stack: 0.6, chase: 0.5, lift: 0.5, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.7, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8 };
 
+  const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed"]; // scenes made for quiet songs, a rare breather in loud ones
   const factsOf = ({ words, text, start, end }) => ({ n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), letters: text.length, latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
   function suits(line, mood, tall) {
@@ -1685,6 +1705,7 @@
     };
     const facts = factsOf(line);
     for (const k in SHARED) odds[k] = SHARED[k](facts);
+    if (mood.knock > 0.5) for (const k of HUSHED) odds[k] *= 0.3;
     for (const k in mood.odds) odds[k] *= mood.odds[k];
     if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
@@ -1885,7 +1906,7 @@
 
     // How the ink has worn, or for scenes that aren't print, a little film grain that never sits still.
     function worn(s, way, t) {
-      const glass = GROUND.clean.has(s.scene) || mood.soft || mood.world, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
+      const glass = GROUND.clean.has(s.scene) || (mood.look && mood.look.glass) || mood.soft || mood.world, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
       if (!stock.has(key)) stock.set(key, g.createPattern(glass ? GROUND.grain(way.mode === "screen" ? "#ffffff" : "#000000") : GROUND.wear(mood.wear, way.ground), "repeat"));
       // Worn somewhere else in every shot, or it looks like dirt on the screen.
       const n = glass ? (life ? Math.floor(t * 12) : 0) : s.seed % 509;
@@ -1894,10 +1915,11 @@
 
     function plan() {
       specks.clear(); stock.clear();
-      mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe); airy = !isTailored(mood);
+      mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe, song.mood); airy = !isTailored(mood);
+      { const list = looksFor(song.mood, mood, song.vibe, song.key), pick = song.style !== undefined ? song.style : list[(song.look || 0) % list.length]; if (pick && LOOKS[pick]) mood = styled(mood, LOOKS[pick]); }
       const colour = readCover(cover);
       if (mood.drab) colour.c *= mood.drab;
-      ways = mood.inks || colourways(colour, mood);
+      ways = mood.inks || (mood.look ? mood.look.ways(colour, mood.spot || [25, 1]) : colourways(colour, mood));
       const grey = !colour.c;
       if (grey && colour.tint != null) { colour.h1 = colour.h2 = colour.tint; colour.c = 0.3; }
       { const p = paced(mood, song.lines, song.facts && song.facts.energy); mood = p.mood; verve = p.quick; life = calm ? 0 : mood.life ?? (isTailored(mood) ? 0.7 : 1); glides = !calm && (!isTailored(mood) || mood.glide); }
@@ -1911,7 +1933,7 @@
       cast = mood.casts[seed % mood.casts.length];
       arc = shape && !mood.world && !mood.choose ? window.Director.climb(shape.parts, song.duration) : null; letter = null;
       { const word = window.Lyrics.splitWords(song.title || "").map((w) => w.text.replace(/[^\p{L}\p{N}'’]/gu, "")).filter((w) => w.length > 2 && w.length < 12 && !window.Sense.isSmall(w)).sort((a, b) => b.length - a.length)[0];
-        thread = arc && !mood.only ? { kind: window.Director.thread(song.mood, word && !RTL.test(word), dice(seed ^ 0x7e3a)), word, side: seed % 2 ? 1 : -1 } : null; }
+        thread = arc && !mood.only && !mood.look ? { kind: window.Director.thread(song.mood, word && !RTL.test(word), dice(seed ^ 0x7e3a)), word, side: seed % 2 ? 1 : -1 } : null; }
       tall = H > W * 1.2;
       photos = new Map(); shades = new Map();
       // On a black and white cover the accent is kept to one colourway in four.
@@ -2089,9 +2111,10 @@
       g.save();
       g.globalCompositeOperation = way.mode;
       if (!calm) {
-        const behind = (s.chorus && (!thread || arc.rise(s.from + 0.15) > 0.99) && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
+        const behind = (s.chorus && (!(thread || (mood.look && arc)) || arc.rise(s.from + 0.15) > 0.99) && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
         const back = typeof behind === "function" ? behind : BACKDROPS[behind];
-        if (back) { back(g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
+        const lifted = mood.look && arc ? arc.rise(s.from + 0.15) : 0; // a look's scenery hurries through a chorus, from one cut to the next
+        if (back) { back(g, s.env, t * (1 + 1.6 * lifted), joltAt(s.words, t) * (1 + 1.2 * lifted), arc ? arc.at(t) : 0.5); g.globalCompositeOperation = way.mode; }
         if (thread && !BUSY.has(s.scene)) weave(g, s, t, way, joltAt(s.words, t) * Math.min(1, 0.3 + mood.knock));
         if (mood.knock && !mood.world && s.words.length) knock(g, s.words, t, s.force || 1);
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
@@ -2110,7 +2133,7 @@
       // Verses keep their distance. Every chorus leans in, a little further than the last one did.
       if (arc && !calm) {
         const rise = arc.rise(s.from + 0.15), age = Math.max(0, t - s.from), side = s.seed % 2 ? 1 : -1;
-        if (rise) { const push = rise * (mood.knock ? 0.35 + 0.65 * drive : 0.4), go = 1 - Math.exp(-age / 1.5), z = 1 + 0.075 * push * go; g.translate(W / 2, H / 2); g.rotate(side * 0.022 * push * (go - 0.35)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
+        if (rise) { const push = rise * (mood.look && mood.knock ? 1.35 : 1) * (mood.knock ? 0.35 + 0.65 * drive : 0.4), go = 1 - Math.exp(-age / 1.5), z = 1 + 0.075 * push * go; g.translate(W / 2, H / 2); g.rotate(side * 0.022 * push * (go - 0.35)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
         else if (LOOSE.has(s.scene) && !s.bridge && arc.all) { g.translate(W / 2, H / 2); g.scale(0.86, 0.86); g.translate(-W / 2, -H / 2); }
       }
       s.paint(g, t, Math.max(0, t - s.from));
@@ -2120,6 +2143,7 @@
         const [tile, x, y] = worn(s, way, t);
         g.save(); g.globalCompositeOperation = "source-over"; g.translate(-x, -y); g.fillStyle = tile; g.fillRect(x, y, W, screen.h); g.restore();
       }
+      if (mood.look && mood.look.finish) { g.save(); g.globalCompositeOperation = "source-over"; mood.look.finish(g, s.env, t, { title: song.title || "", artist: [].concat(song.artists || [])[0] || "", duration: song.duration || 1 }, screen.h, arc ? arc.at(t) : 0.5); g.restore(); }
       if (shape) lights(g, s, t, wound);
       if (burst && !mood.world) {
         const q = burst.age / (mood.knock ? 0.9 : 1.6);
@@ -2148,6 +2172,8 @@
       film(frame) { screen.film = frame; resize(); if (song) plan(); return show.dressed; },
       /** Done once the lettering and pictures for this song have arrived. */
       get dressed() { return dressing; },
+      /** The complete look this song has taken on, if any. */
+      get look() { return mood.look ? mood.look.name : null; },
       /** Call again whenever the song's lines, cover or look change. */
       load(next, img) {
         if (img !== undefined || !cover) { cover = img || blankCover(); plate = makePlate(cover); }
@@ -2286,6 +2312,9 @@
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
     /** What genres are printed on: `make` returns { backdrops, wear, grain, clean }. */
+    /** Complete looks a song can take on. */
+    look(make) { Object.assign(LOOKS, make({ ...kit, ink, letters: (face, size) => fontOf(face).replace(`${EM}px`, `${size}px`), clock: (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, "0")}` })); },
+    looks: LOOKS, looksFor: (genre, vibe, key) => looksFor(genre, dressed(MOODS[genre], vibe, genre), vibe, key),
     ground(make) { GROUND = make(kit); Object.assign(BACKDROPS, GROUND.backdrops); },
     /** How vibes change a genre: `make` returns { vibe: { air, ways, knock, sway, odds } }. */
     dress(make) { Object.assign(DRESS, make(kit)); },

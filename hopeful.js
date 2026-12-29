@@ -180,9 +180,15 @@ Show.dress((kit) => {
     starfall: [({ n }) => (n <= 9 ? 1.5 : 0.7), -1], lanternrise: [({ len }) => (len > 1.6 ? 1.5 : 0.2), -0.9], turning: [({ len, held }) => (len > 3.4 ? 1.8 + held : 0), -0.2], above: [({ len }) => (len > 1.6 ? 0.8 : 0), 0.2],
   };
   const DARK = new Set(["starfall", "lanternrise"]);
-  function choose(line, roll, recent) {
+  // Every genre has its own idea of a view, and of when to go and look at it.
+  const LOCAL = {
+    country: { field: 2.6, onward: 2, ridges: 1.4 }, indie: { shore: 1.9, ridges: 1.6, journey: 1.7 }, neon: { above: 3.5, starfall: 2.6, lanternrise: 2, surface: 1.8, field: 0.4 }, hyper: { above: 3.5, starfall: 2.6, surface: 2, field: 0.4 },
+    hush: { ripples: 2.6, field: 1.6, shore: 1.6, lanternrise: 1.7, onward: 0.6 }, silk: { ripples: 2.4, lanternrise: 2.2, shore: 1.6, starfall: 1.4, onward: 0.6 }, haze: { turning: 1.8, starfall: 1.8, cloudsea: 1.6 }, heavy: { summit: 3, ridges: 2, cloudsea: 1.5, ripples: 0.4 }, punk: { summit: 2.4, onward: 2, ripples: 0.4 },
+    street: { above: 2.2, lanternrise: 1.7, starfall: 1.7, summit: 1.5 }, groove: { shore: 2.2, surface: 2, field: 1.4 }, retro: { onward: 2.2, shore: 1.9, above: 1.4 }, jazz: { ripples: 2, lanternrise: 2, shore: 1.5 },
+  }, LATE = { neon: 2, hyper: 2, street: 2, silk: 2, jazz: 2, retro: 2, country: 1, groove: 1 };
+  function choose(line, roll, recent, local = {}) {
     const odds = {};
-    for (const k in SUITS) { const [suits, big] = SUITS[k]; odds[k] = suits(line) * 6 ** (big * ((line.energy ?? (line.chorus ? 0.75 : 0.45)) - 0.5) * 2); }
+    for (const k in SUITS) { const [suits, big] = SUITS[k]; odds[k] = suits(line) * (local[k] ?? 1) * 6 ** (big * ((line.energy ?? (line.chorus ? 0.75 : 0.45)) - 0.5) * 2); }
     // A chorus opens on the sun.
     if (line.opens) for (const k in odds) odds[k] = k === "sunrise" ? 5 : k === "cloudsea" || k === "onward" ? odds[k] + 1 : 0;
     if (line.bridge) for (const k of ["starfall", "lanternrise", "above"]) odds[k] *= 3;
@@ -194,7 +200,7 @@ Show.dress((kit) => {
 
   // The day is planned over the whole song: verses wait for the light, choruses get it, a bridge is the night before the last one.
   const VERSE = [["dark", "dawn"], ["noon", "gold"], ["pink", "dusk"], ["dark", "dawn"]], CHORUS = [["dawn", "gold"], ["gold", "noon"], ["pink", "gold"]], ROUND = ["dark", "dawn", "gold", "noon", "gold", "pink", "dusk", "night", "dark", "dawn", "gold"];
-  function stage(shots, duration, roll) {
+  function stage(shots, duration, roll, late = 0) {
     let roam = Math.floor(roll() * 5);
     shots.forEach((s, i) => {
       if (s.scene === "wander") { s.roam = ROAM[roam++ % ROAM.length]; if (s.roam === "turning") s.scene = "turning"; }
@@ -208,7 +214,7 @@ Show.dress((kit) => {
     }
     const hasChorus = parts.some((p) => p.kind === "chorus"), last = parts.findLastIndex((p) => p.kind === "chorus");
     parts.forEach((p, i) => {
-      const from = p.shots[0].from, len = Math.max(1, p.shots[p.shots.length - 1].until - from), pair = p.kind === "intro" ? ["night", "dark"] : p.kind === "bridge" ? ["dusk", "night"] : p.kind === "chorus" ? (i === last && count.chorus ? CHORUS[0] : CHORUS[count.chorus % 3]) : VERSE[count.verse % 4];
+      const from = p.shots[0].from, len = Math.max(1, p.shots[p.shots.length - 1].until - from), pair = p.kind === "intro" ? ["night", "dark"] : p.kind === "bridge" ? ["dusk", "night"] : p.kind === "chorus" ? (i === last && count.chorus ? CHORUS[0] : CHORUS[count.chorus % 3]) : VERSE[(count.verse + late) % 4];
       if (count[p.kind] !== undefined) count[p.kind]++;
       for (const s of p.shots) s.sky = { from: pair[0], to: pair[1], a: (s.from - from) / len, b: (s.until - from) / len };
     });
@@ -220,6 +226,6 @@ Show.dress((kit) => {
 
   const only = Object.fromEntries(Object.keys(SUITS).map((k) => [k, 1]));
   return {
-    hopeful: { world: (mood) => ({ ...mood, world: true, scenes, only, choose, stage, titles: ["sunrise", "cloudsea", "ridges"], rest: "wander", restFor: 5.5, lenses: ["land", "heights", "meadow", "shore", "pond", "deep", "orbit"], ways: [1], single: false, bold: false, wipes: ["cut"], soft: mood.knock ? 0 : 0.7, own: null, lift: null, backdrop: null, sway: false, tear: false, split: false }) },
+    hopeful: { world: (mood, genre) => ({ ...mood, world: true, scenes, only, choose: (line, roll, recent) => choose(line, roll, recent, LOCAL[genre]), stage: (shots, duration, roll) => stage(shots, duration, roll, LATE[genre]), titles: ["sunrise", "cloudsea", "ridges"], rest: "wander", restFor: 5.5, lenses: ["land", "heights", "meadow", "shore", "pond", "deep", "orbit"], ways: [1], single: false, bold: false, wipes: ["cut"], soft: mood.knock ? 0 : 0.7, own: null, lift: null, backdrop: null, sway: false, tear: false, split: false }) },
   };
 });

@@ -67,3 +67,15 @@ test("one everyday word in the title doesn't make a song hopeful", () => {
   const lonely = say("I drive around alone and I can't sleep until I see you", "The city's cold and empty, no one's around to judge me", "I can't see clearly when you're gone, all the lights are out");
   for (const title of ["Lights", "Around the World", undefined]) assert.notEqual((Vibe.read(lonely, null, title) || {}).id, "hopeful", title);
 });
+
+test("a song at full blast isn't tender, and a gloomy one isn't a party", () => {
+  const both = say("Hold me gently, precious darling, dear", "Scream and shout, we fight and rage tonight", "Darling, safe and warm forever", "Smash the enemy, war and riot");
+  assert.equal(Vibe.read(both, { energy: 0.95, valence: 0.4, dance: 0.5, acoustic: 0 }).id, "fierce");
+  assert.equal(Vibe.read(both, { energy: 0.25, valence: 0.4, dance: 0.45, acoustic: 0.8 }).id, "tender");
+});
+test("the genre settles a close call and leaves clear ones alone", () => {
+  const close = say("My heart is broken and I cry, so lonely", "The ghosts are in the shadows, haunted, dead", "Tears in the darkness, sorrow, and a curse");
+  assert.equal(Vibe.read(close, null, "", "heavy").id, "dark");
+  assert.equal(Vibe.read(close, null, "", "hush").id, "sad");
+  for (const genre of ["pop", "heavy", "hush", "neon"]) assert.equal(Vibe.read(SULTRY, null, "", genre).id, "sultry", genre);
+});

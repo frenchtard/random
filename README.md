@@ -4,7 +4,11 @@ Kinetic typography for whatever you're playing on Spotify. Every line of the son
 
 Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
 
-Twenty scenes are shared between the genres (they live in `scenes/`): words pile up, get sewn on, melt, shatter like glass, swarm out of thousands of specks, light up as theatre bulbs, cross through each other like a crossword. Each genre and each vibe has its own favourites.
+Twenty-eight scenes are shared between the genres (they live in `scenes/`): words pile up, get sewn on, melt, shatter like glass, swarm out of thousands of specks, light up as theatre bulbs, cross through each other like a crossword. Each genre and each vibe has its own favourites.
+
+No song uses all of them. `director.js` gives each one a small cast of scenes for its verses and another for its choruses, one idea that keeps coming back (a sun, a frame, the song's own title), and a climb: verses stand back, each chorus moves in closer than the last, and the final one gets everything.
+
+Eight of the scenes were made for quiet songs, which have the longest lines and the fewest places to hide: words wiped into a fogged window, pressed into thick paper, laid on tracing paper, hung from threads, thrown on a wall by late sun. Nothing in them shakes.
 
 It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe; it is off until you press it, and it isn't safe for people with photosensitive epilepsy.
 
@@ -43,7 +47,7 @@ Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, 
 
 ### Vibes
 
-Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flirty, Tender, Heartbroken, Dark, Fierce, Party, Sunny, Hopeful or Dreamy. `vibe.js` reads it from the words that are sung and, when [ReccoBeats](https://reccobeats.com) knows the recording, from how energetic, cheerful, danceable and acoustic it is. Strong lyrics outrank the measurements, and if nothing stands out there's no vibe at all.
+Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flirty, Tender, Heartbroken, Dark, Fierce, Party, Sunny, Hopeful or Dreamy. `vibe.js` reads it from the words that are sung and, when [ReccoBeats](https://reccobeats.com) knows the recording, from how energetic, cheerful, danceable and acoustic it is. Strong lyrics outrank the measurements, but only up to a point: a recording at full blast isn't Tender however often it says "darling". The genre settles close calls, and if nothing stands out there's no vibe at all.
 
 Swearing only counts as Fierce when the recording is energetic, and words in the title count for more than the same words further down. When MusicBrainz has no useful tags for an artist, the app sends the artist's name and the song's title to the iTunes Search API and goes by the genre the song is sold under. The answer is kept in your browser.
 
@@ -56,6 +60,10 @@ Hopeful goes further and takes the whole song outdoors (`hopeful.js`): words sta
 Colours follow the cover's own shades at their own brightness. A black and white cover stays black and white, plus one accent: the faint tint or small patch of colour it has, or else the genre's `spot`.
 
 How hard words shake the screen follows the song's pace as well as its genre: a slow song barely moves, and Dreamy and Quiet never shake.
+
+### Complete looks
+
+Two pop songs needn't look related. `looks.js` holds ten complete looks, each with its own lettering, inks, scenery and finish: Riso print, Swiss poster, Supergraphic, Cut paper, Phosphor, Rave flyer, Playbill, Widescreen, and Cyanotype and Nocturne for quiet songs. They still take their colours from the cover, apart from Cyanotype, which is blue on principle. A song gets one that suits its genre and its vibe, or keeps the genre's own look, and always the same one until you press **Remix** (`R`), which moves on to the next and tells you its name. Dreamy, Hopeful and songs with a film of their own keep theirs.
 
 To change how a style behaves, edit `MOODS` in `show.js`, or its file in `styles/`. The genres there each have scenes nobody else gets: slides and film for Indie, ransom notes and torn paper for Punk, satin and lacquer for R&B, record sleeves for Jazz, playbills and sunsets for Country, a night drive and a bad VHS tape for Retro, pop-up windows and jelly letters for Hyperpop. `styles/signatures.js` adds one each to Heavy, Electronic, Hip-hop and Groovy. To add a genre, copy one of them, give it tags in `genre.js`, and list the file in `index.html` and `sw.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
 

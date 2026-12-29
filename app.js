@@ -206,7 +206,7 @@ const choiceKey = (s) => (Show.tailored(L.cleanTitle(s.title), s.artists) ? `moo
 function applyMood(s) {
   const chosen = store.get(choiceKey(s)) || "", feel = store.get(`vibe.${s.key}`) || "";
   const own = Show.tailored(L.cleanTitle(s.title), s.artists), tailored = chosen ? Show.isTailored(chosen) : !!own;
-  const heard = s.demo || tailored ? null : Vibe.read(s.lines, s.facts, L.cleanTitle(s.title)), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
+  const heard = s.demo || tailored ? null : Vibe.read(s.lines, s.facts, L.cleanTitle(s.title), chosen || Genre.pick(s.scores)), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
   // An artist's tags can pull several ways. How this song feels decides between them.
   s.matched = Genre.pick(s.scores, vibe ? (m) => Vibe.pull(vibe, m) : undefined);
   const mood = chosen || (own && own.id) || s.matched || "pop";
@@ -227,6 +227,10 @@ function remix() {
   s.look = (s.look || 0) + 1;
   if (song && !song.demo) store.set(`look.${s.key}`, s.look);
   stageSong(s);
+  // Saying what it's called makes it easier to say which one you can't stand.
+  if (!show.look || !song || song.demo) return;
+  const note = `Look: ${show.look}`;
+  say(note); setTimeout(() => { if ($("status").textContent === note) say(""); }, 2500);
 }
 
 function loadCover(s) {

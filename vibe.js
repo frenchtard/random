@@ -30,7 +30,7 @@
     fierce: { heavy: 1.7, punk: 1.7, street: 1.5, hyper: 1.2, hush: 0.3, haze: 0.5, jazz: 0.6, silk: 0.6 },
     party: { neon: 1.6, groove: 1.5, hyper: 1.4, street: 1.1, hush: 0.3, haze: 0.4, silk: 0.7 },
     sunny: { groove: 1.4, indie: 1.3, country: 1.3, pop: 1.3, heavy: 0.4, haze: 0.7, retro: 0.9 },
-    hopeful: { indie: 1.4, pop: 1.2, country: 1.2, hush: 1.1, neon: 1, heavy: 0.6, street: 0.8, hyper: 0.6 },
+    hopeful: { indie: 1.4, pop: 1.2, country: 1.2, hush: 1.1, neon: 1, groove: 0.3, heavy: 0.6, street: 0.8, hyper: 0.6 },
     dreamy: { haze: 1.9, retro: 1.2, indie: 1.2, hush: 1.2, street: 0.6, punk: 0.4, groove: 0.7 },
   };
 
@@ -73,10 +73,18 @@
     return { score, all, few: said.size < 25 };
   }
 
+  // Words can say anything, but nothing at full blast is tender, and nothing this gloomy is a party. 1 when there's no argument.
+  const ramp = (x, from, to) => Math.min(1, Math.max(0, (x - from) / (to - from)));
+  const AGAINST = {
+    tender: (e) => 0.6 * ramp(e, 0.7, 0.92), sad: (e, v) => Math.max(0.5 * ramp(e, 0.76, 0.94), 0.5 * ramp(v, 0.6, 0.88)), dreamy: (e) => 0.55 * ramp(e, 0.72, 0.92),
+    sultry: (e) => 0.45 * ramp(e, 0.72, 0.95), dark: (e, v) => 0.5 * ramp(v, 0.6, 0.88), party: (e, v) => Math.max(0.5 * ramp(-v, -0.45, -0.2), 0.6 * ramp(-e, -0.6, -0.4)),
+    sunny: (e, v) => 0.6 * ramp(-v, -0.5, -0.22), flirty: (e, v) => 0.45 * ramp(-v, -0.45, -0.2), fierce: (e) => 0.6 * ramp(-e, -0.62, -0.42), hopeful: () => 0,
+  };
+
   const clear = (x) => Math.min(1, Math.max(0, (x - 0.6) / 1.2));
 
-  /** -> the vibe that fits best and how clearly, or null when nothing stands out. `facts` are the measurements, if there are any, and `title` the song's. */
-  function read(lines, facts, title) {
+  /** -> the vibe that fits best and how clearly, or null when nothing stands out. `facts` are the measurements, if there are any, `title` the song's, and `genre` the show's name for what it's filed under. */
+  function read(lines, facts, title, genre) {
     const { score, all, few } = sung(lines, facts, title), has = facts && [facts.energy, facts.valence, facts.dance, facts.acoustic], fit = {};
     if (all < 12 && !(has && Number.isFinite(has[1]))) return null;
     for (const id in VIBES) {
@@ -89,12 +97,15 @@
       // How it sounds counts for less when there are plenty of words and none of them agree.
       // Half of all songs sound like they could be hopeful, so that one has to be sung about.
       fit[id] = score[id] + 3.4 * near * (id === "hopeful" ? clear(score[id]) : few || score[id] >= 0.4 ? 1 : 0.65);
+      if (has && Number.isFinite(has[0]) && Number.isFinite(has[1])) fit[id] *= 1 - AGAINST[id](has[0], has[1]);
+      // What it's filed under settles what's close, and little else.
+      fit[id] *= ((PULL[id] || {})[genre] ?? 1) ** 0.35;
     }
     let ranked = Object.entries(fit).sort((a, b) => b[1] - a[1]);
     // Moving a whole song outdoors is a big step, so a close call goes to whoever came second.
     if (ranked[0][0] === "hopeful" && ranked[0][1] - ranked[1][1] < 0.9) ranked = ranked.slice(1);
     const [[id, best], [, next]] = ranked;
-    return best >= 2 && best - next >= 0.4 ? { id, sure: Math.min(1, (best - next) / 3), fit } : null;
+    return best >= 1.9 && best - next >= 0.05 ? { id, sure: Math.min(1, (best - next) / 3), fit } : null;
   }
 
   const api = { read, list: Object.entries(VIBES).map(([id, v]) => ({ id, name: v.name })), nameOf: (id) => (VIBES[id] || {}).name, pull: (id, mood) => ((PULL[id] || {})[mood] ?? 1) };
