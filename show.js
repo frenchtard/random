@@ -1202,7 +1202,7 @@
     const list = gather(words, 8, wide ? 1.2 : 0.8).flatMap((b) => (b.length > most + 1 ? [b.slice(0, Math.ceil(b.length / 2)), b.slice(Math.ceil(b.length / 2))] : [b]));
     return list.map((b, i) => {
       const type = setType(b, voice || (roll() < 0.18 ? env.cast.odd : loud), false), next = list[i + 1];
-      return { type, start: b[0].start, end: next ? next[0].start : Infinity, prints: (colours || [way.hero, way.a, way.b]).map((c) => photograph(type, W * w, H * (h || (wide ? 0.56 : 0.3)), c)), side: roll.sign() };
+      return { type, w: W * w, h: H * (h || (wide ? 0.56 : 0.3)), start: b[0].start, end: next ? next[0].start : Infinity, prints: (colours || [way.hero, way.a, way.b]).map((c) => photograph(type, W * w, H * (h || (wide ? 0.56 : 0.3)), c)), side: roll.sign() };
     });
   }
   // Seen from just before it's sung until the next has taken over: [how far in, how far gone].
@@ -1248,13 +1248,15 @@
     return (g, t) => {
       for (const it of items) {
         const [come, go] = shown(it, t, 0.6); if (!come || go >= 1) continue;
-        const u = Math.max(0, t - it.start), apart = 1 - come + (0.3 + 0.12 * Math.sin(u * 1.5)) * (1 - Math.exp(-u / 0.9)) + go * 0.7, a = Math.min(1, come * 1.4) * (1 - go) ** 1.4, white = Math.exp(-u / 0.35) * (come >= 1 ? 1 : come ** 4);
+        const u = Math.max(0, t - it.start), apart = 1 - come + (0.27 + 0.1 * Math.sin(u * 1.5)) * (1 - Math.exp(-u / 0.9)) + go * 0.7, a = Math.min(1, come * 1.4) * (1 - go) ** 1.4, white = Math.exp(-u / 0.35) * (come >= 1 ? 1 : come ** 4);
         g.save(); g.translate(W / 2, H / 2); g.globalCompositeOperation = "screen";
         it.prints.slice(0, 3).forEach((print, k) => {
           const turn = (k * TAU) / 3 + env.phase + t * 0.75, x = Math.cos(turn) * apart * W * 0.12, y = Math.sin(turn) * apart * H * 0.16;
-          g.save(); g.translate(x, y); g.rotate(it.side * apart * 0.12 * (k - 1)); print(g, 4, a * 0.7, 1.03, true); print(g, apart * 4, a, 1 + u * 0.01 + apart * 0.1 * k); g.restore();
+          g.save(); g.translate(x, y); g.rotate(it.side * apart * 0.12 * (k - 1)); if (k === 1) print(g, 4, a * 0.5, 1.03, true); print(g, apart * 2.4, a * lerp(0.62, 1, white), 1 + u * 0.01 + apart * 0.1 * k); g.restore();
         });
-        it.prints[3](g, 4, a * white * 0.3, 1.05, true); it.prints[3](g, 0.1, a * lerp(0.55, 1, white) * clamp(1 - go * 2) * come, 1 + u * 0.01); g.restore();
+        it.prints[3](g, 4, a * white * 0.16, 1.05, true);
+        // The colours come apart, the word itself stays: solid, with a little shade round it.
+        g.globalCompositeOperation = "source-over"; it.shade ||= photograph(it.type, it.w, it.h, blend(env.way.ground, "#000000", 0.35)); it.shade(g, 2, a * 0.6 * clamp(1 - go * 2) * come, 1 + u * 0.01, true); it.prints[3](g, 0.1, a * clamp(1 - go * 2) * come, 1 + u * 0.01); g.restore();
       }
     };
   }
