@@ -50,7 +50,7 @@ Show.tailor((kit) => {
 
   const VERT = `attribute vec3 p; attribute vec2 u; attribute vec3 n; uniform mat4 V, P, M; uniform vec2 R; uniform vec4 lamp, plane, S; uniform vec3 amb, lampc; uniform vec2 fogs; uniform float own;
     varying vec2 v; varying vec3 c; varying float f, d;
-    void main() { vec4 w = M * vec4(p, 1.), q = P * V * w; if (q.w > 0.) q.xy = floor(q.xy / q.w * R * .5 + .5) / (R * .5) * q.w; gl_Position = q;
+    void main() { vec4 w = M * vec4(p, 1.); w /= w.w; vec4 q = P * V * w; if (q.w > 0.) q.xy = floor(q.xy / q.w * R * .5 + .5) / (R * .5) * q.w; gl_Position = q;
       vec3 l = lamp.xyz - w.xyz; float r = length(l) + .001; vec3 N = normalize(mat3(M) * n + vec3(1e-5)); float k = .35 + .65 * abs(dot(N, l / r));
       c = own > .5 ? n : amb + lampc * lamp.w * k / (1. + r * r * .42); d = dot(vec4(w.xyz, 1.), plane); f = clamp((q.w - fogs.x) / (fogs.y - fogs.x), 0., 1.); v = u * S.xy + S.zw; }`;
   const FRAG = `precision mediump float; varying vec2 v; varying vec3 c; varying float f, d; uniform sampler2D T; uniform vec4 tint; uniform vec3 fog; uniform float emit, add, cut;
@@ -80,6 +80,7 @@ Show.tailor((kit) => {
   // Corners of a mirror: a rectangle with its corners cut off.
   const OCT = [[-0.28, -0.5], [0.28, -0.5], [0.5, -0.36], [0.5, 0.36], [0.28, 0.5], [-0.28, 0.5], [-0.5, 0.36], [-0.5, -0.36]];
   const MESH = {
+    shard: () => [[-0.5, -0.42], [0.5, -0.2], [-0.06, 0.55]].flatMap(([x, y]) => [x, y, 0, x + 0.5, y + 0.5, 0, 0, 1]),
     card: () => face4([-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0], [0, 0, 1]),
     // Big surfaces are cut into squares, because light only lands on corners.
     sheet: () => { const o = [], n = 14; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i / n, b = j / n, c = (i + 1) / n, d = (j + 1) / n; o.push(...face4([a - 0.5, b - 0.5, 0], [c - 0.5, b - 0.5, 0], [c - 0.5, d - 0.5, 0], [a - 0.5, d - 0.5, 0], [0, 0, 1], [a, b, c, b, c, d, a, d])); } return o; },
@@ -120,6 +121,11 @@ Show.tailor((kit) => {
     gold: () => tile(32, "#a8721c", "#fff3b0", (x, y) => 0.4 + 0.6 * Math.max(0, Math.sin(y * TAU + 1)) ** 2),
     // What the sky does in games of that age: two clouds, repeated.
     sky: () => { const a = fuzz(14, 4), b = fuzz(15, 12); return tile(128, "#15121d", "#6a6796", (x, y) => ease(a(x, y) * 1.1 - 0.25) * 0.6 + (b(x, y) - 0.5) * 0.3); },
+    // Far away: other people's windows, some of them still lit.
+    city: () => { const c = canvas(256, 64), g = c.getContext("2d"), roll = dice(21); for (const [tone, low, high] of [["#2a2837", 20, 54], ["#18161f", 8, 36]]) for (let x = 0; x < 256;) { const w = 7 + Math.floor(roll() * 15), h = Math.floor(low + (high - low) * roll() ** 1.7), y = 64 - h; g.fillStyle = tone; g.fillRect(x, y, Math.min(w, 256 - x), h); if (roll() < 0.3) g.fillRect(x + (w >> 1), y - 5, 1, 5); for (let i = x + 2; i < Math.min(x + w - 1, 255); i += 2) for (let j = y + 2; j < 63; j += 3) if (roll() < 0.17) { g.fillStyle = roll.pick ? ["#a9a6ee", "#dedbe4", "#e8c88a", "#7976de"][Math.floor(roll() * 4)] : "#a9a6ee"; g.fillRect(i, j, 1, 1); } x += w + (roll() < 0.25 ? 3 : 0); } return c; },
+    hills: () => { const c = canvas(256, 64), g = c.getContext("2d"); for (const [tone, top, k, f] of [["#8d8b9c", 26, 13, 1], ["#757385", 12, 8, 2]]) { g.fillStyle = tone; for (let x = 0; x < 256; x++) { const a = (x / 256) * TAU, h = Math.round(top + k * (0.5 * Math.sin(a * f + 1) + 0.35 * Math.sin(a * 3 * f) + 0.3 * Math.abs(Math.sin(a * 5 * f + 2)))); g.fillRect(x, 64 - h, 1, h); } } return c; },
+    cloud: () => { const a = fuzz(16, 4), b = fuzz(17, 16); return tile(128, "#8b899a", "#dcdae4", (x, y) => ease(a(x, y) * 1.3 - 0.2) * 0.75 + (b(x, y) - 0.5) * 0.35); },
+    crack: () => { const c = canvas(256, 256), g = c.getContext("2d"), roll = dice(33), arms = []; g.strokeStyle = "#fff"; g.lineCap = "round"; for (let i = 0; i < 17; i++) { let a = (i / 17) * TAU + (roll() - 0.5) * 0.3, x = 124, y = 132; const arm = [[x, y]]; for (let k = 0; k < 6; k++) { a += (roll() - 0.5) * 0.45; const d = 14 + roll() * 24; x += Math.cos(a) * d; y += Math.sin(a) * d; arm.push([x, y]); } arms.push(arm); g.lineWidth = i % 3 ? 1.3 : 2.4; g.beginPath(); arm.slice(0, 3 + Math.floor(roll() * 5)).forEach(([p, q], k) => (k ? g.lineTo(p, q) : g.moveTo(p, q))); g.stroke(); } g.lineWidth = 1.2; for (let k = 1; k < 5; k++) for (let i = 0; i < 17; i++) if (roll() < 0.62 - k * 0.1) { g.beginPath(); g.moveTo(...arms[i][k]); g.lineTo(...arms[(i + 1) % 17][k]); g.stroke(); } return c; },
     spark: () => { const c = canvas(16, 16), g = c.getContext("2d"), f = g.createRadialGradient(8, 8, 0, 8, 8, 8); f.addColorStop(0, "#fff"); f.addColorStop(0.45, "rgba(255,255,255,0.55)"); f.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = f; g.fillRect(0, 0, 16, 16); return c; },
   };
   function load(src, repeat, old) {
@@ -129,7 +135,7 @@ Show.tailor((kit) => {
     l.texParameteri(l.TEXTURE_2D, l.TEXTURE_MAG_FILTER, l.LINEAR); if (repeat) l.generateMipmap(l.TEXTURE_2D); l.texParameteri(l.TEXTURE_2D, l.TEXTURE_MIN_FILTER, repeat ? l.LINEAR_MIPMAP_NEAREST : l.LINEAR);
     return t;
   }
-  function skin(name) { let t = G.tex.get(name); if (!t) G.tex.set(name, (t = load(TILES[name](), name !== "spark"))); return t; }
+  function skin(name) { let t = G.tex.get(name); if (!t) G.tex.set(name, (t = load(TILES[name](), !["spark", "crack"].includes(name)))); return t; }
 
   /* ---------- Lettering ---------- */
 
@@ -180,7 +186,7 @@ Show.tailor((kit) => {
   // Letters with a side to them: the same card, again and again, darker at the back.
   function letters(s, x, y, z, size, { tint = PALE, side = "#2a2736", deep = 0.16, emit = 0.75, alpha = 1, part = 1, layers = 6, thin = 0.42, on = null, ...turn } = {}) {
     const o = word(s), a = rgb(tint), b = rgb(side), { rx = 0, ry = 0, rz = 0, sx = 1, sy = 1 } = turn, w = o.wide * size, base = on ? mul(on, stand(x, y, z, { rx, ry, rz })) : stand(x, y, z, { rx, ry, rz }), crop = part < 1 ? stand((-w * (1 - part)) / 2, 0, 0, { sx: w * part * sx, sy: size * sy }) : stand(0, 0, 0, { sx: w * sx, sy: size * sy });
-    for (let i = layers; i >= 0; i--) { const back = i / Math.max(1, layers), c = i ? b.map((v) => v * (1 - back * 0.45)) : a, m = mul(base, crop); m[12] -= base[8] * back * deep * size; m[13] -= base[9] * back * deep * size; m[14] -= base[10] * back * deep * size; put("card", o.t, m, { tint: [...c, alpha], emit: i ? emit * 0.5 : emit, cut: thin, S: [part, 1, 0, 0], soft: alpha < 1 }); }
+    for (let i = layers; i >= 0; i--) { const back = i / Math.max(1, layers), c = i ? b.map((v) => v * (1 - back * 0.45)) : a, m = mul(base, crop); m[12] -= base[8] * back * deep * size; m[13] -= base[9] * back * deep * size; m[14] -= base[10] * back * deep * size; put("card", o.t, m, { tint: [...c, alpha], emit: i ? emit * 0.5 : emit, cut: thin, S: [part, 1, 0, 0], soft: alpha < 1, cast: !i && alpha > 0.6 }); }
   }
   // The flame. It sits in a ball, and changes shape with its mood, like the ones over the heads of creatures in that game.
   const SHAPES = {
@@ -190,9 +196,11 @@ Show.tailor((kit) => {
     heart: Array.from({ length: 68 }, (_, i) => { const a = (i / 68) * TAU; return [0.052 * 16 * Math.sin(a) ** 3 * 0.66, 0.036 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; }),
   };
   let fires = [];
-  function fire(x, y, z, size, t, { form = "ball", from = "ball", turn = 1, power = 1, hue = VIOLET } = {}) { if (power > 0.01) fires.push({ x, y, z, size, t, form, from, turn, power, hue }); }
+  // How hard the voice is hitting right now, how long this shot has been up and how long it has left.
+  let loud = 0, fresh = 9, left = 9;
+  function fire(x, y, z, size, t, { form = "ball", from = "ball", turn = 1, power = 1, hue = VIOLET } = {}) { size *= 1 + 0.24 * loud; if (power > 0.01) fires.push({ x, y: y + 0.05 * size * loud, z, size, t, form, from, turn, power, hue }); }
   // Little cards facing the camera, one buffer for the lot.
-  function kindle(V) {
+  function kindle(V, motes) {
     const right = [V[0], V[4], V[8]], up = [V[1], V[5], V[9]], data = [];
     for (const f of fires) {
       const A = SHAPES[f.from], B = SHAPES[f.form], N = f.form === "ball" ? 34 : 68, u = ease(f.turn), hot = [1, 0.93, 0.98], cold = rgb(f.hue), thin = f.form === "ball" && u > 0.5 ? 1 : 0.62;
@@ -203,11 +211,17 @@ Show.tailor((kit) => {
         data.push(...face4(q(-r, -r), q(r, -r), q(r, r), q(-r, r), c));
       }
     }
+    // Dust in the light, close to the camera.
+    if (motes) for (let i = 0; i < 46; i++) {
+      const t = motes.t, m = motes.at, q = (k, o, w) => m[k] - w / 2 + fract(o - m[k] / w) * w, x = q(0, i * 0.618 + t * 0.012 * (1 + (i % 3)), 4.6), y = q(1, i * 0.367 + t * 0.009 * ((i % 5) - 1), 3.2), z = q(2, i * 0.237 + t * 0.01, 4.6), s = 0.006 + 0.008 * fract(i * 0.77), k = motes.much * (0.4 + 0.6 * Math.abs(Math.sin(t * 0.9 + i * 2.1))), c = [0.72 * k, 0.7 * k, 0.86 * k], e = (dx, dy) => [x + right[0] * dx + up[0] * dy, y + right[1] * dx + up[1] * dy, z + right[2] * dx + up[2] * dy];
+      data.push(...face4(e(-s, -s), e(s, -s), e(s, s), e(-s, s), c));
+    }
     return data.length ? new Float32Array(data) : null;
   }
 
   // Draw what's on the list. Each mirror is { x, y, z, ry, rx, rz, w, h, dim } and shows the room again, for real.
-  function shot(env, t, cam, { mirrors = [], lamp = [0, 2, 2], power = 1, glow = "#e4e1ea", amb = 0.3, fog = BLACK, fogs = [4, 14], fov = 0.87 } = {}) {
+  function shot(env, t, cam, { mirrors = [], lamp = [0, 2, 2], power = 1, glow = "#e4e1ea", amb = 0.3, fog = BLACK, fogs = [4, 14], fov = 0.87, shade = [], motes = 0.5, lunge = 0.12 } = {}) {
+    power *= 0.86 + 0.24 * loud; fov *= 1 + 0.2 * Math.exp(-fresh * 8) - lunge * ease(1 - left / 0.2);
     const { l, at } = G, { w, h } = env.low; if (G.c.width !== w || G.c.height !== h) { G.c.width = w; G.c.height = h; }
     const P = lens(cam.fov || fov, w / h), V = eyeOf(cam), F = rgb(fog);
     l.viewport(0, 0, w, h); l.disable(l.CULL_FACE); l.enable(l.DEPTH_TEST); l.depthFunc(l.LEQUAL); l.enable(l.BLEND); l.blendFunc(l.ONE, l.ONE_MINUS_SRC_ALPHA); l.disable(l.STENCIL_TEST); l.colorMask(true, true, true, true); l.depthMask(true); l.stencilMask(255);
@@ -215,16 +229,24 @@ Show.tailor((kit) => {
     l.uniformMatrix4fv(at.P, false, P); l.uniform2f(at.R, w, h); l.uniform4f(at.lamp, ...lamp, power * 2.1); l.uniform3f(at.lampc, ...rgb(glow)); l.uniform3f(at.amb, amb * 0.97, amb * 0.95, amb * 1.06); l.uniform3f(at.fog, ...F); l.uniform2f(at.fogs, ...fogs);
     const one = (o) => {
       const buf = o.loose ? G.loose : mesh(o.m).b; l.bindBuffer(l.ARRAY_BUFFER, buf); l.vertexAttribPointer(0, 3, l.FLOAT, false, 32, 0); l.vertexAttribPointer(1, 2, l.FLOAT, false, 32, 12); l.vertexAttribPointer(2, 3, l.FLOAT, false, 32, 20);
-      l.bindTexture(l.TEXTURE_2D, typeof o.tex === "string" ? skin(o.tex) : o.tex); l.uniformMatrix4fv(at.M, false, o.M); l.uniform4f(at.tint, ...(o.tint || [1, 1, 1, 1])); l.uniform1f(at.emit, o.emit || 0); l.uniform1f(at.cut, o.cut || 0); l.uniform1f(at.add, o.add ? 1 : 0); l.uniform1f(at.own, o.loose ? 1 : 0); l.uniform4f(at.S, ...(o.S || [1, 1, 0, 0]));
+      l.bindTexture(l.TEXTURE_2D, typeof o.tex === "string" ? skin(o.tex) : o.tex); l.uniformMatrix4fv(at.M, false, o.M); l.uniform4f(at.tint, ...(o.tint || [1, 1, 1, 1])); l.uniform1f(at.emit, o.emit || 0); l.uniform1f(at.cut, o.cut || 0); l.uniform1f(at.add, o.add ? 1 : 0); l.uniform1f(at.own, o.loose ? 1 : 0); l.uniform4f(at.S, ...(o.S || [1, 1, 0, 0])); l.uniform2f(at.fogs, ...(o.fogs || fogs));
       l.depthMask(!(o.add || o.soft)); l.drawArrays(l.TRIANGLES, 0, o.loose || mesh(o.m).n);
     };
-    const I = stand(0, 0, 0), solid = list.filter((o) => !o.soft), soft = list.filter((o) => o.soft);
-    const room = (view, plane) => {
-      l.uniformMatrix4fv(at.V, false, view); l.uniform4f(at.plane, ...plane); solid.forEach(one); soft.forEach(one);
-      const f = kindle(view); if (f) { l.bindBuffer(l.ARRAY_BUFFER, G.loose); l.bufferData(l.ARRAY_BUFFER, f, l.DYNAMIC_DRAW); one({ loose: f.length / 8, tex: "spark", M: I, add: true }); }
+    const I = stand(0, 0, 0), solid = list.filter((o) => !o.soft), soft = list.filter((o) => o.soft), black = [];
+    // Shadows: each word again, pressed flat on a floor or wall by the light. `shade` is a list of [normal, distance].
+    for (const [n, d] of shade) {
+      const k = dot(n, lamp) + d, a = [...n, d], L = [...lamp, 1], flat4 = new Float32Array(16); for (let c = 0; c < 4; c++) for (let q = 0; q < 4; q++) flat4[c * 4 + q] = (c === q ? k : 0) - L[q] * a[c];
+      for (const o of solid) if (o.cast) { const far = dot(n, [o.M[12], o.M[13], o.M[14]]) + d + Math.abs(dot(n, [o.M[4], o.M[5], o.M[6]])) / 2; if (far < k * 0.93 && far > 0) black.push({ ...o, M: mul(flat4, o.M), tint: [0.02, 0.015, 0.05, 0.5], emit: 1, cut: 0.3, soft: true }); }
+    }
+    const glow4 = (view, main) => { soft.forEach(one); const f = kindle(view, main && motes ? { at: mix(cam.at, cam.to, 0.45), t, much: motes } : null); if (f) { l.bindBuffer(l.ARRAY_BUFFER, G.loose); l.bufferData(l.ARRAY_BUFFER, f, l.DYNAMIC_DRAW); one({ loose: f.length / 8, tex: "spark", M: I, add: true }); }
       l.depthMask(true);
     };
-    room(V, [0, 0, 0, 1]);
+    const room = (view, plane, main) => {
+      l.uniformMatrix4fv(at.V, false, view); l.uniform4f(at.plane, ...plane); solid.forEach(one);
+      if (black.length) { l.enable(l.POLYGON_OFFSET_FILL); l.polygonOffset(-3, -6); black.forEach(one); l.disable(l.POLYGON_OFFSET_FILL); l.depthMask(true); }
+      if (!main) glow4(view);
+    };
+    room(V, [0, 0, 0, 1], true);
     mirrors.forEach((m, i) => {
       const M = stand(m.x, m.y, m.z, { ry: m.ry, rx: m.rx, rz: m.rz, sx: m.w, sy: m.h }), n = unit([M[8], M[9], M[10]]), p = [m.x, m.y, m.z];
       if (dot(n, sub(cam.at, p)) <= 0.01) return;
@@ -236,8 +258,9 @@ Show.tailor((kit) => {
       room(mul(V, flipped(p, n)), [...n, -dot(n, p) - 0.004]);
       // The glass itself: a little dirty, with one streak of light.
       l.uniformMatrix4fv(at.V, false, V); l.uniform4f(at.plane, 0, 0, 0, 1); l.depthFunc(l.ALWAYS);
-      pane({ tint: [...rgb(m.film || "#8d8aa6"), m.dim ?? 0.16], emit: 0.8 }); l.depthFunc(l.LEQUAL); l.disable(l.STENCIL_TEST);
+      pane({ tint: [...rgb(m.film || "#8d8aa6"), m.dim ?? 0.16], emit: m.emit ?? 0.8, ...(m.tex && { tex: m.tex, S: m.S }) }); l.depthFunc(l.LEQUAL); l.disable(l.STENCIL_TEST);
     });
+    l.uniformMatrix4fv(at.V, false, V); l.uniform4f(at.plane, 0, 0, 0, 1); glow4(V, true);
     list = []; fires = [];
     return G.c;
   }
@@ -247,7 +270,7 @@ Show.tailor((kit) => {
   /* ---------- The screen ---------- */
 
   // Everything is played at the size of an old television, and blown up until it goes soft.
-  let pic = null, twice = null;
+  let pic = null, twice = null, haze = null;
   function setUp(env) {
     if (env.low) return env.low;
     const high = Math.max(env.H, typeof window === "undefined" ? 0 : window.innerHeight || 0), k = 264 / Math.min(env.W, high);
@@ -258,7 +281,11 @@ Show.tailor((kit) => {
     const { w, h, seen, high } = env.low; pic ||= canvas(1, 1); twice ||= canvas(1, 1);
     if (pic.width !== w || pic.height !== h) { pic.width = w; pic.height = h; twice.width = w * 2; twice.height = h * 2; }
     const c = pic.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
-    if (world) c.drawImage(world, 0, 0); else { c.fillStyle = BLACK; c.fillRect(0, 0, w, h); }
+    if (world) {
+      c.drawImage(world, 0, 0); haze ||= canvas(1, 1); const hw = Math.ceil(w / 6), hh = Math.ceil(h / 6); if (haze.width !== hw || haze.height !== hh) { haze.width = hw; haze.height = hh; }
+      const b = haze.getContext("2d"); b.globalCompositeOperation = "source-over"; b.drawImage(world, 0, 0, hw, hh); b.globalCompositeOperation = "multiply"; b.drawImage(world, 0, 0, hw, hh); b.drawImage(world, 0, 0, hw, hh);
+      c.globalCompositeOperation = "lighter"; c.globalAlpha = 0.2; c.imageSmoothingEnabled = true; c.drawImage(haze, 0, 0, w, h); c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+    } else { c.fillStyle = BLACK; c.fillRect(0, 0, w, h); }
     if (paint) { c.save(); paint(c, w, seen, h); c.restore(); }
     const d = twice.getContext("2d"); d.imageSmoothingEnabled = false; d.drawImage(pic, 0, 0, w * 2, h * 2);
     g.save(); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "low"; g.drawImage(twice, 0, 0, env.W, high); g.restore();
@@ -310,13 +337,42 @@ Show.tailor((kit) => {
   const glide = (t, stops) => { let v = stops[0][1]; for (let i = 1; i < stops.length; i++) { const [at, to] = stops[i], u = ease((t - at + 0.16) / 0.26); v = Array.isArray(to) ? mix(v, to, u) : lerp(v, to, u); } return v; };
 
   // Run a scene on the console, or if there isn't one, say the line plainly.
-  const played = (env, words, shot, scene) => { const s = setUp(env); return (g, t, age) => { const T = lagged(shot, t); if (!machine()) return plain(g, env, words, T); scene(g, T, age, s); }; };
+  const played = (env, words, shot, scene) => { const s = setUp(env); return (g, t, age) => { const T = lagged(shot, t); if (!machine()) return plain(g, env, words, T); loud = Math.max(0, ...words.map((w) => (T > w.start - 0.03 ? Math.exp(-Math.max(0, T - w.start) * 6) : 0))); fresh = Math.max(0, age); left = shot.until ? shot.until - T : 9; scene(g, T, age, s); }; };
   function plain(g, env, words, t) { show(g, env, (c, w, h) => { ember(c, w / 2, h * 0.8, h * 0.12, t); if (!words.length) return; const f = flow(words, w * 0.86, h * 0.6), x = (w - f.w) / 2, y = h * 0.36 - f.h / 2; for (const q of f.items) if (t > q.w.start - 0.05) print(c, q.s, x + q.x, y + q.y, f.size, { colour: PALE }); }); }
   // A block of letters, each word landing when it's sung. `more(q, i)` can change one.
   function speak(items, t, x, y, z, { turn = {}, on, tint, more, ...o } = {}) {
     items.forEach((q, i) => { const [seen, k] = pop(t, q.w.start); if (!seen) return; const e = more ? more(q, i) : null; if (e === false) return; const flipX = turn.rz ? Math.cos(turn.rz) : 1, flipY = turn.rz ? Math.sin(turn.rz) : 0;
       if (turn.rx && !on) { const c = Math.cos(turn.rx), d = Math.sin(turn.rx); letters(q.s, x + q.x, y + q.y * c, z + q.y * d, q.size * k, { tint, part: said(q.w, t), ...turn, ...o, ...e }); return; }
       letters(q.s, x + q.x * flipX - q.y * flipY + ((e && e.dx) || 0), y + q.x * flipY + q.y * flipX + ((e && e.dy) || 0), z + ((e && e.dz) || 0), q.size * k, { tint, part: said(q.w, t), on, ...turn, ...o, ...e }); });
+  }
+
+  // A mirror in pieces, `u` seconds after it broke.
+  function smash(x, y, z, u, w, h, { turn = {}, seed = 1, push = 2.4, jump = 1.6, many = 20 } = {}) {
+    if (u < 0 || u > 2.6) return; const roll = dice(seed * 77 + 5), M = stand(x, y, z, turn);
+    for (let i = 0; i < many; i++) {
+      const a = roll() * TAU, d = Math.sqrt(roll()) * 0.46, lx = Math.cos(a) * d * w, ly = Math.sin(a) * d * h, out = push * (0.35 + roll()), v = [M[0] * lx * 2.2 + M[8] * out, M[1] * lx * 2.2 + M[9] * out + jump * (0.3 + roll()), M[2] * lx * 2.2 + M[10] * out], p = [0, 1, 2].map((k) => M[12 + k] + M[k] * lx + M[4 + k] * ly + v[k] * u), spin = 5 + roll() * 9, big = 0.07 + 0.2 * roll() ** 2, down = p[1] - 4.9 * u * u < 0.02, face = roll();
+      const b = down ? 0.35 + 0.3 * face : 0.4 + 0.6 * Math.abs(Math.sin(u * spin + i)), at = down ? stand(p[0], 0.02 + i * 0.0006, p[2], { rx: -Math.PI / 2, rz: i, sx: big, sy: big * 1.3 }) : stand(p[0], p[1] - 4.9 * u * u, p[2], { ry: u * spin + i, rx: u * spin * 0.7, rz: i, sx: big, sy: big * 1.3 });
+      put("shard", "plain", at, { tint: [...mix(rgb(VIOLET), [1, 1, 1], b).map((k) => k * (0.45 + 0.55 * b)), 1], emit: 0.85 });
+    }
+  }
+  const NEVER = [900, 999];
+  const ring = (tex, y, R, H, o = {}) => put("shaft", tex, stand(0, y, 0, { sx: R, sy: H, sz: R }), { S: [1, 0.1, 0, 0], emit: 1, cut: 0.5, fogs: NEVER, ...o });
+  // Where they all ended up: every mirror from the house, dumped outside. Only the nearest two still work.
+  const HEAP = [[-2.75, -1.7, 0.6, 0.95, 1.35], [2.95, -2.3, -0.55, 1.05, 1.45], [-3.9, -3.2, 0.7, 1.1, 1.5], [4.3, -4.1, -0.65, 0.9, 1.3], [-3.3, -5, 0.3, 1, 1.4], [3.5, -5.8, -0.3, 1.15, 1.5], [-5.6, -5.4, 0.5, 1, 1.4], [6, -6.6, -0.5, 1.1, 1.5], [-4.6, -8, 0.2, 1.2, 1.6]];
+  function heap(all, tall, n = 9, real = 2) {
+    HEAP.slice(0, n).forEach(([x, z0, ry, w, h], i) => {
+      const k = tall ? 0.86 : 1, z = z0 - (tall ? 2.2 : 0), turn = { ry, rx: -0.2 - 0.06 * (i % 3), rz: (i % 2 ? -1 : 1) * (0.05 + 0.04 * (i % 4)) }, y = h * 0.54;
+      if (i < real) hang(all, x * k, y, z, w, h, turn, { dim: 0.1 }); else { put("frame", "lacquer", stand(x * k, y, z, { ...turn, sx: w, sy: h, sz: 1.2 }), { tint: [1.25, 1.22, 1.32, 1] }); put("glass", "cloud", stand(x * k, y, z, { ...turn, sx: w, sy: h }), { tint: [0.92, 0.92, 0.96, 1], emit: 0.7, S: [0.4, 0.4, i * 0.3, 0] }); }
+    });
+  }
+  // Daylight, flat and grey, like the cover: clouds going over, hills nobody can walk to.
+  function day(t, all, tall, n) {
+    flat("stone", 0, 0, 0, 30, 30, UP, 3.2, 3.2); ring("hills", 7.4, 26, 7.4); put("sheet", "cloud", stand(0, 8.5, 0, { ...DOWN, sx: 76, sy: 76 }), { S: [5, 5, t * 0.012, t * 0.02], emit: 1, fogs: [9, 34] }); heap(all, tall, n);
+  }
+  // Night, after rain: the ground gives everything back, and there's a city that isn't thinking about you.
+  function night(t, all, { sky = true } = {}) {
+    if (sky) put("sheet", "sky", stand(0, 9, 0, { ...DOWN, sx: 76, sy: 76 }), { S: [5, 5, t * 0.008, 0], emit: 1, tint: [0.6, 0.6, 0.7, 1], fogs: [10, 36] });
+    ring("city", 8.6, 27, 8.6, { tint: [1.45, 1.42, 1.5, 1] }); all.push({ x: 0, y: 0, z: 0, rx: -Math.PI / 2, w: 54, h: 54, mesh: "sheet", tex: "stone", S: [15, 15, 0, 0], film: "#4a4858", dim: 0.4, emit: 0.1 });
   }
 
   /* ---------- Scenes ---------- */
@@ -333,7 +389,7 @@ Show.tailor((kit) => {
         const gone = (i + 1 < sets.length ? sets[i + 1][0].start + 0.02 : s[s.length - 1].end + 0.55), u = Math.max(0, t - gone), hit = pop(t, s[0].start)[2];
         if (bare || u > 0) patch(at, Y, W, H, bare ? 0.62 : 0.45);
         if (bare) { speak(sizes[i], t, at, Y, 0.03, { tint: BLACK, side: SLATE, deep: 0.05, layers: 2, emit: 0.9 }); return; }
-        if (u > 1.1) return;
+        smash(at + 0.35 * side, 0.35, 0.5, u - 0.36, W * 1.3, H, { seed: i + 1, turn: { rx: -0.5 }, push: 0.7, jump: 5.4, many: 30 }); if (u > 0.5) return;
         const swing = u > 0 ? (i % 2 ? -1 : 1) * 0.5 * land(u / 0.16) : 0.045 * hit * Math.sin((t - s[0].start) * 26), fall = Math.max(0, u - 0.07), on = hang(mirrors, at + swing * 0.18, Y - 5.4 * fall * fall, 0.05 + 0.5 * fall, W, H, { rz: swing, rx: -fall * 1.1 });
         speak(sizes[i], t, 0, 0, 0.07, { on, deep: 0.12 });
       });
@@ -357,13 +413,13 @@ Show.tailor((kit) => {
           // Each tips off its nail and lands leaning.
           if (u > 0) put("glass", "plain", stand(k * (half - 0.012), y0, mz, { ry: -k * Math.PI / 2, sx: 1.2, sy: 1.6 }), { tint: [...rgb(PALE), 0.4], soft: true });
           const m = [k * (half - 0.05 - 0.42 * Math.min(1, f)), y0 - 0.72 * Math.min(1, f), mz], turn = { ry: -k * Math.PI / 2, rx: f < 1.35 ? f * 0.45 : 0.6 };
-          if (mz > z - 5) hang(mirrors, ...m, 1.05, 1.4, turn); else put("frame", "lacquer", stand(...m, { ...turn, sx: 1.05, sy: 1.4 }), { tint: [1.25, 1.22, 1.32, 1] });
+          const broke = u - 0.387; if (broke > 0) smash(m[0], m[1], m[2], broke, 1, 1.3, { seed: i * 2 + (k > 0 ? 9 : 8), turn: { ry: -k * Math.PI / 2, rx: -0.3 }, push: 1.7, jump: 2.4, many: 14 }); if (mz > z - 5 && broke <= 0) hang(mirrors, ...m, 1.05, 1.4, turn); else put("frame", "lacquer", stand(...m, { ...turn, sx: 1.05, sy: 1.4 }), { tint: [1.25, 1.22, 1.32, 1] });
         }
       }
       sets.forEach((s, i) => { const wz = -i * step, near = z + 2.2 - wz; if (near < 0.5 || near > 5) return; speak(sizes[i], t, 0, 1.36, wz, { deep: 0.2, alpha: clamp((near - 0.5) / 0.6) }); });
       fire(0.5 * Math.sin(t * 1.3), 1.9 + 0.1 * Math.sin(t * 3), z - 2.4, 0.42, t);
       mirrors.sort((a, b) => b.z - a.z);
-      show(g, env, null, shot3(env, t, { at: [0.12 * Math.sin(t * 1.1), 1.42, z + 2.2], to: [0, 1.36, z - 2], roll: 0.05 * Math.sin(t * 1.7) }, { mirrors: mirrors.slice(0, 6), lamp: [0, 1.9, z + 0.6], power: 1.15, fogs: [3, 8.5] }));
+      show(g, env, null, shot3(env, t, { at: [0.12 * Math.sin(t * 1.1), 1.42, z + 2.2], to: [0, 1.36, z - 2], roll: 0.05 * Math.sin(t * 1.7) }, { mirrors: mirrors.slice(0, 6), lamp: [0, 1.9, z + 0.6], power: 0.85, fogs: [3, 8.5], shade: [[[0, 1, 0], 0]], lunge: 0.3 }));
     });
   }
 
@@ -374,17 +430,21 @@ Show.tailor((kit) => {
     const big = s.tall ? { nose: 0.4, eyes: 0.4, mouth: 0.56 } : { nose: 0.4, eyes: 0.5, mouth: 0.56 }, key = (w) => Object.keys(face).find((k) => spell(w).startsWith(k)), lead = words.slice(0, Math.max(1, words.findIndex(key))), top = block([lead], W * 0.62, { most: 0.32 });
     return played(env, words, shot, (g, t) => {
       const mirrors = [], done = Math.max(0, after(words, t) - 0.2), z = 2.42 - 0.12 * ease((t - words[0].start) / 2.4), look = 0.1 * Math.sin(t * 0.9); gallery(0);
-      const style = bare ? { tint: BLACK, side: SLATE, deep: 0.05, layers: 2, emit: 0.9 } : { deep: 0.1 }, on = bare ? (patch(0, Y, W, H, 0.66), stand(0, Y, 0.03)) : hang(mirrors, 0, Y, 0.05, W, H, { rz: 0.012 * Math.sin(t * 2) }, { dim: 0.1 });
-      speak(top, t, 0, 0.385 * H, 0.05, { on, ...style });
+      const bang = n === 1 ? words[words.length - 1].start + 0.03 : 1e9, u = t - bang, split = n === 1 ? clamp((t - words[Math.max(0, words.length - 5)].start) / Math.max(0.3, bang - words[Math.max(0, words.length - 5)].start)) : 0;
+      const style = bare ? { tint: BLACK, side: SLATE, deep: 0.05, layers: 2, emit: 0.9 } : { deep: 0.1 }, on = bare ? (patch(0, Y, W, H, 0.66), stand(0, Y, 0.03)) : hang(mirrors, 0, Y, 0.05, W, H, { rz: 0.012 * Math.sin(t * 2) + (u > 0 ? 0.06 * Math.exp(-u * 5) * Math.sin(u * 40) : 0) }, { dim: 0.1 });
+      if (split > 0 && u < 0) put("card", "crack", mul(on, stand(0, 0, 0.012, { sx: W * 1.5 * (0.35 + 0.65 * split), sy: W * 1.5 * (0.35 + 0.65 * split) })), { tint: [...rgb(PALE), 0.8 * split], emit: 1, soft: true });
+      if (u > 0) { mirrors.length = 0; put("glass", "boards", stand(0, Y, 0.045, { sx: W, sy: H }), { tint: [0.6, 0.58, 0.66, 1], S: [2.4, 1.6, 0, 0] }); smash(0, Y, 0.1, u, W, H, { seed: 3, push: 2.6, jump: 1.4, many: 46 }); }
+      const lost = (i) => (u > 0 ? -5.2 * u * u * (0.7 + 0.3 * fract(i * 0.37)) : 0);
+      speak(top, t, 0, 0.385 * H, 0.05, { on, ...style, more: (q, i) => (u > 0 ? { dy: lost(i), rz: u * (i - 1) * 1.4, dz: u } : null) });
       words.slice(lead.length).forEach((w, i) => {
         const k = key(w), [seen, z0, hit] = pop(t, w.start); if (!seen) return;
         // Once they're all there, none of them will stay put.
         const drift = (j) => ({ rz: 0.1 * hit + done * 0.35 * Math.sin(t * 2.1 + i * 2 + j), sx: 1 + done * 0.35 * Math.sin(t * 3.3 + i + j * 2), sy: 1 + done * 0.3 * Math.cos(t * 2.7 + i * 3) });
-        if (!k) { letters(spell(w), (i % 2 ? 0.09 : -0.09) * W, -0.17 * H, 0.05, 0.2 * z0, { on, ...style }); return; }
-        face[k].forEach(([x, y], j) => letters(spell(w), x, y - done * 0.05 * H * Math.sin(t * 1.7 + j + i), 0.06, (n === 1 && k === "mouth" ? 0.4 : big[k]) * z0, { on, ...style, ...drift(j) }));
+        if (!k) { letters(spell(w), (i % 2 ? 0.09 : -0.09) * W, -0.17 * H + lost(i), 0.05 + Math.max(0, u), 0.2 * z0, { on, ...style }); return; }
+        face[k].forEach(([x, y], j) => letters(spell(w), x, y - done * 0.05 * H * Math.sin(t * 1.7 + j + i) + lost(i + j), 0.06 + Math.max(0, u) * 1.2, (n === 1 && k === "mouth" ? (s.tall ? 0.27 : 0.34) : big[k]) * z0, { on, ...style, ...drift(j) }));
       });
       fire(0, Y - 0.12 + 0.03 * Math.sin(t * 2), z + 0.75, 1.15, t);
-      show(g, env, null, shot3(env, t, { at: [look, Y + 0.02, z], to: [look * 0.3, Y, 0] }, { mirrors, lamp: [0.2, 1.8, 1.7], power: bare ? 0.8 : 1, fogs: [4, 10] }));
+      show(g, env, null, shot3(env, t, { at: [look, Y + 0.02, z], to: [look * 0.3, Y, 0] }, { mirrors, lamp: [0.2, 1.8, 1.7], power: bare ? 0.8 : 1, fogs: [4, 10], lunge: n ? 0.12 : 0.5 }));
     });
   }
 
@@ -400,7 +460,7 @@ Show.tailor((kit) => {
         if (!seen) return letters(q.s, p.x, p.y, 0, q.size, { rz: p.rz, tint: "#4a4764", emit: 0.5, deep: 0.12, layers: 3 });
         letters(q.s, p.x + (half ? wave : 0), p.y, 0.1 * hit, q.size * k, { rz: p.rz + (half ? wave : 0), part: live ? said(q.w, t) : 1, tint: live ? (half ? "#a9a6ee" : PALE) : "#5b5878", emit: live ? 0.8 : 0.4, deep: 0.2 });
       });
-      flat("stone", 0, 0, -3, 16, 12, UP, 3, 3, { tint: [0.16, 0.15, 0.24, 0.72], soft: true });
+      ring("city", 7, 24, 7, { tint: [0.85, 0.85, 1, 1] }); put("shaft", "city", stand(0, -7, 0, { sx: 24, sy: -7, sz: 24 }), { S: [1, 0.1, 0, 0], emit: 1, cut: 0.5, fogs: NEVER, tint: [0.6, 0.6, 0.95, 1] }); flat("stone", 0, 0, -3, 40, 44, UP, 3, 3, { tint: [0.16, 0.15, 0.24, 0.6], soft: true });
       const y = (down ? -1 : 1) * (top + 0.24); fire(s.tall ? 0.55 : 1.45, y, 0.2, 0.42, t, { power: 1 });
       show(g, env, null, shot3(env, t, { at: [-d * h + 0.14 * Math.sin(t * 0.8), c * h, D - 0.05 * age], to: [-d * h * 0.94, c * h * 0.94, 0], roll: turn + 0.02 * Math.sin(t), up: [0, 1, 0] }, { lamp: [0.6, c * 1.6, 1.6], power: 1.1, amb: 0.4, fog: "#14121d", fogs: [3, 10] }));
     });
@@ -428,7 +488,7 @@ Show.tailor((kit) => {
       const M = mul(stand(x, 0.07, z + 0.1, { rx: -Math.PI / 2 }), stand(0, 0, 0, { rz, sx: 1.06 * k, sy: 1.92 * k })); put("box", "lacquer", mul(M, stand(0, 0, -0.02, { sz: 0.12 })), { tint: [1.6, 1.6, 1.9, 1] }); put("card", G.tex.get("handset"), mul(M, stand(0, 0, 0.045)), { emit: 0.5 + 0.45 * (1 - dark) });
       rings.forEach((w, i) => { const [seen, z0, hit] = pop(t, w.start); if (!seen || t > away + 0.25) return; const [px, py] = spots[i % 4], out = clamp((t - away) / 0.25), size = s.tall ? 0.44 : 0.36; letters(spell(w), px + 0.03 * buzz * Math.sin(t * 60 + i), 0.36 + 0.2 * hit - out * 0.6, 0.12 - py, size * z0, { rx: tilt, rz: (i % 2 ? -1 : 1) * 0.1 + 0.05 * buzz * Math.sin(t * 70 + i), tint: i % 2 ? "#a9a6ee" : PALE, deep: 0.24, alpha: 1 - out }); });
       fire(s.tall ? 0.72 : 1.5, 0.35, s.tall ? -1.62 : -1.02, 0.36, t, { power: 1 - 0.7 * dark });
-      show(g, env, null, shot3(env, t, { at: [0.06 * Math.sin(t), (s.tall ? (rings.length ? 2.3 : 1.95) : rings.length ? 2.05 : 1.62) - 0.06 * age, (s.tall ? 1.32 : rings.length ? 1.27 : 0.98)], to: [0, 0, rings.length || s.tall ? 0.06 : -0.12], roll: 0.03 * Math.sin(t * 0.9) }, { lamp: [0, 1.0, 0.1], power: (0.72 + 0.6 * buzz) * (1 - 0.72 * dark), glow: "#b3b0ff", amb: 0.24 * (1 - 0.6 * dark), fogs: [2.6, 6.5] }));
+      show(g, env, null, shot3(env, t, { at: [0.06 * Math.sin(t), (s.tall ? (rings.length ? 2.3 : 1.95) : rings.length ? 2.05 : 1.62) - 0.06 * age, (s.tall ? 1.32 : rings.length ? 1.27 : 0.98)], to: [0, 0, rings.length || s.tall ? 0.06 : -0.12], roll: 0.03 * Math.sin(t * 0.9) }, { lamp: [0, 1.0, 0.1], power: (0.72 + 0.6 * buzz) * (1 - 0.72 * dark), glow: "#b3b0ff", amb: 0.24 * (1 - 0.6 * dark), fogs: [2.6, 6.5], shade: [[[0, 1, 0], 0]] }));
     });
   }
 
@@ -485,7 +545,7 @@ Show.tailor((kit) => {
       const at3 = mix([0, 1.3, 2.75 - 0.08 * age], [0.15, 1.14, 2.3], u), to = mix([0, 1.18, -0.6], [0, 1.14, -0.6], u), turn = { rz: Math.PI / 2 };
       if (two.length) speak(two, t, 0.05, 1.14, 0.35, { turn, deep: 0.2 });
       fire(0.95 - 0.55 * u, 0.92 - 0.12 * u, -0.25, 0.4, t);
-      show(g, env, null, shot3(env, t, { at: at3, to, roll }, { lamp: [0.6, 1.5, 0.9], power: 0.95, fogs: [3, 8] }));
+      show(g, env, null, shot3(env, t, { at: at3, to, roll }, { lamp: [0.5, 1.3, 1.5], power: 1.2, fogs: [3, 8], shade: [[[0, 0, 1], 1.01]] }));
     });
   }
   // From above, sunk into the cushions.
@@ -516,15 +576,14 @@ Show.tailor((kit) => {
   }
 
   // Outside, in the daylight of the cover. The one in the mirror wants a word.
-  function yard(dark = 0) { const k = 1 - dark * 0.7; flat("stone", 0, 0, 0, 26, 26, UP, 3.2, 3.2, { tint: [k, k, k, 1] }); }
   function talk(env, words, { shot }) {
     const s = setUp(env), flip = shot.n % 2 ? -1 : 1;
     return played(env, words, shot, (g, t, age) => {
-      const mirrors = [], x = flip * 0.78, bob = 0.05 * Math.sin(t * 2.4), hit = Math.max(0, ...words.map((w) => (t >= w.start ? Math.exp(-(t - w.start) * 7) : 0))); yard();
+      const mirrors = [], x = flip * 0.78, bob = 0.05 * Math.sin(t * 2.4), hit = Math.max(0, ...words.map((w) => (t >= w.start ? Math.exp(-(t - w.start) * 7) : 0))); day(t, [], s.tall, 0); heap(mirrors, s.tall, 9, 0);
       hang(mirrors, -x * 0.4, 1.12, -0.35, 1.5, 1.95, { ry: flip * 0.42, rx: -0.06 }, { dim: 0.12 }); for (const k of [-1, 1]) put("box", "lacquer", stand(-x * 0.4 + k * 0.42, 0.1, -0.35 - k * flip * 0.2, { ry: flip * 0.42, sx: 0.09, sy: 0.22, sz: 0.5 }), { tint: [1.8, 1.8, 2, 1] });
       fire(x * 1.15, 1.0 + bob + 0.1 * hit, 0.62, 0.72, t, { form: "hey", turn: ease((t - words[words.length - 1].start + 0.1) / 0.3) });
       put("glass", "plain", stand(x * 1.15, 0.01, 0.62, { rx: -Math.PI / 2, sx: 0.7, sy: 0.5 }), { tint: [0.05, 0.04, 0.08, 0.45], soft: true });
-      show(g, env, (c, w, h) => speech(c, words, w, h, t, s), shot3(env, t, { at: [flip * (1.5 - 0.1 * age), 1.75, 3.7 - 0.12 * age], to: [flip * 0.1, s.tall ? 0.72 : 0.42, 0] }, { mirrors, lamp: [x, 2.4, 1.8], power: 0.6, glow: "#ffffff", amb: 0.72, fog: "#8f8da2", fogs: [4, 13], fov: 0.95 }));
+      show(g, env, (c, w, h) => speech(c, words, w, h, t, s), shot3(env, t, { at: [flip * (1.5 - 0.1 * age), 1.75, 3.7 - 0.12 * age], to: [flip * 0.1, s.tall ? 0.72 : 0.42, 0] }, { mirrors, lamp: [x, 2.4, 1.8], power: 0.6, glow: "#ffffff", amb: 0.72, fog: "#a3a1ad", fogs: [5, 20], fov: 0.95, motes: 0 }));
     });
   }
 
@@ -532,10 +591,10 @@ Show.tailor((kit) => {
   function never(env, words, { shot, until }) {
     const s = setUp(env), rows = s.tall ? Math.min(4, words.length) : Math.min(3, Math.ceil(words.length / 2)), b = block(rowsOf(words, rows), s.tall ? 2.05 : 3.5, { most: 0.95, high: s.tall ? 3.3 : 2 }), low = Math.min(...b.map((q) => q.y - q.size * 0.4)), roll = dice(41 + shot.n), rest = b.map(() => [roll() - 0.5, roll() - 0.5, roll()]), off = Math.min(words[words.length - 1].start + 0.52, until - 0.62);
     return played(env, words, shot, (g, t, age) => {
-      yard(); const u = Math.max(0, t - off), Y = 0.06 - low;
+      const mirrors = []; day(t, mirrors, s.tall); const u = Math.max(0, t - off), Y = 0.06 - low;
       speak(b, t, 0, Y, 0, { deep: 0.26, tint: BLACK, side: "#6b697a", emit: 0.7, more: (q, i) => { if (!u) return null; const v = Math.max(0, u - rest[i][2] * 0.22 - (q.y - low) * 0.05), fall = Math.min(q.y + Y - q.size * 0.12, 5.2 * v * v), k = clamp(fall / Math.max(0.01, q.y + Y - q.size * 0.12)); return { dy: -fall, dz: 0.7 * k * rest[i][2] + 0.3 * k, dx: rest[i][0] * 0.7 * k, rx: -1.35 * k, rz: rest[i][1] * 0.8 * k }; } });
       fire(s.tall ? 0.85 : 1.8, s.tall ? 0.4 : 0.5 + 0.05 * Math.sin(t * 2), s.tall ? -1.1 : 0.4, 0.5, t, { power: 1 - 0.5 * clamp(u) });
-      const h = -low * 0.98; show(g, env, null, shot3(env, t, { at: [0.35 * Math.sin(0.4 + age * 0.35), h * 0.95 + 0.2, (s.tall ? 3.15 : 2.85) - 0.08 * age], to: [0, h * 0.92, 0], roll: 0.025 * Math.sin(t) }, { lamp: [0.6, 2.4, 1.7], power: 0.5, amb: 0.74, fog: "#a3a1ad", fogs: [4, 13] }));
+      const h = -low * 0.98; show(g, env, null, shot3(env, t, { at: [0.35 * Math.sin(0.4 + age * 0.35), h * 0.95 + 0.2, (s.tall ? 3.15 : 2.85) - 0.08 * age], to: [0, h * 0.92, 0], roll: 0.025 * Math.sin(t) }, { mirrors, lamp: [-0.9, 3.6, 2.4], power: 0.7, amb: 0.7, fog: "#a3a1ad", fogs: [5, 20], shade: [[[0, 1, 0], 0]], motes: 0 }));
     });
   }
 
@@ -544,11 +603,11 @@ Show.tailor((kit) => {
     const s = setUp(env), cut = Math.max(1, words.findIndex((w) => /^wedding/.test(spell(w)))), one = block(rowsOf(words.slice(0, cut), s.tall ? 3 : 3), s.tall ? 1.95 : 1.85, { most: 0.62, high: 1.5 }), two = block(words.slice(cut).map((w) => [w]), 1.12, { most: 0.6, high: 0.95 }), last = words[words.length - 1], got = /^ring/.test(spell(last)), at = got ? last.start : words[cut].start, lost = got ? last.start + 0.62 : last.start + 0.12;
     const [ax, ay, bx, by] = s.tall ? [0, 2.72, 0, 1.0] : [-1.12, 1.32, 1.02, 1.32];
     return played(env, words, shot, (g, t, age) => {
-      yard(0.72); speak(one, t, ax, ay, 0, { deep: 0.24, turn: { ry: s.tall ? 0 : 0.14 } }); speak(two, t, bx, by, 0.06, { deep: 0.2, more: () => (t > lost && got ? { alpha: 1 - clamp((t - lost) / 0.5) } : null) });
+      const mirrors = []; night(t, mirrors); speak(one, t, ax, ay, 0, { deep: 0.24, turn: { ry: s.tall ? 0 : 0.14 } }); speak(two, t, bx, by, 0.06, { deep: 0.2, more: () => (t > lost && got ? { alpha: 1 - clamp((t - lost) / 0.5) } : null) });
       const u = t - lost, seen = got ? u < 1.4 && (u < 0.55 || Math.floor(u * 16) % 2) : t > at - 0.05 && u < 0 && Math.floor(t * 18) % 2, k = pop(t, words[cut].start);
       if (k[0] && seen) { const turn = u > 0 ? u * 13 : 0.42 * Math.sin((t - at) * 2.4), hop = u > 0 ? Math.abs(Math.sin(Math.min(u * 4.2, 9.4))) * 0.55 * Math.exp(-u * 1.3) + lerp(by, 0.62, clamp(u * 2.4)) - 0 : by; put("hoop", "gold", stand(bx + (u > 0 ? u * 0.5 : 0), hop, 0, { ry: turn, sx: 1.72 * k[1] * (u > 0 ? 0.72 : 1), sy: 1.72 * k[1] * (u > 0 ? 0.72 : 1), sz: 1.4 }), { emit: 0.35 }); }
       fire(s.tall ? -0.78 : 0.05, 0.42 + 0.04 * Math.sin(t * 2), 0.8, 0.4, t);
-      show(g, env, null, shot3(env, t, { at: [0.3 * Math.sin(age * 0.5), s.tall ? 1.75 : 1.35, (s.tall ? 3.35 : 2.85) - 0.06 * age], to: [0, s.tall ? 1.7 : 1.25, 0] }, { lamp: [0.8, 2.3, 2], power: 1.3, amb: 0.28, fog: "#17151f", fogs: [3.6, 11] }));
+      show(g, env, null, shot3(env, t, { at: [0.3 * Math.sin(age * 0.5), s.tall ? 1.75 : 1.35, (s.tall ? 3.35 : 2.85) - 0.06 * age], to: [0, s.tall ? 1.7 : 1.25, 0] }, { mirrors, lamp: [0.8, 2.3, 2], power: 1.3, amb: 0.28, fog: "#17151f", fogs: [3.6, 11] }));
     });
   }
 
@@ -558,11 +617,11 @@ Show.tailor((kit) => {
     const wides = words.map((w) => Math.min(1.45, wide(spell(w)) * 0.75 * tallest) + 0.2), all = Math.max(TAU * R, wides.reduce((a, b) => a + b, 0)); let run = -wides[0] / 2;
     const place = wides.map((w) => { run += w / 2; const a = (run / all) * TAU; run += w / 2; return a; }), stops = words.map((w, i) => [w.start, place[i]]);
     return played(env, words, shot, (g, t, age) => {
-      yard(0.72); const spin = glide(t, stops), y = s.tall ? 0.78 : 0.68, love = sweet >= 0 ? ease((t - words[sweet].start + 0.05) / 0.3) : 0;
+      const mirrors = []; night(t, mirrors); const spin = glide(t, stops), y = s.tall ? 0.78 : 0.68, love = sweet >= 0 ? ease((t - words[sweet].start + 0.05) / 0.3) : 0;
       words.forEach((w, i) => { const [seen, z, hit] = pop(t, w.start); if (!seen) return; const a = place[i] - spin, size = Math.min(tallest, 1.45 / (wide(spell(w)) * 0.75)) * z, x = Math.sin(a) * R, zz = Math.cos(a) * R; letters(spell(w), x, y + 0.16 * hit + 0.12 * (1 - Math.cos(a)), zz, size, { ry: a, deep: 0.22, side: "#6d69a8", tint: Math.cos(a) > 0.9 ? PALE : "#a9a6ee", part: said(w, t) }); });
       const more = [[0, 0, 1], [-1.9, -1.8, 0.8], [1.9, -1.9, 0.8], [-3.4, -3.2, 0.9], [3.5, -3.3, 0.9], [-0.9, -4.2, 1], [1.2, -4.4, 1]].slice(0, [1, 3, 5, 7][Math.min(3, k)]);
       more.forEach(([x, z, m], i) => fire(x * (s.tall ? 0.52 : 1), (s.tall ? 1.95 : 1.62) * (i ? 1.05 : 1) + 0.06 * Math.sin(t * 2.2 + i), z, m * (s.tall ? 0.95 : 0.88), t + i, { from: love > 0 ? "ask" : "ball", form: love > 0 ? "heart" : "ask", turn: love > 0 ? love : k ? 1 : ease((t - words[Math.max(0, n - 2)].start + 0.2) / 0.4) }));
-      show(g, env, null, shot3(env, t, { at: [0.2 * Math.sin(t * 0.7), 1.4, 3.2 - 0.07 * age], to: [0, s.tall ? 1.32 : 1.18, 0], roll: 0.03 * Math.sin(t * 1.3) }, { lamp: [0, 1.7, 1.3], power: 1.15, amb: 0.24, fog: "#17151f", fogs: [4, 11] }));
+      show(g, env, null, shot3(env, t, { at: [0.2 * Math.sin(t * 0.7), 1.4, 3.2 - 0.07 * age], to: [0, s.tall ? 1.32 : 1.18, 0], roll: 0.03 * Math.sin(t * 1.3) }, { mirrors, lamp: [0, 1.7, 1.3], power: 1.15, amb: 0.24, fog: "#17151f", fogs: [4, 11] }));
     });
   }
 
@@ -570,10 +629,10 @@ Show.tailor((kit) => {
   function matter(env, words, { shot }) {
     const s = setUp(env), big = words[words.length - 1], list0 = words.slice(0, -1);
     return played(env, words, shot, (g, t, age) => {
-      yard(); list0.forEach((w, i) => { const [seen, k] = pop(t, w.start); if (!seen) return; const size = Math.min(s.tall ? 0.8 : 0.95, (s.tall ? 1.6 : 1.9) / (wide(spell(w)) * 0.75)), z = 1 - i * (s.tall ? 1.7 : 1.35), x = (i % 2 ? 1 : -1) * (s.tall ? 0.2 : 0.74) * (1 + i * 0.3); letters(spell(w), x, size * 0.42, z, size * k, { ry: (i % 2 ? -1 : 1) * 0.12, deep: 0.24, tint: BLACK, side: "#6b697a", emit: 0.7, part: said(w, t) }); });
+      const mirrors = []; day(t, mirrors, s.tall); list0.forEach((w, i) => { const [seen, k] = pop(t, w.start); if (!seen) return; const size = Math.min(s.tall ? 0.8 : 0.95, (s.tall ? 1.6 : 1.9) / (wide(spell(w)) * 0.75)), z = 1 - i * (s.tall ? 1.7 : 1.35), x = (i % 2 ? 1 : -1) * (s.tall ? 0.2 : 0.74) * (1 + i * 0.3); letters(spell(w), x, size * 0.42, z, size * k, { ry: (i % 2 ? -1 : 1) * 0.12, deep: 0.24, tint: BLACK, side: "#6b697a", emit: 0.7, part: said(w, t) }); });
       const u = land((t - big.start + 0.08) / 0.4); if (u > 0) letters(spell(big), 0, -3 + u * (s.tall ? 7.2 : 5.3), -11.5, s.tall ? 5 : 6, { tint: VIOLET, side: "#4d4a8a", deep: 0.12, emit: 1 });
       fire(s.tall ? 0.5 : 1.25, 0.3, 1.0, 0.3, t);
-      show(g, env, null, shot3(env, t, { at: [0, s.tall ? 3.7 : 2.6, 3.5 + 0.1 * age], to: [0, s.tall ? 0.6 : 0.62, -1.9] }, { lamp: [0.3, 2.4, 1.6], power: 0.5, amb: 0.74, fog: "#a3a1ad", fogs: [6, 30] }));
+      show(g, env, null, shot3(env, t, { at: [0, s.tall ? 3.7 : 2.6, 3.5 + 0.1 * age], to: [0, s.tall ? 0.6 : 0.62, -1.9] }, { mirrors, lamp: [-1.6, 4.4, 2.6], power: 1.1, amb: 0.66, fog: "#a3a1ad", fogs: [7, 32], shade: [[[0, 1, 0], 0]], motes: 0 }));
     });
   }
 
@@ -583,7 +642,7 @@ Show.tailor((kit) => {
     return played(env, words, shot, (g, t, age) => {
       const dim = { tint: [0.62, 0.6, 0.78, 1] }; for (const k of [-1, 1]) { flat("paper", k * (W / 2 + 2), HIGH / 2, 0, 4, HIGH + 1.4, {}, 1.4, 1.4, dim); put("box", "lacquer", stand(k * W / 2, Y, 0.02, { sx: 0.09, sy: H + 0.09, sz: 0.14 }), { tint: [1.5, 1.5, 1.6, 1] }); }
       flat("paper", 0, (Y + H / 2) + 1, 0, W, 2, {}, 1.4, 1.4, dim); flat("paper", 0, (Y - H / 2) - 1, 0, W, 2, {}, 1.4, 1.4, dim); for (const y of [Y + H / 2, Y - H / 2]) put("box", "lacquer", stand(0, y, 0.03, { sx: W + 0.2, sy: 0.09, sz: 0.2 }), { tint: [1.5, 1.5, 1.6, 1] });
-      flat("stone", 0, 0, -9, 26, 18, UP, 3.2, 3.2, { emit: 0.55, tint: [0.75, 0.74, 0.86, 1] }); flat("sky", 0, 5, -16, 40, 14, {}, 12, 9, { emit: 1, tint: [1.15, 1.1, 1.3, 1] });
+      flat("stone", 0, 0, -13, 50, 26, UP, 3.2, 3.2, { emit: 0.55, tint: [0.62, 0.61, 0.74, 1] }); ring("city", 8.6, 27, 8.6, { tint: [1.25, 1.2, 1.35, 1] }); flat("sky", 0, 8, -29, 70, 26, {}, 22, 18, { emit: 1, fogs: NEVER, tint: [1.1, 1.05, 1.25, 1] });
       const ha = fun && t > fun.start ? Math.abs(Math.sin((t - fun.start) * 9)) * 0.2 : 0, warm = ease((t - last.start) / 0.35), close = s.tall ? 0.4 : 0.62, y = s.tall ? 0.42 : 0.42;
       fire(-close + 0.1 * warm, y + ha, -1.5, 0.52, t, { hue: "#c98ad0" }); fire(close - 0.1 * warm, y + 0.2 - ha, -1.5, 0.52, t + 3, { hue: "#58b8a0" }); if (warm > 0) fire(0, y + (s.tall ? 0.62 : 0.5) + 0.04 * Math.sin(t * 6), -1.4, 0.32 * warm, t, { form: "heart", hue: "#c98ad0" });
       speak(b, t, 0, Y + H * 0.2, 0.05, { deep: 0.14 });
@@ -600,7 +659,7 @@ Show.tailor((kit) => {
       words.forEach((w, i) => { const [seen, k, hit] = pop(t, w.start); if (!seen) return; const u = Math.max(0, t - w.start), next = words[i + 1], stay = next ? Math.min(u, next.start - w.start) * 0.12 : u * 0.12, d = stay * pace + (next ? Math.max(0, t - next.start) * pace * 1.8 + 0.55 * land((t - next.start) / 0.12) : 0); if (d > 13) return; const [x, y] = bend(d), turn = next ? Math.PI * ease((t - next.start - 0.05) / 0.3) : 0, size = Math.min(s.tall ? 0.8 : 0.98, (W * 0.84) / (wide(spell(w)) * 0.75));
         letters(spell(w), x, y - 0.42 + (next && t > next.start ? (s.tall ? 0.8 : 0.74) * land((t - next.start) / 0.16) : 0) + 0.24 * d, -d, size * k, { ry: turn, rz: 0.05 * hit, tint: next && t > next.start ? "#a9a6ee" : PALE, side: next && t > next.start ? "#a9a6ee" : undefined, deep: 0.16, layers: next && t > next.start + 0.4 ? 1 : 6, thin: d > 1.6 ? 0.16 : 0.42, part: said(w, t) }); });
       fire(s.tall ? 0.5 : 1.15, s.tall ? -1.15 : -0.62, 0.35, 0.42, t);
-      show(g, env, null, shot3(env, t, { at: [0.12 * Math.sin(t * 0.8), 0, s.tall ? 2.15 : 2.2], to: [0, 0.04, -1], roll: 0.04 * Math.sin(t * 0.6) }, { lamp: [0.2, 0.3, 1.3], power: 1.25, amb: 0.42, fog: "#15131f", fogs: [2.8, 13] }));
+      show(g, env, null, shot3(env, t, { at: [0.12 * Math.sin(t * 0.8), 0, s.tall ? 2.15 : 2.2], to: [0, 0.04, -1], roll: 0.04 * Math.sin(t * 0.6) }, { lamp: [0.2, 0.3, 1.3], power: 1.25, amb: 0.42, fog: "#15131f", fogs: [2.8, 13], lunge: 0.4 }));
     });
   }
 
@@ -608,9 +667,9 @@ Show.tailor((kit) => {
   function alone(env, words, { shot }) {
     const s = setUp(env), cut = words.findIndex((w) => /^\(/.test(w.text)), mine = cut >= 0 ? words.slice(0, cut) : words, aside = cut >= 0 ? words.slice(cut) : [], b = mine.length ? block(rowsOf(mine, s.tall ? 4 : 2), s.tall ? 1.95 : 3.3, { most: 0.72, high: s.tall ? 2.1 : 1.3 }) : [], low = b.length ? Math.min(...b.map((q) => q.y - q.size * 0.4)) : 0, stop = aside.length ? aside[0].start - 0.05 : 1e9;
     return played(env, words, shot, (g, t0, age) => {
-      const t = Math.min(t0, stop); yard(0.66); speak(b, t, 0, 0.95 - low, -0.7, { deep: 0.2 });
-      fire(0, 0.42 + 0.03 * Math.sin(t * 1.8), 0.55, 0.5, t, { power: 0.8 }); put("glass", "plain", stand(0, 0.01, 0.55, { rx: -Math.PI / 2, sx: 0.6, sy: 0.4 }), { tint: [...rgb(VIOLET), 0.35], soft: true, emit: 1 });
-      const world = shot3(env, t, { at: [0.5 - 0.16 * Math.min(age, stop - shot.from), 1.2, 3.1], to: [0, s.tall ? 1.28 : 1.02, -0.4] }, { lamp: [0, 0.8, 1.1], power: 0.95, amb: 0.26, fog: "#17151f", fogs: [3.6, 11] });
+      const t = Math.min(t0, stop); const mirrors = []; night(t, mirrors); speak(b, t, 0, 0.95 - low, -0.7, { deep: 0.2 });
+      fire(0, 0.42 + 0.03 * Math.sin(t * 1.8), 0.55, 0.5, t, { power: 0.8 });
+      const world = shot3(env, t, { at: [0.5 - 0.16 * Math.min(age, stop - shot.from), 1.2, 3.1], to: [0, s.tall ? 1.28 : 1.02, -0.4] }, { mirrors, lamp: [0, 0.8, 1.1], power: 0.95, amb: 0.26, fog: "#17151f", fogs: [3.6, 11] });
       show(g, env, (c, w, h, high) => { if (!aside.length || t0 < stop) return; c.fillStyle = "rgba(11,9,12,0.5)"; c.fillRect(0, 0, w, high); speech(c, aside, w, h, t0, { small: true, tall: s.tall }); }, world);
     });
   }
@@ -619,7 +678,7 @@ Show.tailor((kit) => {
   function field(env, words, { shot, title }) {
     const s = setUp(env), name = String(title || "mirrors demo").split(/\s+/).slice(0, 4).map((w) => ({ text: w, start: -9, end: -8 })), b = block(name.map((w) => [w]), 1.5, { most: 0.6, high: 1.2 });
     return played(env, words, shot, (g, t, age) => {
-      const mirrors = []; yard(0.4); hang(mirrors, 0, 1.25, -0.6, 2, 2.2, { rx: -0.05 });
+      const mirrors = []; night(t, mirrors); hang(mirrors, 0, 1.25, -0.6, 2, 2.2, { rx: -0.05 });
       speak(b, t, 0, 1.2, 1.9, { turn: { ry: Math.PI } }); fire(0.7, 0.7, 0.6, 0.6, t);
       show(g, env, null, shot3(env, t, { at: [0.9 * Math.sin(t * 0.3), 1.4, 3.2 - 0.03 * age], to: [0, 1.15, -0.6] }, { mirrors, lamp: [0.6, 1.8, 1.4], power: 1, amb: 0.4, fog: "#2b2938", fogs: [4, 13] }));
     });
