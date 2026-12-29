@@ -42,6 +42,7 @@ const CORE = [
   "songs/heart.js",
   "songs/taking.js",
   "songs/mirrors.js",
+  "songs/here.js",
   "style.css",
   "photos/credits.html",
   "manifest.webmanifest",
