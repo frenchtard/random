@@ -1,0 +1,145 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const L = require("../lyrics.js");
+
+// Load a tailored style with stand-ins for the browser's drawing parts.
+function load(file) {
+  let style;
+  globalThis.Path2D = class { moveTo() {} bezierCurveTo() {} closePath() {} rect() {} arc() {} };
+  globalThis.Show = { tailor: (make) => (style = make({ clamp: (x) => Math.min(1, Math.max(0, x)), lerp: (a, b, t) => a + (b - a) * t, TAU: Math.PI * 2, dice })) };
+  delete require.cache[require.resolve(file)];
+  require(file);
+  return style;
+}
+const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
+  assert.ok(style.scenes[s.scene] || shared.includes(s.scene), s.scene);
+  assert.ok(style.inks[s.way], `ink ${s.way}`);
+  assert.ok(!i || s.from > shots[i - 1].from, "in order");
+});
+test("every photo a song uses exists, is stored for offline use and is credited", () => {
+  const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart"]) {
+    const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
+    for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
+    for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
+  }
+  assert.deepEqual([...used].sort(), files.sort());
+  for (const f of files) { assert.ok(stored.includes(`"photos/${f}"`), `${f} in sw.js`); assert.ok(credits.includes(`src="${f}"`), `${f} credited`); }
+});
+const dice = () => { let a = 7; const roll = () => (a = (a * 16807) % 2147483647) / 2147483647; roll.pick = (l) => l[Math.floor(roll() * l.length)]; return roll; };
+const line = (start, text, more) => {
+  const words = text.split(" ").map((t, i) => ({ text: t, start: start + i * 0.25, end: start + i * 0.25 + 0.24, space: true }));
+  return { start, end: words[words.length - 1].end, text, label: text, words, line: start, ...more };
+};
+
+test("Godzilla is recognised, and other songs of that name aren't", () => {
+  const { match } = load("../songs/godzilla.js");
+  assert.ok(match(L.cleanTitle("Godzilla (feat. Juice WRLD)"), ["Eminem", "Juice WRLD"]));
+  assert.ok(match("Godzilla", ["Eminem"]));
+  assert.ok(!match("Godzilla", ["Blue Öyster Cult"]));
+  assert.ok(!match("Rap God", ["Eminem"]));
+});
+
+test("Godzilla's script shows every word once, in order, with inks and scenes that exist", () => {
+  const style = load("../songs/godzilla.js");
+  const lines = [line(1, "here comes a monster"), line(5, "one two three four five"), line(20, "red moon over town", { chorus: true, opens: true }), line(24, "blood on the tiles", { chorus: true }),
+    ...Array.from({ length: 14 }, (_, i) => line(86 + i, "too fast"))];
+  const shots = style.script({ lines, roll: dice(), duration: 102 });
+  assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
+  const shared = new Set(["stomp", "skyline", "slam", "crowd", "stack", "chase", "cutout", "columns"]);
+  shots.forEach((s, i) => {
+    assert.ok(style.scenes[s.scene] || shared.has(s.scene), s.scene);
+    assert.ok(style.inks[s.way], `ink ${s.way}`);
+    assert.ok(!i || s.from > shots[i - 1].from, "in order");
+  });
+  assert.equal(shots[0].scene, "jaws");
+  assert.deepEqual(shots.filter((s) => s.chorus).map((s) => s.scene), ["rampage", "blood"]);
+  assert.ok(shots.some((s) => s.scene === "breath") && shots.some((s) => s.scene === "wall"));
+  for (const w of style.ways) assert.ok(style.inks[w]);
+});
+
+test("Louise is recognised, and other songs of that name aren't", () => {
+  const { match } = load("../songs/louise.js");
+  assert.ok(match("Louise", ["TV Girl"]));
+  assert.ok(!match("Louise", ["The Human League"]));
+  assert.ok(!match("Lovers Rock", ["TV Girl"]));
+});
+
+test("Louise's film has opening titles, all the words, and an exit", () => {
+  const style = load("../songs/louise.js");
+  const lines = [line(0.2, "somebody talking"), line(23, "just a plain one"), line(27, "over in the bed"), line(56, "Louise (Louise)", { chorus: true, opens: true }), line(60, "the way you dance", { chorus: true }), line(64, "Louise (Louise)", { chorus: true }),
+    line(64, "sung over the top", { chorus: true }), line(120, "one last mumble")];
+  const shots = style.script({ lines, roll: dice(), duration: 150 });
+  scenesExist(style, shots, []);
+  assert.deepEqual(shots.map((s) => s.scene).filter((x) => !["cameo", "card", "pair"].includes(x)), ["leader", "titles", "bed", "name", "dance", "sheet", "leaving"]);
+  assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
+  // Without a chorus to end on, nothing sung is lost.
+  const short = style.script({ lines: lines.map((l) => ({ ...l, chorus: false, opens: false })), roll: dice(), duration: 150 });
+  assert.equal(short.flatMap((s) => s.words).length, lines.flatMap((l) => l.words).length);
+});
+
+test("Fever is recognised, and other songs of that name aren't", () => {
+  const { match } = load("../songs/fever.js");
+  assert.ok(match("FEVER", ["Buckshot", "fakemink"]));
+  assert.ok(match("Fever", ["fakemink"]));
+  assert.ok(!match("Fever", ["Peggy Lee"]));
+  assert.ok(!match("Easter Pink", ["fakemink"]));
+});
+
+test("Fever's film shows every word once, in order, with inks and scenes that exist", () => {
+  const style = load("../songs/fever.js");
+  const lines = [line(8, "you know I'm cold but I'm hot", { chorus: true, opens: true }), line(12, "fluffy like a bunny", { chorus: true }), line(20, "just a plain one"), line(30, "falling through the ceiling"), line(40, "wait wait"), line(60, "one last mumble")];
+  const shots = style.script({ lines, roll: dice(), duration: 80 });
+  scenesExist(style, shots, style.titles || []);
+  assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
+  for (const w of style.ways) assert.ok(style.inks[w]);
+});
+
+test("Under Your Spell is Snow Strippers' one, not the others", () => {
+  const { match } = load("../songs/spell.js");
+  assert.ok(match("Under Your Spell", ["Snow Strippers"]));
+  assert.ok(!match("Under Your Spell", ["Desire"]));
+  assert.ok(!match("Under A Siege", ["Snow Strippers"]));
+});
+
+test("Under Your Spell shows every word once, and what's permanent piles up", () => {
+  const style = load("../songs/spell.js");
+  const lines = [line(0, "You keep me under your spell"), line(12, "(iPhone dropped)"), line(15, "It's like I waited-"), line(18, "But all the scars you can see"), line(20, "I want an innocent love"), line(22, "The rest of time"),
+    line(24, "When I take my clothes off"), line(30, "They're permanent, I am not"), line(36, "They're permanent, I am not"), line(80, "You keep me under your spell"), line(82, "They're permanent, I am not")];
+  const shots = style.script({ lines, roll: dice(), duration: 95 });
+  scenesExist(style, shots, []);
+  assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
+  assert.deepEqual(shots.filter((s) => s.scene === "permanent").map((s) => s.k), [0, 1, 0]);
+  assert.ok(shots.some((s) => !s.words.length && s.from > 37 && s.until <= 80), "something happens while nobody sings");
+  assert.equal(shots.at(-1).scene, "lights");
+  for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
+});
+
+test("No Other Heart is Mac DeMarco's, however his name is written", () => {
+  const { match } = load("../songs/heart.js");
+  assert.ok(match("No Other Heart", ["Mac DeMarco"]) && match("No Other Heart", ["Mac Demarco"]));
+  assert.ok(!match("No Other Heart", ["Somebody Else"]) && !match("Another One", ["Mac DeMarco"]));
+});
+
+test("No Other Heart shows every word once, whole lines or cut into phrases", () => {
+  const style = load("../songs/heart.js"), all = [line(20, "Is it true?"), line(24, "You've been feeling sort of low these days"), line(34, "Must be bringing you down"), line(44, "Then come on give this lover boy a try"), line(49, "I'll put the sparkle right back in your eyes"), line(55, "What could you lose?"),
+    line(60, "Well for one, her heart belongs to another"), line(71, "And no other heart will do"), line(81, "Is it wrong? To think my love could really help you"), line(90, "It's simply just my stubborn heart no doubt, rambling away")];
+  const phrases = all.flatMap((l, i) => [{ ...l, line: i, words: l.words.slice(0, 2) }, { ...l, line: i, words: l.words.slice(2) }]);
+  for (const lines of [all, phrases]) {
+    const shots = style.script({ lines, roll: dice(), duration: 120 });
+    scenesExist(style, shots, []);
+    assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), all.flatMap((l) => l.words.map((w) => w.start)));
+    assert.deepEqual([...new Set(shots.map((s) => s.scene))].sort(), Object.keys(style.scenes).filter((k) => k !== "hop").sort());
+    assert.equal(shots.filter((s) => s.scene === "another").length, 1);
+    assert.equal(shots.at(-1).scene, "dusk");
+    for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
+  }
+});
+
+test("no song's own scene takes the name of a shared one", () => {
+  const show = require("node:fs").readFileSync(require("node:path").join(__dirname, "../show.js"), "utf8");
+  const shared = show.match(/const SCENES = \{(.*)\};/)[1].match(/\b[a-z]+(?=[,:])/g);
+  assert.ok(shared.includes("slam") && shared.includes("swell"));
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+});

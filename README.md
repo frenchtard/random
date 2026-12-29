@@ -1,3 +1,67 @@
-# random
+# Big lyrics
 
-`index.html` is a pocket black hole: one self-contained WebGL 2 page that bends light around a non-spinning black hole in real time. Open it in a browser. Drag to orbit, pinch or scroll to move, tap the disc to feed it.
+Kinetic typography for whatever you're playing on Spotify. Every line of the song becomes its own full-screen scene, and each word lands as it's sung. The colours come from the album cover, and the style follows the genre: shoegaze blooms and dissolves, metal tears the screen, folk writes itself on a page.
+
+Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
+
+It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still.
+
+## Run it
+
+```sh
+python3 -m http.server 8888 --bind 127.0.0.1
+```
+
+Open <http://127.0.0.1:8888/>. A silent demo plays until you press **Connect Spotify**, which walks you through a one-time setup:
+
+1. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) (needs Premium). Choose Web API.
+2. Add `http://127.0.0.1:8888/` as a redirect URI. Spotify doesn't accept `localhost`.
+3. Paste the app's client ID into the page. There is no client secret to handle.
+
+Your sign-in stays in your browser. The page can only read what's currently playing.
+
+## On your phone
+
+Host the folder somewhere with `https` (GitHub Pages works), open it on the phone and press **Install**. On an iPhone, that shows you how to add it to the Home Screen. Add the site's address as a second redirect URI in your Spotify app.
+
+The app itself is stored on the phone. It still needs the internet to ask Spotify what's playing and to fetch lyrics. New versions are picked up when it opens. If you add a file, list it in `sw.js`.
+
+## Keys
+
+| Key | Does |
+| --- | --- |
+| `F` | Full screen |
+| `R` | Remix: give this song a different look |
+| `[` `]` | Show lyrics later or earlier, by 0.1 s (handy for Bluetooth delay) |
+
+## Styles
+
+Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy and Quiet. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another from the menu and it's remembered for that artist.
+
+Colours follow the cover's own shades at their own brightness. A black and white cover stays black and white, plus one accent: the faint tint or small patch of colour it has, or else the genre's `spot`.
+
+To change how a style behaves, edit `MOODS` in `show.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
+
+### Made for one song
+
+Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie with real reptiles towering over the city. "Louise" by TV Girl is photographs lit pink and blue out of black, after the band's own covers. "FEVER" by Buckshot and fakemink is shot on a thermal camera. "Under Your Spell" by Snow Strippers is shadows on a grey curtain, in the shades of the "April Mixtape 3" cover, moving on the song's own loop. "No Other Heart" by Mac DeMarco is told with foil heart balloons, his, hers and somebody else's, inflated and lit in code rather than photographed. To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
+
+The pictures are grey photos in `photos/`, printed in each song's colours by `plate` in `show.js`. They're all licensed CC BY 2.0 and credited in `photos/credits.html`, which the app links to while one of these styles is on. To add one, credit it there, list it in the song's `photos` and in `sw.js`, and raise the cache number.
+
+## Where the lyrics come from
+
+[LRCLIB](https://lrclib.net), a free community library. Some songs have a time for every word. Most only have one per line, so word timing within the line is estimated. Songs without timed lyrics show their title instead.
+
+When several people have timed the same recording, their versions are compared, and lines that most of them disagree with are moved (`agree` in `lyrics.js`). Word-by-word timing made by a machine doesn't count as a person, even when someone has uploaded a copy of it, and two people who agree can overrule it. Spotify's reports of where you are in the song can be stale, so `clock.js` leans on the freshest ones. If a song still drifts, **Copy timing report** gives you the readings and lyric versions behind it. Lyrics for the next song in your queue are fetched while the current one plays, if Spotify allows it.
+
+### Timing a song yourself
+
+**Tap timing** plays along with Spotify while you tap each word (or just each line) as you hear it. Click, touch, or press space, `F` or `J`, and hold for long notes. Lines you don't tap keep the timing they had, so you can fix only the bad parts and add more later. It also works for lyrics nobody has timed. Your timing is kept in that browser only, and wins over LRCLIB's until you press **Remove my timing**. The logic is in `tap.js`.
+
+## Tests
+
+```sh
+node --test
+```
+
+`vendor/fonts/` holds the typefaces with their licences (OFL or Apache 2.0). `vendor/js-yaml.min.js` is [js-yaml](https://github.com/nodeca/js-yaml) (MIT).

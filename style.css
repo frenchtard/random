@@ -1,0 +1,173 @@
+@font-face {
+  font-family: "Anybody";
+  src: url("vendor/anybody-latin-ext-wdth-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: block;
+  unicode-range: U+D, U+20, U+A0, U+100-130, U+132-148, U+14A-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1C4-1DC, U+1E6-1E7, U+1EA-1EB, U+1FA-21B, U+22A-22D, U+230-233, U+237, U+259, U+2BC, U+2C7, U+2C9, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E08-1E09, U+1E0C-1E0F, U+1E14-1E17, U+1E1C-1E1D, U+1E20-1E21, U+1E24-1E25, U+1E2A-1E2B, U+1E2E-1E2F, U+1E36-1E37, U+1E3A-1E3B, U+1E42-1E49, U+1E4C-1E53, U+1E5A-1E5B, U+1E5E-1E69, U+1E6C-1E6F, U+1E78-1E7B, U+1E80-1E85, U+1E8E-1E8F, U+1E92-1E93, U+1E97, U+1E9E, U+1EF2-1EF9, U+2020, U+20A1, U+20A3-20A4, U+20A6-20A7, U+20A9, U+20AB, U+20AD, U+20B1-20B2, U+20B5, U+20B9-20BA, U+20BC-20BD;
+}
+@font-face {
+  font-family: "Anybody";
+  src: url("vendor/anybody-vietnamese-wdth-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: block;
+  unicode-range: U+D, U+20, U+A0, U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+306, U+308-309, U+31B, U+323, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Anybody";
+  src: url("vendor/anybody-latin-wdth-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: block;
+  unicode-range: U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+1D5-1D8, U+1DB-1DC, U+1FA-1FB, U+22A-22D, U+2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+1E08-1E09, U+1E2E-1E2F, U+1E4C-1E4F, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215;
+}
+
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #ffc629; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #3a0a4a; }
+
+:root {
+  /* Both are replaced with colours from the album cover. */
+  --ground: #ffc629;
+  --ink: #3a0a4a;
+  --ghost: color-mix(in oklab, var(--ink) 26%, var(--ground));
+  --quiet: color-mix(in oklab, var(--ink) 80%, var(--ground));
+  --edge: clamp(16px, 3vw, 48px);
+  transition: --ground 1s ease, --ink 1s ease;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font: 500 16px/1.4 "Anybody", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans", system-ui, sans-serif;
+}
+
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* The strip underneath */
+#bar {
+  position: fixed; inset: auto 0 0; z-index: 1;
+  background: var(--ground);
+  transition: translate 0.35s ease;
+  display: flex; align-items: center; gap: 14px 20px;
+  padding: 14px var(--edge) max(18px, env(safe-area-inset-bottom));
+}
+#cover { width: 52px; height: 52px; object-fit: cover; flex: none; }
+#song { min-width: 0; }
+#song > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#title { color: inherit; font-weight: 750; font-size: 18px; text-decoration: none; }
+#title[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
+#artist, #status, #credits { color: var(--quiet); }
+#credits { font-size: 13px; }
+#status { flex: 1; min-width: 0; text-align: right; text-wrap: balance; }
+#controls { display: flex; align-items: center; gap: 8px; flex: none; }
+#nudge { display: flex; align-items: center; }
+#nudge output { min-width: 4.6em; text-align: center; font-variant-numeric: tabular-nums; }
+#progress { position: absolute; inset: 0 0 auto; height: 3px; background: var(--ghost); }
+#progress i { display: block; height: 100%; background: var(--ink); transform-origin: 0 0; transform: scaleX(0); }
+
+body:not(.connected) #nudge { display: none; }
+body.idle { cursor: none; }
+body.idle #bar:not(:focus-within) { translate: 0 100%; }
+
+button {
+  font: inherit; color: var(--ink); cursor: pointer; white-space: nowrap;
+  min-height: 40px; padding: 0 14px;
+  background: none; border: 2px solid transparent;
+}
+#nudge button { width: 40px; padding: 0; font-size: 28px; line-height: 1; }
+select {
+  font: inherit; color: var(--ink); background: var(--ground); cursor: pointer;
+  height: 40px; max-width: 15em; padding: 0 6px; border: 2px solid transparent; text-overflow: ellipsis;
+}
+select:hover { border-color: var(--ink); }
+button:hover { border-color: var(--ink); }
+button.primary { background: var(--ink); color: var(--ground); font-weight: 700; }
+button.primary:hover { background: var(--quiet); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* Setup */
+dialog {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto;
+  padding: clamp(20px, 5vw, 36px);
+  border: 0; background: var(--ink); color: var(--ground);
+}
+dialog::backdrop { background: color-mix(in oklab, var(--ground) 55%, transparent); }
+dialog h1 { font-size: clamp(26px, 6vw, 34px); font-weight: 800; font-stretch: 120%; line-height: 1.1; margin-bottom: 12px; }
+dialog ol { padding-left: 1.4em; margin: 20px 0; display: grid; gap: 18px; }
+dialog li::marker { font-weight: 800; }
+dialog a { color: inherit; text-underline-offset: 3px; }
+dialog button { color: var(--ground); }
+dialog button:hover { border-color: var(--ground); }
+dialog button.primary { background: var(--ground); color: var(--ink); }
+dialog :focus-visible { outline-color: var(--ground); }
+.field { display: flex; gap: 8px; margin-top: 8px; }
+.field code, .field input {
+  flex: 1; min-width: 0; padding: 9px 12px; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  background: var(--ground); color: var(--ink); border: 0; overflow-wrap: anywhere;
+}
+#report-text {
+  display: block; width: 100%; margin-top: 16px; padding: 9px 12px; resize: vertical;
+  font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; background: var(--ground); color: var(--ink); border: 0;
+}
+#client-error { margin-top: 8px; font-weight: 700; }
+#client-error:empty { display: none; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+
+/* Tapping along */
+#tapper {
+  inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0;
+  padding: max(20px, env(safe-area-inset-top)) var(--edge) max(18px, env(safe-area-inset-bottom));
+  flex-direction: column; gap: 16px; user-select: none; -webkit-user-select: none;
+}
+#tapper[open] { display: flex; }
+#tapper header { min-height: 5.2em; }
+#tapper h1 { font-size: clamp(20px, 4vw, 28px); margin-bottom: 4px; }
+#pad {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.7em; overflow: hidden;
+  cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+#tap-line { font-weight: 850; line-height: 1.12; font-size: clamp(30px, min(9vw, 13vh), 104px); overflow-wrap: anywhere; }
+#tap-line.long { font-size: clamp(26px, min(6.6vw, 9.5vh), 76px); }
+#tap-line span { padding: 0 0.09em; margin: 0 -0.09em; opacity: 0.55; }
+#tap-line .hit { opacity: 1; }
+#tap-line .due { opacity: 1; background: var(--ground); color: var(--ink); }
+#tap-next { font-size: clamp(17px, 3vw, 30px); opacity: 0.75; }
+#tapper footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#tap-count { flex: 1; min-width: 9em; padding: 0 8px; font-variant-numeric: tabular-nums; }
+#tap-each { display: flex; }
+#tap-each button { border-color: var(--ground); }
+#tapper button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#tapper button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
+#tap-each [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
+
+@media (max-width: 1160px) {
+  #bar { flex-wrap: wrap; }
+  #song { flex: 1; }
+  #status { order: 3; flex-basis: 100%; text-align: left; }
+  #status:empty { display: none; }
+  #controls { order: 4; width: 100%; }
+  #connect, #disconnect { margin-left: auto; }
+  #controls { gap: 0; flex-wrap: wrap; }
+  #mood { max-width: 7.4em; }
+  #controls button { padding: 0 9px; }
+  #controls #nudge button { padding: 0; width: 36px; }
+  #nudge output { min-width: 3.6em; }
+}
+@media (max-width: 760px) {
+  #full { display: none; }
+  #tap-count { order: -1; flex-basis: 100%; padding: 0; }
+  #tap-each { flex-basis: 100%; }
+  #tap-each button { flex: 1; }
+  #tapper footer > button { padding: 0 9px; }
+  #tap-save { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #bar { transition: none; }
+  :root { transition: none; }
+}

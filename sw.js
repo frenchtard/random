@@ -1,0 +1,127 @@
+// Keeps the whole app on the device, so it opens without waiting for the network.
+"use strict";
+
+const PREFIX = "big-lyrics-";
+// Raise the number when something in KEPT changes.
+const CACHE = `${PREFIX}3`;
+
+// Checked for a newer version every time the app opens.
+const CORE = [
+  "./",
+  "app.js",
+  "clock.js",
+  "genre.js",
+  "lyrics.js",
+  "sense.js",
+  "tap.js",
+  "show.js",
+  "songs/godzilla.js",
+  "songs/louise.js",
+  "songs/fever.js",
+  "songs/spell.js",
+  "songs/heart.js",
+  "style.css",
+  "photos/credits.html",
+  "manifest.webmanifest",
+];
+// Downloaded once.
+const KEPT = [
+  "vendor/js-yaml.min.js",
+  "photos/backlit.webp",
+  "photos/bottle.webp",
+  "photos/braid.webp",
+  "photos/candle.webp",
+  "photos/car.webp",
+  "photos/drape.webp",
+  "photos/fanb.webp",
+  "photos/figure.webp",
+  "photos/gape.webp",
+  "photos/heel.webp",
+  "photos/house.webp",
+  "photos/moth.webp",
+  "photos/nails.webp",
+  "photos/palm.webp",
+  "photos/panda.webp",
+  "photos/phone.webp",
+  "photos/rabbit.webp",
+  "photos/rose.webp",
+  "photos/sheets.webp",
+  "photos/shower.webp",
+  "photos/snarl.webp",
+  "photos/spines.webp",
+  "photos/tee.webp",
+  "photos/wayfarer.webp",
+  "icons/180.png",
+  "icons/192.png",
+  "icons/512.png",
+  "vendor/anybody-latin-ext-wdth-normal.woff2",
+  "vendor/anybody-latin-wdth-normal.woff2",
+  "vendor/anybody-vietnamese-wdth-normal.woff2",
+  "vendor/fonts/alfa-slab-one.woff2",
+  "vendor/fonts/anton.woff2",
+  "vendor/fonts/any100.woff2",
+  "vendor/fonts/any125.woff2",
+  "vendor/fonts/any150.woff2",
+  "vendor/fonts/any50.woff2",
+  "vendor/fonts/any75.woff2",
+  "vendor/fonts/bodoni-moda.woff2",
+  "vendor/fonts/bowlby-one.woff2",
+  "vendor/fonts/caveat-brush.woff2",
+  "vendor/fonts/chango.woff2",
+  "vendor/fonts/climate-crisis.woff2",
+  "vendor/fonts/cormorant-garamond.woff2",
+  "vendor/fonts/italiana.woff2",
+  "vendor/fonts/jersey-10.woff2",
+  "vendor/fonts/jost.woff2",
+  "vendor/fonts/metal-mania.woff2",
+  "vendor/fonts/michroma.woff2",
+  "vendor/fonts/monoton.woff2",
+  "vendor/fonts/permanent-marker.woff2",
+  "vendor/fonts/pirata-one.woff2",
+  "vendor/fonts/playfair-display.woff2",
+  "vendor/fonts/reenie-beanie.woff2",
+  "vendor/fonts/rubik-mono-one.woff2",
+  "vendor/fonts/shrikhand.woff2",
+  "vendor/fonts/special-elite.woff2",
+  "vendor/fonts/tilt-neon.woff2",
+  "vendor/fonts/unifrakturcook.woff2",
+];
+
+// All or nothing: a half-finished update must never mix old files with new ones.
+async function download(paths, options) {
+  const files = await Promise.all(paths.map(async (path) => {
+    const res = await fetch(path, options);
+    if (!res.ok) throw new Error(`${path}: ${res.status}`);
+    return [path, new Response(await res.blob(), { headers: { "content-type": res.headers.get("content-type") || "" } })];
+  }));
+  const cache = await caches.open(CACHE);
+  await Promise.all(files.map(([path, res]) => cache.put(path, res)));
+}
+
+const kept = async (request) => (await caches.open(CACHE)).match(request, { ignoreSearch: true });
+
+async function open(request) {
+  // No network, or a slow one: open what's already here.
+  await download(CORE, { cache: "no-cache", signal: AbortSignal.timeout(3000) }).catch(() => {});
+  return (await kept("./")) || fetch(request);
+}
+
+addEventListener("install", (e) => {
+  skipWaiting();
+  e.waitUntil(download([...CORE, ...KEPT], { cache: "reload" }));
+});
+
+addEventListener("activate", (e) => {
+  e.waitUntil((async () => {
+    // Other sites can share this address, so only clear out our own.
+    for (const name of await caches.keys()) if (name.startsWith(PREFIX) && name !== CACHE) await caches.delete(name);
+    await clients.claim();
+  })());
+});
+
+addEventListener("fetch", (e) => {
+  const { request } = e, url = new URL(request.url), home = new URL(registration.scope);
+  if (request.method !== "GET" || url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return;
+  if (request.mode === "navigate" && (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`)) e.respondWith(open(request));
+  else e.respondWith(kept(request).then((hit) => hit || fetch(request)));
+});

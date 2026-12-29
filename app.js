@@ -1,0 +1,700 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const store = {
+  get(k) { try { return localStorage.getItem(`biglyrics.${k}`); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(`biglyrics.${k}`) : localStorage.setItem(`biglyrics.${k}`, v); } catch {} },
+};
+
+/* ---------- What's playing, and where in it we are ---------- */
+
+const clock = Clock.create();
+let song = null; // { key, title, artists, album, duration, url, cover, lines, look }
+let offset = Number(store.get("offset")) || 0;
+let tapping = null; // while timing a song by hand: { song, lines, taps, drawn, fingers }
+
+/* ---------- Putting it on stage ---------- */
+
+const L = window.Lyrics;
+const LEAD = 0.04; // a word reads as "on time" when it has already landed, not when it starts moving
+const show = Show.create($("stage"));
+const nothing = { key: "idle", title: "Play something on Spotify", artists: [], lines: [], duration: 600 };
+let staged = null, stagedCover = null;
+
+function stageSong(s, img) {
+  staged = s;
+  if (img !== undefined) stagedCover = img;
+  const { ground, hero } = show.load(s, img);
+  document.documentElement.style.setProperty("--ground", ground);
+  document.documentElement.style.setProperty("--ink", hero);
+}
+
+let slow = 0, lastFrame = 0;
+function frame(stamp) {
+  requestAnimationFrame(frame);
+  const took = stamp - lastFrame;
+  lastFrame = stamp;
+  if (took < 200) slow = clamp(slow + (took > 24 ? 1 : -0.5), 0, 60);
+  if (slow === 60) { slow = 0; show.soften(); }
+
+  if (tapping) return void followTaps();
+  const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
+  const label = show.paint(real + (song ? offset + LEAD : 0));
+  if (frame.label !== label) $("stage").setAttribute("aria-label", (frame.label = label));
+  $("progress").firstElementChild.style.transform = `scaleX(${song && clock.length ? real / clock.length : 0})`;
+}
+
+/* ---------- Genre, from MusicBrainz ---------- */
+
+const picker = $("mood");
+for (const { id, name } of Show.moods) picker.add(new Option(name, id));
+
+const BRAINZ = "https://musicbrainz.org/ws/2";
+let lastAsk = 0;
+async function brainz(path, params, tries = 5) {
+  // They ask for no more than one request a second.
+  const wait = lastAsk + 1100 - Date.now();
+  lastAsk = Math.max(Date.now(), lastAsk + 1100);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  const res = await fetch(`${BRAINZ}/${path}?${new URLSearchParams({ ...params, fmt: "json" })}`);
+  if (res.status === 404) return null;
+  // "Busy" is a routine answer there, so ask again, a little later each time.
+  if (res.status === 503 && tries > 1) {
+    await new Promise((r) => setTimeout(r, (6 - tries) * 700));
+    return brainz(path, params, tries - 1);
+  }
+  if (!res.ok) throw new Error(`MusicBrainz ${res.status}`);
+  return res.json();
+}
+
+const tagsOf = (artist) => (artist ? [...(artist.genres || []), ...(artist.tags || [])].filter((t) => t.count > 0) : []);
+
+async function findMood(artist) {
+  // The artist's Spotify page is an exact match; the name is a decent guess.
+  if (artist.id) {
+    const page = await brainz("url", { resource: `https://open.spotify.com/artist/${artist.id}`, inc: "artist-rels" });
+    const match = page && (page.relations || []).find((r) => r.artist);
+    if (match) {
+      const mood = Genre.moodFrom(tagsOf(await brainz(`artist/${match.artist.id}`, { inc: "genres+tags" })));
+      if (mood) return mood;
+    }
+  }
+  const found = await brainz("artist", { query: `artist:"${artist.name.replace(/["\\]/g, " ")}"`, limit: 3 });
+  const same = ((found && found.artists) || []).find((x) => x.score >= 95 && x.name.toLowerCase() === artist.name.toLowerCase());
+  return Genre.moodFrom(tagsOf(same));
+}
+
+const asked = new Map(); // artists being looked up right now
+async function genreFor(s) {
+  const key = `genre.${s.artistKey}`, known = store.get(key);
+  if (known !== null || !s.artist) return known;
+  if (!asked.has(key)) asked.set(key, findMood(s.artist).then((mood) => { store.set(key, mood || ""); return mood; }).finally(() => asked.delete(key)));
+  return asked.get(key).catch(() => "");
+}
+
+async function matchMood(s) {
+  const mood = await genreFor(s);
+  if (song !== s) return;
+  s.matched = mood || null;
+  applyMood(s);
+}
+
+// What the listener chose for this artist wins over what the genre suggests.
+// A song with a style of its own remembers its choice separately, so the artist's doesn't hide it.
+const choiceKey = (s) => (Show.tailored(L.cleanTitle(s.title), s.artists) ? `mood.song.${s.key}` : `mood.${s.artistKey}`);
+
+function applyMood(s) {
+  const chosen = store.get(choiceKey(s)) || "";
+  const own = Show.tailored(L.cleanTitle(s.title), s.artists);
+  const mood = chosen || (own && own.id) || s.matched || "pop";
+  picker.options[0].textContent = own ? "Made for this song" : s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
+  picker.value = chosen;
+  $("credits").hidden = !Show.hasPhotos(mood);
+  if (mood === s.mood) return;
+  s.mood = mood;
+  stageSong(s);
+}
+
+function remix() {
+  const s = song || nothing;
+  s.look = (s.look || 0) + 1;
+  if (song && !song.demo) store.set(`look.${s.key}`, s.look);
+  stageSong(s);
+}
+
+function loadCover(s) {
+  $("cover").hidden = true;
+  if (!s.cover) return;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    if (song !== s) return;
+    $("cover").src = s.cover;
+    $("cover").hidden = false;
+    try { stageSong(s, img); } catch { stageSong(s, null); }
+  };
+  img.src = s.cover;
+}
+
+/* ---------- The strip ---------- */
+
+const say = (text) => { if ($("status").textContent !== text) $("status").textContent = text; };
+
+function setSong(s) {
+  if (tapping) endTaps(true);
+  song = s;
+  $("title").textContent = s ? s.title : "";
+  $("artist").textContent = s ? s.artists.join(", ") : "";
+  if (s && s.url) $("title").href = s.url; else $("title").removeAttribute("href");
+  document.title = s && !s.demo ? `${s.title} by ${s.artists[0] || "unknown"}` : "Big lyrics";
+  stageSong(s || nothing, null);
+  if (s) { applyMood(s); loadCover(s); } else $("cover").hidden = true;
+  offerTaps();
+}
+
+function setOffset(v) {
+  offset = Math.round(clamp(v, -5, 5) * 10) / 10;
+  store.set("offset", offset);
+  $("offset").textContent = offset ? `${offset > 0 ? "+" : "\u2212"}${Math.abs(offset).toFixed(1)} s` : "In sync";
+}
+
+/* ---------- Lyrics, from LRCLIB ---------- */
+
+const LRCLIB = "https://lrclib.net/api";
+const shelf = new Map();
+
+async function lrclib(path, params) {
+  const res = await fetch(`${LRCLIB}/${path}?${new URLSearchParams(params)}`);
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new Error(`LRCLIB ${res.status}`);
+  return res.json();
+}
+
+function linesFrom(record, duration) {
+  if (record.hasWordSync && record.lyricsfile) {
+    try {
+      const lines = L.buildTimeline(L.parseLyricsfile(jsyaml.load(record.lyricsfile)), duration);
+      if (lines.length) return lines;
+    } catch {}
+  }
+  return L.buildTimeline(L.parseLrc(record.syncedLyrics), duration);
+}
+
+async function findLyrics(track) {
+  const artist_name = track.artists[0] || "";
+  let missed = null;
+  const [exact, found] = await Promise.all([
+    lrclib("get", { track_name: track.title, artist_name, album_name: track.album, duration: Math.round(track.duration) }),
+    // Everyone else's timing of the same song, or the song filed under a plainer title.
+    lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }).catch((e) => { missed = e; return []; }),
+  ]);
+  if (!exact && missed) throw missed;
+  const all = [exact, ...(found || [])].filter(Boolean);
+  const agreed = L.agree(all, track, (text) => jsyaml.load(text));
+  if (agreed) {
+    const lines = L.buildTimeline(agreed.lines, track.duration);
+    if (lines.length) return { lines, note: "", about: agreed.about };
+  }
+  const best = L.pickBest(all, track) || exact;
+  if (!best) return { lines: [], note: "No lyrics found for this one" };
+  if (best.instrumental) return { lines: [], note: "Instrumental" };
+  const lines = linesFrom(best, track.duration);
+  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet. You can, with Tap timing.", plain: lines.length ? "" : best.plainLyrics, about: { id: best.id, machine: !!best.hasWordSync, versions: all.length } };
+}
+
+// One lookup per song, shared by whoever asks. Failures are forgotten so they can be retried.
+function lyricsFor(s) {
+  if (!shelf.has(s.key)) {
+    const job = findLyrics(s);
+    shelf.set(s.key, job);
+    job.catch(() => shelf.delete(s.key));
+  }
+  return shelf.get(s.key);
+}
+
+async function fetchLyrics(s, tries = 0) {
+  // The listener's own timing beats anyone else's.
+  const own = Tap.unpack(store.get(`taps.${s.key}`));
+  if (own) {
+    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, about: null });
+    stageSong(s);
+    say("");
+    return offerTaps();
+  }
+  say("Finding lyrics");
+  try {
+    const { lines, note, about, plain } = await lyricsFor(s);
+    if (song !== s) return;
+    Object.assign(s, { lines, about, plain, own: false });
+    if (lines.length) stageSong(s);
+    offerTaps();
+    say(note);
+  } catch {
+    if (song !== s) return;
+    say("Can't reach the lyrics library. Trying again.");
+    setTimeout(() => { if (song === s) fetchLyrics(s, tries + 1); }, Math.min(60, 3 * 2 ** tries) * 1000);
+  }
+}
+
+/* ---------- Spotify ---------- */
+
+const ACCOUNTS = "https://accounts.spotify.com";
+const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, "");
+const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const randomText = () => b64url(crypto.getRandomValues(new Uint8Array(48)));
+
+async function login(clientId) {
+  const verifier = randomText(), state = randomText();
+  store.set("client", clientId);
+  store.set("verifier", verifier);
+  store.set("state", state);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  location.assign(`${ACCOUNTS}/authorize?${new URLSearchParams({
+    client_id: clientId, response_type: "code", redirect_uri: redirectUri(), state,
+    scope: "user-read-currently-playing user-read-playback-state",
+    code_challenge_method: "S256", code_challenge: b64url(new Uint8Array(digest)),
+  })}`);
+}
+
+class SignedOut extends Error {}
+
+async function token(params) {
+  const res = await fetch(`${ACCOUNTS}/api/token`, {
+    method: "POST", body: new URLSearchParams({ client_id: store.get("client"), ...params }),
+  });
+  if (res.status === 400 || res.status === 401) throw new SignedOut();
+  if (!res.ok) throw new Error(`Spotify sign-in ${res.status}`);
+  const t = await res.json();
+  store.set("access", t.access_token);
+  store.set("expires", Date.now() + (t.expires_in - 60) * 1000);
+  if (t.refresh_token) store.set("refresh", t.refresh_token);
+}
+
+async function spotify(path, retried) {
+  if (retried || Date.now() > Number(store.get("expires"))) {
+    await token({ grant_type: "refresh_token", refresh_token: store.get("refresh") });
+  }
+  const res = await fetch(`https://api.spotify.com/v1/${path}`, {
+    headers: { Authorization: `Bearer ${store.get("access")}` }, cache: "no-store",
+  });
+  return res.status === 401 && !retried ? spotify(path, true) : res;
+}
+
+let polling, connected = false;
+
+function songFrom(item) {
+  const artists = (item.artists || []).map((a) => a.name).filter(Boolean);
+  const duration = item.duration_ms / 1000;
+  const key = item.uri || `${item.name}/${artists}/${duration}`;
+  const images = (item.album && item.album.images) || [];
+  return {
+    key, title: item.name, artists, album: (item.album && item.album.name) || "", duration,
+    look: Number(store.get(`look.${key}`)) || 0,
+    artist: artists[0] ? { id: item.artists[0].id, name: artists[0] } : null,
+    artistKey: (item.artists && item.artists[0] && item.artists[0].id) || artists[0] || "nobody",
+    url: item.external_urls && item.external_urls.spotify,
+    cover: (images[1] || images[0] || {}).url, lines: null,
+  };
+}
+
+// Get the next song ready while this one plays: once it has settled in, and again
+// near the end in case the queue has changed. Nice to have, so it fails quietly.
+const ahead = { allowed: true, song: null, looks: 0, cover: null };
+async function lookAhead() {
+  if (!ahead.allowed || !song || !clock.playing) return;
+  if (ahead.song !== song) Object.assign(ahead, { song, looks: 0 });
+  const due = [8, clock.length - 20][ahead.looks];
+  if (due === undefined || clock.now() < due) return;
+  ahead.looks++;
+  try {
+    const res = await spotify("me/player/queue");
+    // Not permitted: signed in before this existed, or not on offer to this app.
+    if (res.status === 401 || res.status === 403 || res.status === 404) ahead.allowed = false;
+    if (!res.ok) return;
+    const next = ((await res.json()).queue || [])[0];
+    if (!next || !next.duration_ms || (next.type && next.type !== "track")) return;
+    const s = songFrom(next);
+    if (song && s.key === song.key) return;
+    if (!store.get(`taps.${s.key}`)) lyricsFor(s).catch(() => {});
+    genreFor(s);
+    if (s.cover) { ahead.cover = new Image(); ahead.cover.crossOrigin = "anonymous"; ahead.cover.src = s.cover; }
+  } catch {}
+}
+
+function hear(state, sent, got) {
+  const item = state && state.item;
+  if (!item || state.currently_playing_type !== "track") {
+    setSong(null);
+    clock.playing = false;
+    const kind = state && state.currently_playing_type;
+    say(kind === "ad" ? "Ad break. Lyrics resume after it." : kind === "episode" ? "Podcasts don't come with lyrics" : "");
+    return;
+  }
+  const s = songFrom(item), fresh = !song || song.key !== s.key;
+  if (fresh && song && !song.demo) previous = describeTiming(song);
+  clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, s.duration, fresh);
+  if (!fresh) return;
+  setSong(s);
+  fetchLyrics(song);
+  matchMood(song);
+}
+
+async function poll() {
+  clearTimeout(polling);
+  if (!connected) return;
+  let wait = 5;
+  try {
+    const sent = performance.now();
+    const res = await spotify("me/player/currently-playing");
+    const got = performance.now();
+    if (!connected) return;
+    if (res.status === 200) {
+      const state = await res.json();
+      hear(state, sent, got);
+      // Check in quickly at the start of a song to pin the timing down, then settle.
+      if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 8 || clock.unsure ? 1.2 : 3);
+      lookAhead();
+    } else if (res.status === 204) {
+      hear(null);
+    } else if (res.status === 429) {
+      wait = Number(res.headers.get("Retry-After")) || 15;
+      say("Spotify asked us to slow down. Back shortly.");
+    } else if (res.status === 403) {
+      wait = 30;
+      say("Spotify refused. Check that the app's owner has Premium and that this account is on the app's user list.");
+    } else throw new Error(`Spotify ${res.status}`);
+  } catch (e) {
+    if (e instanceof SignedOut) return disconnect("Spotify signed you out. Connect again to carry on.");
+    say("Can't reach Spotify. Trying again.");
+  }
+  clearTimeout(polling);
+  if (connected && !document.hidden) polling = setTimeout(poll, wait * 1000);
+}
+
+function connect() {
+  connected = true;
+  ahead.allowed = true;
+  document.body.classList.add("connected");
+  $("connect").hidden = true;
+  $("disconnect").hidden = $("report").hidden = false;
+  setSong(null);
+  say("");
+  poll();
+}
+
+function disconnect(note = "") {
+  connected = false;
+  document.body.classList.remove("connected", "idle");
+  clearTimeout(polling);
+  for (const k of ["access", "refresh", "expires"]) store.set(k, null);
+  $("connect").hidden = false;
+  $("disconnect").hidden = $("report").hidden = $("tap").hidden = true;
+  previous = "";
+  playDemo(note);
+}
+
+/* ---------- The demo: what you see before connecting ---------- */
+
+function playDemo(note) {
+  const script = [
+    [0.7, "Press:.3 connect:.9"],
+    [2.4, "and:.15 watch:.3 the:.12 words:.35 misbehave:1"],
+    [4.7, "They:.2 run:.4 they:.2 spin:.45 they:.2 climb:.5 the:.15 walls:.6"],
+    [7.7, "You:.2 can:.2 feel:.3 the:.15 heart:.45 beat:1.1"],
+    [10.4, "Hold:.4 a:.2 note:2.3"],
+    [13.6, "(and:.3 whisper:.6 the:.3 small:.5 ones):.8"],
+    [16.5, "Let:.25 it:.2 all:.35 fall:1.4"],
+    [18.9, "Let:.25 it:.2 all:.35 burn:1.6"],
+    [21.5, "Fast:.2 ones:.2 land:.2 like:.18 this:.2 and:.14 this:.2 and:.14 THIS!:.5"],
+    [27.4, "That:.2 was:.2 a:.1 guitar:.4 solo:1"],
+    [29.6, "Let:.25 it:.2 all:.35 fall:1.4"],
+    [32.0, "Let:.25 it:.2 all:.35 burn:1.6"],
+    [34.6, "Now:.4 play:.4 me:.25 something:.6 real:1.9"],
+  ];
+  const lines = script.map(([start, text]) => {
+    let t = start;
+    const words = text.split(" ").map((bit) => {
+      const [word, held] = bit.split(/:(?=\.?\d)/);
+      const w = { text: word, space: true, start: t, end: t + Number(held) };
+      t = w.end;
+      return w;
+    });
+    return { text: words.map((w) => w.text).join(" "), start, end: t, words };
+  });
+  Object.assign(clock, { pos: 0, at: performance.now(), playing: true, length: 39.5, loop: true, reports: [] });
+  setSong({ key: "demo", artistKey: "demo", demo: true, title: "Big lyrics", artists: ["A silent demo"], lines, duration: 39.5, look: 1 });
+  say(note);
+}
+
+/* ---------- The timing report: what to paste when a song drifts ---------- */
+
+const signed = (x, digits = 2) => (Number(x.toFixed(digits)) < 0 ? "-" : "+") + Math.abs(x).toFixed(digits);
+
+function describeTiming(s) {
+  const at = clock.now(), lines = s.lines || [], a = s.about, best = clock.reports.length ? clock.best() : null;
+  const line = lines.filter((l) => l.start <= at + offset).length;
+  const out = [
+    `Song: ${s.title} by ${s.artists.join(", ")} (${s.key})`,
+    `Length ${s.duration.toFixed(1)} s, now at ${at.toFixed(1)} s, ${clock.playing ? "playing" : "paused"}, nudge ${signed(offset, 1)} s, style ${s.mood}`,
+    s.own ? `Lyrics: timed by the listener, ${lines.filter((l) => l.tapped).length} of ${lines.length} lines, on line ${line}` : !a || !lines.length ? "Lyrics: none with timing"
+      : `Lyrics: LRCLIB ${a.id}, ${a.machine ? "timed by word" : "timed by line"}, ${lines.length} lines, on line ${line}${line ? ` (starts ${lines[line - 1].start.toFixed(2)} s)` : ""}`,
+  ];
+  if (a && a.people) {
+    out.push(`Compared: ${a.people} people's timings, ${a.files} word files, whole song moved ${signed(a.whole)} s, lines moved: ${a.shifted.map((x) => `${x.line} by ${signed(x.by)}`).join(", ") || "none"}`);
+  } else if (a) out.push(`Compared: no, too few matching versions (${a.versions} found)`);
+  // "Stale" is against the clock's own best guess, so it only means much since the last fresh start (*).
+  out.push(`Spotify's readings, as position: seconds stale / reply time in ms / clock moved by (* started over):`);
+  out.push(clock.log.map((r) => `${r.reset ? "* " : ""}${r.pos.toFixed(1)}: ${best === null ? "?" : signed(r.start - best)}/${Math.round(r.slack * 1000)}/${signed(r.moved)}`).join("; ") || "none");
+  return out.join("\n");
+}
+
+let previous = ""; // how the last song went, since people notice drift just as a song ends
+const timingReport = () => `Big lyrics timing report\n${song && !song.demo ? describeTiming(song) : "Nothing playing"}${previous && (!song || clock.now() < 30) ? `\n\nThe song before\n${previous}` : ""}`;
+
+$("report").onclick = async () => {
+  const text = timingReport();
+  try {
+    await navigator.clipboard.writeText(text);
+    $("report").textContent = "Copied";
+    setTimeout(() => ($("report").textContent = "Copy timing report"), 1500);
+  } catch {
+    $("report-text").value = text;
+    $("report-box").showModal();
+    $("report-text").select();
+  }
+};
+$("close-report").onclick = () => $("report-box").close();
+
+/* ---------- Timing a song by tapping along ---------- */
+
+const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
+const offerTaps = () => { $("tap").hidden = !canTap(song); };
+
+function startTaps() {
+  if (!canTap(song)) return;
+  const lines = [...(song.lines || []), ...Tap.untimed(song.plain)];
+  tapping = { song, lines, taps: Tap.create(lines), drawn: "", fingers: new Map() };
+  $("tap-title").textContent = `Timing ${song.title}`;
+  $("tap-remove").hidden = !song.own;
+  tapEach(store.get("tap-each") === "line" ? "line" : "word");
+  $("tapper").showModal();
+  $("pad").focus();
+}
+
+function tapEach(what) {
+  tapping.taps.each = what;
+  tapping.drawn = "";
+  store.set("tap-each", what);
+  for (const b of $("tap-each").children) b.setAttribute("aria-pressed", b.value === what);
+}
+
+// Runs every frame in place of the show.
+function followTaps() {
+  const { taps, lines } = tapping, at = clock.now() + offset;
+  if (clock.playing) taps.follow(at);
+  const wait = taps.waiting(at) ? Math.ceil(taps.until(at)) : 0;
+  const hint = !clock.playing ? "Paused. Press play in Spotify to carry on."
+    : taps.over ? "That was the last line. Save it, or skip back in Spotify to redo a part."
+    : wait ? `Next line in ${wait}`
+    : taps.each === "line" ? "Tap as each line starts. Skip back in Spotify to redo a part."
+    : "Tap each word as you hear it, and hold for long notes. Skip back in Spotify to redo a part.";
+  if ($("tap-hint").textContent !== hint) $("tap-hint").textContent = hint;
+  const state = `${taps.line} ${taps.word} ${taps.done}`;
+  if (tapping.drawn === state) return;
+  const line = lines[taps.line], next = lines[taps.line + 1];
+  tapping.drawn = state;
+  $("tap-line").classList.toggle("long", !!line && line.text.length > 34);
+  $("tap-line").replaceChildren(...(line ? line.words.flatMap((w, k) => {
+    const span = document.createElement("span");
+    span.textContent = w.text;
+    span.className = taps.each === "line" || k === taps.word ? "due" : k < taps.word ? "hit" : "";
+    return w.space ? [span, " "] : [span];
+  }) : []));
+  $("tap-next").textContent = next ? next.text : "";
+  $("tap-count").textContent = `${taps.done} of ${lines.length} lines tapped`;
+  $("tap-back").disabled = $("tap-save").disabled = !taps.done;
+  $("tap-cancel").textContent = taps.done ? "Discard" : "Close";
+}
+
+// When it happened, not when we got round to it.
+const songTime = (e) => clock.now() + offset - Math.max(0, performance.now() - e.timeStamp) / 1000;
+function tapDown(e, finger) {
+  e.preventDefault();
+  if (!tapping || !clock.playing || tapping.fingers.has(finger)) return;
+  const at = songTime(e);
+  tapping.taps.follow(at);
+  tapping.fingers.set(finger, tapping.taps.press(at));
+}
+function tapUp(e, finger) {
+  if (!tapping || !tapping.fingers.has(finger)) return;
+  tapping.taps.release(tapping.fingers.get(finger), songTime(e));
+  tapping.fingers.delete(finger);
+}
+
+function endTaps(keep) {
+  const { song: s, taps } = tapping;
+  tapping = null;
+  $("tapper").close();
+  if (!keep || !taps.done) return;
+  const lines = taps.result(), text = Tap.pack(lines, taps.rest());
+  Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true });
+  store.set(`taps.${s.key}`, text);
+  const note = store.get(`taps.${s.key}`) === text ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
+  if (song === s) stageSong(s);
+  // If the song just ended, let the next one say its piece first.
+  setTimeout(() => {
+    if (song !== s && $("status").textContent) return;
+    say(note);
+    setTimeout(() => { if ($("status").textContent === note) say(""); }, 5000);
+  }, 400);
+}
+
+$("tap").onclick = startTaps;
+$("tap-save").onclick = () => endTaps(true);
+$("tap-cancel").onclick = () => endTaps(false);
+$("tap-back").onclick = () => { tapping.taps.back(); $("pad").focus(); };
+$("tap-each").onclick = (e) => { if (e.target.value) { tapEach(e.target.value); $("pad").focus(); } };
+$("tap-remove").onclick = () => {
+  const s = tapping.song;
+  store.set(`taps.${s.key}`, null);
+  endTaps(false);
+  fetchLyrics(s);
+};
+// Escape closes it, unless that would throw taps away.
+$("tapper").oncancel = (e) => { e.preventDefault(); if (tapping && !tapping.taps.done) endTaps(false); };
+$("pad").onpointerdown = (e) => { $("pad").focus(); tapDown(e, e.pointerId); };
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => tapUp(e, e.pointerId));
+$("tapper").onkeydown = (e) => {
+  const key = e.key.toLowerCase();
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) { if (key === " " && e.target === $("pad")) e.preventDefault(); return; }
+  if (key === "f" || key === "j" || (key === " " && e.target.tagName !== "BUTTON")) tapDown(e, key);
+};
+addEventListener("keyup", (e) => tapUp(e, e.key.toLowerCase()));
+
+/* ---------- Buttons and keys ---------- */
+
+$("connect").onclick = () => {
+  const served = location.protocol !== "file:";
+  $("setup-form").hidden = !served;
+  $("needs-server").hidden = served;
+  $("redirect").textContent = redirectUri();
+  $("client-id").value = store.get("client") || "";
+  $("client-error").textContent = "";
+  $("setup").showModal();
+};
+$("cancel").onclick = $("close-server").onclick = () => $("setup").close();
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(redirectUri());
+    $("copy").textContent = "Copied";
+  } catch {
+    getSelection().selectAllChildren($("redirect"));
+    $("copy").textContent = "Selected";
+  }
+  setTimeout(() => ($("copy").textContent = "Copy"), 1500);
+};
+$("setup-form").onsubmit = (e) => {
+  e.preventDefault();
+  const id = $("client-id").value.trim();
+  if (/^[0-9a-f]{32}$/i.test(id)) return void login(id);
+  $("client-error").textContent = "A client ID is 32 letters and numbers. Copy it from the app's page in the dashboard.";
+  $("client-id").focus();
+};
+$("disconnect").onclick = () => disconnect();
+$("earlier").onclick = () => setOffset(offset + 0.1);
+$("later").onclick = () => setOffset(offset - 0.1);
+$("remix").onclick = remix;
+picker.onchange = () => {
+  if (!song) return;
+  store.set(choiceKey(song), picker.value || null);
+  applyMood(song);
+  picker.blur();
+};
+$("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+
+/* ---------- Installing ---------- */
+
+const installed = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+// iPads introduce themselves as Macs, but Macs don't have touchscreens.
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let offer = null; // the browser's own install prompt, where there is one
+$("install").hidden = installed || !apple;
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  offer = e;
+  $("install").hidden = installed;
+});
+addEventListener("appinstalled", () => { $("install").hidden = true; });
+$("install").onclick = () => {
+  if (!offer) return $("install-help").showModal();
+  // Each offer works once; the browser sends another if it's turned down.
+  offer.prompt();
+  offer = null;
+  $("install").hidden = !apple;
+};
+$("close-install").onclick = () => $("install-help").close();
+
+// Only on the real site: on 127.0.0.1 it would linger and haunt whatever else uses that port.
+if (location.protocol === "https:") navigator.serviceWorker?.register("sw.js").catch(() => {});
+
+const asking = () => document.querySelector("dialog[open]") !== null;
+
+addEventListener("keydown", (e) => {
+  if (asking() || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "f" || e.key === "F") $("full").click();
+  if (e.key === "r" || e.key === "R") remix();
+  if (e.key === "[") $("later").click();
+  if (e.key === "]") $("earlier").click();
+});
+
+let idle;
+function stir() {
+  document.body.classList.remove("idle");
+  clearTimeout(idle);
+  idle = setTimeout(() => { if (connected && !asking()) document.body.classList.add("idle"); }, 3000);
+}
+for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(type, stir);
+
+// Keep the screen on while connected.
+const stayAwake = () => { if (connected && !document.hidden) navigator.wakeLock?.request("screen").catch(() => {}); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); stayAwake(); } });
+
+/* ---------- Start ---------- */
+
+async function start() {
+  // Spotify refuses "localhost" as a redirect address, but accepts the same machine by number.
+  if (location.hostname === "localhost") return location.replace(location.href.replace("//localhost", "//127.0.0.1"));
+  setOffset(offset);
+  const fit = () => {
+    // The strip floats over the show once connected; before that, the show makes room for it.
+    show.reserve(document.body.classList.contains("connected") ? 0 : $("bar").offsetHeight);
+    show.resize();
+  };
+  addEventListener("resize", fit);
+  calm.addEventListener("change", () => show.setCalm(calm.matches));
+  show.setCalm(calm.matches);
+  new MutationObserver(fit).observe(document.body, { attributeFilter: ["class"] });
+
+  const back = new URLSearchParams(location.search);
+  let note = "";
+  if (back.has("code") || back.has("error")) {
+    history.replaceState(null, "", location.pathname);
+    const expected = store.get("state"), verifier = store.get("verifier");
+    store.set("state", null);
+    store.set("verifier", null);
+    if (back.has("error")) note = back.get("error") === "access_denied" ? "Spotify wasn't connected." : "Spotify couldn't sign you in. Check the client ID and redirect URI.";
+    else if (!expected || back.get("state") !== expected) note = "That sign-in link expired. Connect again.";
+    else {
+      try {
+        await token({ grant_type: "authorization_code", code: back.get("code"), redirect_uri: redirectUri(), code_verifier: verifier });
+      } catch { note = "Spotify couldn't finish signing you in. Connect again."; }
+    }
+  }
+  if (store.get("refresh") && !note) { connect(); stayAwake(); } else playDemo(note);
+  stir();
+  fit();
+  requestAnimationFrame(frame);
+}
+start();
