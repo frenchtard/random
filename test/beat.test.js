@@ -31,6 +31,17 @@ test("a second round further on carries it through the song", () => {
   assert.ok(Beat.solve([taps(10, 20), taps(45, 12, { period: 1 })]).period < 0.51, "tapping half as often is the same beat");
 });
 
+test("a measured tempo makes one round go much further, unless it isn't what's being tapped", () => {
+  const one = [taps(10, 14)], alone = Beat.reach(Beat.solve(one))[1], b = Beat.solve(one, 120);
+  near(b.period, 0.5, 0.0003);
+  assert.ok(b.measured && Beat.reach(b)[1] > alone + 40, `${alone} -> ${Beat.reach(b)[1]}`);
+  near(Beat.solve(one, 60).period, 0.5, 0.0003, "listed at half the speed");
+  near(Beat.solve(one, 240).period, 0.5, 0.0003, "listed at twice the speed");
+  const wrong = Beat.solve(one, 131);
+  assert.equal(wrong.measured, false);
+  near(wrong.period, 0.5, 0.004);
+});
+
 test("says why when it can't", () => {
   assert.equal(Beat.solve([taps(10, 5)]).why, "few");
   assert.equal(Beat.solve([{ run: 0, taps: [1, 1.3, 2.1, 2.4, 3.3, 3.6, 4.6, 4.9, 5.8, 6.5, 6.8] }]).why, "uneven");
@@ -68,7 +79,8 @@ test("only words already near the beat move, and they stay in order", () => {
 
 test("saves survive a round trip, and rubbish is ignored", () => {
   const rounds = [taps(10, 20), taps(45, 16, { run: 1 })];
-  near(Beat.solve(Beat.unpack(Beat.pack(rounds))).period, Beat.solve(rounds).period, 1e-4);
+  near(Beat.solve(Beat.unpack(Beat.pack(rounds)).rounds).period, Beat.solve(rounds).period, 1e-4);
+  assert.equal(Beat.unpack(Beat.pack(rounds, 120.1)).bpm, 120.1);
   for (const bad of [null, "", "{}", '{"v":1,"rounds":[]}', '{"v":1,"rounds":[[0,["a"]]]}']) assert.equal(Beat.unpack(bad), null);
 });
 

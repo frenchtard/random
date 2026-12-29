@@ -1,0 +1,71 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Shape = require("../shape.js");
+
+// A song in parts: [seconds in, lines], each line [text, seconds a word].
+function song(parts) {
+  return parts.flatMap(([from, lines]) => {
+    let t = from;
+    return lines.map(([text, each]) => {
+      const words = text.split(" ").map((x) => ({ text: x, start: t, end: (t += each), space: true }));
+      const line = { text, start: words[0].start, end: t, words };
+      t += 0.4;
+      return line;
+    });
+  });
+}
+const verse = (n) => ["walking down", "nobody knows", "somewhere along", "every window"].map((x, i) => [`${x} the ${["river", "harbour", "station", "garden", "market"][(n + i) % 5]} number ${n}${i}`, 0.3]);
+const chorus = [["burn it all down tonight", 0.6], ["burn until the morning light", 0.6], ["never coming home again", 0.7]];
+const pop = song([[15, verse(1)], [26, chorus], [45, verse(2)], [56, chorus], [75, verse(3).slice(0, 3)], [90, chorus]]);
+
+test("choruses stand over verses, and the last one tallest", () => {
+  const s = Shape.read(pop, 125);
+  assert.deepEqual(s.parts.map((p) => p.kind), ["verse", "chorus", "verse", "chorus", "bridge", "chorus"]);
+  const [v1, c1, v2, c2, , c3] = s.parts.map((p) => p.energy);
+  assert.ok(c1 > v1 + 0.2 && c2 > v2 + 0.2, `${v1} ${c1} ${v2} ${c2}`);
+  assert.ok(c3 > c2 && c2 >= c1);
+});
+
+test("energy stays between 0 and 1, never leaps except into a chorus, and dies away at the end", () => {
+  const s = Shape.read(pop, 125), doors = s.parts.filter((p) => p.chorus).map((p) => p.from);
+  for (let t = 0; t < 125; t += 0.05) {
+    const e = s.at(t);
+    assert.ok(e >= 0 && e <= 1);
+    if (!doors.some((d) => Math.abs(d - t) < 0.3)) assert.ok(Math.abs(s.at(t + 0.05) - e) < 0.08, `leaps at ${t.toFixed(2)}`);
+  }
+  assert.ok(s.at(0) < 0.2 && s.at(124.9) < 0.15);
+  assert.ok(s.at(-5) >= 0 && s.at(500) >= 0);
+});
+
+test("builds end exactly where the chorus starts", () => {
+  const s = Shape.read(pop, 125);
+  assert.equal(s.builds.length, 3);
+  for (const b of s.builds) {
+    assert.ok(s.parts.some((p) => p.chorus && p.from === b.to));
+    assert.ok(b.from < b.to && b.to - b.from <= 4.001 && b.force > 0 && b.force <= 1);
+  }
+});
+
+test("faster singing and held notes both count as effort", () => {
+  const slow = verse(1), fast = verse(2).map(([x]) => [x, 0.14]), long = verse(3).map(([x]) => [x, 1.1]);
+  const s = Shape.read(song([[0, slow], [20, verse(4)], [40, fast], [60, long], [95, verse(5)]]), 110);
+  const e = s.parts.map((p) => p.energy);
+  assert.ok(e[2] > e[1] && e[3] > e[1], e.join(" "));
+});
+
+test("a fierce recording is louder all round, and a gentle one quieter", () => {
+  const [low, none, high] = [0.2, null, 0.95].map((e) => Shape.read(pop, 125, e).parts[0].energy);
+  assert.ok(low < none && none < high);
+});
+
+test("too little to go on is left alone", () => {
+  assert.equal(Shape.read([], 100), null);
+  assert.equal(Shape.read(undefined, 100), null);
+  assert.equal(Shape.read(pop.slice(0, 3), 100), null);
+  assert.ok(Shape.read(pop, 0), "a missing length is fine");
+});
+
+test("syllables, near enough", () => {
+  assert.deepEqual(["burn", "tonight", "beautiful", "love", "the"].map(Shape.syllables), [1, 2, 3, 1, 1]);
+  assert.equal(Shape.syllables("夜に駆ける"), 4);
+});
