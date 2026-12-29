@@ -25,6 +25,8 @@ const CORE = [
   "scenes/places.js",
   "scenes/light.js",
   "scenes/matter.js",
+  "scenes/tricks.js",
+  "scenes/makings.js",
   "styles/country.js",
   "styles/hyper.js",
   "styles/indie.js",

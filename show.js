@@ -229,38 +229,38 @@
     pop: {
       name: "Pop", spot: [25, 1], backdrop: "dots",
       casts: [{ loud: ["any", "climate"], voice: "bodoni", odd: "monoton" }, { loud: ["slab", "chango"], voice: "brush", odd: "any" }, { loud: ["bowlby", "any"], voice: "playfair", odd: "marker" }],
-      hits: ["slam", "slam", "stamp", "whip", "hurl", "punch"], knock: 1, shout: 0.55, ways: [0, 1, 2, 3],
+      hits: ["slam", "slam", "stamp", "whip", "hurl", "punch", "flip", "rise", "swing"], knock: 1, shout: 0.55, ways: [0, 1, 2, 3],
       wipes: ["cut", "iris", "blinds", "side", "drop", "through", "pan"], odds: {}, titles: ["crowd", "tunnel", "cutout", "ribbon", "columns", "wheel"], lift: "burst",
     },
     haze: {
       name: "Dreamy", spot: [265, 0.8], casts: [{ loud: ["garamond", "playfair"], voice: "italiana", odd: "jost" }, { loud: ["italiana", "bodoni"], voice: "garamond", odd: "jost" }, { loud: ["playfair", "jost"], voice: "garamond", odd: "italiana" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
-      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6, ink: 2.4, shadows: 0.8 }, titles: ["beam", "prism", "deep"], rest: "lull",
+      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6, ink: 2.4, shadows: 0.8, swarm: 2.6 }, titles: ["beam", "prism", "deep"], rest: "lull",
     },
     heavy: {
       name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
-      hits: ["slam", "stamp", "hurl", "whip"], knock: 1.8, drive: 0.7, shout: 0.7, tear: true, backdrop: "smoke", wear: "rough", drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
-      odds: { slam: 2.4, stack: 1.5, crowd: 1.2, march: 0.6, wheel: 0, murmur: 0.3, ribbon: 0, tunnel: 1.5, pile: 1.5, dominoes: 1.2, magnets: 0.6, elastic: 0.5, signs: 0.3, flaps: 0.4, lift: 0.7 }, titles: ["crowd", "tunnel", "cutout", "columns"], lift: "burst",
+      hits: ["slam", "stamp", "hurl", "whip", "slam", "skid"], knock: 1.8, drive: 0.7, shout: 0.7, tear: true, backdrop: "smoke", wear: "rough", drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
+      odds: { slam: 2.4, stack: 1.5, crowd: 1.2, march: 0.6, wheel: 0, murmur: 0.3, ribbon: 0, tunnel: 1.5, pile: 1.5, dominoes: 1.2, magnets: 0.6, elastic: 0.5, signs: 0.3, flaps: 0.4, lift: 0.7, swarm: 0.8, kaleido: 0.3, melt: 1.4, shatter: 2.6, crossword: 0.4, marquee: 0.3, stitched: 0.3, globe: 0.5 }, titles: ["crowd", "tunnel", "cutout", "columns"], lift: "burst",
     },
     neon: {
       name: "Electronic", spot: [330, 1], casts: [{ loud: ["jersey", "any"], voice: "michroma", odd: "monoton" }, { loud: ["climate", "michroma"], voice: "neon", odd: "jersey" }, { loud: ["neon", "any"], voice: "michroma", odd: "monoton" }],
-      hits: ["whip", "punch", "slam", "whip"], knock: 0.7, drive: 0.5, shout: 0.6, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "through", "cut"],
-      odds: { march: 3.5, echo: 1.6, wheel: 1.6, columns: 1.8, crowd: 0.6, murmur: 0.3, tunnel: 3, ribbon: 0.4, signs: 2, lift: 1.4, flaps: 1.3, magnets: 0.8, pile: 0.6, dominoes: 0.6 }, titles: ["tunnel", "columns", "wheel", "march"], lift: "grid",
+      hits: ["whip", "punch", "slam", "whip", "flip", "skid"], knock: 0.7, drive: 0.5, shout: 0.6, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "through", "cut"],
+      odds: { march: 3.5, echo: 1.6, wheel: 1.6, columns: 1.8, crowd: 0.6, murmur: 0.3, tunnel: 3, ribbon: 0.4, signs: 2, lift: 1.4, flaps: 1.3, magnets: 0.8, pile: 0.6, dominoes: 0.6, swarm: 2, kaleido: 1.8, melt: 1.1, shatter: 1, crossword: 0.7, marquee: 1.8, stitched: 0.1, globe: 1.4 }, titles: ["tunnel", "columns", "wheel", "march"], lift: "grid",
     },
     street: {
       name: "Hip-hop", spot: [95, 0.9], casts: [{ loud: ["anton", "any"], voice: "marker", odd: "fraktur" }, { loud: ["any", "bowlby"], voice: "marker", odd: "anton" }],
-      hits: ["slam", "stamp", "stamp", "punch"], knock: 1.35, drive: 0.6, shout: 0.85, backdrop: "paste", ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
-      odds: { slam: 2.6, chase: 1.8, stack: 1.3, wheel: 0, murmur: 0.2, ribbon: 0, cutout: 2.2, signs: 1.5, pile: 1.4, lift: 1.3, dominoes: 1.2, magnets: 0.7, elastic: 0.8, flaps: 0.6 }, titles: ["cutout", "crowd", "tunnel", "columns"], lift: "poster",
+      hits: ["slam", "stamp", "stamp", "punch", "skid", "rise"], knock: 1.35, drive: 0.6, shout: 0.85, backdrop: "paste", ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
+      odds: { slam: 2.6, chase: 1.8, stack: 1.3, wheel: 0, murmur: 0.2, ribbon: 0, cutout: 2.2, signs: 1.5, pile: 1.4, lift: 1.3, dominoes: 1.2, magnets: 0.7, elastic: 0.8, flaps: 0.6, swarm: 0.6, kaleido: 0.3, melt: 1.2, shatter: 1.6, crossword: 1.2, marquee: 1.4, stitched: 0.7, globe: 0.8 }, titles: ["cutout", "crowd", "tunnel", "columns"], lift: "poster",
     },
     groove: {
       name: "Groovy", spot: [55, 0.9], casts: [{ loud: ["shrikhand", "chango"], voice: "playfair", odd: "monoton" }, { loud: ["chango", "monoton"], voice: "brush", odd: "shrikhand" }],
-      hits: ["hurl", "punch", "whip", "stamp"], knock: 0.5, drive: 0.35, shout: 0.2, sway: true, backdrop: "rings", ways: [2, 0, 3, 2], wipes: ["iris", "iris", "side"],
-      odds: { wheel: 4.5, chase: 1.3, march: 1.4, echo: 1.4, slam: 0.4, ribbon: 5, tunnel: 0.4, elastic: 1.8, magnets: 1.3, dominoes: 1.3, pile: 0.8, signs: 0.6, flaps: 0.4, lift: 0.4 }, titles: ["ribbon", "wheel", "crowd", "cutout"],
+      hits: ["hurl", "punch", "whip", "stamp", "swing", "swing", "rise"], knock: 0.5, drive: 0.35, shout: 0.2, sway: true, backdrop: "rings", ways: [2, 0, 3, 2], wipes: ["iris", "iris", "side"],
+      odds: { wheel: 4.5, chase: 1.3, march: 1.4, echo: 1.4, slam: 0.4, ribbon: 5, tunnel: 0.4, elastic: 1.8, magnets: 1.3, dominoes: 1.3, pile: 0.8, signs: 0.6, flaps: 0.4, lift: 0.4, swarm: 0.8, kaleido: 2.4, melt: 2.2, shatter: 0.3, crossword: 0.8, marquee: 1.6, stitched: 0.9, globe: 2 }, titles: ["ribbon", "wheel", "crowd", "cutout"],
     },
     hush: {
       name: "Quiet", spot: [70, 0.35], rest: "lull", casts: [{ loud: ["garamond", "beanie"], voice: "garamond", odd: "beanie" }, { loud: ["elite", "beanie"], voice: "elite", odd: "garamond" }, { loud: ["italiana", "garamond"], voice: "beanie", odd: "italiana" }],
       backdrop: "pane", hits: ["drift"], knock: 0, shout: 0, gusto: 0.6, ways: [0, 0, 2], single: true, soft: 0.6, wipes: ["cut"],
-      only: { page: 4, murmur: 1.2 }, titles: ["page"],
+      only: { page: 4, murmur: 1.2, stitched: 1.4 }, titles: ["page"],
     },
   };
 
@@ -420,6 +420,10 @@
     hurl: (far) => [-1.2 * far, 0.7 * far, -0.9 * far, 1 + 0.8 * far, 1 + 0.8 * far],
     punch: (far) => [0, 0, 0, 1 - far, 1 - far],
     drift: (far) => [0, 0.5 * far, 0.3 * far, 1, 1],
+    flip: (far) => [0, -0.35 * far, 0, Math.cos(far * Math.PI * 1.5), 1 + 0.25 * far], // over like a card
+    rise: (far) => [0, 1.7 * far, 0, 1 - 0.45 * far, 1 + 1.1 * far], // up from under the line, stretched
+    swing: (far) => [-0.7 * far, -1.1 * far, 1.35 * far, 1, 1], // round on a hinge
+    skid: (far) => [-2.4 * far, 0, 0.16 * far, 1 + 0.9 * far, 1 - 0.35 * far], // in low from the left
   };
 
   // What words do once they've landed, if they mean something you can do. Letter `k` of `n`, `u` seconds
@@ -740,7 +744,8 @@
       const type = setType(b, face(env, i), roll() < env.mood.shout);
       const long = type.text.length > 5;
       const turned = tall ? long : !long && roll() < 0.2;
-      return { type, turned, tilt: (roll() - 0.5) * 0.22 + (turned ? (roll.sign() * Math.PI) / 2 : 0), enter: roll.pick(env.mood.hits), sliced: type.held > 0.55 && roll() < 0.5, dx: (roll() - 0.5) * 0.1, dy: (roll() - 0.5) * 0.12 };
+      const lean = (roll() - 0.5) * 0.22, stand = turned ? (roll.sign() * Math.PI) / 2 : 0;
+      return { type, turned, tilt: lean + stand, lean, stand, enter: roll.pick(env.mood.hits), sliced: type.held > 0.55 && roll() < 0.5, dx: (roll() - 0.5) * 0.1, dy: (roll() - 0.5) * 0.12 };
     });
     // Swapping ink and paper on the beat, but never fast enough to strobe.
     let last = -9, on = false;
@@ -750,6 +755,10 @@
       if (allowed && it.type.start - last > 0.95) { on = !on; last = it.type.start; }
       it.negative = on;
     }
+    // It straightens up as it's held, but a word standing on end stays on end.
+    const settling = (it, u) => it.stand + it.lean * Math.max(-0.4, 1 - u * 0.3);
+    // Growing towards you is good; growing out of the frame costs letters. Whatever room is left decides how far off centre it may sit.
+    const within = (it, f, z) => { const w = (it.turned ? f.h : f.w) / W, h = (it.turned ? f.w : f.h) / H, s = z * Math.min(1, 0.94 / (Math.max(w, h) * 1.16)), room = (v) => Math.max(0, 0.495 - (v * s) / 2); return [clamp(it.dx, -room(w), room(w)), clamp(it.dy, -room(h), room(h)), s]; };
     return (g, t, age) => {
       let i = 0;
       while (i < items.length - 1 && t >= items[i + 1].type.start - FLIGHT) i++;
@@ -761,7 +770,8 @@
       if (before && t < it.type.start && before.negative === it.negative) {
         // The old word holds its ground until the new one hits it; a gap in between would blink.
         const f = fit(before.type, (before.turned ? H : W) * 0.9, (before.turned ? W : H) * 0.78, 1.5), was = t - before.type.start, z = 1 + Math.min(0.16, was * 0.07);
-        g.save(); g.translate(W * (0.5 + before.dx), H * (0.5 + before.dy)); g.rotate(before.tilt * (1 - was * 0.15)); g.scale(z, z);
+        const [px, py, pz] = airy ? within(before, f, z) : [before.dx, before.dy, z];
+        g.save(); g.translate(W * (0.5 + px), H * (0.5 + py)); g.rotate(airy ? settling(before, was) : before.tilt * (1 - was * 0.15)); g.scale(pz, pz);
         g.fillStyle = it.negative ? way.ground : way.hero; draw(g, f.cut, f.w, f.h, 1e9); g.restore();
       } else if (before && !it.negative && !plate) {
         const f = fit(before.type, before.turned ? H : W, before.turned ? W : H, 1.5);
@@ -773,7 +783,8 @@
       const jolt = joltAt(it.type.words, t);
       const z = 1 + Math.min(0.16, since * 0.07);
       g.save();
-      g.translate(W * (0.5 + it.dx), H * (0.5 + it.dy)); g.rotate(it.tilt * (1 - since * 0.15)); g.scale(z, z);
+      const [px, py, pz] = airy ? within(it, f, z) : [it.dx, it.dy, z];
+      g.translate(W * (0.5 + px), H * (0.5 + py)); g.rotate(airy ? settling(it, since) : it.tilt * (1 - since * 0.15)); g.scale(pz, pz);
       if (it.sliced && since > 0.12) {
         // Held words come apart in strips.
         const n = 5, pull = out((since - 0.12) / 0.8) * Math.min(f.h * 0.05, f.w * 0.012);
@@ -835,6 +846,7 @@
         const live = i === items.length - 1 || t < items[i + 1].type.start;
         g.save(); g.translate(it.x, it.y); g.rotate((it.dir * Math.PI) / 2);
         const grow = 1 + 0.3 * clamp(it.type.held - 0.6) * out((t - it.type.start) / Math.max(0.2, it.type.held));
+        if (airy) halo(g, env, it, 1, grow, t, it.enter);
         overprint(g, env, it.cut, it.w, it.h * grow, t, it.enter, way.hero, live ? jolt : 0, i % 2 ? way.a : way.b);
         g.restore();
       });
@@ -1086,7 +1098,16 @@
         g.strokeStyle = colour; g.lineWidth = wide; g.stroke();
       };
       if (second) { band(size * 1.25, size * 0.35, way.a); band(-size * 1.25, size * 0.35, way.a); }
-      band(0, size * 1.65, way.b);
+      // More of them above and below, saying it all again, smaller and the other way.
+      const s2 = s * 0.52, all = (cut.w * s2) + size * 0.6, many = s2 * cut.h * 1.55; g.font = cut.font; g.textBaseline = "alphabetic";
+      for (const row of [-4, -3, -2, -1, 1, 2, 3, 4]) {
+        const dy = Math.sign(row) * size * (1.74 + (Math.abs(row) - 1) * 1.12); if (Math.abs(dy) > H * 0.5 + high + size) continue; band(dy, many, row % 2 ? way.a : way.b); g.fillStyle = row % 2 ? way.ground : way.hero; g.globalAlpha = 0.5;
+        const run = (((age * size * (row % 2 ? -0.55 : 0.4) + row * 97) % all) + all) % all;
+        for (let c = -W * 0.8 - all + run; c < W * 0.8; c += all) for (const l of letters) { const x = c + (l.x + l.w / 2) * s2; if (Math.abs(x) > W * 0.62 + H * 0.15) continue; g.save(); g.translate(x, y(x) + dy); g.rotate(lean(x)); g.scale(s2, s2); g.fillText(l.s, -l.w / 2, cut.a - cut.h / 2); g.restore(); }
+        g.globalAlpha = 1;
+      }
+      // The one being sung gets clean paper under it.
+      { const was = g.globalCompositeOperation; over(g); band(0, size * 1.75, way.ground); g.globalAlpha = 0.5; band(0, size * 1.65, way.b); g.globalAlpha = 1; g.globalCompositeOperation = was; }
       g.font = cut.font; g.textBaseline = "alphabetic";
       for (const [colour, slip] of [[way.a, 0.05 + 0.1 * jolt], [way.hero, 0]]) {
         g.fillStyle = colour;
@@ -1629,7 +1650,7 @@
   const fold = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
-  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9 };
+  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1 };
 
   function chooseScene(line, roll, recent, mood, tall, used) {
     const { words } = line;
@@ -2017,6 +2038,9 @@
         const tone = s.energy == null || !mood.knock ? mood : { ...mood, shout: mood.shout * lerp(0.5, 1.3, s.energy), hits: s.energy < 0.34 ? ["drift", ...mood.hits] : mood.hits };
         const env = (s.env = { W, H, roll, way, cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
         s.paint = ((mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene])(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s });
+        // Scenes hold on to their pictures, and phones run out of room for those. Keep the neighbours, let the rest go; seeking back builds them again.
+        const here = isTailored(mood) ? -1 : shots.indexOf(s);
+        if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) x.paint = null; });
       }
       g.globalCompositeOperation = "source-over";
       g.fillStyle = way.ground;

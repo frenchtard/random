@@ -38,7 +38,7 @@ Show.extend("neon", ({ clamp, lerp, out, fit, setType, draw, gather, bites, face
       g.globalCompositeOperation = "source-over"; g.translate(W / 2, H / 2); const z = 1 + Math.max(0, since) * 0.03; g.scale(z, z); const { cut, w, h } = it.f;
       for (const [s, al] of [[52, 0.1], [30, 0.16], [14, 0.4]]) { g.strokeStyle = thin(hot[0], al); draw(g, cut, w, h, t, "punch", { stroke: s, landed: true }); }
       g.fillStyle = blend(way.ground, "#000000", 0.7); draw(g, cut, w, h, t, "punch", { landed: true });
-      g.save(); const lit = clamp(since / 0.05) * (0.25 + 0.75 * Math.exp(-Math.max(0, since - 0.2) / 0.9)); g.globalAlpha = clamp(lit); g.fillStyle = way.hero; draw(g, cut, w, h, t, "punch", { landed: true }); g.restore();
+      g.save(); const lit = clamp(since / 0.05) * (0.7 + 0.3 * Math.exp(-Math.max(0, since - 0.2) / 0.9) + 0.08 * Math.sin(t * 6)); g.globalAlpha = clamp(lit); g.fillStyle = way.hero; draw(g, cut, w, h, t, "punch", { landed: true }); g.restore();
       g.strokeStyle = way.hero; draw(g, cut, w, h, t, "punch", { stroke: 4, landed: true });
     };
   }

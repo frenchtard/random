@@ -18,7 +18,7 @@ Show.style((kit) => {
         const since = t - r.type.start; if (since < -FLIGHT) return;
         if (i < rows.length - 1) { const u = out(since / 0.35); g.fillStyle = way.hero; g.fillRect(W / 2 - (wide / 2) * u, r.low - 1, wide * 0.42 * u, 2.4); g.fillRect(W / 2 + wide / 2 * u - wide * 0.42 * u, r.low - 1, wide * 0.42 * u, 2.4); g.fillStyle = way.a; for (const k of [-1, 0, 1]) star(g, W / 2 + k * m * 0.95, r.low, m * (k ? 0.26 : 0.4) * u); }
         // Pressed, with the ink a touch out of line.
-        g.save(); g.translate(W / 2, r.y); const down = since > 0 ? 1 - 0.09 * Math.exp(-since / 0.1) * Math.cos(since * 24) : 1; g.scale(down, down); g.fillStyle = r.ink === way.hero ? way.b : way.hero; g.globalAlpha = r.ink === way.hero ? 1 : 0.35; g.save(); g.translate(m * 0.13, m * 0.13); draw(g, r.f.cut, r.f.w, r.f.h, t, "stamp", { landed: true }); g.restore(); g.globalAlpha = 1; g.fillStyle = r.ink; draw(g, r.f.cut, r.f.w, r.f.h, t, "stamp", { landed: true }); g.restore();
+        g.save(); g.translate(W / 2, r.y); const next = rows[i + 1], live = since < 0 ? 0 : spring(since, 9, 0.2) - (next ? 0.9 * spring(t - next.type.start + 0.05, 9, 0.2) : 0), down = (since > 0 ? 1 - 0.09 * Math.exp(-since / 0.1) * Math.cos(since * 24) : 1) * (0.93 + 0.1 * live + 0.012 * Math.sin(t * 2.2 + i * 1.7)); g.rotate(0.012 * live * Math.sin(t * 1.8 + i)); g.scale(down, down); g.fillStyle = r.ink === way.hero ? way.b : way.hero; g.globalAlpha = r.ink === way.hero ? 1 : 0.35; g.save(); g.translate(m * 0.13, m * 0.13); draw(g, r.f.cut, r.f.w, r.f.h, t, "stamp", { landed: true }); g.restore(); g.globalAlpha = 1; g.fillStyle = r.ink; draw(g, r.f.cut, r.f.w, r.f.h, t, "stamp", { landed: true }); g.restore();
       });
     };
   }
@@ -31,12 +31,14 @@ Show.style((kit) => {
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), roll() < 0.4); return { type, f: fit(type, W * 0.88, H * (tall ? 0.2 : 0.4), 1.2) }; }), ink = blend(dark, "#000000", 0.4), front = night ? way.hero : ink;
     return (g, t, age) => {
       solid(g); const s = g.createLinearGradient(0, 0, 0, line); s.addColorStop(0, sky); s.addColorStop(1, blend(sky, sun, 0.6)); g.fillStyle = s; g.fillRect(-W, -H, W * 3, H + line);
-      const sy = line - R * lerp(0.75, 0.1, clamp(age / long)); g.fillStyle = sun; g.beginPath(); g.arc(W * (0.5 + 0.18 * (env.lean ? 1 : -1)), sy, R, 0, TAU); g.fill();
+      const sy = line - R * lerp(0.95, 0.1, clamp(age / long)); g.fillStyle = sun; g.beginPath(); g.arc(W * (0.5 + 0.18 * (env.lean ? 1 : -1)), sy, R, 0, TAU); g.fill();
+      // Long thin clouds, sliding across the sun.
+      for (let k = 0; k < 6; k++) { const wide = W * (0.3 + 0.12 * (k % 3)), x = (((k * 0.37 + env.phase + age * (0.018 + 0.006 * k)) % 1.5) - 0.25) * W, y = line * (0.16 + 0.125 * k), c = g.createLinearGradient(x - wide / 2, 0, x + wide / 2, 0), tone = k % 2 ? blend(sky, dark, 0.3) : blend(sun, "#ffffff", 0.3); c.addColorStop(0, thin(tone, 0)); c.addColorStop(0.5, thin(tone, 0.85)); c.addColorStop(1, thin(tone, 0)); g.fillStyle = c; g.beginPath(); g.ellipse(x, y, wide / 2, H * (0.008 + 0.005 * (k % 3)), 0, 0, TAU); g.fill(); }
       for (const h of hills) { g.fillStyle = h.c; g.beginPath(); g.moveTo(-W * 0.1, H); h.y.forEach((y, i) => g.lineTo((i / 40) * W * 1.2 - W * 0.1 + ((env.lean ? 1 : -1) * age * 0.007 + 0.002 * Math.sin(t * 5 + i * 0.9)) * W * h.k, y)); g.lineTo(W * 1.1, H); g.fill(); }
       const f = g.createLinearGradient(0, line, 0, H); f.addColorStop(0, blend(dark, warm, 0.5)); f.addColorStop(1, blend(dark, warm, 0.12)); g.fillStyle = f; g.fillRect(-W, line, W * 3, H * 2);
       items.forEach((it, i) => {
-        const next = items[i + 1], since = t - it.type.start; if (since < -0.3 || (next && t > next.type.start - 0.1)) return; const { cut, w, h } = it.f, foot = (cut.h - cut.a) * (h / cut.h), heat = Math.sin(t * 1.6 + i), up = spring(since + 0.17, 10, 0.17), rise = Math.min(1, up), stretch = 1 + 0.55 * Math.max(-0.2, up > 1 || since > 0 ? up - 1 : 0), gone = next ? clamp((t - next.type.start + 0.36) / 0.24) ** 2 : 0, drop = (1 - rise + gone) * (h * 1.15);
-        g.save(); g.beginPath(); g.rect(-W, -H, W * 3, H + line + 1); g.clip(); g.translate(W / 2, line); g.scale(1 + 0.008 * heat, (1 + 0.022 * heat) * stretch); g.translate(0, -h / 2 + foot + drop); g.fillStyle = front; draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
+        const next = items[i + 1], since = t - it.type.start; if (since < -0.3 || (next && t > next.type.start - 0.1)) return; const { cut, w, h } = it.f, low = cut.h - cut.a, foot = low > cut.h * 0.08 ? 0 : low * (h / cut.h), heat = Math.sin(t * 1.6 + i), up = spring(since + 0.17, 10, 0.17), rise = Math.min(1, up), stretch = 1 + 0.55 * Math.max(-0.2, up > 1 || since > 0 ? up - 1 : 0), gone = next ? clamp((t - next.type.start + 0.36) / 0.24) ** 2 : 0, drop = (1 - rise + gone) * (h * 1.15);
+        g.save(); g.beginPath(); g.rect(-W, -H, W * 3, H + line + 1); g.clip(); g.translate(W / 2, line); g.transform(1, 0, 0.05 * sway(words, t) + 0.018 * Math.sin(t * 1.2), 1, 0, 0); g.scale(1 + 0.012 * heat, (1 + 0.035 * heat) * stretch); g.translate(0, -h / 2 + foot + drop); g.fillStyle = front; draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
         g.save(); g.beginPath(); g.rect(-W, line, W * 3, H); g.clip(); g.translate(W / 2, line); g.transform(1, 0, (env.lean ? -1 : 1) * (0.55 + 0.1 * Math.sin(age * 0.6)), -1.25 - 0.06 * heat, 0, 0); g.translate(0, -h / 2 + foot + drop); const q = g.createLinearGradient(0, 0, 0, -cut.a); q.addColorStop(0, thin(ink, 0.6)); q.addColorStop(1, thin(ink, 0)); g.fillStyle = q; draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
       });
     };
@@ -45,8 +47,8 @@ Show.style((kit) => {
   return {
     id: "country", name: "Country", spot: [45, 0.8],
     casts: [{ loud: ["rye", "holtwood"], voice: "smokum", odd: "slab" }, { loud: ["holtwood", "sancreek"], voice: "smokum", odd: "rye" }, { loud: ["slab", "rye"], voice: "sancreek", odd: "smokum" }],
-    hits: ["stamp", "punch"], knock: 0.25, shout: 0.3, gusto: 0.5, backdrop: "boards", wear: "wood", drab: 0.62, ways: [0, 2, 0, 3], wipes: ["cut", "side"],
-    odds: { crowd: 0.5, stack: 1.4, slam: 0.5, chase: 0.7, tunnel: 0, wheel: 1.2, march: 0.6, ribbon: 1, murmur: 0.8, cutout: 1, columns: 0.2, signs: 0.8, pile: 0.6, dominoes: 0.6, elastic: 0.5, magnets: 0.3, flaps: 0.3, lift: 0 }, own: { playbill: 12, sundown: 9 }, titles: ["playbill", "sundown"],
+    hits: ["stamp", "punch", "swing"], knock: 0.25, shout: 0.3, gusto: 0.5, backdrop: "boards", wear: "wood", drab: 0.62, ways: [0, 2, 0, 3], wipes: ["cut", "side"],
+    odds: { crowd: 0.5, stack: 1.4, slam: 0.5, chase: 0.7, tunnel: 0, wheel: 1.2, march: 0.6, ribbon: 1, murmur: 0.8, cutout: 1, columns: 0.2, signs: 0.8, pile: 0.6, dominoes: 0.6, elastic: 0.5, magnets: 0.3, flaps: 0.3, lift: 0, swarm: 0.3, kaleido: 0.4, melt: 0.3, shatter: 0.3, crossword: 0.8, marquee: 1.6, stitched: 2.2, globe: 0.7 }, own: { playbill: 12, sundown: 9 }, titles: ["playbill", "sundown"],
     scenes: { playbill, sundown },
   };
 });
