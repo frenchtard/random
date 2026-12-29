@@ -467,7 +467,7 @@ Show.tailor((kit) => {
     id: "spell", name: "Under Your Spell",
     match: (title, artists) => /^under your spell$/i.test(title) && artists.some((a) => /^snow strippers$/i.test(a)),
     casts: [{ loud: ["bodoni", "any"], voice: "bodoni", odd: "pirata" }],
-    hits: ["slam", "stamp", "whip"], knock: 0.55, shout: 0.5, gusto: 0, grit: 0.7, ways: [DAY, NIGHT, DUSK], wipes: ["cut"], odds: {}, titles: ["chant"],
+    hits: ["slam", "stamp", "whip"], knock: 0.3, shout: 0.5, gusto: 0, grit: 0.7, ways: [DAY, NIGHT, DUSK], wipes: ["cut"], odds: {}, titles: ["chant"],
     photos: ["candle", "panda", "moth", "backlit"], inks: INKS, scenes: { veil, circle, waiting, scars, permanent, innocent, forever, slip, dropped, moths, shape, chant, lights }, script,
   };
 });

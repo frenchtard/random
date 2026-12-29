@@ -308,7 +308,7 @@ Show.tailor((kit) => {
     id: "louise", name: "Louise",
     match: (title, artists) => /^louise$/i.test(title) && artists.some((a) => /^tv girl$/i.test(a)),
     casts: [{ loud: ["any", "bowlby"], voice: "any", odd: "any" }],
-    hits: ["stamp", "slam", "punch"], knock: 0.4, shout: 1, gusto: 0.7, grit: 1.7, ways: [NIGHT, HERS, HIS], wipes: ["cut", "iris"], odds: { ribbon: 2 }, titles: ["ribbon", "wheel", "crowd"],
+    hits: ["stamp", "slam", "punch"], knock: 0, shout: 1, gusto: 0.7, grit: 1.7, ways: [NIGHT, HERS, HIS], wipes: ["cut", "iris"], odds: { ribbon: 2 }, titles: ["ribbon", "wheel", "crowd"],
     photos: ["braid", "backlit", "wayfarer", "heel", "rose", "phone", "nails", "palm", "sheets"], inks: INKS, scenes: { leader, titles, card, cameo, pair, name, sheet, lenses, whisper, bed, facade, train, flag, heart, dance, leaving }, script,
   };
 });

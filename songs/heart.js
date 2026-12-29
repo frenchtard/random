@@ -1,14 +1,18 @@
 // "No Other Heart" by Mac DeMarco, told with three foil balloons: his heart is red, hers is blue, and hers is
 // tied to a gold one. They sag when she's low, get pumped up when he makes his pitch, and by the end his is the
-// one left on the floor. The words that matter are balloons too. Nothing is a photo: each balloon is inflated,
-// creased and lit here. The colours are from the "Another One" cover.
+// one left on the floor. The words that matter are balloons too. Nothing is a photo: they're 3D models, see
+// balloons/README.md. The colours are from the "Another One" cover.
 Show.tailor((kit) => {
   "use strict";
   const { clamp, lerp, out, inOut, TAU, dice, setType, fit, joltAt } = kit;
 
   // Measured from the cover.
   const SKY = "#b9cbcc", HAZE = "#c7c6b2", LAKE = "#758d8d", DEEP = "#384447", BRICK = "#984b34", GOLD = "#e1ae47", INK = "#141314", PALE = "#f4f1e4";
-  const HIS = [205, 52, 38], HERS = [122, 172, 194], ANOTHER = [236, 170, 52], CROWDS = [[[176, 172, 156], [160, 160, 152], [190, 180, 156]], [[108, 100, 92], [126, 116, 102], [92, 90, 90]]];
+  const HIS = "red", HERS = "blue", ANOTHER = "gold", CROWDS = [["pewter", "steel", "sand"], ["soot", "ash", "lead"]];
+  // Where the pictures go. Hearts: left, top, width and height, and the end of the neck, in widths of a heart from its middle.
+  // Letters: left, top, width and height in ems, from where the letter starts on its line.
+  const BOX = [-0.5305, -0.4678, 1.0611, 1.1479], NECK = 0.6704;
+  const FOIL = { a: [0.007, 0.535, 0.602, 0.542], b: [-0.018, 0.741, 0.665, 0.77], c: [0.016, 0.539, 0.553, 0.537], H: [-0.03, 0.685, 0.951, 0.702], d: [0.028, 0.75, 0.688, 0.767], e: [0.011, 0.534, 0.577, 0.533], f: [-0.07, 0.756, 0.693, 0.763], g: [-0.104, 0.677, 0.84, 0.867], h: [-0.064, 0.738, 0.73, 0.76], i: [-0.071, 0.755, 0.5, 0.763], j: [-0.18, 0.762, 0.612, 0.954], k: [-0.045, 0.739, 0.749, 0.774], l: [-0.077, 0.753, 0.526, 0.772], m: [-0.052, 0.547, 1.046, 0.57], n: [-0.059, 0.544, 0.74, 0.56], o: [0.017, 0.555, 0.628, 0.586], p: [-0.11, 0.544, 0.777, 0.749], q: [0.036, 0.543, 0.67, 0.733], r: [-0.055, 0.546, 0.665, 0.56], s: [-0.015, 0.545, 0.614, 0.558], t: [0.009, 0.648, 0.491, 0.667], u: [0.02, 0.544, 0.663, 0.56], v: [0.006, 0.545, 0.593, 0.565], w: [0.037, 0.548, 0.867, 0.57], x: [-0.003, 0.539, 0.616, 0.551], y: [-0.064, 0.548, 0.672, 0.737], z: [-0.025, 0.537, 0.698, 0.551] };
   const [CREAM, BLUE, SUN, RED, NIGHT] = [0, 1, 2, 3, 4];
   const paperInk = (ground, hero, a, b) => ({ ground, hero, a, b, mode: "source-over" });
   const INKS = [paperInk(HAZE, INK, BRICK, LAKE), paperInk(SKY, INK, BRICK, HAZE), paperInk(GOLD, INK, BRICK, HAZE), paperInk(BRICK, PALE, INK, GOLD), paperInk(DEEP, PALE, INK, GOLD)];
@@ -66,139 +70,135 @@ Show.tailor((kit) => {
   }
   const isHeart = (w) => /^heart/i.test(w.text);
 
-  /* ---------- Foil ---------- */
-
-  // Blow up a flat shape: solve for how far each point rises when the edges are held, which is what a balloon does.
-  function inflate(mask) {
-    const W = mask.width, H = mask.height, k = Math.min(1, 280 / Math.max(W, H)), w = Math.ceil(W * k) + 2, h = Math.ceil(H * k) + 2, c = canvas(w, h), q = c.getContext("2d", { willReadFrequently: true });
-    q.imageSmoothingQuality = "high"; q.drawImage(mask, 1, 1, w - 2, h - 2);
-    const d = q.getImageData(0, 0, w, h).data, u = new Float32Array(w * h), inside = [];
-    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (d[i * 4 + 3] > 110) inside.push(i); }
-    for (let n = 0; n < 110; n++) for (let j = 0; j < inside.length; j++) { const i = inside[j]; u[i] += 1.86 * ((u[i - 1] + u[i + 1] + u[i - w] + u[i + w] + 1) / 4 - u[i]); }
-    return { u, w, h, k };
-  }
-  // The room it reflects: a big window up on the left, a strip light on the right, a pale ceiling and a dark floor line.
-  const step = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-  function room(x, y, z) {
-    const win = step(0.38, 0.2, Math.abs(x + 0.46)) * step(0.34, 0.17, Math.abs(y + 0.52)) * (0.75 + 0.25 * step(0.012, 0.03, Math.abs(x + 0.46))), strip = step(0.13, 0.05, Math.abs(x - 0.72)) * step(0.62, 0.4, Math.abs(y + 0.05));
-    return [0.24 + 0.5 * step(0.25, -0.9, y) + 0.32 * step(0.3, 0.95, y) - 0.12 * step(0.3, 0.05, Math.abs(y - 0.22)) + 0.14 * z, win * 1.15 + strip * 0.55];
-  }
-  const wave = (s) => Math.sin(s) * 0.5 + Math.sin(s * 2.3 + 1.7) * 0.32 + Math.sin(s * 0.47 + 0.6) * 0.45;
-  // Ripples along whichever way the seam (`tx`, `ty`) is running here.
-  const RUNS = [0, 1, 2, 3].map((i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
-  function crimp(x, y, tx, ty) { let s = 0, all = 0; for (const [a, b] of RUNS) { const m = (tx * a + ty * b) ** 6; if (m > 0.02) { s += m * wave((x * a + y * b) * 66 + a * 9); all += m; } } return all ? s / all : 0; }
-  // `air` 1 is full, 0 is flat; `yaw` turns it to one side, `roll` turns the light instead of the shape.
-  function foil(mask, puff, tint, { air = 1, yaw = 0, roll = 0, crease = 1 } = {}) {
-    const W = mask.width, H = mask.height, { u, w, h, k } = puff, c = canvas(W, H), q = c.getContext("2d", { willReadFrequently: true }); q.drawImage(mask, 0, 0);
-    const pic = q.getImageData(0, 0, W, H), d = pic.data, deep = lerp(0.3, 0.86, air), size = Math.min(w, h), cy = Math.cos(yaw), sy = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll), A = (0.2 + 0.5 * (1 - air)) * crease;
-    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
-      if (d[i + 3] < 4) continue;
-      const fx = x * k + 1, fy = y * k + 1, x0 = Math.min(w - 3, Math.max(1, fx | 0)), y0 = Math.min(h - 3, Math.max(1, fy | 0)), ax = fx - x0, ay = fy - y0, j = y0 * w + x0;
-      const at = (a, b, e, f) => (a * (1 - ax) + b * ax) * (1 - ay) + (e * (1 - ax) + f * ax) * ay;
-      const v = at(u[j], u[j + 1], u[j + w], u[j + w + 1]), gx = at(u[j + 1] - u[j - 1], u[j + 2] - u[j], u[j + w + 1] - u[j + w - 1], u[j + w + 2] - u[j + w]) / 2, gy = at(u[j + w] - u[j - w], u[j + w + 1] - u[j - w + 1], u[j + 2 * w] - u[j], u[j + 2 * w + 1] - u[j + 1]) / 2;
-      const rise = Math.sqrt(2 * v) + 0.35, g = Math.hypot(gx, gy) + 1e-6, tx = -gy / g, ty = gx / g;
-      // Creases run in from the seam and fade towards the middle; with less air they reach further.
-      const near = Math.exp(-rise / (size * lerp(0.2, 0.062, air))), fold = near < 0.01 ? 0 : A * near * crimp(fx / size, fy / size, tx, ty) + (1 - air) ** 1.5 * 0.3 * wave((fx * 0.8 + fy * 0.55) / size * 13 + 2 * Math.sin((fy / size) * 9));
-      let nx = (-gx / rise) * deep + tx * fold, ny = (-gy / rise) * deep + ty * fold; const n = 1 / Math.hypot(nx, ny, 1); nx *= n; ny *= n; let nz = n;
-      const ox = nx; nx = ox * cy + nz * sy; nz = nz * cy - ox * sy; if (nz < 0.05) nz = 0.05;
-      const px = nx * cr - ny * sr, py = nx * sr + ny * cr, [l, hot] = room(2 * nz * px, 2 * nz * py, 2 * nz * nz - 1), rim = (1 - nz) ** 3 * 0.3, seam = step(0.9, 0.35, rise) * 0.3;
-      for (let m = 0; m < 3; m++) { const a = tint[m] * (l * 1.35 - seam + rim) + (255 - tint[m] * 0.25) * hot * 0.72; d[i + m] = 255 * (1 - Math.exp(-a / 175)) * 1.18; }
-    }
-    q.putImageData(pic, 0, 0);
-    const done = canvas(W, H); done.getContext("2d").drawImage(c, 0, 0); // a copy that's quick to draw
-    return done;
-  }
-  const HEART = 400;
-  const shapes = new Map(); // by size: the ones in a crowd needn't be big
-  function heartShape(size) {
-    if (shapes.has(size)) return shapes.get(size);
-    const mask = canvas(size, size), q = mask.getContext("2d"), s = size / 35.5; q.translate(size / 2, size * 0.462); q.fillStyle = "#fff"; q.beginPath();
-    for (let i = 0; i <= 160; i++) { const a = (TAU * i) / 160, x = 16.6 * Math.sin(a) ** 3, y = -(13 * Math.cos(a) - 4.6 * Math.cos(2 * a) - 1.7 * Math.cos(3 * a) - 0.7 * Math.cos(4 * a)); q[i ? "lineTo" : "moveTo"](x * s, y * s); }
-    q.fill(); q.beginPath(); q.moveTo(-0.7 * s, 15 * s); q.lineTo(-1.25 * s, 18.4 * s); q.lineTo(1.25 * s, 18.4 * s); q.lineTo(0.7 * s, 15 * s); q.fill();
-    shapes.set(size, { mask, puff: inflate(mask) });
-    return shapes.get(size);
-  }
-
-  // The same balloon in the same light is only made once.
+  // Each picture is only dyed once in a colour, and the ones not used for longest are let go.
   const made = new Map();
   function keep(key, make) {
     let c = made.get(key);
     if (c) made.delete(key); else c = make();
     made.set(key, c);
-    if (made.size > 150) made.delete(made.keys().next().value);
+    if (made.size > 110) made.delete(made.keys().next().value);
     return c;
   }
-  const near = (v, s) => Math.round(v / s) * s;
-  // Making one takes a few hundredths of a second, which shows. So they're made ahead, one at a time, and if
-  // the right one still isn't there, the nearest that is stands in for it.
-  const queue = new Map(); let busy = false, lately = -1e9;
-  const idle = (go) => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 120 }) : setTimeout(go, 24));
-  function work() {
-    const [key, v] = queue.entries().next().value || []; if (!v) { busy = false; return; }
-    queue.delete(key); if (!made.has(key)) render(key, v);
-    idle(work);
+
+  /* ---------- Balloons ---------- */
+
+  // The pictures in `balloons/` are 3D models: two flat sheets of foil welded round the edge and pumped up until
+  // they creased by themselves (see balloons/README.md). They're silver, and dyed here. Dark to light:
+  const DYES = {
+    red: ["#240408", "#640b12", "#b51e1c", "#e8432f", "#ff9a7e", "#fff4ec"],
+    gold: ["#3a1c06", "#7c4710", "#cf8d22", "#f5c149", "#ffe08a", "#fffcec"],
+    blue: ["#0e1c2c", "#274a64", "#5b93b0", "#97c8dc", "#c9e4ee", "#fafeff"],
+    pewter: ["#1d1d1c", "#4a4a47", "#8b8a83", "#b9b7ad", "#deddd5", "#ffffff"], steel: ["#1b1e20", "#464b4e", "#83898b", "#adb3b3", "#d6dada", "#ffffff"], sand: ["#26211a", "#5c5242", "#a1937a", "#cbbfa4", "#e9e0cb", "#fffdf6"],
+    soot: ["#100e0d", "#2f2b28", "#5c554f", "#857c74", "#b9b0a7", "#f3eee9"], ash: ["#141210", "#38332c", "#6a6153", "#938977", "#c4bbaa", "#f6f2ea"], lead: ["#0f1011", "#2c2e30", "#565a5d", "#7f8487", "#b4b9bb", "#f0f3f4"],
+  };
+  const STEPS = [0, 0.19, 0.38, 0.55, 0.76, 1], baths = new Map();
+  function bath(dye) {
+    if (!baths.has(dye)) {
+      const stops = DYES[dye].map(rgb), t = new Uint32Array(256);
+      for (let v = 0; v < 256; v++) { let i = 0; while (i < 4 && v / 255 > STEPS[i + 1]) i++; const k = (v / 255 - STEPS[i]) / (STEPS[i + 1] - STEPS[i]), c = stops[i].map((x, j) => Math.round(lerp(x, stops[i + 1][j], k))); t[v] = c[0] | (c[1] << 8) | (c[2] << 16); }
+      baths.set(dye, t);
+    }
+    return baths.get(dye);
   }
-  const keyOf = (v) => `${v.tint}/${v.a}/${v.y}/${v.r}/${v.size}`;
-  function render(key, v) { return keep(key, () => { const { mask, puff } = heartShape(v.size), c = foil(mask, puff, v.tint, { air: v.a, yaw: v.y, roll: v.r }); c.v = v; shade(c); lately = performance.now(); return c; }); }
-  function plan(tint, { air = 1, yaw = 0, roll = 0, size = HEART }) { return { tint, a: near(clamp(air), 0.125), y: near(Math.max(-0.75, Math.min(0.75, yaw)), 0.15), r: near(roll, 0.35), size }; }
-  function ahead(tint, how) { const v = plan(tint, how), key = keyOf(v); if (!made.has(key)) queue.set(key, v); if (!busy && queue.size) { busy = true; idle(work); } }
-  function heart(tint, how) {
-    const v = plan(tint, how), key = keyOf(v); if (made.has(key)) return keep(key);
-    let best = null, miss = Infinity;
-    if (performance.now() - lately < 90) for (const c of made.values()) if (c.v && c.v.tint === tint && c.v.size === v.size) { const d = 2 * Math.abs(c.v.a - v.a) + Math.abs(c.v.y - v.y) + 0.3 * Math.abs(c.v.r - v.r); if (d < miss) { miss = d; best = c; } }
-    if (!best) return render(key, v);
-    ahead(tint, how); return best;
+  const stock = new Map(), shadows = new Map(), queue = new Map(); let busy = false, lately = -1e9;
+  function fetchFoil(name) {
+    let o = stock.get(name);
+    if (!o) { o = { img: new Image(), ready: false }; stock.set(name, o); o.img.onerror = () => stock.delete(name); o.img.src = `balloons/${name}.webp`; o.img.decode().then(() => (o.ready = true), () => {}); }
+    return o;
+  }
+  // The balloon in a colour, or null while it's still on its way.
+  function dyed(name, dye, size = 0) {
+    const o = fetchFoil(name), key = `${name}/${dye}/${size}`; if (!o.ready) return null;
+    if (made.has(key)) return keep(key);
+    lately = performance.now();
+    return keep(key, () => {
+      const { naturalWidth: w, naturalHeight: h } = o.img, k = size ? size / w : 1, raw = canvas(w * k, h * k), q = raw.getContext("2d", { willReadFrequently: true }), t = bath(dye);
+      q.imageSmoothingQuality = "high"; q.drawImage(o.img, 0, 0, raw.width, raw.height); const pic = q.getImageData(0, 0, raw.width, raw.height), px = new Uint32Array(pic.data.buffer);
+      for (let i = 0; i < px.length; i++) { const v = px[i]; if (v >>> 24) px[i] = t[v & 255] | (v & 0xff000000); }
+      q.putImageData(pic, 0, 0); const c = canvas(raw.width, raw.height); c.getContext("2d").drawImage(raw, 0, 0); // a copy that's quick to draw
+      if (!shadows.has(name)) { const one = FOIL[name] ? canvas(c.width / 3, c.height) : c; if (one !== c) one.getContext("2d").drawImage(c, -c.width / 3, 0); shadows.set(name, shade(one)); }
+      c.shade = shadows.get(name); return c;
+    });
+  }
+  // Dyeing takes a moment, so it's done ahead of time, one at a time.
+  const idle = (go) => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 150 }) : setTimeout(go, 30));
+  function work() {
+    for (const [key, v] of queue) { if (made.has(key) || dyed(...v)) { queue.delete(key); break; } }
+    if (queue.size) setTimeout(() => idle(work), 12); else busy = false;
+  }
+  function ahead(...v) { const key = `${v[0]}/${v[1]}/${v[2] || 0}`; fetchFoil(v[0]); if (!made.has(key)) queue.set(key, v); if (!busy) { busy = true; idle(work); } }
+  const TURNS = 6, SMALL = 230, turned = (i) => `heart-${i}`; // thirteen pictures of it turning, 6 degrees apart
+  // The pictures for a heart with this much air, turned this far: one, and how much of a second to lay over it.
+  function pose(air, yaw) {
+    const AIRS = [[0.12, "heart-flat"], [0.45, "heart-limp"], [0.75, "heart-soft"], [0.97, turned(TURNS)]];
+    if (air < 0.97) { let i = 0; while (i < 3 && air > AIRS[i][0]) i++; const [hi, b] = AIRS[i], [lo, a] = AIRS[Math.max(0, i - 1)]; return [a, b, hi > lo ? clamp((air - lo) / (hi - lo)) : 0]; }
+    const at = Math.max(0, Math.min(2 * TURNS, (yaw * 180) / Math.PI / 6 + TURNS)), i = Math.min(2 * TURNS - 1, Math.floor(at)), wide = (k) => Math.cos(((k - TURNS) * 6 * Math.PI) / 180); return [turned(i), turned(i + 1), at - i, wide(at) / wide(i), wide(at) / wide(i + 1)]; // drawn equally wide, or the edges would double
   }
   function warm() {
-    const turns = [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, 0.75, -0.6, -0.75], airs = [0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125];
-    for (const air of [0, ...airs]) ahead(HIS, { air });
-    for (const yaw of turns.slice(0, 7)) { ahead(HIS, { yaw }); ahead(HERS, { yaw }); }
-    for (const tint of CROWDS.flat()) for (const yaw of [0, 0.3, -0.3, 0.6, -0.6]) ahead(tint, { yaw, size: 190 });
-    for (const air of airs) ahead(HERS, { air }); ahead(ANOTHER, { yaw: -0.3 });
-    for (const yaw of turns.slice(7)) ahead(HERS, { yaw });
-    for (let i = 1; i < 11; i++) ahead(HIS, { roll: i * 0.35 });
+    const mid = turned(TURNS), out = Array.from({ length: 13 }, (_, i) => turned(i)).sort((a, b) => Math.abs(a.slice(6) - TURNS) - Math.abs(b.slice(6) - TURNS));
+    for (const n of ["heart-flat", "heart-soft", mid, "cap-h", ..."hearotnspkluy"]) fetchFoil(n); // the first to be needed, and the letters
+    for (const n of ["heart-flat", "heart-limp", "heart-soft", mid, "heart-huge"]) ahead(n, HIS);
+    for (const n of out.slice(0, 7)) { ahead(n, HIS); ahead(n, HERS); }
+    for (const dye of CROWDS.flat()) for (const i of [3, 5, 6, 7, 9]) ahead(turned(i), dye, SMALL);
+    for (const n of ["heart-flat", "heart-limp", "heart-soft", ...out.slice(7)]) ahead(n, HERS);
+    for (const n of ["heart-flat", "heart-limp", "heart-soft"]) for (const dye of CROWDS[1]) ahead(n, dye, SMALL);
+    for (const n of out.slice(1, 9)) ahead(n, ANOTHER); ahead("heart-over", HIS);
   }
   // Its shadow on the paper behind.
-  const shade = (sprite) => (sprite.shade ||= (() => {
+  function shade(sprite) {
     const k = 84 / Math.max(sprite.width, sprite.height), P = 12, w = sprite.width * k + P * 2, h = sprite.height * k + P * 2; let from = canvas(w, h); from.getContext("2d").drawImage(sprite, P, P, sprite.width * k, sprite.height * k);
     for (const d of [3, 1.5]) { const c = canvas(w, h), q = c.getContext("2d"); let n = 0; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { q.globalAlpha = 1 / ++n; q.drawImage(from, x * d, y * d); } from = c; }
-    const q = from.getContext("2d"); q.globalCompositeOperation = "source-in"; q.fillStyle = "#1c1614"; q.fillRect(0, 0, from.width, from.height); from.k = k; from.pad = P * 2;
+    const q = from.getContext("2d"); q.globalCompositeOperation = "source-in"; q.fillStyle = "#1c1614"; q.fillRect(0, 0, from.width, from.height); from.pad = P * 2;
     return from;
-  })());
-  function cast(g, sprite, x, y, w, h, off, dark = 0.4) { const s = shade(sprite), px = (s.pad / s.k / sprite.width) * w, py = (s.pad / s.k / sprite.height) * h; g.save(); g.globalAlpha *= dark; g.imageSmoothingEnabled = true; g.drawImage(s, x - w / 2 - px / 2 + off * 0.7, y - h / 2 - py / 2 + off, w + px, h + py); g.restore(); }
-  // A heart `size` across, its middle at x, y. `tilt` swings it, `air` is what's left in it.
-  function hang(g, env, x, y, size, tint, { air = 1, yaw = 0, roll = 0, tilt = 0, off, dark, sx = 1, sy = 1, px = HEART } = {}) {
-    if (size < 1 || x < -size * 2 || x > env.W + size * 2 || y < -size * 2 || y > env.H + size * 2) return;
-    const c = heart(tint, { air, yaw, roll, size: px }), w = size * 1.06 * sx * (1 - 0.13 * Math.abs(yaw)), h = size * 1.06 * sy * lerp(0.93, 1, clamp(air));
-    g.save(); g.translate(x, y); if (dark !== 0) { g.save(); g.rotate(tilt); cast(g, c, 0, 0, w, h, off ?? size * 0.09, dark); g.restore(); }
-    g.rotate(tilt); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(c, -w / 2, -h / 2, w, h); g.restore();
   }
-  const knot = (x, y, size, tilt = 0, air = 1) => { const d = size * 0.47 * lerp(0.93, 1, air); return [x - Math.sin(tilt) * d, y + Math.cos(tilt) * d]; };
+  function cast(g, sprite, x, y, w, h, off, dark = 0.4) { const s = sprite.shade, px = (s.pad / (s.width - s.pad)) * w, py = (s.pad / (s.height - s.pad)) * h; g.save(); g.globalAlpha *= dark; g.imageSmoothingEnabled = true; g.drawImage(s, x - w / 2 - px / 2 + off * 0.7, y - h / 2 - py / 2 + off, w + px, h + py); g.restore(); }
+  // A heart `size` across, its middle at x, y. `tilt` swings it, `air` is what's left in it, `plain` is quicker, for crowds.
+  function hang(g, env, x, y, size, dye, { air = 1, yaw = 0, over = 0, tilt = 0, off, dark, sx = 1, sy = 1, plain = false } = {}) {
+    if (size < 1 || x < -size * 2 || x > env.W + size * 2 || y < -size * 2 || y > env.H + size * 2) return;
+    let [first, second, more, fit1 = 1, fit2 = 1] = pose(clamp(air), yaw); const px = plain ? SMALL : 0, big = size * Math.hypot(g.getTransform().a, g.getTransform().b) > 700;
+    if (plain) { if (more > 0.5) { first = second; fit1 = fit2; } more = 0; }
+    if (more > 0.98 || (more > 0.02 && first === second)) { first = second; fit1 = fit2; more = 0; }
+    if (big && first === turned(TURNS) && more < 0.02 && !over) first = "heart-huge";
+    const c = dyed(first, dye, px); if (!c) return;
+    const [bx, by, bw, bh] = BOX.map((v) => v * size), at = (p, fat = 1) => { if (!p) return; g.save(); g.scale(sx * fat, sy); g.drawImage(p, bx, by, bw, bh); g.restore(); };
+    g.save(); g.translate(x, y); g.rotate(tilt); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    if (dark !== 0) { g.save(); g.rotate(-tilt); const d = off ?? size * 0.09; g.translate(d * 0.7, d); g.rotate(tilt); cast(g, c, (bx + bw / 2) * sx, (by + bh / 2) * sy, bw * sx, bh * sy, 0, dark); g.restore(); }
+    at(c, fit1); const extra = more > 0.02 && (made.has(`${second}/${dye}/${px}`) || performance.now() - lately > 30) && dyed(second, dye, px);
+    if (extra) { g.globalAlpha *= more; at(extra, fit2); g.globalAlpha /= more; }
+    if (over > 0.02) { g.globalAlpha *= clamp(over); at(dyed("heart-over", dye)); } // lit the other way up
+    g.restore();
+  }
+  const knot = (x, y, size, tilt = 0) => { const d = size * NECK; return [x - Math.sin(tilt) * d, y + Math.cos(tilt) * d]; };
   // Ribbon between two points, with some slack in it.
   function ribbon(g, env, [x0, y0], [x1, y1], t, { slack = 0.2, colour = PALE, seed = 0 } = {}) {
-    const m = small(env), n = 26, len = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / (len || 1), ny = (x1 - x0) / (len || 1), at = (i) => { const u = i / n, bow = Math.sin(u * Math.PI), s = bow * slack * Math.min(m * 0.16, len * 0.2) * Math.sin(u * Math.min(11, 3 + (len / m) * 11) - t * 1.7 + seed); return [lerp(x0, x1, u) + nx * s, lerp(y0, y1, u) + ny * s + bow * slack * len * 0.25 * Math.abs(ny)]; };
+    const m = small(env), n = 44, len = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / (len || 1), ny = (x1 - x0) / (len || 1), at = (i) => { const u = i / n, bow = Math.sin(u * Math.PI), s = bow * slack * Math.min(m * 0.16, len * 0.2) * Math.sin(u * Math.min(11, 3 + (len / m) * 11) - t * 1.7 + seed); return [lerp(x0, x1, u) + nx * s, lerp(y0, y1, u) + ny * s + bow * slack * len * 0.25 * Math.abs(ny)]; };
     g.save(); g.lineCap = g.lineJoin = "round";
-    for (const [c, w, d] of [["rgba(28,22,20,.28)", 0.0075, 0.012], [colour, 0.0075, 0], ["rgba(20,19,20,.3)", 0.002, 0.0016]]) { g.strokeStyle = c; g.lineWidth = m * w; g.beginPath(); for (let i = 0; i <= n; i++) { const [x, y] = at(i); g[i ? "lineTo" : "moveTo"](x + d * m, y + d * m); } g.stroke(); }
+    for (const [c, w, d] of [["rgba(28,22,20,.24)", 0.006, 0.014], [colour, 0.0055, 0], ["rgba(20,19,20,.34)", 0.0018, 0.0013]]) { g.strokeStyle = c; g.lineWidth = m * w; g.beginPath(); for (let i = 0; i <= n; i++) { const [x, y] = at(i); g[i ? "lineTo" : "moveTo"](x + d * m, y + d * m); } g.stroke(); }
     g.restore();
   }
 
-  // Words as balloons. Each is blown up on its beat; `air` as for the hearts.
-  function blow(words, tint, x, y, w, h, { give = 1.2, air = 1, face = ROUND } = {}) {
-    const r = row(words, face, x, y, w, h, give), c = r.f.cut, sx = r.f.w / c.w, sy = r.f.h / c.h, k = Math.min(1.6, 330 / r.f.h, 1000 / r.f.w), groups = [];
-    r.glyphs.forEach((l) => { const o = groups[groups.length - 1]; if (o && o.n === l.n) o.set.push(l); else groups.push({ n: l.n, set: [l] }); });
-    r.puffs = groups.map(({ set }) => {
-      const a = set[0].x * sx, b = (set[set.length - 1].x + set[set.length - 1].w) * sx, pad = r.f.h * 0.16, ww = b - a + pad * 2, hh = r.f.h + pad * 2, left = r.x + (c.l - c.w / 2) * sx + a - pad, top = r.y - r.f.h / 2 - pad;
-      const sprite = (left_) => keep(`${set.map((l) => l.s).join("")}/${tint}/${Math.round(ww * k)}x${Math.round(hh * k)}/${left_}`, () => { const m = canvas(ww * k, hh * k), q = m.getContext("2d"); q.scale(k, k); q.translate(pad - a, pad + c.a * sy); q.scale(sx, sy); q.font = c.font; q.fillStyle = q.strokeStyle = "#fff"; q.lineJoin = "round"; q.lineWidth = 9; for (const l of set) { q.fillText(l.s, l.x, 0); q.strokeText(l.s, l.x, 0); } return foil(m, inflate(m), tint, { air: left_ }); });
-      return { sprite, x: left + ww / 2, y: top + hh / 2, w: ww, h: hh, t: set[0].t };
-    });
-    r.puffs.forEach((p) => shade(p.sprite(near(clamp(air), 0.25)))); r.air = air; return r;
+  // Words as balloons, a letter each, blown up on the beat.
+  function blow(words, dye, x, y, w, h, { give = 1.12 } = {}) {
+    const r = row(words, ROUND, x, y, w, h, give), c = r.f.cut, sx = r.f.w / c.w, sy = r.f.h / c.h, base = r.y + (c.a - c.h / 2) * sy; let n = -1, k = 0;
+    r.puffs = r.glyphs.map((l) => {
+      k = l.n === n ? k + 1 : 0; n = l.n; const name = l.s.toLowerCase(), m = FOIL[l.s] || FOIL[name], x0 = r.x + (l.x + c.l - c.w / 2) * sx, X = EM * sx, Y = EM * sy; if (!m) return null;
+      const file = FOIL[l.s] ? l.s.replace(/[A-Z]/, (u) => `cap-${u.toLowerCase()}`) : name; ahead(file, dye);
+      return { file, dye, ch: l.s, font: c.font, sx, sy, x0, base, x: x0 + (m[0] + m[2] / 2) * X, y: base + (m[3] / 2 - m[1]) * Y, w: m[2] * X * 1.13, h: m[3] * Y * 1.08, t: l.t - 0.05 + Math.min(0.12, k * 0.022) };
+    }).filter(Boolean);
+    return r;
   }
-  function float(g, env, r, t, move) {
+  function float(g, env, r, t) {
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     r.puffs.forEach((p, i) => {
-      const since = t - p.t; if (since <= -0.06) return;
-      const u = clamp((since + 0.06) / 0.1), z = since < 0.04 ? lerp(0.15, 1.12, u) : 1 + 0.12 * Math.exp(-(since - 0.04) / 0.11) * Math.cos((since - 0.04) * 24), [dx, dy, turn, air = r.air, sy = 1] = (move && move(i, p, Math.max(0, since))) || [0, 0, 0], c = p.sprite(near(clamp(air), 0.25));
-      const sway = 0.018 * Math.sin(t * 1.6 + i * 1.3), up = small(env) * 0.006 * Math.sin(t * 1.9 + i);
-      g.save(); g.translate(p.x + dx, p.y + dy + up); g.save(); g.rotate(turn + sway); g.scale(z, z * sy); cast(g, c, 0, 0, p.w, p.h, r.f.h * 0.09, 0.42); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(c, -p.w / 2, -p.h / 2, p.w, p.h); g.restore(); g.restore();
+      const since = t - p.t; if (since <= -0.06) return; const c = dyed(p.file, p.dye);
+      const u = clamp((since + 0.06) / 0.11), wob = Math.exp(-Math.max(0, since - 0.05) / 0.22), z = since < 0.05 ? lerp(0.2, 1.1, u) : 1 + 0.1 * wob * Math.cos((since - 0.05) * 21), fat = since < 0.05 ? 1 : 1 - 0.05 * wob * Math.sin((since - 0.05) * 21);
+      // Each hangs by itself, turning a little in the draught.
+      const at = clamp(0.5 + 0.42 * Math.sin(t * 1.15 + i * 0.9) + 0.35 * wob * Math.cos(since * 13)) * 2, first = Math.min(1, Math.floor(at)), more = at - first, fw = c ? c.width / 3 : 0;
+      g.save(); g.translate(p.x, p.y + small(env) * 0.007 * Math.sin(t * 1.7 + i * 1.1)); g.rotate(0.03 * Math.sin(t * 1.3 + i * 1.7) + 0.1 * wob * Math.sin(since * 15) * (i % 2 ? 1 : -1)); g.scale(z * fat, z / fat);
+      // Never leave a gap in a word: a letter whose picture isn't here yet is plain.
+      if (!c) { g.translate(p.x0 - p.x, p.base - p.y); g.scale(p.sx, p.sy); g.font = p.font; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = DYES[p.dye][3]; g.fillText(p.ch, 0, 0); g.restore(); return; }
+      cast(g, c, 0, 0, p.w, p.h, r.f.h * 0.07, 0.5); const w = p.w * (1 - 0.039 * (at - 1) ** 2), lay = (k, a) => { if (a < 0.02) return; const ww = k === 1 ? w : w / 0.961; g.globalAlpha = a; g.drawImage(c, k * fw, 0, fw, c.height, -ww / 2, -p.h / 2, ww, p.h); };
+      lay(first, 1); lay(first + 1, more); g.restore();
     });
   }
   // A glint: four thin points of light.
@@ -213,7 +213,7 @@ Show.tailor((kit) => {
   function paper(g, env, t, way, { floor = 0 } = {}) {
     const { W, H } = env, [lit, dim] = GROUNDS[way], k = way === NIGHT ? 0 : late(t) * 0.32, R = Math.hypot(W, H), f = g.createRadialGradient(W * 0.36, H * 0.26, 0, W * 0.45, H * 0.4, R * 0.72);
     f.addColorStop(0, mix(lit, "#6b4a35", k)); f.addColorStop(1, mix(dim, "#241b1a", k)); g.fillStyle = f; g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.4);
-    if (floor) { const y = H * floor, s = g.createLinearGradient(0, y - H * 0.1, 0, H * 1.1); s.addColorStop(0, "rgba(28,22,20,0)"); s.addColorStop(0.35, "rgba(28,22,20,.16)"); s.addColorStop(1, "rgba(28,22,20,.04)"); g.fillStyle = s; g.fillRect(-W * 0.2, y - H * 0.1, W * 1.4, H * 0.5); }
+    if (floor) { const y = H * floor, s = g.createLinearGradient(0, y - H * 0.1, 0, H * 1.1); s.addColorStop(0, "rgba(28,22,20,0)"); s.addColorStop(0.35, "rgba(28,22,20,.16)"); s.addColorStop(1, "rgba(28,22,20,.04)"); g.fillStyle = s; g.fillRect(-W * 0.2, y - H * 0.1, W * 1.4, H * 1.2 - y); }
   }
   const type = (way, t) => (way >= RED || (way !== SUN && late(t) > 0.7) ? PALE : INK), under = (way, t) => (type(way, t) === PALE ? "#1c1614" : null);
   const say = (g, env, rows, t, way, move) => rows.forEach((r) => ink(g, env, r, t, type(way, t), under(way, t), move));
@@ -230,9 +230,9 @@ Show.tailor((kit) => {
 
   // His heart, on its own ribbon, being pumped up while nobody sings.
   function alone(env, words, { shot }) {
-    const { W, H } = env, m = small(env), x = W / 2, y = H * 0.45, size = m * (wide(env) ? 0.8 : 0.86);
+    const { W, H } = env, m = small(env), x = W / 2, y = H * (wide(env) ? 0.42 : 0.43), size = m * (wide(env) ? 0.68 : 0.8);
     return (g, t, age) => {
-      const puffs = clamp(age / 0.9) + clamp((age - 1.3) / 0.8) + clamp((age - 2.6) / 0.8), air = clamp(puffs / 3), full = age > 3.4 ? 1 + 0.03 * beat(t) : 1, s = size * lerp(0.34, 1, inOut(air)) * full, yaw = 0.3 * Math.sin(t * 0.7), yy = lerp(H * 0.8, y, inOut(air)) + H * 0.012 * Math.sin(t * 1.4), tilt = 0.05 * Math.sin(t * 1.1);
+      const puffs = clamp(age / 0.9) + clamp((age - 1.3) / 0.8) + clamp((age - 2.6) / 0.8), air = clamp(puffs / 3), full = age > 3.4 ? 1 + 0.03 * beat(t) : 1, s = size * lerp(0.34, 1, inOut(air)) * full, yaw = 0.42 * Math.sin(t * 0.7) * clamp((air - 0.9) / 0.1), yy = lerp(H * 0.8, y, inOut(air)) + H * 0.012 * Math.sin(t * 1.4), tilt = 0.05 * Math.sin(t * 1.1);
       paper(g, env, t, shot.way); ribbon(g, env, knot(x, yy, s, tilt, air), [x + W * 0.03 * Math.sin(t * 0.8), H * 1.12], t, { slack: 0.5 }); hang(g, env, x, yy, s, HIS, { air, yaw, tilt });
     };
   }
@@ -241,7 +241,7 @@ Show.tailor((kit) => {
   function rise(env, words, { shot, title }) {
     const { W, H } = env, tall = !wide(env), set = words.length ? words : named(title, shot.from), at = set.findIndex(isHeart), lead = at > 0 ? set.slice(0, at) : [], rest = at < 0 ? set : set.slice(at);
     const top = lead.length ? lay(lead, { x: W * 0.08, y: H * (tall ? 0.24 : 0.08), w: W * 0.84, h: H * (tall ? 0.2 : 0.34) }, { most: tall ? 2 : 1, tallest: 1 }) : [], big = blow(rest, HIS, W / 2, H * (tall ? 0.58 : 0.67), W * 0.88, H * (tall ? 0.26 : 0.46));
-    return (g, t) => { paper(g, env, t, shot.way); say(g, env, top, t, shot.way); float(g, env, big, t, () => [0, 0, 0]); };
+    return (g, t) => { paper(g, env, t, shot.way); say(g, env, top, t, shot.way); float(g, env, big, t); };
   }
 
   // Asking. Her heart turns away, and half back.
@@ -257,7 +257,7 @@ Show.tailor((kit) => {
   function low(env, words, { shot, until }) {
     const { W, H } = env, tall = !wide(env), s = sides(env), rows = lay(words, s.box, { most: tall ? 4 : 4 }), first = words[0].start, key = words.find((w) => /^low/i.test(w.text)) || words[words.length - 1];
     return (g, t) => {
-      const u = clamp((t - first) / Math.max(1.2, key.start - first)), air = lerp(1, 0.12, inOut(u)), land = spring(t - key.start, 13, 6), y0 = s.hy, y1 = tall ? H * 0.36 : H * 0.7, y = lerp(y0, lerp(y0, y1, 0.55), inOut(u)) + (y1 - lerp(y0, y1, 0.55)) * land, tilt = 0.05 * Math.sin(t * 1.2) * (1 - land) + 0.34 * clamp(land);
+      const u = clamp((t - first) / Math.max(1.2, key.start - first)), air = lerp(1, 0.12, inOut(u)), land = spring(t - key.start, 13, 6), y0 = s.hy, y1 = tall ? H * 0.34 : H * 0.57, y = lerp(y0, lerp(y0, y1, 0.55), inOut(u)) + (y1 - lerp(y0, y1, 0.55)) * land, tilt = 0.05 * Math.sin(t * 1.2) * (1 - land) + 0.34 * clamp(land);
       paper(g, env, t, shot.way, { floor: tall ? 0.45 : 0.86 }); hang(g, env, s.hx, y, s.size * lerp(1, 0.92, u), HERS, { air, tilt, yaw: 0.2 * u, sy: 1 - 0.1 * clamp(land), off: s.size * 0.05 });
       say(g, env, rows, t, shot.way, (i, l, since) => { const k = inOut(clamp((t - first - 0.6) / 3)); return [0, 0.09 * k * Math.sin(l.cx / 130) + 0.06 * k, 0.06 * k * Math.cos(l.cx / 130), 1, 1]; });
     };
@@ -266,7 +266,7 @@ Show.tailor((kit) => {
   // Nowhere to go: it hops from word to word and can't settle on any.
   function hop(env, words, { shot }) {
     const { W, H } = env, tall = !wide(env), rows = lay(words, { x: W * 0.07, y: H * (tall ? 0.22 : 0.27), w: W * 0.86, h: H * (tall ? 0.62 : 0.66) }, { most: tall ? 5 : 3, gap: 0.62 }), size = small(env) * (tall ? 0.24 : 0.25);
-    const spots = rows.flatMap((r) => r.words.map((w) => { const c = r.f.cut, own = r.glyphs.filter((l) => Math.abs(l.t - w.start) < 0.001 || (l.t > w.start && l.t < w.end)), x = own.length ? own.reduce((a, l) => a + l.cx, 0) / own.length : c.w / 2; return { t: w.start, x: r.x + ((x + c.l - c.w / 2) * r.f.w) / c.w, y: r.y - r.f.h * 0.5 - size * 0.62 }; }));
+    const spots = rows.flatMap((r) => r.words.map((w) => { const c = r.f.cut, own = r.glyphs.filter((l) => Math.abs(l.t - w.start) < 0.001 || (l.t > w.start && l.t < w.end)), x = own.length ? own.reduce((a, l) => a + l.cx, 0) / own.length : c.w / 2; return { t: w.start, x: r.x + ((x + c.l - c.w / 2) * r.f.w) / c.w, y: r.y - r.f.h * 0.5 - size * 0.74 }; }));
     return (g, t) => {
       let i = -1; while (i < spots.length - 1 && spots[i + 1].t <= t) i++;
       const a = spots[i] || { t: spots[0].t - 0.6, x: -size, y: H * 0.1 }, b = spots[i + 1] || { t: a.t + 2.4, x: W + size * 1.4, y: H * 0.16 }, u = clamp((t - a.t) / Math.max(0.05, b.t - a.t)), x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u) - 4 * u * (1 - u) * Math.min(H * 0.2, H * 0.07 + Math.abs(b.x - a.x) * 0.18), s = t - a.t, sq = i >= 0 ? 0.2 * Math.exp(-s / 0.07) : 0;
@@ -277,11 +277,11 @@ Show.tailor((kit) => {
 
   // Bringing you down: every word is another weight on the string.
   function down(env, words, { shot }) {
-    const { W, H } = env, tall = !wide(env), n = words.length, x = W / 2, gap = H * (tall ? 0.1 : 0.11), size = small(env) * (tall ? 0.62 : 0.4), rows = words.map((w, i) => row([w], ROUND, 0, 0, W * (i === n - 1 ? 0.7 : 0.6), gap * (i === n - 1 ? 1.3 : 0.92)));
+    const { W, H } = env, tall = !wide(env), n = words.length, x = W / 2, gap = H * (tall ? 0.098 : 0.105), size = small(env) * (tall ? 0.62 : 0.4), rows = words.map((w, i) => row([w], ROUND, 0, 0, W * (i === n - 1 ? 0.7 : 0.6), gap * (i === n - 1 ? 1.3 : 0.92)));
     const drop = (H * (tall ? 0.16 : 0.15)) / n;
     return (g, t) => {
       let fall = 0; words.forEach((w) => (fall += drop * spring(t - w.start, 12, 5)));
-      const y0 = H * (tall ? 0.09 : -0.01) + fall, swing = 0.05 * Math.sin(t * 2) + 0.05 * joltAt(words, t), k = hits(words, t), air = lerp(1, 0.35, clamp(fall / (drop * n)));
+      const y0 = H * (tall ? 0.07 : -0.08) + fall, swing = 0.05 * Math.sin(t * 2) + 0.05 * joltAt(words, t), k = hits(words, t), air = lerp(1, 0.35, clamp(fall / (drop * n)));
       paper(g, env, t, shot.way); const from = knot(x, y0, size, swing, air), last = from[1] + gap * (Math.max(1, k) + 0.1); if (k) ribbon(g, env, from, [x, last], t, { slack: 0.05 });
       hang(g, env, x, y0, size, HERS, { air, tilt: swing, yaw: 0.3 * Math.sin(t * 1.1), sy: 1 + 0.12 * joltAt(words, t) });
       rows.forEach((r, i) => { const s = t - words[i].start, y = from[1] + gap * (i + 0.72 + (i === n - 1 ? 0.12 : 0)) + gap * 0.25 * Math.exp(-Math.max(0, s) * 5) * Math.sin(Math.max(0, s) * 14), side = (i % 2 ? 1 : -1) * W * 0.012; g.save(); g.translate(x + side, y); g.rotate(0.035 * Math.sin(t * 2.2 - i * 0.6) * (1 + i * 0.3)); ink(g, env, { ...r, x: 0, y: 0 }, t, type(shot.way, t), null, null); g.restore(); });
@@ -293,7 +293,7 @@ Show.tailor((kit) => {
     const { W, H } = env, tall = !wide(env), rows = lay(words, { x: W * 0.09, y: H * (tall ? 0.24 : 0.14), w: W * 0.82, h: H * (tall ? 0.5 : 0.7) }, { most: tall ? 4 : 2 }), m = small(env), second = words.some((w) => /^lover/i.test(w.text)), a = second ? 1.05 : 0.45, b = second ? 1.75 : 1.05;
     return (g, t) => {
       let p = 0; words.forEach((w) => (p += spring(t - w.start, 15, 7) / words.length)); const s = m * lerp(a, b, p) * (1 + 0.02 * beat(t)), y = H * (tall ? 0.49 : 0.53), tilt = 0.06 * Math.sin(t * 1.7), sq = 0.05 * joltAt(words, t);
-      paper(g, env, t, shot.way); hang(g, env, W / 2, y, s, HIS, { air: clamp(0.5 + p * 0.6 + (second ? 0.4 : 0)), tilt, yaw: 0.35 * Math.sin(t * 1.3), sx: 1 + sq, sy: 1 - sq });
+      paper(g, env, t, shot.way); hang(g, env, W / 2, y, s, HIS, { air: clamp(0.5 + p * 0.6 + (second ? 0.4 : 0)), tilt, sx: 1 + sq, sy: 1 - sq });
       rows.forEach((r) => ink(g, env, r, t, PALE, "#2a0f0b", warble(t, 1.4)));
     };
   }
@@ -302,7 +302,7 @@ Show.tailor((kit) => {
   function shine(env, words, { shot }) {
     const { W, H, roll } = env, tall = !wide(env), key = words.findIndex((w) => /sparkle|^eyes/i.test(w.text)), at = key < 0 ? words.length - 1 : key > 0 && /^your/i.test(words[key - 1].text) ? key - 1 : key, lead = words.slice(0, at), core = words.slice(at);
     const top = lead.length ? lay(lead, { x: W * 0.1, y: H * (tall ? 0.24 : 0.09), w: W * 0.8, h: H * (tall ? 0.18 : 0.27) }, { most: tall ? 2 : 1, tallest: 1 }) : [], big = blow(core, shot.n % 2 ? HERS : ANOTHER, W / 2, H * (tall ? 0.56 : 0.64), W * 0.92, H * (tall ? 0.24 : 0.48)), m = small(env), hit = core[0].start;
-    const lights = Array.from({ length: 26 }, () => ({ x: big.x + (roll() - 0.5) * big.f.w, y: big.y + (roll() - 0.5) * big.f.h * 0.9, p: roll() * TAU, v: 1.8 + roll() * 2.4, r: 0.03 + roll() * 0.06 }));
+    const lights = Array.from({ length: 15 }, () => ({ x: big.x + (roll() - 0.5) * big.f.w, y: big.y + (roll() - 0.5) * big.f.h * 0.9, p: roll() * TAU, v: 1.8 + roll() * 2.4, r: 0.03 + roll() * 0.06 }));
     return (g, t) => {
       paper(g, env, t, NIGHT); say(g, env, top, t, NIGHT); float(g, env, big, t); if (t < hit) return;
       for (const l of lights) star(g, l.x, l.y, m * l.r * (1 + 1.2 * Math.exp(-(t - hit) * 3)), Math.max(0, Math.sin(t * l.v + l.p)) ** 7 + 0.7 * Math.exp(-(t - hit) * 4));
@@ -321,7 +321,7 @@ Show.tailor((kit) => {
   // Follow her string, and somebody else's heart is on the end of it.
   function another(env, words, { shot }) {
     const { W, H } = env, tall = !wide(env), find = (re, not) => { const i = words.findIndex((w) => re.test(w.text)); return i < 0 ? not : i; }, end = words.length - 1, her = find(/^her/i, 0), by = Math.min(end, find(/^belong/i, end)), lead = words.slice(0, her), hers = words.slice(her, by), link = words.slice(by, end), whose = words.slice(end), m = small(env);
-    const size = tall ? W * 0.5 : H * 0.5, y = H * (tall ? 0.33 : 0.33), A = hers.length ? row(hers, ROUND, W * (tall ? 0.5 : 0.255), H * (tall ? 0.61 : 0.82), W * (tall ? 0.76 : 0.4), H * (tall ? 0.1 : 0.22)) : null, D = link.length ? row(link, HAND, W * 0.5, H * (tall ? 0.695 : 0.7), W * 0.36, H * (tall ? 0.045 : 0.07)) : null, B = blow(whose, ANOTHER, W * (tall ? 0.5 : 0.735), H * (tall ? 0.8 : 0.82), W * (tall ? 0.9 : 0.46), H * (tall ? 0.16 : 0.27)), C = lead.length ? row(lead, HAND, W * (tall ? 0.5 : 0.5), H * (tall ? 0.09 : 0.075), W * 0.5, H * (tall ? 0.05 : 0.09)) : null;
+    const size = tall ? W * 0.48 : H * 0.44, y = H * (tall ? 0.31 : 0.35), A = hers.length ? row(hers, ROUND, W * (tall ? 0.5 : 0.255), H * (tall ? 0.61 : 0.82), W * (tall ? 0.76 : 0.4), H * (tall ? 0.1 : 0.22)) : null, D = link.length ? row(link, HAND, W * 0.5, H * (tall ? 0.695 : 0.7), W * 0.36, H * (tall ? 0.045 : 0.07)) : null, B = blow(whose, ANOTHER, W * (tall ? 0.5 : 0.735), H * (tall ? 0.8 : 0.82), W * (tall ? 0.9 : 0.46), H * (tall ? 0.16 : 0.27)), C = lead.length ? row(lead, HAND, W * (tall ? 0.5 : 0.5), H * (tall ? 0.09 : 0.075), W * 0.5, H * (tall ? 0.05 : 0.09)) : null;
     const t1 = hers.length ? hers[0].start : words[0].start, t2 = link.length ? link[0].start : whose[0].start, t3 = whose[0].start;
     return (g, t) => {
       const come = spring(t - t3 + 0.12, 7, 3.4), pull = inOut(clamp((t - t2) / Math.max(0.4, t3 - t2))), side = inOut(clamp((t - t1 + 0.5) / 0.7)), bob = H * 0.012 * Math.sin(t * 1.4), bump = Math.exp(-Math.max(0, t - t3) * 4) * Math.sin(Math.max(0, t - t3) * 16);
@@ -329,7 +329,7 @@ Show.tailor((kit) => {
       paper(g, env, t, shot.way);
       // His, on the way out.
       const rs = size * (tall ? 0.42 : 0.5), rx = lerp(W * (tall ? 0.14 : 0.13), -rs, inOut(clamp((t - t3 - 0.3) / 2.6))), ry = lerp(y, H * (tall ? 0.42 : 0.4), clamp(t - t3)); hang(g, env, rx, ry + bob, rs, HIS, { air: lerp(1, 0.4, clamp((t - t3) / 1.5)), tilt: -0.12 * clamp(t - t3), yaw: 0.6 });
-      const k1 = knot(hx, y + bob, size, ht), k2 = knot(gx, y - bob, size, gt), meet = [W * 0.5, y + size * 0.63]; if (t > t2 - 0.1) { ribbon(g, env, k1, come > 0.5 ? meet : [lerp(k1[0], W * 1.1, pull), k1[1] + H * 0.09], t, { slack: 0.35 }); ribbon(g, env, k2, come > 0.5 ? meet : [gx - W * 0.2, k2[1] + H * 0.1], t, { slack: 0.35, seed: 2 }); } else ribbon(g, env, k1, [hx, y + size * 0.72], t, { slack: 0.2 });
+      const k1 = knot(hx, y + bob, size, ht), k2 = knot(gx, y - bob, size, gt), meet = [W * 0.5, y + size * 0.78]; if (t > t2 - 0.1) { ribbon(g, env, k1, come > 0.5 ? meet : [lerp(k1[0], W * 1.1, pull), k1[1] + H * 0.09], t, { slack: 0.35 }); ribbon(g, env, k2, come > 0.5 ? meet : [gx - W * 0.2, k2[1] + H * 0.1], t, { slack: 0.35, seed: 2 }); } else ribbon(g, env, k1, [hx, y + size * 0.86], t, { slack: 0.2 });
       hang(g, env, gx, y - bob, size, ANOTHER, { tilt: gt, yaw: -0.35 }); hang(g, env, hx, y + bob, size * side, HERS, { tilt: ht, yaw: 0.35 * clamp(come) + 0.2 * Math.sin(t) * (1 - clamp(come)) });
       say(g, env, [C, A, D].filter(Boolean), t, shot.way); float(g, env, B, t);
     };
@@ -348,7 +348,7 @@ Show.tailor((kit) => {
         if (gone && kind === 0) { y += H * 0.95 * u * u - H * 0.12 * Math.sin(Math.min(1, u * 3) * Math.PI); tilt += o.spin * u; } // dropped
         if (gone && kind === 1) { y -= H * 0.55 * u * u; tilt += 0.3 * Math.sin(u * 5 + o.p) * Math.min(1, u); } // let go
         if (gone && kind === 2) { air = 1 - clamp(u / 1.1) * 0.9; y += H * 0.16 * u * u; tilt += o.side * 0.5 * clamp(u); z *= 1 - 0.25 * clamp(u); } // gone flat
-        if (z > 0 && y < H * 1.3 && y > -H * 0.3) hang(g, env, x, y, size * out(z), tones[o.tone], { tilt, air: near(air, 0.25), yaw: near(0.5 * Math.sin(t * 0.6 + o.p), 0.3), dark: 0.28, off: size * 0.07, px: 190 });
+        if (z > 0 && y < H * 1.3 && y > -H * 0.3) hang(g, env, x, y, size * out(z), tones[o.tone], { tilt, air, yaw: 0.3 * Math.sin(t * 0.6 + o.p), dark: 0.28, off: size * 0.07, plain: true });
       }
       const b = s > 0.5 ? 1 + 0.03 * beat(s) : 1; for (const r of [top, foot]) if (r) { g.save(); g.lineJoin = "round"; g.strokeStyle = PALE; if (type(way, t) === INK && r === top && s < 1.6) { g.globalAlpha = 1 - clamp((s - 0.6) / 1); spell(g, r, t, warble(t), { stroke: 46 }); g.globalAlpha = 1; } g.restore(); ink(g, env, r, t, type(way, t), under(way, t)); }
       g.save(); g.translate(big.x, big.y); g.scale(b, b); g.translate(-big.x, -big.y); float(g, env, big, t); g.restore();
@@ -358,7 +358,7 @@ Show.tailor((kit) => {
   // Is it wrong? His heart goes over.
   function wrong(env, words, { shot }) {
     const { W, H } = env, s = sides(env), rows = lay(words, s.box, { most: 2, tallest: 0.5 }), hit = words[words.length - 1].start;
-    return (g, t) => { const u = t - hit + 0.05, a = Math.PI * spring(u, 7, 3.2) + 0.05 * Math.sin(t * 1.4); paper(g, env, t, shot.way); if (u < 0) ribbon(g, env, knot(s.hx, s.hy, s.size, a), [s.hx, H * 1.1], t, { slack: 0.4 }); else ribbon(g, env, knot(s.hx, s.hy, s.size, a), [s.hx + s.size * 0.5, H * 1.1], t, { slack: 1.1 }); hang(g, env, s.hx, s.hy, s.size, HIS, { tilt: a, roll: a }); say(g, env, rows, t, shot.way); };
+    return (g, t) => { const u = t - hit + 0.05, a = Math.PI * spring(u, 7, 3.2) + 0.05 * Math.sin(t * 1.4); paper(g, env, t, shot.way); if (u < 0) ribbon(g, env, knot(s.hx, s.hy, s.size, a), [s.hx, H * 1.1], t, { slack: 0.4 }); else ribbon(g, env, knot(s.hx, s.hy, s.size, a), [s.hx + s.size * 0.5, H * 1.1], t, { slack: 1.1 }); hang(g, env, s.hx, s.hy, s.size, HIS, { tilt: a, over: (1 - Math.cos(a)) / 2 }); say(g, env, rows, t, shot.way); };
   }
 
   // Could help you: his does the lifting.
@@ -372,11 +372,11 @@ Show.tailor((kit) => {
 
   // Stubborn: every word shoves it, and it comes straight back.
   function stubborn(env, words, { shot }) {
-    const { W, H } = env, tall = !wide(env), a = Math.max(0, words.findIndex((w) => /stubborn/i.test(w.text))), z = Math.max(a, words.findIndex(isHeart)) + 1, lead = words.slice(0, a), core = words.slice(a, z), rest = words.slice(z), size = small(env) * (tall ? 0.95 : 0.98), y = H * (tall ? 0.5 : 0.52);
+    const { W, H } = env, tall = !wide(env), a = Math.max(0, words.findIndex((w) => /stubborn/i.test(w.text))), z = Math.max(a, words.findIndex(isHeart)) + 1, lead = words.slice(0, a), core = words.slice(a, z), rest = words.slice(z), size = small(env) * (tall ? 0.95 : 0.84), y = H * (tall ? 0.48 : 0.55);
     const rows = lay(core, { x: W * (tall ? 0.08 : 0.2), y: H * (tall ? 0.38 : 0.24), w: W * (tall ? 0.84 : 0.6), h: H * (tall ? 0.2 : 0.46) }, { most: 2 }), L = lead.length ? row(lead, HAND, W / 2, H * (tall ? 0.16 : 0.075), W * 0.8, H * (tall ? 0.055 : 0.1)) : null, E = rest.length ? row(rest, HAND, W * (tall ? 0.5 : 0.74), H * (tall ? 0.84 : 0.86), W * (tall ? 0.5 : 0.36), H * (tall ? 0.055 : 0.1)) : null;
     return (g, t) => {
       let dx = 0, turn = 0; words.forEach((w, i) => { const s = t - w.start; if (s <= 0) return; const k = (i % 2 ? 1 : -1) * Math.exp(-s * 5) * Math.sin(s * 17); dx += k * W * 0.045; turn += k * 0.13; });
-      paper(g, env, t, shot.way); hang(g, env, W / 2 + dx, y, size, HIS, { tilt: turn, yaw: 0.12 * Math.sin(t * 0.8), sx: 1 - 0.05 * joltAt(words, t), sy: 1 + 0.03 * joltAt(words, t) }); say(g, env, [L, E].filter(Boolean), t, shot.way); g.save(); g.translate(dx * 0.6, 0); rows.forEach((r) => ink(g, env, r, t, PALE, "#2a0f0b", warble(t, 0.5))); g.restore();
+      paper(g, env, t, shot.way); hang(g, env, W / 2 + dx, y, size, HIS, { tilt: turn, sx: 1 - 0.05 * joltAt(words, t), sy: 1 + 0.03 * joltAt(words, t) }); say(g, env, [L, E].filter(Boolean), t, shot.way); g.save(); g.translate(dx * 0.6, 0); rows.forEach((r) => ink(g, env, r, t, PALE, "#2a0f0b", warble(t, 0.5))); g.restore();
     };
   }
 
@@ -402,8 +402,8 @@ Show.tailor((kit) => {
   function dusk(env, words, { shot, until }) {
     const { W, H } = env, tall = !wide(env), m = small(env), size = m * (tall ? 0.46 : 0.42);
     return (g, t, age) => {
-      const u = clamp(age / Math.max(3, until - shot.from)), up = inOut(clamp((u - 0.05) / 0.62)), y = lerp(H * 0.32, -H * 0.5, up), sag = clamp(u / 0.45), rx = W * (tall ? 0.5 : 0.5), ry = lerp(H * 0.72, H * 0.77, spring(age - 0.5, 5, 2)), pulse = u < 0.93 ? beat(t, 1.1 + u * 1.7) * (1 - u) : 0, bx = W * 0.5 + W * 0.02 * Math.sin(t * 0.8);
-      paper(g, env, t, NIGHT, { floor: 0.82 }); const k1 = knot(bx - size * 0.42, y, size, 0.12), k2 = knot(bx + size * 0.42, y - H * 0.01, size, -0.12), meet = [bx, y + size * 0.68]; ribbon(g, env, k1, meet, t, { slack: 0.35 }); ribbon(g, env, k2, meet, t, { slack: 0.35, seed: 2 });
+      const u = clamp(age / Math.max(3, until - shot.from)), up = inOut(clamp((u - 0.05) / 0.62)), y = lerp(H * 0.27, -H * 0.5, up), sag = clamp(u / 0.45), rx = W * (tall ? 0.5 : 0.5), ry = lerp(H * 0.68, H * 0.7, spring(age - 0.5, 5, 2)), pulse = u < 0.93 ? beat(t, 1.1 + u * 1.7) * (1 - u) : 0, bx = W * 0.5 + W * 0.02 * Math.sin(t * 0.8);
+      paper(g, env, t, NIGHT, { floor: 0.82 }); const k1 = knot(bx - size * 0.42, y, size, 0.12), k2 = knot(bx + size * 0.42, y - H * 0.01, size, -0.12), meet = [bx, y + size * 0.84]; ribbon(g, env, k1, meet, t, { slack: 0.35 }); ribbon(g, env, k2, meet, t, { slack: 0.35, seed: 2 });
       hang(g, env, bx + size * 0.42, y - H * 0.01, size, ANOTHER, { tilt: -0.12 + 0.03 * Math.sin(t), yaw: -0.35 }); hang(g, env, bx - size * 0.42, y, size, HERS, { tilt: 0.12 + 0.03 * Math.sin(t + 1), yaw: 0.35 });
       hang(g, env, rx, ry, size * (tall ? 1.1 : 1), HIS, { air: lerp(0.7, 0.05, sag), tilt: 0.3 * clamp(spring(age - 0.5, 5, 2)), sx: 1 + 0.05 * pulse, sy: 0.92 + 0.07 * pulse, off: size * 0.04, dark: 0.6 });
       const f = g.createRadialGradient(rx, ry, size * 0.3, rx, ry, Math.hypot(W, H) * lerp(1.1, 0.42, u)); f.addColorStop(0, "rgba(14,16,18,0)"); f.addColorStop(1, `rgba(14,16,18,${0.9 * u})`); g.fillStyle = f; g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.4); const last = clamp((u - 0.93) / 0.07); if (last) { g.fillStyle = `rgba(14,16,18,${last})`; g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.4); }
@@ -436,7 +436,7 @@ Show.tailor((kit) => {
     id: "heart", name: "No Other Heart",
     match: (title, artists) => /^no other heart\b/i.test(title) && artists.some((a) => /^mac demarco$/i.test(a)),
     casts: [{ loud: [ROUND], voice: HAND, odd: ROUND }],
-    hits: ["slam"], knock: 0.4, shout: 0, gusto: 0, grit: 0.7, ways: [CREAM, BLUE, SUN, RED, NIGHT], wipes: ["cut"], odds: {}, titles: ["rise"],
+    hits: ["slam"], knock: 0, shout: 0, gusto: 0, grit: 0.3, ways: [CREAM, BLUE, SUN, RED, NIGHT], wipes: ["cut"], odds: {}, titles: ["rise"],
     photos: [], inks: INKS, scenes: { alone, rise, ask, low, hop, down, lover, shine, lose, another, others, wrong, help, stubborn, ramble, dusk }, script,
   };
 });

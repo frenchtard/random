@@ -1,0 +1,33 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.join(__dirname, "..");
+const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+
+// The drawing tools aren't needed to look at what a style declares.
+function gather() {
+  const styles = [], extras = {}, tools = new Proxy({}, { get: () => () => ({}) }), canvas = { getContext: () => new Proxy({}, { get: () => () => ({}), set: () => true }) };
+  const Show = { style: (make) => styles.push(make(tools)), extend: (id, make) => (extras[id] = make(tools)) };
+  for (const f of fs.readdirSync(path.join(root, "styles"))) new Function("Show", "document", "window", read(`styles/${f}`))(Show, { createElement: () => canvas, fonts: { check: () => true } }, {});
+  return { styles, extras };
+}
+
+test("every genre in styles/ can be reached, has typefaces and draws what it promises", () => {
+  const { styles, extras } = gather(), show = read("show.js"), genres = read("genre.js"), shared = /const SCENES = \{([^}]*)\}/.exec(show)[1];
+  assert.equal(styles.length, 7);
+  const files = Object.fromEntries([.../const FILES = \{([\s\S]*?)\};/.exec(show)[1].matchAll(/(\w+): "([\w-]+)"/g)].map((m) => [m[1], m[2]]));
+  const face = (f, who) => f === "any" || assert.ok(fs.existsSync(path.join(root, `vendor/fonts/${files[f] || f}.woff2`)), `${who}: typeface ${f}`);
+  for (const s of styles) {
+    assert.ok(new RegExp(`^    ${s.id}: "`, "m").test(genres), `${s.id} has tags in genre.js`);
+    for (const c of s.casts) [...c.loud, c.voice, c.odd].forEach((f) => face(f, s.id));
+    (s.needs || []).forEach((f) => face(f, s.id));
+    for (const name of [...Object.keys(s.own || s.only), ...s.titles, ...(s.rest ? [s.rest] : [])]) assert.ok(s.scenes[name] || new RegExp(`\\b${name}\\b`).test(shared), `${s.id}: scene ${name}`);
+  }
+  for (const [id, x] of Object.entries(extras)) { assert.ok(new RegExp(`\\b${id}: \\{`).test(show), id); (x.needs || []).forEach((f) => face(f, id)); for (const name of Object.keys(x.own)) assert.ok(x.scenes[name], name); }
+});
+
+test("no scene in styles/ hides a shared one", () => {
+  const { styles, extras } = gather(), shared = /const SCENES = \{([^}]*)\}/.exec(read("show.js"))[1].match(/\w+/g);
+  for (const s of [...styles, ...Object.values(extras)]) for (const name of Object.keys(s.scenes)) assert.ok(!shared.includes(name), name);
+});
