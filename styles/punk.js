@@ -65,7 +65,7 @@ Show.style((kit) => {
     id: "punk", name: "Punk", spot: [350, 1],
     casts: [{ loud: ["anton", "slab"], voice: "elite", odd: "marker" }, { loud: ["any", "bowlby"], voice: "elite", odd: "slab" }, { loud: ["marker", "anton"], voice: "elite", odd: "bowlby" }],
     hits: ["slam", "stamp", "stamp", "hurl"], knock: 1.5, drive: 0.65, shout: 0.7, grit: 2.4, ways: [0, 2, 1, 3], wipes: ["cut", "cut", "side"],
-    odds: { crowd: 1.2, stack: 1.4, slam: 1.4, wheel: 0, ribbon: 0, murmur: 0.3, tunnel: 0.4, march: 1.2, cutout: 1 }, own: { ransom: 9, torn: 8 }, titles: ["ransom", "torn", "crowd"], lift: "burst",
+    odds: { crowd: 1.2, stack: 1.4, slam: 1.4, wheel: 0, ribbon: 0, murmur: 0.3, tunnel: 0.4, march: 1.2, cutout: 1 }, own: { ransom: 11, torn: 10 }, titles: ["ransom", "torn", "crowd"], lift: "burst",
     scenes: { ransom, torn },
   };
 });

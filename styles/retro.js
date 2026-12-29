@@ -63,7 +63,7 @@ Show.style((kit) => {
     id: "retro", name: "Retro", spot: [345, 1],
     casts: [{ loud: ["audiowide", "righteous"], voice: "yellowtail", odd: "monoton" }, { loud: ["righteous", "yellowtail"], voice: "michroma", odd: "audiowide" }, { loud: ["audiowide", "any"], voice: "yellowtail", odd: "righteous" }],
     needs: ["vt"], hits: ["punch", "whip", "slam"], knock: 0.4, drive: 0.2, shout: 0.45, gusto: 0.7, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "cut"],
-    odds: { crowd: 0.6, stack: 0.8, slam: 0.8, chase: 0.8, tunnel: 1.6, wheel: 0.8, march: 1.6, murmur: 0.4, ribbon: 0.6, cutout: 0.7, columns: 0.5 }, own: { drive: 9, tracking: 7 }, titles: ["drive", "tracking", "tunnel"], lift: "grid",
+    odds: { crowd: 0.6, stack: 0.8, slam: 0.8, chase: 0.8, tunnel: 1.6, wheel: 0.8, march: 1.6, murmur: 0.4, ribbon: 0.6, cutout: 0.7, columns: 0.5 }, own: { drive: 11, tracking: 9 }, titles: ["drive", "tracking", "tunnel"], lift: "grid",
     scenes: { drive, tracking },
   };
 });

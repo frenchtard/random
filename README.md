@@ -36,17 +36,17 @@ The app itself is stored on the phone. It still needs the internet to ask Spotif
 
 ## Styles
 
-Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy and Quiet. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another from the menu and it's remembered for that artist.
+Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, Country, Retro and Hyperpop. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another from the menu and it's remembered for that artist.
 
 Colours follow the cover's own shades at their own brightness. A black and white cover stays black and white, plus one accent: the faint tint or small patch of colour it has, or else the genre's `spot`.
 
 How hard words shake the screen follows the song's pace as well as its genre: a slow song barely moves, and Dreamy and Quiet never shake.
 
-To change how a style behaves, edit `MOODS` in `show.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
+To change how a style behaves, edit `MOODS` in `show.js`, or its file in `styles/`. The genres there each have scenes nobody else gets: slides and film for Indie, ransom notes and torn paper for Punk, satin and lacquer for R&B, record sleeves for Jazz, playbills and sunsets for Country, a night drive and a bad VHS tape for Retro, pop-up windows and jelly letters for Hyperpop. `styles/signatures.js` adds one each to Heavy, Electronic, Hip-hop and Groovy. To add a genre, copy one of them, give it tags in `genre.js`, and list the file in `index.html` and `sw.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
 
 ### Made for one song
 
-Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie with real reptiles towering over the city. "Louise" by TV Girl is photographs lit pink and blue out of black, after the band's own covers. "FEVER" by Buckshot and fakemink is shot on a thermal camera. "Under Your Spell" by Snow Strippers is shadows on a grey curtain, in the shades of the "April Mixtape 3" cover, moving on the song's own loop. "No Other Heart" by Mac DeMarco is told with foil heart balloons, his, hers and somebody else's, rendered from 3D models rather than photographed (see `balloons/README.md`). To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
+Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie with real reptiles towering over the city. "Louise" by TV Girl is photographs lit pink and blue out of black, after the band's own covers. "FEVER" by Buckshot and fakemink is shot on a thermal camera. "Under Your Spell" by Snow Strippers is shadows on a grey curtain, in the shades of the "April Mixtape 3" cover, moving on the song's own loop. "No Other Heart" by Mac DeMarco is told with foil heart balloons, his, hers and somebody else's, rendered from 3D models rather than photographed (see `balloons/README.md`). "Taking What's Not Yours" by TV Girl is everything the two of them left at each other's places, 3D models under one pink lamp and one blue one (see `things/README.md`), and in the chorus the words steal each other's letters. To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
 
 The pictures are grey photos in `photos/`, printed in each song's colours by `plate` in `show.js`. They're all licensed CC BY 2.0 and credited in `photos/credits.html`, which the app links to while one of these styles is on. To add one, credit it there, list it in the song's `photos` and in `sw.js`, and raise the cache number.
 

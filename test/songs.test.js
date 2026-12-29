@@ -19,7 +19,7 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
 test("every photo a song uses exists, is stored for offline use and is credited", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart"]) {
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking"]) {
     const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
     for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
     for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
@@ -141,5 +141,24 @@ test("no song's own scene takes the name of a shared one", () => {
   const show = require("node:fs").readFileSync(require("node:path").join(__dirname, "../show.js"), "utf8");
   const shared = show.match(/const SCENES = \{(.*)\};/)[1].match(/\b[a-z]+(?=[,:])/g);
   assert.ok(shared.includes("slam") && shared.includes("swell"));
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+});
+
+test("Taking What's Not Yours is TV Girl's, with either apostrophe or none", () => {
+  const { match } = load("../songs/taking.js");
+  for (const t of ["Taking What's Not Yours", "Taking What\u2019s Not Yours", "Taking Whats Not Yours"]) assert.ok(match(t, ["TV Girl"]), t);
+  assert.ok(!match("Taking What's Not Yours", ["Somebody Else"]) && !match("Louise", ["TV Girl"]));
+});
+
+test("Taking What's Not Yours shows every word once, and the last chorus loses its letters", () => {
+  const style = load("../songs/taking.js"), steal = (t) => [line(t, "Thievin', stealin', takin' what's not yours"), line(t + 3, "Takin' what's not yours, takin' what's not yours")];
+  const all = [...steal(10), line(20, "I don't really know if she cares or not"), line(25, "Ooh, I still have your lighter"), line(30, "And how about my Laura Nyro record"), line(35, "Something nobody planned for"), ...steal(40), line(50, "I'm taking it all back"), ...steal(60)];
+  for (const tall of [false, true]) for (const lines of [all, all.flatMap((l) => [{ ...l, line: l.start, words: l.words.slice(0, 2) }, { ...l, line: l.start, words: l.words.slice(2) }])]) {
+    const shots = style.script({ lines, tall, duration: 80, roll: dice() });
+    assert.deepEqual(shots.flatMap((s) => s.words).map((w) => w.start), all.flatMap((l) => l.words).map((w) => w.start));
+    shots.forEach((s, i) => { assert.ok(style.scenes[s.scene], s.scene); assert.ok(style.inks[s.way], `ink ${s.way}`); assert.ok(i === 0 || s.from > shots[i - 1].from); if (s.prop) assert.ok(require("node:fs").existsSync(`${__dirname}/../things/${s.prop}.webp`), s.prop); });
+    const loss = shots.filter((s) => s.loss !== undefined).map((s) => s.loss > 0);
+    assert.deepEqual(loss, [false, false, false, false, true, true]);
+    assert.ok(shots[shots.length - 1].empty);
+  }
 });
