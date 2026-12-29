@@ -223,6 +223,14 @@
     return out;
   }
 
+  // "Moving on" sung twice, with the line broken differently: is this the same one? It is if the words just before or just after are too.
+  function placer(lines) {
+    const at = [], words = [];
+    lines.forEach((l) => { at.push(words.length); words.push(...l.text.split(/\s+/).map(fold).filter(Boolean)); });
+    at.push(words.length);
+    return (i) => [words.slice(Math.max(0, at[i] - 3), at[i]).join(" "), words.slice(at[i + 1], at[i + 1] + 3).join(" ")];
+  }
+
   // Several people have usually timed the same recording, each with their own slips. Compare them
   // all, start from the version the others agree with most, and move the lines they outvote.
   // `records` are LRCLIB's; `read` turns a lyricsfile's text into a document. -> { lines, about }, or null.
@@ -246,16 +254,18 @@
     if (people.length < (files.length ? 2 : 4)) return null;
     let best = null;
     for (const all of files.length ? files : people.map((p) => p.all)) {
-      const lines = sung(all), keys = lines.map((l) => fold(l.text));
+      const lines = sung(all), keys = lines.map((l) => fold(l.text)), here = placer(lines);
       const votes = [];
       for (const p of people) {
         if (p.all === all) continue;
-        const gaps = pairUp(keys, p.keys).map((j, i) => (j < 0 ? null : p.lines[j].start - lines[i].start));
+        const pairs = pairUp(keys, p.keys), gaps = pairs.map((j, i) => (j < 0 ? null : p.lines[j].start - lines[i].start));
         const known = gaps.filter((g) => g !== null);
         if (known.length < lines.length * 0.6) continue;
         // Someone who's early or late throughout can still say which lines are out of place.
         const usual = middle(known);
-        votes.push({ usual, gaps: gaps.map((g) => (g === null ? null : g - usual)) });
+        const there = placer(p.lines);
+        const same = (i) => { const [a, b] = here(i), [c, d] = there(pairs[i]); return a === c || b === d; };
+        votes.push({ usual, gaps: gaps.map((g, i) => (g === null || (Math.abs(g - usual) > 1 && !same(i)) ? null : g - usual)) });
       }
       if (votes.length < (files.length ? 2 : 3)) continue;
       const moves = lines.map((_, i) => {
@@ -266,6 +276,15 @@
         const m = middle(v);
         return middle(v.map((g) => Math.abs(g - m))) < Math.abs(m) * 0.5 ? m : 0;
       });
+      // A machine that times a line the same way in both choruses has heard it right, whatever people say about one of them.
+      if (files.length) {
+        const asked = [...moves], gap = (i, d) => (lines[i + d].start - lines[i].start);
+        moves.forEach((m, i) => {
+          if (Math.abs(m) <= 0.35) return;
+          const steady = keys.some((k, j) => j !== i && k === keys[i] && Math.abs(asked[j] - m) > 0.35 && [-1, 1].some((d) => keys[i + d] && keys[i + d] === keys[j + d] && Math.abs(asked[i + d]) <= 0.35 && Math.abs(gap(i, d) - gap(j, d)) < 0.25));
+          if (steady) moves[i] = 0;
+        });
+      }
       const wrong = moves.reduce((n, m) => n + Math.min(1, Math.max(0, Math.abs(m) - 0.15)), 0) / lines.length;
       if (!best || wrong < best.wrong) best = { wrong, all, lines, moves, usual: camp(votes.map((v) => v.usual).concat(0)) };
     }

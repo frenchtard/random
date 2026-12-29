@@ -44,6 +44,8 @@ Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flir
 
 Swearing only counts as Fierce when the recording is energetic, and words in the title count for more than the same words further down. When MusicBrainz has no useful tags for an artist, the app sends the artist's name and the song's title to the iTunes Search API and goes by the genre the song is sold under. The answer is kept in your browser.
 
+Every genre is also printed on something (`grounds.js`): halftone for Pop, a pasted-over wall for Hip-hop, barn boards for Country, late sun through a window for Quiet. Its ink wears the way that would, except in scenes made of light, metal or water, which get a little film grain instead.
+
 A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour. If it misreads a song, pick another vibe from the menu, or **Genre only** for none; that's remembered for the song. Songs with their own film have no vibe.
 
 Colours follow the cover's own shades at their own brightness. A black and white cover stays black and white, plus one accent: the faint tint or small patch of colour it has, or else the genre's `spot`.

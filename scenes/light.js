@@ -48,7 +48,7 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, bl
       z.scale(K, K); const wash = z.createRadialGradient(SW / 2, SH / 2, 0, SW / 2, SH / 2, SW * 0.62); wash.addColorStop(0, veil(lamp, 0.34)); wash.addColorStop(1, veil(lamp, 0.13)); z.fillStyle = wash; z.beginPath(); z.roundRect(0, 0, SW, SH, m * 0.03); z.fill();
       z.translate(SW / 2, SH / 2); z.fillStyle = blend(lamp, "#ffffff", 0.45); draw(z, f.cut, f.w, f.h, 1e9);
       // Walls stay put for a while, so it reads as one room.
-      return { t: type.start, pic: c, lamp, kind: kinds[(start + Math.floor(i / 2)) % 3] };
+      return { t: type.start, pic: c, lamp, kind: ((k) => (k === "stairs" && f.h < SH * 0.42 ? "folds" : k))(kinds[(start + Math.floor(i / 2)) % 3]) }; // small print gets lost on stairs
     });
     const depth = {
       folds: (s, t) => 0.62 * Math.sin(s * TAU * (tall ? 2.6 : 4.2) + p1 + 0.35 * Math.sin(t * 0.8)) + 0.3 * Math.sin(s * TAU * (tall ? 5.7 : 9.7) + p2 - t * 0.5),

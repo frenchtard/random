@@ -81,11 +81,11 @@ async function findScores(artist) {
   // The artist's Spotify page is an exact match; the name is a decent guess.
   if (artist.id) {
     const page = await brainz("url", { resource: `https://open.spotify.com/artist/${artist.id}`, inc: "artist-rels" });
-    const match = page && (page.relations || []).find((r) => r.artist);
-    if (match) {
-      const scores = Genre.scoresFrom(tagsOf(await brainz(`artist/${match.artist.id}`, { inc: "genres+tags" })));
-      if (Genre.pick(scores)) return scores;
-    }
+    const linked = new Set(((page && page.relations) || []).filter((r) => r.artist).map((r) => r.artist.id));
+    // Two bands of the same name can both be linked to it, and there's no telling whose tags fit. The shop knows this song.
+    if (linked.size > 1) return {};
+    // And one is certainly them, so if they've no tags, don't go looking for a namesake who has.
+    if (linked.size) return Genre.scoresFrom(tagsOf(await brainz(`artist/${[...linked][0]}`, { inc: "genres+tags" })));
   }
   const found = await brainz("artist", { query: `artist:"${artist.name.replace(/["\\]/g, " ")}"`, limit: 3 });
   const same = ((found && found.artists) || []).find((x) => x.score >= 95 && x.name.toLowerCase() === artist.name.toLowerCase());
@@ -182,10 +182,10 @@ async function matchFacts(s) {
 const asked = new Map(); // artists being looked up right now
 // -> how much the artist's tags say for each genre, or null.
 async function genreFor(s) {
-  const key = `tags.${s.artistKey}`, known = store.get(key);
+  const key = `tags2.${s.artistKey}`, known = store.get(key);
   if (known !== null) { try { return JSON.parse(known); } catch { return null; } }
   if (!s.artist) return null;
-  if (!asked.has(key)) asked.set(key, findScores(s.artist).then((scores) => { store.set(key, JSON.stringify(scores)); return scores; }).finally(() => asked.delete(key)));
+  if (!asked.has(key)) asked.set(key, findScores(s.artist).then((scores) => { store.set(key, JSON.stringify(scores)); store.set(`tags.${s.artistKey}`, null); return scores; }).finally(() => asked.delete(key)));
   return asked.get(key).catch(() => null);
 }
 async function matchMood(s) {

@@ -43,7 +43,7 @@ Show.style((kit) => {
   return {
     id: "jazz", name: "Jazz", spot: [250, 0.8],
     casts: [{ loud: ["gothic", "gothic"], voice: "limelight", odd: "bodoni" }, { loud: ["gothic", "abril"], voice: "bodoni", odd: "gothic" }, { loud: ["any", "gothic"], voice: "limelight", odd: "unica" }],
-    hits: ["punch", "whip"], knock: 0, shout: 0.3, gusto: 0.4, grit: 1.2, ways: [2, 0, 3, 1], wipes: ["cut", "side", "blinds"],
+    hits: ["punch", "whip"], knock: 0, shout: 0.3, gusto: 0.4, backdrop: "blocks", ways: [2, 0, 3, 1], wipes: ["cut", "side", "blinds"],
     odds: { crowd: 0.4, stack: 0.8, slam: 0.3, chase: 0.4, tunnel: 0, wheel: 0.7, march: 0.6, ribbon: 0.4, murmur: 1, cutout: 1.2, columns: 1, signs: 1.6, flaps: 0.9, lift: 0.8, dominoes: 0.5, elastic: 0.5, magnets: 0.4, pile: 0 }, own: { sleeve: 9, steps: 7 }, titles: ["sleeve", "steps", "cutout"],
     scenes: { sleeve, steps },
   };

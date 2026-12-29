@@ -220,13 +220,14 @@
   //   ways    which colourways          odds    how likely each kind of scene is
   //   wipes   how scenes change         soft    seconds one scene takes to melt into the next
   //   spot    [hue, strength] of the accent for black and white covers      rest    what plays while nobody sings
+  //   backdrop  what's behind the words (see BACKDROPS and grounds.js)      wear    how its print has aged: print, rough, wood or copy
   //   lift    what appears behind a chorus    gusto   how much words act out their meaning (1 unless given)
   // More genres are in styles/, with scenes of their own. On top of the above:
   //   life    how much letters keep moving once they've landed, 1 unless given
   //   scenes  scenes only it has               own     how likely those are      needs   other typefaces they use
   const MOODS = {
     pop: {
-      name: "Pop", spot: [25, 1],
+      name: "Pop", spot: [25, 1], backdrop: "dots",
       casts: [{ loud: ["any", "climate"], voice: "bodoni", odd: "monoton" }, { loud: ["slab", "chango"], voice: "brush", odd: "any" }, { loud: ["bowlby", "any"], voice: "playfair", odd: "marker" }],
       hits: ["slam", "slam", "stamp", "whip", "hurl", "punch"], knock: 1, shout: 0.55, ways: [0, 1, 2, 3],
       wipes: ["cut", "iris", "blinds", "side", "drop", "through", "pan"], odds: {}, titles: ["crowd", "tunnel", "cutout", "ribbon", "columns", "wheel"], lift: "burst",
@@ -238,7 +239,7 @@
     },
     heavy: {
       name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
-      hits: ["slam", "stamp", "hurl", "whip"], knock: 1.8, drive: 0.7, shout: 0.7, tear: true, grit: 2.2, drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
+      hits: ["slam", "stamp", "hurl", "whip"], knock: 1.8, drive: 0.7, shout: 0.7, tear: true, backdrop: "smoke", wear: "rough", drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
       odds: { slam: 2.4, stack: 1.5, crowd: 1.2, march: 0.6, wheel: 0, murmur: 0.3, ribbon: 0, tunnel: 1.5, pile: 1.5, dominoes: 1.2, magnets: 0.6, elastic: 0.5, signs: 0.3, flaps: 0.4, lift: 0.7 }, titles: ["crowd", "tunnel", "cutout", "columns"], lift: "burst",
     },
     neon: {
@@ -248,7 +249,7 @@
     },
     street: {
       name: "Hip-hop", spot: [95, 0.9], casts: [{ loud: ["anton", "any"], voice: "marker", odd: "fraktur" }, { loud: ["any", "bowlby"], voice: "marker", odd: "anton" }],
-      hits: ["slam", "stamp", "stamp", "punch"], knock: 1.35, drive: 0.6, shout: 0.85, ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
+      hits: ["slam", "stamp", "stamp", "punch"], knock: 1.35, drive: 0.6, shout: 0.85, backdrop: "paste", ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
       odds: { slam: 2.6, chase: 1.8, stack: 1.3, wheel: 0, murmur: 0.2, ribbon: 0, cutout: 2.2, signs: 1.5, pile: 1.4, lift: 1.3, dominoes: 1.2, magnets: 0.7, elastic: 0.8, flaps: 0.6 }, titles: ["cutout", "crowd", "tunnel", "columns"], lift: "poster",
     },
     groove: {
@@ -258,7 +259,7 @@
     },
     hush: {
       name: "Quiet", spot: [70, 0.35], rest: "lull", casts: [{ loud: ["garamond", "beanie"], voice: "garamond", odd: "beanie" }, { loud: ["elite", "beanie"], voice: "elite", odd: "garamond" }, { loud: ["italiana", "garamond"], voice: "beanie", odd: "italiana" }],
-      hits: ["drift"], knock: 0, shout: 0, gusto: 0.6, ways: [0, 0, 2], single: true, soft: 0.6, wipes: ["cut"],
+      backdrop: "pane", hits: ["drift"], knock: 0, shout: 0, gusto: 0.6, ways: [0, 0, 2], single: true, soft: 0.6, wipes: ["cut"],
       only: { page: 4, murmur: 1.2 }, titles: ["page"],
     },
   };
@@ -317,32 +318,45 @@
     return k < at + n ? quick + ((drawn - quick) * (k - at + 1)) / (n + 1) : drawn + 0.03 * Math.min(4, k - at - n);
   }
 
+  // The narrow cuts are drawn to stand shoulder to shoulder, and once they're stretched to fill a screen they merge.
+  // So letters get some air, in ems, and words a gap you can see. Films made for one song were set by eye and keep theirs.
+  const AIRY = { any50: 0.055, any75: 0.03, any100: 0.012, anton: 0.012, climate: 0.012 };
+  let airy = true;
+  const trackOf = (family, s) => (airy && !JOINED.test(s) ? (AIRY[family] || 0) * EM : 0);
+  // Where each letter of `s` goes. Measured once, since it's wanted on every frame.
+  function spots(g, cut, s) {
+    const known = (cut.spots ||= new Map());
+    if (!known.has(s)) { let run = ""; known.set(s, graphemes(s).map((c, i) => { const dx = g.measureText(run).width + cut.track * i; run += c; return [c, dx]; })); }
+    return known.get(s);
+  }
+  const spaceOf = (family) => (airy && family !== "plain" ? Math.max(0, 0.27 * EM - ruler.measureText(" ").width) : 0);
+
   // A few words set in one face. Whole words move together; only long notes spell themselves out.
   function setIn(family, words, shout) {
     ruler.font = fontOf(family);
-    const parts = [];
-    let text = "";
+    const parts = [], track = trackOf(family, words.map(says).join("")), space = spaceOf(family), size = (s) => (track ? graphemes(s).length : 0);
+    let text = "", pad = 0;
     words.forEach((w, i) => {
       const word = shout ? says(w).toUpperCase() : says(w);
       const held = w.end - w.start;
-      const x0 = ruler.measureText(text).width, wide = ruler.measureText(word).width;
+      const x0 = ruler.measureText(text).width + pad, wide = ruler.measureText(word).width + track * Math.max(0, size(word) - 1);
       const long = held > 0.9 || Boolean(w.run);
       const bits = (long || w.act) && !JOINED.test(word) ? graphemes(word) : [word];
       const spread = long ? Math.min(held * 0.35, 0.45) : 0;
       bits.forEach((s, k) => {
-        const x = ruler.measureText(text).width, late = w.run ? lag(w, k) : (spread * k) / bits.length;
-        text += s;
-        const p = { s, x, w: ruler.measureText(s).width, t: w.start + late, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
+        const x = ruler.measureText(text).width + pad, late = w.run ? lag(w, k) : (spread * k) / bits.length;
+        text += s; pad += track * size(s);
+        const p = { s, x, w: ruler.measureText(s).width + track * Math.max(0, size(s) - 1), t: w.start + late, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
         if (w.act) p.act = { play: ACTS[w.act], k, n: bits.length, held, gusto: w.gusto, late, r: (hash(word + k) % 997) / 997, off: (x + p.w / 2 - x0 - wide / 2) / EM };
         if (w.run && k >= w.run[0]) p.trail = true;
         parts.push(p);
       });
-      if (w.space && i < words.length - 1) text += " ";
+      if (w.space && i < words.length - 1) { text += " "; pad += space; }
     });
     for (const p of parts) p.mid ??= p.x + p.w / 2;
     const m = ruler.measureText(text);
-    const l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
-    return { font: fontOf(family), text, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), done: words.some((w) => w.act) ? Infinity : Math.max(...parts.map((p) => p.t)) + SETTLE };
+    const l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight + pad - track, a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
+    return { font: fontOf(family), text, track, loose: pad > 0, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), done: words.some((w) => w.act) ? Infinity : Math.max(...parts.map((p) => p.t)) + SETTLE };
   }
 
   // A poster lockup: small words stacked as high as the capitals, next to the big ones.
@@ -351,7 +365,7 @@
     for (const w of words) { const cur = runs[runs.length - 1]; if (cur && cur.tuck === Boolean(w.tuck)) cur.words.push(w); else runs.push({ tuck: Boolean(w.tuck), words: [w] }); }
     for (const r of runs) if (!r.tuck) r.cut = setIn(family, r.words, shout);
     const a = Math.max(...runs.map((r) => (r.cut ? r.cut.a : 0))), d = Math.max(0, ...runs.map((r) => (r.cut ? r.cut.h - r.cut.a : 0)));
-    const parts = [];
+    const parts = [], track = trackOf(family, words.map(says).join(""));
     let x = 0, done = 0;
     runs.forEach((r, i) => {
       if (i) x += EM * 0.09;
@@ -363,7 +377,7 @@
       ruler.font = fontOf(family);
       // A small "I" passes for an apostrophe, so it stands as tall as its neighbours.
       const n = r.words.length, upright = n === 1 && /^i$/i.test(r.words[0].text), step = a / (upright ? 1 : Math.max(2, n));
-      const set = r.words.map((w) => { const s = shout ? says(w).toUpperCase() : says(w), m = ruler.measureText(s); return { w, s, m, wide: Math.max(1, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) }; });
+      const set = r.words.map((w) => { const s = shout ? says(w).toUpperCase() : says(w), m = ruler.measureText(s); return { w, s, m, wide: Math.max(1, m.actualBoundingBoxLeft + m.actualBoundingBoxRight + track * (graphemes(s).length - 1)) }; });
       // A lone one sits up by the capitals before a word, or down on the line after it.
       const first = n === 1 && i && !upright ? 1 : 0, rows = set.map((o) => Math.min((step * 0.88) / Math.max(EM * 0.5, o.m.actualBoundingBoxAscent), (EM * 1.5) / o.wide));
       const col = Math.max(...set.map((o, k) => o.wide * rows[k]));
@@ -374,7 +388,7 @@
       });
       x += col;
     });
-    return { font: fontOf(family), text: null, parts, l: 0, a, w: Math.max(1, x), h: Math.max(1, a + d), done };
+    return { font: fontOf(family), text: null, track, parts, l: 0, a, w: Math.max(1, x), h: Math.max(1, a + d), done };
   }
 
   // The same words in a face; flexible faces keep every cut and choose per shape.
@@ -450,7 +464,7 @@
     ruler.font = cut.font;
     let run = "";
     const n = s.length, long = Math.min(0.075, n * 0.016);
-    return (l.set = s.map((c, i) => { const x = ruler.measureText(run).width * z; run += c; const wide = ruler.measureText(run).width * z - x; return { s: c, x: l.x + x + wide / 2, wide: wide / z, late: n > 1 ? (long * i) / (n - 1) : 0, side: i % 2 ? 1 : -1 }; }));
+    return (l.set = s.map((c, i) => { const x = ruler.measureText(run).width * z; run += c; const wide = ruler.measureText(run).width * z - x; return { s: c, x: l.x + x + (cut.track || 0) * i * z + wide / 2, wide: wide / z, late: n > 1 ? (long * i) / (n - 1) : 0, side: i % 2 ? 1 : -1 }; }));
   }
   /** How far along something is that starts at 0 and springs to 1, `u` seconds in. */
   const spring = (u, speed = 15, fade = 0.17) => (u <= 0 ? 0 : 1 - Math.exp(-u / fade) * Math.cos(u * speed));
@@ -467,8 +481,9 @@
     g.font = cut.font;
     g.textBaseline = "alphabetic";
     if (stroke) { g.lineWidth = stroke; g.lineJoin = "round"; }
-    const put = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
-    if (Math.min(t, held) >= cut.done && cut.text !== null && !life) put(cut.text, 0, 0);
+    const print = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
+    const put = !cut.track ? print : (s, x, y) => { for (const [c, dx] of spots(g, cut, s)) print(c, x + dx, y); };
+    if (Math.min(t, held) >= cut.done && cut.text !== null && !life && !cut.loose) put(cut.text, 0, 0);
     else {
       const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift", swell = life * (soft ? 1.3 : 1), up0 = cut.a * 0.45;
       for (const l of cut.parts) {
@@ -860,11 +875,13 @@
       else if (rows) y = Math.min(H * 0.97 - half, Math.max(y, H * 0.04 + deep + half));
       g.save();
       g.translate(W / 2, y + lift * H * 0.02);
-      for (let k = copies; k >= 1; k--) {
-        const s = 1 + k * 0.3 * grow * (1 - fade * 0.6) + ((since * 0.22) % 0.3);
-        g.save(); g.rotate(twist * k * grow * (1 + since * 0.4)); g.scale(s, s);
-        g.strokeStyle = k % 2 ? way.a : way.b;
-        draw(g, box.cut, box.w, box.h, t, "slam", { stroke: 5 + k });
+      for (let k = since > 0 ? copies : 0; k >= 1; k--) {
+        // Rings of the word going out like sound does: quick at first, thinner and fainter the further they get.
+        const p = (k - 1 + ((since * 0.9) % 1)) / copies, s = 1 + 2.1 * p ** 1.15 * grow * (1 - fade * 0.6);
+        g.save(); g.rotate(twist * 2.2 * p * grow + 0.025 * Math.sin(since * 1.7 - k * 0.6)); g.scale(s, s);
+        g.strokeStyle = Math.floor(since * 0.9 - k + 99) % 2 ? way.a : way.b; g.globalAlpha = Math.min(1, (1 - p) * 1.7) * Math.min(1, p * copies * 1.5);
+        // Whole from the start, since rings of half a word are a scribble.
+        draw(g, box.cut, box.w, box.h, 1e9, "slam", { stroke: (13 - 6 * p) / s ** 0.5 });
         g.restore();
       }
       const z = 1 + 0.28 * grow;
@@ -1434,6 +1451,7 @@
   }
 
   /* What sits behind everything, by mood. */
+  let GROUND = null; // see grounds.js
   const BACKDROPS = {
     // The cover itself, melted.
     wash(g, env, t) {
@@ -1790,7 +1808,7 @@
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
-    const specks = new Map();
+    const specks = new Map(), stock = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
     function resize() {
@@ -1817,9 +1835,18 @@
       return specks.get(colour);
     }
 
+    // How the ink has worn, or for scenes that aren't print, a little film grain that never sits still.
+    function worn(s, way, t) {
+      const glass = GROUND.clean.has(s.scene) || mood.soft, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
+      if (!stock.has(key)) stock.set(key, g.createPattern(glass ? GROUND.grain(way.mode === "screen" ? "#ffffff" : "#000000") : GROUND.wear(mood.wear, way.ground), "repeat"));
+      // Worn somewhere else in every shot, or it looks like dirt on the screen.
+      const n = glass ? (life ? Math.floor(t * 12) : 0) : s.seed % 509;
+      return [stock.get(key), (n * 97) % 512, (n * 61) % 512];
+    }
+
     function plan() {
-      specks.clear();
-      mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe);
+      specks.clear(); stock.clear();
+      mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe); airy = !isTailored(mood);
       const colour = readCover(cover);
       if (mood.drab) colour.c *= mood.drab;
       ways = mood.inks || colourways(colour, mood);
@@ -1842,6 +1869,8 @@
       if (beat && !isTailored(mood)) onBeat(shots);
       const mine = ++ready;
       const cut = shots;
+      // The textures are made while nothing's playing yet, not on the first word.
+      if (GROUND && !isTailored(mood)) for (const way of new Set(cut.map((s) => ways[s.way]))) (window.requestIdleCallback || setTimeout)(() => mine === ready && worn({ scene: "", seed: 0 }, way, 0));
       // Anything measured before its typeface arrived has to be set again.
       (mood.photos || []).forEach(develop);
       loadCast(cast, mood.needs).then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
@@ -2014,6 +2043,11 @@
       }
       s.paint(g, t, Math.max(0, t - s.from));
       g.restore();
+      const film = isTailored(mood) || !GROUND;
+      if (!film) {
+        const [tile, x, y] = worn(s, way, t);
+        g.save(); g.globalCompositeOperation = "source-over"; g.translate(-x, -y); g.fillStyle = tile; g.fillRect(x, y, W, window.innerHeight); g.restore();
+      }
       if (shape) lights(g, s, t, wound);
       if (burst) {
         const q = burst.age / (mood.knock ? 0.9 : 1.6);
@@ -2024,9 +2058,7 @@
         }
       }
       if (mood.tear && !calm) tear(g, s.words, t);
-      g.globalCompositeOperation = "source-over";
-      g.fillStyle = speckle(way.ground);
-      g.fillRect(0, 0, W, window.innerHeight);
+      if (film) { g.globalCompositeOperation = "source-over"; g.fillStyle = speckle(way.ground); g.fillRect(0, 0, W, window.innerHeight); }
     }
 
     const show = {
@@ -2148,6 +2180,10 @@
   const over = (g) => (g.globalCompositeOperation = "source-over");
   const flood = (g, W, H, c) => { over(g); g.fillStyle = c; g.fillRect(-W, -H, W * 3, H * 3); };
   const light = (hex) => { const [r, g, b] = rgb(hex); return (r * 0.3 + g * 0.59 + b * 0.11) / 255; };
+  /** The same hue, as strong as light through coloured glass. Greys take the hue `spare`. */
+  const vivid = (hex, spare, l = 0.72, c = 0.19) => { const [, k, h] = toOklch(...rgb(hex)); return ink(l, c, k < 0.025 ? spare : h); };
+  /** A colour moved towards `to` until it stands out from `bg`. */
+  const legible = (c, bg, to, gap = 0.34) => { for (let k = 0; k < 9 && Math.abs(light(c) - light(bg)) < gap; k++) c = blend(c, to, 0.16); return c; };
   const board = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
   /** Whichever of the scene's inks reads best on `bg`. */
   const inkOn = (way, bg) => [way.hero, way.ground, "#ffffff", "#0b0810"].reduce((best, c) => (Math.abs(light(c) - light(bg)) > Math.abs(light(best) - light(bg)) + 0.12 ? c : best));
@@ -2158,7 +2194,7 @@
   const settle = (c) => { if (!window.OffscreenCanvas) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
   const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
 
-  const kit = { settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
+  const kit = { vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
 
   window.Show = {
     create: createShow,
@@ -2172,6 +2208,8 @@
     share(make) { const more = make(kit); Object.assign(SCENES, more.scenes); Object.assign(SHARED, more.odds); more.busy.forEach((k) => BUSY.add(k)); },
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
+    /** What genres are printed on: `make` returns { backdrops, wear, grain, clean }. */
+    ground(make) { GROUND = make(kit); Object.assign(BACKDROPS, GROUND.backdrops); },
     /** How vibes change a genre: `make` returns { vibe: { air, ways, knock, sway, odds } }. */
     dress(make) { Object.assign(DRESS, make(kit)); },
     /** Whether a style was made for one song. */
