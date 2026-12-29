@@ -234,27 +234,27 @@
     haze: {
       name: "Dreamy", spot: [265, 0.8], casts: [{ loud: ["garamond", "playfair"], voice: "italiana", odd: "jost" }, { loud: ["italiana", "bodoni"], voice: "garamond", odd: "jost" }, { loud: ["playfair", "jost"], voice: "garamond", odd: "italiana" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
-      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1 }, titles: ["beam", "prism", "deep"], rest: "lull",
+      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6 }, titles: ["beam", "prism", "deep"], rest: "lull",
     },
     heavy: {
       name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
       hits: ["slam", "stamp", "hurl", "whip"], knock: 1.8, drive: 0.7, shout: 0.7, tear: true, grit: 2.2, drab: 0.55, ways: [1, 0, 1, 3], wipes: ["cut", "cut", "side", "through"],
-      odds: { slam: 2.4, stack: 1.5, crowd: 1.2, march: 0.6, wheel: 0, murmur: 0.3, ribbon: 0, tunnel: 1.5 }, titles: ["crowd", "tunnel", "cutout", "columns"], lift: "burst",
+      odds: { slam: 2.4, stack: 1.5, crowd: 1.2, march: 0.6, wheel: 0, murmur: 0.3, ribbon: 0, tunnel: 1.5, pile: 1.5, dominoes: 1.2, magnets: 0.6, elastic: 0.5, signs: 0.3, flaps: 0.4, lift: 0.7 }, titles: ["crowd", "tunnel", "cutout", "columns"], lift: "burst",
     },
     neon: {
       name: "Electronic", spot: [330, 1], casts: [{ loud: ["jersey", "any"], voice: "michroma", odd: "monoton" }, { loud: ["climate", "michroma"], voice: "neon", odd: "jersey" }, { loud: ["neon", "any"], voice: "michroma", odd: "monoton" }],
       hits: ["whip", "punch", "slam", "whip"], knock: 0.7, drive: 0.5, shout: 0.6, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "through", "cut"],
-      odds: { march: 3.5, echo: 1.6, wheel: 1.6, columns: 1.8, crowd: 0.6, murmur: 0.3, tunnel: 3, ribbon: 0.4 }, titles: ["tunnel", "columns", "wheel", "march"], lift: "grid",
+      odds: { march: 3.5, echo: 1.6, wheel: 1.6, columns: 1.8, crowd: 0.6, murmur: 0.3, tunnel: 3, ribbon: 0.4, signs: 2, lift: 1.4, flaps: 1.3, magnets: 0.8, pile: 0.6, dominoes: 0.6 }, titles: ["tunnel", "columns", "wheel", "march"], lift: "grid",
     },
     street: {
       name: "Hip-hop", spot: [95, 0.9], casts: [{ loud: ["anton", "any"], voice: "marker", odd: "fraktur" }, { loud: ["any", "bowlby"], voice: "marker", odd: "anton" }],
       hits: ["slam", "stamp", "stamp", "punch"], knock: 1.35, drive: 0.6, shout: 0.85, ways: [1, 2, 0, 2], wipes: ["cut", "pan", "cut", "drop"],
-      odds: { slam: 2.6, chase: 1.8, stack: 1.3, wheel: 0, murmur: 0.2, ribbon: 0, cutout: 2.2 }, titles: ["cutout", "crowd", "tunnel", "columns"], lift: "poster",
+      odds: { slam: 2.6, chase: 1.8, stack: 1.3, wheel: 0, murmur: 0.2, ribbon: 0, cutout: 2.2, signs: 1.5, pile: 1.4, lift: 1.3, dominoes: 1.2, magnets: 0.7, elastic: 0.8, flaps: 0.6 }, titles: ["cutout", "crowd", "tunnel", "columns"], lift: "poster",
     },
     groove: {
       name: "Groovy", spot: [55, 0.9], casts: [{ loud: ["shrikhand", "chango"], voice: "playfair", odd: "monoton" }, { loud: ["chango", "monoton"], voice: "brush", odd: "shrikhand" }],
       hits: ["hurl", "punch", "whip", "stamp"], knock: 0.5, drive: 0.35, shout: 0.2, sway: true, backdrop: "rings", ways: [2, 0, 3, 2], wipes: ["iris", "iris", "side"],
-      odds: { wheel: 4.5, chase: 1.3, march: 1.4, echo: 1.4, slam: 0.4, ribbon: 5, tunnel: 0.4 }, titles: ["ribbon", "wheel", "crowd", "cutout"],
+      odds: { wheel: 4.5, chase: 1.3, march: 1.4, echo: 1.4, slam: 0.4, ribbon: 5, tunnel: 0.4, elastic: 1.8, magnets: 1.3, dominoes: 1.3, pile: 0.8, signs: 0.6, flaps: 0.4, lift: 0.4 }, titles: ["ribbon", "wheel", "crowd", "cutout"],
     },
     hush: {
       name: "Quiet", spot: [70, 0.35], rest: "lull", casts: [{ loud: ["garamond", "beanie"], voice: "garamond", odd: "beanie" }, { loud: ["elite", "beanie"], voice: "elite", odd: "garamond" }, { loud: ["italiana", "garamond"], voice: "beanie", odd: "italiana" }],
@@ -333,10 +333,11 @@
         return;
       }
       ruler.font = fontOf(family);
-      const n = r.words.length, step = a / Math.max(2, n);
+      // A small "I" passes for an apostrophe, so it stands as tall as its neighbours.
+      const n = r.words.length, upright = n === 1 && /^i$/i.test(r.words[0].text), step = a / (upright ? 1 : Math.max(2, n));
       const set = r.words.map((w) => { const s = shout ? w.text.toUpperCase() : w.text, m = ruler.measureText(s); return { w, s, m, wide: Math.max(1, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) }; });
       // A lone one sits up by the capitals before a word, or down on the line after it.
-      const first = n === 1 && i ? 1 : 0, rows = set.map((o) => Math.min((step * 0.88) / Math.max(EM * 0.5, o.m.actualBoundingBoxAscent), (EM * 1.5) / o.wide));
+      const first = n === 1 && i && !upright ? 1 : 0, rows = set.map((o) => Math.min((step * 0.88) / Math.max(EM * 0.5, o.m.actualBoundingBoxAscent), (EM * 1.5) / o.wide));
       const col = Math.max(...set.map((o, k) => o.wide * rows[k]));
       set.forEach((o, k) => {
         const s = rows[k], left = x + (i ? 0 : col - o.wide * s) + o.m.actualBoundingBoxLeft * s;
@@ -1557,6 +1558,8 @@
 
   // Scenes that bring enough scenery of their own.
   const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "murmur", "march"]);
+  // How likely the scenes in scenes/ are, worked out from the line.
+  const SHARED = {};
 
   /* ---------- The director ---------- */
 
@@ -1588,6 +1591,8 @@
       cutout: n <= 6 && letters < 34 ? 2 : 0,
       solo: n <= 9 && words.some((w) => w.act) ? 9 : 0,
     };
+    const facts = { n, len, held, letters, latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(line.text) };
+    for (const k in SHARED) odds[k] = SHARED[k](facts);
     for (const k in mood.odds) odds[k] *= mood.odds[k];
     if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
@@ -1683,7 +1688,7 @@
     const usual = mood.ways.filter((w) => w !== special), pool = builds && usual.length ? usual : mood.ways;
     let at = Math.floor(roll() * pool.length), changed = -9, way = null;
     shots.forEach((s, i) => {
-      const free = i && s.from - changed >= 1.4 && !calm;
+      const free = i && s.from - changed >= (mood.bold ? 0.6 : 1.4) && !calm;
       if (s.chorus && pool === usual && (free || way === null)) { if (way !== special) changed = s.from; way = special; }
       else if (way === null || (free && (!mood.single || (way === special && pool === usual)))) {
         at = (at + 1 + Math.floor(roll() * (pool.length - 1))) % pool.length;
@@ -1718,7 +1723,7 @@
   function createShow(canvas) {
     const g = canvas.getContext("2d", { alpha: false });
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
-    let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
+    let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     const specks = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
@@ -1762,12 +1767,22 @@
       photos = new Map();
       // On a black and white cover the accent is kept to one colourway in four.
       const spare = !mood.inks && grey && mood.ways.includes(2) && !mood.only;
-      shots = direct(song, seed, calm, spare ? { ...mood, ways: [0, 1, 2, 3] } : mood, tall);
+      shots = direct(song, seed, calm, { ...mood, bold, ...(spare && { ways: [0, 1, 2, 3] }) }, tall);
       const mine = ++ready;
       const cut = shots;
       // Anything measured before its typeface arrived has to be set again.
       (mood.photos || []).forEach(develop);
       loadCast(cast, mood.needs).then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+    }
+
+    // The next shot is set up while this one plays, so that a cut never has to wait for it.
+    const wings = document.createElement("canvas").getContext("2d");
+    wings.canvas.width = wings.canvas.height = 8;
+    let waiting = null;
+    function prepare(s) {
+      if (!s || s.paint || waiting === s || isTailored(mood)) return; // films made for one song keep their own time
+      waiting = s;
+      (window.requestIdleCallback || ((go) => setTimeout(go, 30)))(() => { if (waiting === s && !s.paint) shoot(wings, s, s.words.length ? s.words[0].start + 0.05 : s.from + 0.1); waiting = null; }, { timeout: 400 });
     }
 
     // Inking a photo takes long enough to be seen, so each kind of shot is run once out of sight, a little at a time.
@@ -1839,6 +1854,14 @@
       return photos.get(way);
     }
 
+    // Only for people who asked for it: words in a chorus flip the whole picture to its negative, and the first beat of one strobes.
+    function strobe(s, t) {
+      if (!bold || calm || !(mood.knock > 0.3) || !s.chorus) return;
+      const age = t - s.from, word = s.words.findLast((w) => w.start <= t);
+      if (!(s.drop && age < 0.5 ? Math.floor(age * 20) % 2 : word && t - word.start < 0.05)) return;
+      g.save(); g.globalCompositeOperation = "difference"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, window.innerHeight); g.restore();
+    }
+
     function shoot(g, s, t) {
       now = t;
       const way = ways[s.way];
@@ -1877,6 +1900,8 @@
       /** Space kept free at the bottom, in px. */
       reserve(px) { if (px !== inset) { inset = px; resize(); } },
       setCalm(v) { calm = v; if (song) plan(); },
+      /** Flash as hard as the song wants, past what's safe for everyone. */
+      setBold(v) { bold = v; if (song) plan(); },
       /** Call again whenever the song's lines, cover or look change. */
       load(next, img) {
         if (img !== undefined || !cover) { cover = img || blankCover(); plate = makePlate(cover); }
@@ -1909,6 +1934,8 @@
           shoot(g, s, t);
           g.restore();
         } else shoot(g, s, t);
+        strobe(s, t);
+        if (p >= 1 && soft >= 1 && t - s.from > 0.25) prepare(shots[lo]);
         return s.label;
       },
       /** Trade sharpness for smoothness on slower machines. */
@@ -1981,7 +2008,20 @@
     g.imageSmoothingQuality = "high"; g.drawImage(print, -pw * ax, -ph * ay, pw, ph); g.restore();
   }
 
-  const kit = { plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow };
+  const over = (g) => (g.globalCompositeOperation = "source-over");
+  const flood = (g, W, H, c) => { over(g); g.fillStyle = c; g.fillRect(-W, -H, W * 3, H * 3); };
+  const light = (hex) => { const [r, g, b] = rgb(hex); return (r * 0.3 + g * 0.59 + b * 0.11) / 255; };
+  const board = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+  /** Whichever of the scene's inks reads best on `bg`. */
+  const inkOn = (way, bg) => [way.hero, way.ground, "#ffffff", "#0b0810"].reduce((best, c) => (Math.abs(light(c) - light(bg)) > Math.abs(light(best) - light(bg)) + 0.12 ? c : best));
+  /** When the scene has to be out of the way. */
+  const leaves = (shot, words) => { const last = words[words.length - 1]; return shot.next ? shot.next.from : last.end + 3; };
+  /** A word drawn once, to be cut up and bent. */
+  /** A finished drawing as a plain picture, which is far quicker to cut into strips than a live canvas. */
+  const settle = (c) => { if (!window.OffscreenCanvas) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
+  const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
+
+  const kit = { settle, over, flood, light, board, inkOn, leaves, picture, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow };
 
   window.Show = {
     create: createShow,
@@ -1991,6 +2031,8 @@
     style(make) { const m = make(kit); MOODS[m.id] = m; },
     /** Give a genre more scenes: `make` returns { scenes, own, needs }. */
     extend(id, make) { Object.assign(MOODS[id], make(kit)); },
+    /** Add scenes any genre may use: `make` returns { scenes, odds, busy }. */
+    share(make) { const more = make(kit); Object.assign(SCENES, more.scenes); Object.assign(SHARED, more.odds); more.busy.forEach((k) => BUSY.add(k)); },
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
     /** The style made for this song, if there is one. */

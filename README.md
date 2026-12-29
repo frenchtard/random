@@ -4,7 +4,7 @@ Kinetic typography for whatever you're playing on Spotify. Every line of the son
 
 Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
 
-It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still.
+It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe; it is off until you press it, and it isn't safe for people with photosensitive epilepsy.
 
 ## Run it
 

@@ -14,7 +14,7 @@ function gather() {
 }
 
 test("every genre in styles/ can be reached, has typefaces and draws what it promises", () => {
-  const { styles, extras } = gather(), show = read("show.js"), genres = read("genre.js"), shared = /const SCENES = \{([^}]*)\}/.exec(show)[1];
+  const { styles, extras } = gather(), show = read("show.js"), genres = read("genre.js"), shared = /const SCENES = \{([^}]*)\}/.exec(show)[1] + fs.readdirSync(path.join(root, "scenes")).map((f) => /scenes: \{([^}]*)\}/.exec(read(`scenes/${f}`))[1]);
   assert.equal(styles.length, 7);
   const files = Object.fromEntries([.../const FILES = \{([\s\S]*?)\};/.exec(show)[1].matchAll(/(\w+): "([\w-]+)"/g)].map((m) => [m[1], m[2]]));
   const face = (f, who) => f === "any" || assert.ok(fs.existsSync(path.join(root, `vendor/fonts/${files[f] || f}.woff2`)), `${who}: typeface ${f}`);
@@ -30,4 +30,20 @@ test("every genre in styles/ can be reached, has typefaces and draws what it pro
 test("no scene in styles/ hides a shared one", () => {
   const { styles, extras } = gather(), shared = /const SCENES = \{([^}]*)\}/.exec(read("show.js"))[1].match(/\w+/g);
   for (const s of [...styles, ...Object.values(extras)]) for (const name of Object.keys(s.scenes)) assert.ok(!shared.includes(name), name);
+});
+
+test("the scenes in scenes/ load, have odds and don't clash with the ones in show.js", () => {
+  const show = read("show.js"), tools = new Proxy({}, { get: () => () => ({}) }), shared = /const SCENES = \{([^}]*)\}/.exec(show)[1].match(/\w+/g), seen = new Set();
+  const Show = { share: (make) => { const more = make(tools);
+    for (const [name, paint] of Object.entries(more.scenes)) {
+      assert.equal(typeof paint, "function", name);
+      assert.ok(!shared.includes(name) && !seen.has(name), `${name} is new`); seen.add(name);
+      // Never on a single quick word, and never a nonsense number.
+      for (const latin of [true, false]) for (const n of [1, 4, 12, 30]) for (const len of [0.3, 2, 9]) for (const held of [0.1, 2]) { const v = more.odds[name]({ n, len, held, latin, letters: n * 5 }); assert.ok(Number.isFinite(v) && v >= 0, name); }
+    }
+    assert.deepEqual(Object.keys(more.odds).sort(), Object.keys(more.scenes).sort());
+    more.busy.forEach((k) => assert.ok(more.scenes[k], k)); } };
+  for (const f of fs.readdirSync(path.join(root, "scenes"))) { new Function("Show", "document", read(`scenes/${f}`))(Show, {}); assert.ok(read("index.html").includes(`scenes/${f}`), f); }
+  assert.equal(seen.size, 7);
+  assert.equal((show.match(/^\s+only: \{[^}]*signs/gm) || []).length, 1);
 });
