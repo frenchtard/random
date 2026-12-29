@@ -222,6 +222,7 @@
   //   spot    [hue, strength] of the accent for black and white covers      rest    what plays while nobody sings
   //   lift    what appears behind a chorus    gusto   how much words act out their meaning (1 unless given)
   // More genres are in styles/, with scenes of their own. On top of the above:
+  //   life    how much letters keep moving once they've landed, 1 unless given
   //   scenes  scenes only it has               own     how likely those are      needs   other typefaces they use
   const MOODS = {
     pop: {
@@ -409,6 +410,24 @@
     return gusto === 1 ? p : p.map((v, i) => (i < 3 ? v * (play === ACTS.spin || play === ACTS.flip ? 1 : gusto) : v));
   };
 
+  // Nothing goes from moving to parked. A word's letters touch down one after another, each springs back in its own
+  // time, and afterwards a slow swell keeps running through them. `life` is how much (none when motion is reduced),
+  // `now` the moment being drawn.
+  const REST = 0.9;
+  let life = 1, now = 0;
+  function lettersOf(cut, l) {
+    if (l.set) return l.set;
+    const s = JOINED.test(l.s) ? [l.s] : graphemes(l.s), z = l.k || 1;
+    ruler.font = cut.font;
+    let run = "";
+    const n = s.length, long = Math.min(0.075, n * 0.016);
+    return (l.set = s.map((c, i) => { const x = ruler.measureText(run).width * z; run += c; const wide = ruler.measureText(run).width * z - x; return { s: c, x: l.x + x + wide / 2, wide: wide / z, late: n > 1 ? (long * i) / (n - 1) : 0, side: i % 2 ? 1 : -1 }; }));
+  }
+  /** How far along something is that starts at 0 and springs to 1, `u` seconds in. */
+  const spring = (u, speed = 15, fade = 0.17) => (u <= 0 ? 0 : 1 - Math.exp(-u / fade) * Math.cos(u * speed));
+  /** Every word gives things a push; this is how far they've swung, about -1 to 1. */
+  const sway = (words, t, fade = 0.32, speed = 11) => { let v = 0; for (let i = 0; i < words.length; i++) { const u = t - words[i].start; if (u > 0 && u < fade * 6) v += (i % 2 ? -1 : 1) * Math.exp(-u / fade) * Math.sin(u * speed); } return v * life; };
+
   // Draw a cut so its ink is centred on 0,0 and measures w by h.
   // `landed` leaves out words still in the air.
   function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false } = {}) {
@@ -419,34 +438,54 @@
     g.textBaseline = "alphabetic";
     if (stroke) { g.lineWidth = stroke; g.lineJoin = "round"; }
     const put = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
-    if (t >= cut.done && cut.text !== null) put(cut.text, 0, 0);
+    if (t >= cut.done && cut.text !== null && !life) put(cut.text, 0, 0);
     else {
-      const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift";
+      const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift", swell = life * (soft ? 1.3 : 1), up0 = cut.a * 0.45;
       for (const l of cut.parts) {
-        const since = t - l.t, flight = soft ? 0.3 : FLIGHT;
+        const since = t - l.t, flight = soft ? 0.3 : FLIGHT, z = l.k || 1;
         if (since <= -flight || (landed && since < 0 && !soft)) continue;
-        if (since >= SETTLE && !l.act) {
-          if (l.k) { g.save(); g.translate(l.x, l.y); g.scale(l.k, l.k); put(l.s, 0, 0); g.restore(); } else put(l.s, l.x, 0);
+        if (l.act || !life) {
+          if (since >= SETTLE && !l.act) {
+            if (l.k) { g.save(); g.translate(l.x, l.y); g.scale(l.k, l.k); put(l.s, 0, 0); g.restore(); } else put(l.s, l.x, 0);
+            continue;
+          }
+          const gone = 1 + since / flight; // 0 at launch, 1 at contact
+          const [dx, dy, turn, sx, sy] = fx(since < 0 ? (soft ? 1 - out(gone) : 1 - gone ** 2.2) : 0);
+          // On contact the word flattens, rebounds and settles.
+          const give = since >= 0 && since < SETTLE && !soft ? 0.2 * Math.exp(-since / 0.07) * Math.cos(since * 30) : 0, up = up0 * z;
+          g.save();
+          g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
+          g.rotate(turn);
+          g.scale(sx * (1 + give), sy * (1 - give));
+          if (l.act) {
+            const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, since);
+            g.translate(own - l.mid + ax * EM, ay * EM);
+            g.rotate(at); g.scale(asx, asy);
+            g.globalAlpha *= seen;
+            put(l.s, l.x - own, up);
+          } else if (l.k) { g.scale(l.k, l.k); put(l.s, (l.x - l.mid) / l.k, up / l.k); }
+          else put(l.s, l.x - l.mid, up);
+          g.restore();
           continue;
         }
-        const gone = 1 + since / flight; // 0 at launch, 1 at contact
-        const [dx, dy, turn, sx, sy] = fx(since < 0 ? (soft ? 1 - out(gone) : 1 - gone ** 2.2) : 0);
-        // On contact the word flattens, rebounds and settles.
-        const give = since >= 0 && since < SETTLE && !soft ? 0.2 * Math.exp(-since / 0.07) * Math.cos(since * 30) : 0;
-        const up = cut.a * 0.45 * (l.k || 1);
-        g.save();
-        g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
-        g.rotate(turn);
-        g.scale(sx * (1 + give), sy * (1 - give));
-        if (l.act) {
-          const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, since);
-          g.translate(own - l.mid + ax * EM, ay * EM);
-          g.rotate(at); g.scale(asx, asy);
-          g.globalAlpha *= seen;
-          put(l.s, l.x - own, up);
-        } else if (l.k) { g.scale(l.k, l.k); put(l.s, (l.x - l.mid) / l.k, up / l.k); }
-        else put(l.s, l.x - l.mid, up);
-        g.restore();
+        for (const c of lettersOf(cut, l)) {
+          const u = since - c.late;
+          if (u <= -flight || (landed && u < 0 && !soft)) continue;
+          let dx = 0, dy = 0, turn = 0, sx = 1, sy = 1, hop = 0, tip = 0, give = 0;
+          if (u < 0) { const gone = 1 + u / flight; [dx, dy, turn, sx, sy] = fx(soft ? 1 - out(gone) : 1 - gone ** 2.2); }
+          else if (u < REST && !soft) { const f = Math.exp(-u / 0.13); give = 0.24 * Math.exp(-u / 0.085) * Math.cos(u * 25); hop = -0.075 * f * Math.sin(u * 21); tip = 0.075 * f * Math.sin(u * 17) * c.side; }
+          const calm = soft ? clamp((u + 0.3) / 0.9) : clamp((u - 0.05) / 0.7), beat = c.x / EM * 1.05 - now * 2.1;
+          hop += 0.021 * swell * calm * Math.sin(beat); tip += 0.019 * swell * calm * Math.cos(beat * 0.9 + 1);
+          const up = up0 * z;
+          g.save();
+          g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
+          if (turn) g.rotate(turn);
+          g.scale(sx, sy);
+          // Squashed from the feet up, so it lands on its line.
+          g.translate(c.x - l.mid, up + hop * EM * z); g.rotate(tip); g.scale((1 + give) * z, (1 - give) * z);
+          put(c.s, -c.wide / 2, 0);
+          g.restore();
+        }
       }
     }
     g.restore();
@@ -550,7 +589,7 @@
       over: env.turn && roll() < 0.5, // some columns read downwards, some upwards
       turned: false,
     }));
-    items.forEach((it, i) => (it.next = items[i + 1]));
+    items.forEach((it, i) => { it.next = items[i + 1]; it.phase = i * 2.1 + env.phase; });
     // A fixed tree of splits; only the proportions move.
     const split = (list, w, h) => {
       if (list.length === 1) return { item: list[0] };
@@ -569,9 +608,9 @@
     const tree = split(items, W, H);
     const weigh = (node, t) => {
       if (!node.item) return (node.m = weigh(node.one, t) + weigh(node.two, t));
-      const { type, size, next } = node.item;
-      const arrive = out((t - type.start + FLIGHT) / 0.13);
-      const tired = next ? out((t - next.type.start + FLIGHT) / 0.2) : 0;
+      const { type, size, next, phase } = node.item, since = t - type.start;
+      const arrive = out((since + FLIGHT) / 0.13) * (1 + life * (since > 0 ? 0.34 * Math.exp(-since / 0.16) * Math.sin(since * 17) : 0) + life * 0.085 * Math.sin(t * 1.7 + phase));
+      const tired = next ? spring(t - next.type.start + FLIGHT, 13, 0.15) : 0;
       const swell = 1 + 1.4 * clamp((type.held - 0.5) / 1.5) * out((t - type.start) / Math.max(0.3, type.end - type.start));
       return (node.m = size * arrive * swell * lerp(2.1, 0.8, tired));
     };
@@ -600,10 +639,12 @@
       const { type, enter, fill, flip, over, turned, next } = node.item;
       if (w < 3 || h < 3) return;
       if (fill) { g.fillStyle = way[fill]; g.fillRect(x, y, w + 1, h + 1); }
-      const cw = Math.max(1, w - gap * 2), ch = Math.max(1, h - gap * 2);
+      // Lettering next to the edge of the frame keeps clear of it, because the camera moves.
+      const near = life ? 0.035 : 0, l = x < W * 0.03 ? W * near : 0, r = x + w > W * 0.97 ? W * near : 0, a = y < H * 0.03 ? H * near : 0, b = y + h > H * 0.97 ? H * near : 0;
+      const cw = Math.max(1, w - gap * 2 - l - r), ch = Math.max(1, h - gap * 2 - a - b);
       const live = !next || t < next.type.start;
       g.save();
-      g.translate(x + w / 2, y + h / 2);
+      g.translate(x + (w + l - r) / 2, y + (h + a - b) / 2);
       if (turned) g.rotate((flip * Math.PI) / 2);
       else if (over) g.rotate(Math.PI);
       const f = fit(type, turned ? ch : cw, turned ? cw : ch, 1.9);
@@ -612,7 +653,7 @@
     };
     return (g, t, age) => {
       weigh(tree, t);
-      const z = 1.0 + age * 0.012;
+      const z = 1 + 0.03 * out(age / 4);
       g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
       place(g, tree, gap, gap, W - gap * 2, H - gap * 2, t, joltAt(words, t));
     };
@@ -1677,7 +1718,7 @@
   function createShow(canvas) {
     const g = canvas.getContext("2d", { alpha: false });
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
-    let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, seed = 0, ready = 0, tall = false, photos = new Map();
+    let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     const specks = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
@@ -1713,7 +1754,7 @@
       ways = mood.inks || colourways(colour, mood);
       const grey = !colour.c;
       if (grey && colour.tint != null) { colour.h1 = colour.h2 = colour.tint; colour.c = 0.3; }
-      { const p = paced(mood, song.lines); mood = p.mood; verve = p.quick; }
+      { const p = paced(mood, song.lines); mood = p.mood; verve = p.quick; life = calm ? 0 : mood.life ?? (isTailored(mood) ? 0.7 : 1); glides = !calm && (!isTailored(mood) || mood.glide); }
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
       cast = mood.casts[seed % mood.casts.length];
@@ -1799,6 +1840,7 @@
     }
 
     function shoot(g, s, t) {
+      now = t;
       const way = ways[s.way];
       if (!s.paint) {
         const roll = dice(s.seed);
@@ -1817,6 +1859,8 @@
         if (mood.knock && s.words.length) knock(g, s.words, t, s.force || 1);
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(t * 2.1) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(t * 4.2) * H * 0.008); }
       }
+      // One long, slow camera move per shot, so nothing is ever quite parked.
+      if (glides) { const age = Math.max(0, t - s.from), side = s.seed % 2 ? 1 : -1, z = 1.03 + 0.02 * (1 - Math.exp(-age / 2.2)); g.translate(W / 2 + side * W * 0.007 * Math.sin(age * 0.7 + (s.seed % 5)), H / 2 + H * 0.007 * Math.cos(age * 0.55 + (s.seed % 7))); g.rotate(side * 0.0055 * Math.sin(age * 0.5)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
       s.paint(g, t, Math.max(0, t - s.from));
       g.restore();
       if (mood.tear && !calm) tear(g, s.words, t);
@@ -1937,7 +1981,7 @@
     g.imageSmoothingQuality = "high"; g.drawImage(print, -pw * ax, -ph * ay, pw, ph); g.restore();
   }
 
-  const kit = { plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, stack, printRow };
+  const kit = { plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, spring, sway, stack, printRow };
 
   window.Show = {
     create: createShow,
