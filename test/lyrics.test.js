@@ -201,3 +201,25 @@ test("pace counts the words a second while there's singing", () => {
   assert.equal(L.pace(undefined), 2);
   assert.equal(L.pace([{ words: [] }, line(0, 1, 1)]), 2);
 });
+
+// A song as [text, start] lines: a machine's file, and people who time it `off` seconds away.
+const twice = (machine, people) => {
+  const rec = (id, more) => ({ id, trackName: "Song", artistName: "Band", duration: 120, ...more });
+  const doc = { lines: machine.map(([text, s]) => ({ text, start_ms: s * 1000, words: text.split(" ").map((w, k) => ({ text: `${w} `, start_ms: (s + k * 0.4) * 1000 })) })) };
+  const lrc = (lines, off) => lines.map(([text, s], i) => `[00:${(s + off + (i % 2) * 0.14).toFixed(2).padStart(5, "0")}]${text}`).join("\n");
+  return L.agree([rec(9, { hasWordSync: true, lyricsfile: "x" }), ...people.map((p, k) => rec(k, { syncedLyrics: lrc(p, k * 0.13) }))], { title: "Song", artists: ["Band"], duration: 120 }, () => doc);
+};
+
+test("a repeated line isn't mistaken for the copy before it when people break lines elsewhere", () => {
+  const machine = [["one two three", 5], ["so long I'll be moving on", 10], ["moving on", 16], ["you always know", 22], ["the whole truth", 27]];
+  const person = [["one two three", 5], ["so long I'll be", 10], ["moving on", 12.4], ["moving on now", 16], ["you always know", 22], ["the whole truth", 27]];
+  assert.deepEqual(twice(machine, [person, person, person, person]).about.shifted, []);
+});
+
+test("a line stays put when the song's own repeat of it has the same rhythm", () => {
+  const machine = [["I watch you go", 5], ["and it plays out", 8.5], ["so long", 11.4], ["a verse goes here", 20], ["I watch you go", 30], ["and it plays out", 33.6], ["so long", 36.5]];
+  const late = (at) => machine.map(([text, s], i) => [text, s + (at.includes(i) ? 0.9 : 0)]);
+  assert.deepEqual(twice(machine, [late([1]), late([1]), late([1]), late([1])]).about.shifted, []);
+  // Out in both choruses is a mistake the machine made twice.
+  assert.deepEqual(twice(machine, [late([1, 5]), late([1, 5]), late([1, 5]), late([1, 5])]).about.shifted.map((x) => x.line), [2, 6]);
+});
