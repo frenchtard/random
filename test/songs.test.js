@@ -19,7 +19,7 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
 test("every photo a song uses exists, is stored for offline use and is credited", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking"]) {
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors"]) {
     const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
     for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
     for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
@@ -141,7 +141,7 @@ test("no song's own scene takes the name of a shared one", () => {
   const show = require("node:fs").readFileSync(require("node:path").join(__dirname, "../show.js"), "utf8");
   const shared = show.match(/const SCENES = \{(.*)\};/)[1].match(/\b[a-z]+(?=[,:])/g);
   assert.ok(shared.includes("slam") && shared.includes("swell"));
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
 });
 
 test("Taking What's Not Yours is TV Girl's, with either apostrophe or none", () => {
@@ -160,5 +160,25 @@ test("Taking What's Not Yours shows every word once, and the last chorus loses i
     const loss = shots.filter((s) => s.loss !== undefined).map((s) => s.loss > 0);
     assert.deepEqual(loss, [false, false, false, false, true, true]);
     assert.ok(shots[shots.length - 1].empty);
+  }
+});
+
+test("mirrors demo is overtonight's, slowed and funk versions too", () => {
+  const { match } = load("../songs/mirrors.js");
+  for (const t of ["mirrors demo", "Mirrors Demo (slowed)", "mirrors demo funk"]) for (const a of ["overtonight throwaways", "overtonight"]) assert.ok(match(t, [a]), t);
+  assert.ok(!match("mirrors demo", ["Somebody Else"]) && !match("Mirrors", ["overtonight"]));
+});
+
+test("mirrors demo shows every word once, and its last chorus lags when it's slower", () => {
+  const style = load("../songs/mirrors.js"), chorus = (t, gap) => ["take down the lot", "my nose and mouth", "what I laugh about", "what I'm sad about", "ringing phone", "all my flaws", "what am I doing wrong"].map((x, i) => line(t + i * gap, x));
+  const all = [...chorus(1, 2), line(16, "never any good"), line(19, "a wedding ring"), line(22, "one question"), ...chorus(30, 2), ...chorus(50, 2.5)];
+  const halves = all.flatMap((l, i) => [{ ...l, line: i, words: l.words.slice(0, 2) }, { ...l, line: i, words: l.words.slice(2) }]).filter((l) => l.words.length);
+  for (const tall of [false, true]) for (const lines of [all, halves]) {
+    const shots = style.script({ lines, tall, duration: 70, roll: dice() });
+    assert.deepEqual(shots.flatMap((s) => s.words).map((w) => w.start), all.flatMap((l) => l.words).map((w) => w.start));
+    scenesExist(style, shots, []);
+    for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
+    assert.deepEqual(shots.filter((s) => s.scene === "glass").map((s) => [s.n, s.slow]), [[0, false], [1, false], [2, true]]);
+    assert.ok(shots.at(-1).ends);
   }
 });
