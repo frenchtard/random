@@ -234,7 +234,7 @@
     haze: {
       name: "Dreamy", spot: [265, 0.8], casts: [{ loud: ["garamond", "playfair"], voice: "italiana", odd: "jost" }, { loud: ["italiana", "bodoni"], voice: "garamond", odd: "jost" }, { loud: ["playfair", "jost"], voice: "garamond", odd: "italiana" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
-      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6 }, titles: ["beam", "prism", "deep"], rest: "lull",
+      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6, ink: 2.4, shadows: 0.8 }, titles: ["beam", "prism", "deep"], rest: "lull",
     },
     heavy: {
       name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }],
@@ -266,6 +266,23 @@
   // Styles made for one song (see songs/). On top of the above:
   //   match   (title, artists) => is this the song?     inks     its own colourways
   //   scenes  scenes only it has                        script   ({ lines, roll, duration, tall }) => every shot, in order
+  const DRESS = {};
+  /** A genre as it looks for a song with this vibe. */
+  function dressed(mood, vibe) {
+    const d = DRESS[vibe];
+    if (!d || isTailored(mood)) return mood;
+    const m = { ...mood, knock: mood.knock * d.knock }, by = (list) => Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v * (d.odds[k] ?? 1)])), has = (k) => SCENES[k] || (mood.scenes && mood.scenes[k]);
+    // Some genres are a world of their own. The vibe picks among what's in it, and leaves the scenery alone.
+    if (mood.only) return { ...m, only: by(mood.only) };
+    m.odds = { ...Object.fromEntries(Object.entries(d.odds).filter(([k]) => has(k))), ...by(mood.odds || {}) };
+    if (mood.own) m.own = by(mood.own);
+    m.backdrop = typeof d.air === "function" ? (g, env, t, jolt) => d.air(g, env, t, clamp(jolt + (env.chorus ? 0.45 : 0))) : d.air;
+    if (!d.lift) m.lift = null; // the air swells for a chorus by itself
+    if (d.ways) m.ways = d.ways;
+    if (d.sway) m.sway = true;
+    return m;
+  }
+
   const isTailored = (m) => typeof m.match === "function";
 
   const loaded = new Map();
@@ -457,8 +474,9 @@
       for (const l of cut.parts) {
         const since = (l.trail ? held : t) - l.t, flight = soft ? 0.3 : FLIGHT, z = l.k || 1;
         if (since <= -flight || (landed && since < 0 && !soft)) continue;
-        if (l.act || !life) {
-          if (since >= SETTLE && !l.act) {
+        const act = t < 1e8 && l.act; // a word that's printed on something stays put
+        if (act || !life) {
+          if (since >= SETTLE && !act) {
             if (l.k) { g.save(); g.translate(l.x, l.y); g.scale(l.k, l.k); put(l.s, 0, 0); g.restore(); } else put(l.s, l.x, 0);
             continue;
           }
@@ -470,7 +488,7 @@
           g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
           g.rotate(turn);
           g.scale(sx * (1 + give), sy * (1 - give));
-          if (l.act) {
+          if (act) {
             const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, since);
             g.translate(own - l.mid + ax * EM, ay * EM);
             g.rotate(at); g.scale(asx, asy);
@@ -526,15 +544,15 @@
 
   // How hard the most recent word just landed.
   let verve = 1; // less on slow songs
-  // The song's beat, if somebody has tapped it out, and the part of the song it's sure for.
-  let beat = null, beatFrom = 0, beatTo = 0;
+  // The song's beat, if somebody has tapped it out or it could be looked up.
+  let beat = null;
   /** A push on every beat, dying away before the next: 1 to 0. */
-  const beatAt = (t) => { if (!beat || t < beatFrom || t > beatTo) return 0; const p = beat.period, u = (t - beat.at) / p; return Math.exp((-(u - Math.floor(u)) * p) / Math.min(0.13, p * 0.27)); };
+  const beatAt = (t) => { if (!beat || !window.Beat.sure(beat, t)) return 0; const p = beat.period, u = window.Beat.count(beat, t); return Math.exp((-(u - Math.floor(u)) * p) / Math.min(0.13, p * 0.27)); };
   /** What slow, endless movement counts time by: radians, about `rate` a second, but in step with the beat when there is one. */
   function rhythm(t, rate = 2.1) {
     if (!beat) return t * rate;
     const turn = TAU / rate / beat.period, beats = 2 ** Math.max(0, Math.round(Math.log2(turn)));
-    return ((t - beat.at) / beat.period / beats) * TAU;
+    return (window.Beat.count(beat, t) / beats) * TAU;
   }
   function joltAt(words, t) {
     let j = 0;
@@ -1593,7 +1611,7 @@
   const fold = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
-  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9 };
+  const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9 };
 
   function chooseScene(line, roll, recent, mood, tall, used) {
     const { words } = line;
@@ -1801,7 +1819,7 @@
 
     function plan() {
       specks.clear();
-      mood = MOODS[song.mood] || MOODS.pop;
+      mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe);
       const colour = readCover(cover);
       if (mood.drab) colour.c *= mood.drab;
       ways = mood.inks || colourways(colour, mood);
@@ -1809,9 +1827,9 @@
       if (grey && colour.tint != null) { colour.h1 = colour.h2 = colour.tint; colour.c = 0.3; }
       { const p = paced(mood, song.lines, song.facts && song.facts.energy); mood = p.mood; verve = p.quick; life = calm ? 0 : mood.life ?? (isTailored(mood) ? 0.7 : 1); glides = !calm && (!isTailored(mood) || mood.glide); }
       beat = !calm && song.beat ? song.beat : null;
-      if (beat) [beatFrom, beatTo] = window.Beat.reach(beat);
       // Films made for one song know how it goes already.
       shape = calm || isTailored(mood) ? null : window.Shape.read(song.lines, song.duration, song.facts ? song.facts.energy : null);
+      if (song.drawing && !calm && !isTailored(mood)) shape = window.Shape.follow(shape, song.drawing, song.lines);
       drive = verve;
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
@@ -1831,16 +1849,17 @@
 
     // Cuts wait for a beat, or come early to catch one, as long as that spoils nothing that's being sung.
     function onBeat(list) {
+      const { sure, count, when } = window.Beat;
       list.forEach((s, i) => {
         const before = list[i - 1], next = list[i + 1];
-        if (!before || mood.soft || s.from < beatFrom || s.from > beatTo) return;
-        const p = beat.period, end = before.words.length ? before.words[before.words.length - 1].end - 0.04 : before.from + 0.4;
+        if (!before || mood.soft || !sure(beat, s.from)) return;
+        const end = before.words.length ? before.words[before.words.length - 1].end - 0.04 : before.from + 0.4;
         let at;
         if (s.words.length) {
           const first = s.words[0].start;
-          at = beat.at + Math.floor((first - 0.05 - beat.at) / p) * p;
+          at = when(beat, Math.floor(count(beat, first - 0.05)));
           if (first - at > 0.5) return;
-        } else at = beat.at + Math.round((s.from - beat.at) / p) * p;
+        } else at = when(beat, Math.round(count(beat, s.from)));
         if (at < Math.max(end, before.from + 0.3) || (next && at > next.from - 0.3)) return;
         if (before.until === s.from) before.until = at;
         s.from = at; s.cued = true;
@@ -1981,7 +2000,7 @@
         if (back) { back(g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
         if (mood.knock && s.words.length) knock(g, s.words, t, s.force || 1);
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
-        if (beat && t >= beatFrom && t <= beatTo) {
+        if (beat && window.Beat.sure(beat, t)) {
           // Loud songs punch in on the beat. Calm ones only breathe with it.
           const z = mood.knock && drive > 0.55 ? 1 + 0.02 * beatAt(t) * Math.min(1, mood.knock) : 1.005 + 0.005 * Math.sin(rhythm(t, 1.6));
           g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
@@ -2153,9 +2172,13 @@
     share(make) { const more = make(kit); Object.assign(SCENES, more.scenes); Object.assign(SHARED, more.odds); more.busy.forEach((k) => BUSY.add(k)); },
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
-    /** The style made for this song, if there is one. */
+    /** How vibes change a genre: `make` returns { vibe: { air, ways, knock, sway, odds } }. */
+    dress(make) { Object.assign(DRESS, make(kit)); },
+    /** Whether a style was made for one song. */
+    isTailored: (id) => Boolean(MOODS[id] && isTailored(MOODS[id])),
     // Whether a style is made with other people's photos, which have to be credited.
     hasPhotos: (id) => Boolean(MOODS[id] && MOODS[id].photos && MOODS[id].photos.length),
+    /** The style made for this song, if there is one. */
     tailored(title, artists) {
       const found = Object.entries(MOODS).find(([, m]) => isTailored(m) && m.match(title, artists));
       return found ? { id: found[0], name: found[1].name } : null;

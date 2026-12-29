@@ -1,0 +1,37 @@
+const test = require("node:test"), assert = require("node:assert");
+const Vibe = require("../vibe.js"), Genre = require("../genre.js");
+const say = (...texts) => texts.map((text) => ({ text }));
+const SULTRY = say("Your lips taste like honey tonight", "Whisper on my skin, come closer baby", "Slow kisses in velvet and lace, I crave your touch", "Your body in the dark, oh so sweet");
+
+test("lyrics outrank measurements that say something else", () => {
+  assert.equal(Vibe.read(SULTRY).id, "sultry");
+  assert.equal(Vibe.read(SULTRY, { energy: 0.72, valence: 0.67, dance: 0.7, acoustic: 0.01 }).id, "sultry");
+});
+test("a song with little to say is judged by how it sounds", () => {
+  const la = say("Around the world around the world around the world", "Around the world around the world around the world");
+  assert.equal(Vibe.read(la), null);
+  assert.equal(Vibe.read(la, { energy: 0.8, valence: 0.82, dance: 0.8, acoustic: 0 }).id, "party");
+});
+test("nothing to go on means no vibe", () => {
+  assert.equal(Vibe.read([], null), null);
+  assert.equal(Vibe.read(undefined, undefined), null);
+  assert.equal(Vibe.read(say("Hey"), { energy: undefined }), null);
+});
+test("accents, clipped endings and plurals are understood", () => {
+  assert.equal(Vibe.read(say("Nothing but tears, cryin all alone, so lonely", "Des larmes, je suis seul, tu me manques", "Goodbye heartbreak and all the sorrow we knew then")).id, "sad");
+});
+test("repeating one word doesn't drown out everything else", () => {
+  const party = Array.from({ length: 30 }, () => "dance").join(" ");
+  assert.equal(Vibe.read(say(party, ...SULTRY.map((l) => l.text))).id, "sultry");
+});
+test("a vibe settles an artist's tied tags, but never invents a genre", () => {
+  const scores = Genre.scoresFrom(["dance-pop", "electropop", "disco", "pop", "r&b", "soul", "electronica"].map((name) => ({ name, count: 1 })));
+  assert.equal(Genre.pick(scores), "neon");
+  assert.equal(Genre.pick(scores, (m) => Vibe.pull("sultry", m)), "silk");
+  for (const { id } of Vibe.list) assert.ok(Genre.pick(scores, (m) => Vibe.pull(id, m)) in scores);
+  assert.equal(Genre.pick(null, () => 2), null);
+});
+test("every vibe has a name and a look", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../airs.js"), "utf8");
+  for (const { id, name } of Vibe.list) { assert.ok(name); assert.match(src, new RegExp(`\\n    ${id}: \\{ air:`)); }
+});

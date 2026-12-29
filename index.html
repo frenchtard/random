@@ -33,12 +33,14 @@
       <output id="offset"></output>
       <button id="earlier" type="button" title="Show lyrics earlier ( ] )" aria-label="Show lyrics earlier">+</button>
     </div>
-    <select id="mood" aria-label="Style" title="Style"><option value="">Match genre</option></select>
+    <select id="mood" aria-label="Genre" title="Genre"><option value="">Match genre</option></select>
+    <select id="vibe" aria-label="Vibe" title="Vibe" hidden><option value="">Match vibe</option></select>
     <button id="remix" type="button" title="Give this song a different look ( R )">Remix</button>
     <button id="full" type="button" title="Full screen ( F )">Full screen</button>
     <button id="flash" type="button" aria-pressed="false" title="Flash harder on choruses. Not safe for people with photosensitive epilepsy.">Flash harder</button>
     <button id="tap" type="button" title="Time this song yourself by tapping along" hidden>Tap timing</button>
     <button id="beat" type="button" title="Tap along so the visuals hit on the beat ( B )" hidden>Tap beat</button>
+    <button id="feel" type="button" title="Draw how big each part of the song is ( E )" hidden>Draw energy</button>
     <button id="spell" type="button" title="Spell words the way they're sung" hidden>Spelling</button>
     <button id="report" type="button" title="Copy details to share when lyrics are out of time" hidden>Copy timing report</button>
     <button id="disconnect" type="button" hidden>Disconnect</button>
@@ -130,6 +132,23 @@
   </footer>
 </dialog>
 
+<dialog id="feeler" class="pads" aria-labelledby="feel-title">
+  <header>
+    <h1 id="feel-title"></h1>
+    <p id="feel-hint" role="status"></p>
+  </header>
+  <div id="feel-pad" class="pad" tabindex="0" role="slider" aria-orientation="vertical" aria-label="Energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" autofocus>
+    <canvas id="feel-chart" aria-hidden="true"></canvas>
+    <span class="end">Huge</span><span class="end">Quiet</span>
+  </div>
+  <footer>
+    <button id="feel-again" type="button">Undo this round</button>
+    <button id="feel-remove" type="button">Remove drawing</button>
+    <button id="feel-cancel" type="button">Close</button>
+    <button id="feel-save" class="primary" type="button">Save energy</button>
+  </footer>
+</dialog>
+
 <dialog id="speller" aria-labelledby="spell-title">
   <header>
     <h1 id="spell-title"></h1>
@@ -164,10 +183,14 @@
 <script src="beat.js"></script>
 <script src="shape.js"></script>
 <script src="genre.js"></script>
+<script src="vibe.js"></script>
 <script src="sense.js"></script>
 <script src="show.js"></script>
+<script src="airs.js"></script>
 <script src="scenes/forces.js"></script>
 <script src="scenes/places.js"></script>
+<script src="scenes/light.js"></script>
+<script src="scenes/matter.js"></script>
 <script src="styles/indie.js"></script>
 <script src="styles/punk.js"></script>
 <script src="styles/silk.js"></script>

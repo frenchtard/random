@@ -26,8 +26,8 @@
     .flatMap(([mood, list]) => list.split(",").map((w) => ({ mood, word: tidy(w) })))
     .sort((a, b) => b.word.length - a.word.length);
 
-  // tags: [{ name, count }] -> a mood, or null if nothing means anything.
-  function moodFrom(tags) {
+  // tags: [{ name, count }] -> how much they say for each mood.
+  function scoresFrom(tags) {
     const score = {};
     for (const { name, count } of tags || []) {
       let left = tidy(name);
@@ -38,10 +38,16 @@
         score[mood] = (score[mood] || 0) + Math.max(1, count || 1) * (VAGUE.has(word.trim()) ? 0.25 : 1);
       }
     }
-    const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
-    return best ? best[0] : null;
+    return score;
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { moodFrom };
-  else root.Genre = { moodFrom };
+  // -> the mood they say most for, or null if nothing means anything. `pull(mood)` is how much more or less one suits the song.
+  function pick(score, pull = () => 1) {
+    const best = Object.entries(score || {}).map(([m, x]) => [m, x * pull(m)]).sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0] : null;
+  }
+  const moodFrom = (tags) => pick(scoresFrom(tags));
+
+  if (typeof module !== "undefined" && module.exports) module.exports = { moodFrom, scoresFrom, pick };
+  else root.Genre = { moodFrom, scoresFrom, pick };
 })(typeof globalThis !== "undefined" ? globalThis : this);

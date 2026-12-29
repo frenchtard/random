@@ -1,0 +1,84 @@
+// How a song's vibe dresses its genre: the air behind the words, which scenes turn up, how dark it is and how hard it hits.
+"use strict";
+Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
+  // Lights are kept per colour, since making one costs more than drawing it.
+  const lights = new Map();
+  const lit = (colour, edge) => { const k = colour + (edge ? "o" : ""); if (!lights.has(k)) { if (lights.size > 60) lights.clear(); lights.set(k, glow(colour, edge)); } return lights.get(k); };
+  const wrap = (x) => ((x % 1) + 1) % 1;
+  const at = (i, k) => wrap(Math.sin(i * 127.1 + k * 311.7) * 43758.5); // the same scatter every time
+  const soft = (g) => (g.globalCompositeOperation = "source-over");
+  const bright = (way, c, p) => (light(way.ground) > 0.5 ? blend(c, way.ground, 1 - p) : c);
+
+  const AIR = {
+    // Two low lights that flicker, and smoke curling between them.
+    candle(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const big = Math.max(W, H), flick = 0.9 + 0.06 * Math.sin(t * 7.3) + 0.04 * Math.sin(t * 13.1 + 2);
+      lamp(g, lit(bright(way, way.a, 0.6)), W * (0.22 + 0.06 * Math.sin(t * 0.31 + phase)), H * (0.95 + 0.05 * Math.sin(t * 0.23)), big * 1.25, (0.75 + 0.2 * jolt) * flick);
+      lamp(g, lit(bright(way, blend(way.b, "#ff5a3c", 0.25), 0.6)), W * (0.85 + 0.07 * Math.cos(t * 0.27 + phase)), H * (0.15 + 0.06 * Math.sin(t * 0.37)), big * 1.05, (0.55 + 0.15 * jolt) * (1.9 - flick));
+      const smoke = lit(blend(way.hero, way.a, 0.5));
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 16; i++) { const p = i / 15, y = 1.1 - p * 1.25; lamp(g, smoke, W * (0.3 + k * 0.42 + (0.05 + 0.13 * p) * Math.sin(p * 5 - t * 0.7 + k * 2.4 + phase)), H * y, Math.min(W, H) * (0.16 + 0.34 * p), 0.085 * Math.sin(p * Math.PI)); }
+    },
+    // Lights out of focus, drifting up.
+    bokeh(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const m = Math.min(W, H), inks = [way.a, way.b, blend(way.a, way.hero, 0.3)];
+      for (let i = 0; i < 18; i++) { const near = 0.35 + at(i, 1), y = 1.2 - 1.4 * wrap(at(i, 2) + t * 0.018 * near), x = at(i, 3) + 0.03 * Math.sin(t * 0.4 + i + phase); lamp(g, lit(inks[i % 3], true), W * x, H * y, m * 0.3 * near, (0.2 + 0.14 * Math.sin(t * 0.8 + i * 1.9) + 0.1 * jolt) * near); }
+    },
+    // A wet window at night: lights beyond it, drops running down.
+    rain(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const m = Math.min(W, H);
+      for (let i = 0; i < 6; i++) lamp(g, lit(i % 2 ? way.a : way.b, true), W * (at(i, 5) + 0.02 * Math.sin(t * 0.2 + i)), H * (0.25 + 0.6 * at(i, 6)), m * (0.35 + 0.35 * at(i, 7)), 0.2 + 0.08 * jolt);
+      g.strokeStyle = way.hero; g.lineCap = "round";
+      for (let i = 0; i < 54; i++) {
+        // A drop hangs, then lets go.
+        const own = at(i, 8), p = wrap(t * (0.05 + 0.08 * own) + at(i, 9)), y = p < 0.35 ? p * 0.12 : 0.042 + ((p - 0.35) / 0.65) ** 1.7 * 1.15, x = W * at(i, 10) + Math.sin(y * 19 + i) * m * 0.006 + phase, long = H * (0.012 + (p > 0.35 ? 0.16 * (p - 0.35) : 0)) * (0.6 + own);
+        g.globalAlpha = 0.13 + 0.17 * own; g.lineWidth = m * (0.0025 + 0.004 * own); g.beginPath(); g.moveTo(x, H * (y - 0.02) - long); g.lineTo(x, H * (y - 0.02)); g.stroke();
+      }
+      g.globalAlpha = 1;
+    },
+    // Fog along the floor, and the edges closing in.
+    fog(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const big = Math.max(W, H);
+      for (let i = 0; i < 9; i++) { const x = 1.6 * wrap(at(i, 11) + t * (0.008 + 0.014 * at(i, 12)) * (i % 2 ? 1 : -1)) - 0.3; lamp(g, lit(i % 3 ? way.b : way.a), W * x, H * (0.72 + 0.35 * at(i, 13) + 0.03 * Math.sin(t * 0.3 + i + phase)), big * (0.5 + 0.35 * at(i, 14)), 0.42 + 0.16 * jolt); }
+      const v = g.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.3, W / 2, H * 0.48, big * 0.72); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(0,0,0,${0.5 + 0.1 * Math.sin(t * 0.9)})`); g.fillStyle = v; g.fillRect(-W, -H, W * 3, H * 3);
+    },
+    // Something burning just out of frame.
+    embers(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const m = Math.min(W, H), big = Math.max(W, H);
+      lamp(g, lit(way.a), W * (0.5 + 0.1 * Math.sin(t * 0.7 + phase)), H * 1.2, big * (1.25 + 0.2 * jolt), 0.6 + 0.3 * jolt);
+      g.fillStyle = blend(way.a, way.hero, 0.45);
+      for (let i = 0; i < 60; i++) { const own = at(i, 15), p = wrap(at(i, 16) + t * (0.16 + 0.3 * own)), x = W * (at(i, 17) + 0.05 * Math.sin(p * 9 + i)), r = m * (0.0025 + 0.005 * own) * (1 - p * 0.6); g.globalAlpha = (1 - p) * (0.5 + 0.5 * Math.sin(t * 11 * (0.5 + own) + i)); g.save(); g.translate(x, H * (1.05 - 1.15 * p)); g.rotate(0.35 * Math.sin(p * 9 + i)); g.fillRect(-r, -r * 2.6, r * 2, r * 5.2); g.restore(); }
+      g.globalAlpha = 1;
+    },
+    // A mirror ball: rows of light sliding round the room.
+    mirrorball(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const m = Math.min(W, H), inks = [way.a, way.hero, way.b];
+      for (let row = -3; row <= 3; row++) for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU + t * 0.42 + row * 0.21 + phase, z = Math.cos(a); if (z < -0.1) continue;
+        const lat = row * 0.36, x = W / 2 + Math.sin(a) * Math.cos(lat) * W * 0.68, y = H / 2 + Math.sin(lat) * H * 0.72, s = m * (0.035 + 0.05 * z);
+        g.globalAlpha = clamp((z + 0.1) * 0.34 * (0.7 + 0.3 * Math.sin(t * 2.3 + i * 2 + row)) + 0.2 * jolt * z); g.fillStyle = inks[(i + row + 6) % 3]; g.save(); g.translate(x, y); g.rotate(Math.sin(a) * lat); g.beginPath(); g.ellipse(0, 0, s * (0.35 + 0.65 * Math.abs(z)), s, 0, 0, TAU); g.fill(); g.restore();
+      }
+      g.globalAlpha = 1;
+    },
+    // Sun through a window, with somebody walking past the lens.
+    daylight(g, { W, H, way, phase }, t, jolt) {
+      soft(g); const big = Math.max(W, H), sun = blend(way.a, "#fff3c4", 0.45);
+      lamp(g, lit(sun), W * (0.12 + 0.05 * Math.sin(t * 0.3 + phase)), -H * 0.02, big * (1.3 + 0.1 * jolt), 0.85); lamp(g, lit(way.b), W * (1 + 0.06 * Math.sin(t * 0.21)), H * (0.9 + 0.08 * Math.cos(t * 0.26)), big * 0.8, 0.5);
+      g.fillStyle = sun; for (let i = 0; i < 5; i++) { const a = 0.42 + i * 0.21 + 0.04 * Math.sin(t * 0.35 + i), w = 0.035 + 0.03 * at(i, 18); g.globalAlpha = 0.2 + 0.1 * Math.sin(t * 0.6 + i * 2.1); g.beginPath(); g.moveTo(-W * 0.05, -H * 0.1); g.lineTo(Math.cos(a - w) * big * 1.7, Math.sin(a - w) * big * 1.7); g.lineTo(Math.cos(a + w) * big * 1.7, Math.sin(a + w) * big * 1.7); g.fill(); }
+      g.globalAlpha = 1;
+    },
+  };
+
+  //   air     what's behind the words      ways   which colourways, all from the cover (the genre's own if not given)
+  //   lift    whether choruses keep the genre's own burst
+  //   knock   times how hard words land    odds   times how likely each scene is        sway   whether everything rocks
+  return {
+    sultry: { air: AIR.candle, ways: [1, 3, 1], knock: 0.75, sway: true, odds: { shadows: 2.6, ink: 2.4, chrome: 2, projector: 1.8, signs: 2, elastic: 1.6, satinWords: 1.3, dominoes: 0.4, flaps: 0.3, march: 0.4, pile: 0.4, lift: 0.4, magnets: 0.3, crowd: 0.6, wheel: 0.5 } },
+    tender: { air: AIR.bokeh, ways: [0, 2, 3], knock: 0.4, odds: { ink: 2.2, origami: 1.8, ribbon: 1.8, shadows: 1.7, elastic: 1.6, cutout: 1.4, murmur: 1.8, slam: 0.4, pile: 0.3, chase: 0.4, march: 0.3, tunnel: 0.3, chrome: 0.4 } },
+    sad: { air: AIR.rain, ways: [1, 3, 1], knock: 0.5, odds: { ink: 2.8, shadows: 2.2, projector: 2.2, murmur: 2, echo: 1.3, signs: 1.4, wheel: 0.2, crowd: 0.5, march: 0.3, magnets: 0.3, pile: 0.5, chase: 0.5, ribbon: 0.5 } },
+    dark: { air: AIR.fog, ways: [1], knock: 1, odds: { shadows: 3, projector: 2.2, ink: 2, tunnel: 1.5, echo: 1.5, signs: 1.3, wheel: 0.1, ribbon: 0.2, magnets: 0.1, origami: 0.4, crowd: 0.6 } },
+    fierce: { air: AIR.embers, lift: true, knock: 1.25, odds: { slam: 1.7, pile: 1.7, chrome: 1.7, stack: 1.4, dominoes: 1.4, tunnel: 1.4, ribbon: 0.3, magnets: 0.4, cutout: 0.7, ink: 0.5, murmur: 0.3 } },
+    party: { air: AIR.mirrorball, lift: true, knock: 1.1, sway: true, odds: { wheel: 1.6, elastic: 1.7, signs: 1.5, chrome: 1.6, march: 1.4, tunnel: 1.4, lift: 1.4, murmur: 0.2, shadows: 0.6, ink: 0.5 } },
+    sunny: { air: AIR.daylight, ways: [0, 2, 0, 2], lift: true, knock: 0.9, sway: true, odds: { origami: 2.4, ribbon: 1.7, magnets: 1.8, elastic: 1.7, wheel: 1.5, shadows: 1.5, cutout: 1.3, signs: 0.3, projector: 0.4, tunnel: 0.6 } },
+    dreamy: { air: "wash", ways: [1, 3], knock: 0.4, odds: { ink: 2.8, shadows: 1.7, projector: 1.6, signs: 1.5, elastic: 1.4, echo: 1.4, slam: 0.4, pile: 0.4, march: 0.4, stack: 0.6, chase: 0.5 } },
+  };
+});

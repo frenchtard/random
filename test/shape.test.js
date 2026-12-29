@@ -69,3 +69,36 @@ test("syllables, near enough", () => {
   assert.deepEqual(["burn", "tonight", "beautiful", "love", "the"].map(Shape.syllables), [1, 2, 3, 1, 1]);
   assert.equal(Shape.syllables("夜に駆ける"), 4);
 });
+
+test("a drawing wins where it was drawn, and the guess holds everywhere else", () => {
+  const guess = Shape.read(pop, 125), d = Shape.sketch();
+  for (let t = 40; t <= 60; t += 0.1) d.draw(t, 0.05);
+  const s = Shape.follow(guess, d, pop);
+  assert.ok(Math.abs(s.at(50) - 0.05) < 0.01);
+  for (const t of [5, 30, 70, 120]) assert.equal(s.at(t), guess.at(t));
+  for (let t = 0; t < 125; t += 0.05) assert.ok(s.at(t) >= 0 && s.at(t) <= 1);
+  assert.ok(guess.builds.some((b) => b.to === 56) && !s.builds.some((b) => b.to === 56), "no build where it was drawn flat");
+  assert.ok(s.builds.some((b) => b.to === 26));
+});
+
+test("a leap in a drawing is a build, up to the line that starts there", () => {
+  const d = Shape.sketch();
+  for (let t = 0; t <= 60; t += 0.1) d.draw(t, t < 45.3 ? 0.2 : 0.9);
+  const s = Shape.follow(null, d, pop);
+  assert.deepEqual(s.builds.map((b) => b.to), [45]);
+  assert.ok(s.at(20) < 0.25 && s.at(50) > 0.85);
+});
+
+test("lifting the pen or skipping leaves a gap, and going over it again replaces it", () => {
+  const d = Shape.sketch();
+  assert.ok(d.empty);
+  d.draw(10, 0.4); d.draw(11, 0.8); d.draw(30, 0.1); d.lift(); d.draw(30.5, 0.2);
+  assert.ok(Math.abs(d.dots[21] - 0.6) < 1e-9, "joined up");
+  assert.equal(d.dots[40], undefined);
+  d.lift(); d.draw(10, 0.1);
+  assert.equal(d.dots[20], 0.1);
+  const back = Shape.unpack(d.pack());
+  assert.equal(back.dots.length, d.dots.length);
+  assert.ok(Math.abs(back.dots[22] - 0.8) < 0.01 && back.dots[40] === null);
+  for (const bad of [null, "", "{}", '{"v":1,"dots":"..."}', '{"v":1,"dots":"~~"}']) assert.equal(Shape.unpack(bad), null);
+});

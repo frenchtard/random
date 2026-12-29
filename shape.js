@@ -105,7 +105,72 @@
     return { parts, builds, at };
   }
 
-  const api = { read, syllables };
+  /* ---------- Somebody drew it instead ---------- */
+
+  const STEP = 0.5; // seconds between points of a drawing
+  const EDGE = 1.2; // seconds a drawn stretch takes to run into a guessed one
+
+  /** An energy curve drawn by hand, as far as it goes: one number every half second, or nothing where nobody drew. */
+  function sketch(from = []) {
+    const dots = [...from];
+    let pen = null;
+    return {
+      dots,
+      get empty() { return !dots.some((x) => x != null); },
+      /** The pen is at energy `e` at time `t`. It draws a line from where it last was, unless it was lifted or the song skipped. */
+      draw(t, e) {
+        if (t < 0) return;
+        const i = Math.round(t / STEP), go = pen && i >= pen.i && t - pen.t < 1.6;
+        for (let k = go ? pen.i + 1 : i; k <= i; k++) dots[k] = go && i > pen.i ? pen.e + ((e - pen.e) * (k - pen.i)) / (i - pen.i) : e;
+        dots[i] = e;
+        pen = { t, i, e };
+      },
+      lift() { pen = null; },
+      pack: () => JSON.stringify({ v: 1, dots: Array.from(dots, (x) => (x == null ? "." : String.fromCharCode(48 + Math.round(clamp(x) * 60)))).join("") }),
+    };
+  }
+  function unpack(text) {
+    try {
+      const { v, dots } = JSON.parse(text), list = [...dots].map((c) => (c === "." ? null : (c.charCodeAt(0) - 48) / 60));
+      return v === 1 && list.some((x) => x !== null) && list.every((x) => x === null || (x >= 0 && x <= 1)) ? sketch(list) : null;
+    } catch { return null; }
+  }
+
+  /** The guess, with a drawing laid over it. Works with no guess at all. */
+  function follow(guess, drawing, lines) {
+    const base = guess || { parts: [], builds: [], at: () => 0.5 }, { dots } = drawing, n = dots.length;
+    // Hands shake, so each point is evened out with its neighbours.
+    const even = Array.from({ length: n }, (_, i) => {
+      if (dots[i] == null) return null;
+      let sum = 0, weight = 0;
+      for (const [k, w] of [[-1, 1], [0, 2], [1, 1]]) if (dots[i + k] != null) { sum += dots[i + k] * w; weight += w; }
+      return sum / weight;
+    });
+    // How far each point is from the nearest one nobody drew, so the ends can be blended.
+    const depth = even.map(() => 0);
+    for (let i = 0; i < n; i++) depth[i] = even[i] == null ? 0 : (i ? depth[i - 1] : 99) + 1;
+    for (let i = n - 1; i >= 0; i--) depth[i] = even[i] == null ? 0 : Math.min(depth[i], (i < n - 1 ? depth[i + 1] : 0) + 1);
+    const at = (t) => {
+      const x = Math.max(0, t / STEP), i = Math.floor(x), f = x - i, a = even[i], b = even[i + 1], e = base.at(t);
+      if (a == null && b == null) return e;
+      const own = a == null ? b : b == null ? a : a + (b - a) * f, sure = smooth((((depth[i] || 0) * (1 - f) + (depth[i + 1] || 0) * f) * STEP) / EDGE);
+      return e + (own - e) * sure;
+    };
+    const drawn = (t) => even[Math.round(t / STEP)] != null, rise = (t) => at(t + 1) - at(t - 1.5);
+    // A guessed build stays only if the drawing goes up there too, and a leap in the drawing is one nobody guessed.
+    const builds = base.builds.filter((b) => !(drawn(b.to - 1) && drawn(b.to + 1)) || rise(b.to) > 0.1).map((b) => (drawn(b.to) ? { ...b, force: clamp(rise(b.to) / 0.4, 0.3, 1) } : b));
+    const starts = (lines || []).filter((l) => l.words && l.words.length).map(first);
+    for (let i = 3; i < n - 2; i++) {
+      const t = i * STEP, up = drawn(t - 1.5) && drawn(t + 1) ? rise(t) : 0;
+      if (up < 0.3 || up < rise(t - STEP) || up <= rise(t + STEP)) continue;
+      // It most likely belongs to the line that comes in around then.
+      const near = starts.reduce((a, s) => (Math.abs(s - t) < Math.abs(a - t) ? s : a), 1e9), to = Math.abs(near - t) < 1.3 ? near : t;
+      if (!builds.some((b) => Math.abs(b.to - to) < 6)) builds.push({ from: Math.max(0, to - 2.5), to, force: clamp(up / 0.5) });
+    }
+    return { parts: base.parts, builds: builds.sort((a, b) => a.to - b.to), at, drawn };
+  }
+
+  const api = { read, follow, sketch, unpack, syllables, STEP };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Shape = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
