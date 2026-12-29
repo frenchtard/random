@@ -45,8 +45,8 @@ Show.style((kit) => {
         for (let k = 1; k < 5; k++) g.fillRect(mid - w / 2, top - H * 0.03 * k * Math.max(0.3, p) * (1 + 0.35 * push), w, H * 0.03 * (0.66 - k * 0.12)); // the echo above each step
         if (p <= 0) return; g.save(); g.beginPath(); g.rect(mid - w / 2, top, w, H * 1.2); g.clip();
         // Upright once its column has been squeezed.
-        const wide = w * 0.88, s = wide / r.f.w, next = items[i + 1], stood = next && t > next.type.start - 0.04 && r.type.text.length > 3, room = H * 0.97 - Math.max(top, r.top) - m * 2, z = stood ? Math.min((w * 0.78) / r.side.h, room / r.side.w) : Math.min(s, room / r.f.h);
-        g.fillStyle = way.hero; if (stood) { g.translate(mid, top + m + (r.side.w * z) / 2); g.rotate(-Math.PI / 2); draw(g, r.side.cut, r.side.w * z, r.side.h * z, 1e9, "slam", { held: t }); } else { g.translate(mid, top + m + (r.f.h * z) / 2); draw(g, r.f.cut, r.f.w * z, r.f.h * z, 1e9, "slam", { held: t }); } g.restore();
+        const high = Math.max(top, H * 0.03), wide = w * 0.88, s = wide / r.f.w, next = items[i + 1], stood = next && t > next.type.start - 0.04 && r.type.text.length > 3, room = H * 0.97 - Math.max(top, r.top) - m * 2, z = stood ? Math.min((w * 0.78) / r.side.h, room / r.side.w) : Math.min(s, room / r.f.h);
+        g.fillStyle = way.hero; if (stood) { g.translate(mid, high + m + (r.side.w * z) / 2); g.rotate(-Math.PI / 2); draw(g, r.side.cut, r.side.w * z, r.side.h * z, 1e9, "slam", { held: t }); } else { g.translate(mid, high + m + (r.f.h * z) / 2); draw(g, r.f.cut, r.f.w * z, r.f.h * z, 1e9, "slam", { held: t }); } g.restore();
       });
     };
   }
