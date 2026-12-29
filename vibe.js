@@ -90,7 +90,7 @@
     }
     let ranked = Object.entries(fit).sort((a, b) => b[1] - a[1]);
     // Moving a whole song outdoors is a big step, so a close call goes to whoever came second.
-    if (ranked[0][0] === "hopeful" && ranked[0][1] - ranked[1][1] < 0.7) ranked = ranked.slice(1);
+    if (ranked[0][0] === "hopeful" && ranked[0][1] - ranked[1][1] < 0.9) ranked = ranked.slice(1);
     const [[id, best], [, next]] = ranked;
     return best >= 2 && best - next >= 0.4 ? { id, sure: Math.min(1, (best - next) / 3), fit } : null;
   }
