@@ -175,12 +175,22 @@ def stage(px,cam,samples):
     c=bpy.data.cameras.new('c'); c.lens=78; o=link(bpy.data.objects.new('c',c)); o.location=cam; o.rotation_euler=(-Vector(cam)).to_track_quat('-Z','Y').to_euler(); sc.camera=o
 def lamp(loc,size,power,at=(0,0,0)):
     l=bpy.data.lights.new('l','AREA'); l.shape='RECTANGLE'; l.size,l.size_y=size; l.energy=power; o=link(bpy.data.objects.new('l',l)); o.location=loc; o.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler(); return o
-def shot(px):
-    sc=bpy.context.scene; sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_mode='RGBA'; sc.render.image_settings.color_depth='32'; f=tempfile.mktemp(suffix='.exr'); sc.render.filepath=f; bpy.ops.render.render(write_still=True); im=bpy.data.images.load(f); a=np.empty(px*px*4,'f'); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(f); a=a.reshape(px,px,4)[::-1]; al=np.clip(a[...,3],0,1); return a[...,:3].mean(2)/np.maximum(al,1e-3),al
+def pixels(px):
+    sc=bpy.context.scene; sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_mode='RGBA'; sc.render.image_settings.color_depth='32'; f=tempfile.mktemp(suffix='.exr'); sc.render.filepath=f; bpy.ops.render.render(write_still=True); im=bpy.data.images.load(f); a=np.empty(px*px*4,'f'); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(f); a=a.reshape(px,px,4)[::-1]; al=np.clip(a[...,3],0,1); return a[...,:3]/np.maximum(al,1e-3)[...,None],al
+def shot(px): c,al=pixels(px); return c.mean(2),al
+def relief(px):
+    # Which way every bit of it faces (red, green) and how far off it is (blue), so the page can turn it and relight it.
+    m=bpy.data.materials.new('relief'); m.use_nodes=True; nt=m.node_tree; nt.nodes.clear(); N=nt.nodes.new; geo=N('ShaderNodeNewGeometry'); tr=N('ShaderNodeVectorTransform'); tr.vector_type='NORMAL'; tr.convert_from='WORLD'; tr.convert_to='CAMERA'; nt.links.new(geo.outputs['Normal'],tr.inputs[0])
+    sp=N('ShaderNodeSeparateXYZ'); nt.links.new(tr.outputs[0],sp.inputs[0]); cam=N('ShaderNodeCameraData'); mix=N('ShaderNodeCombineXYZ')
+    for i,(src,k,add) in enumerate([(sp.outputs[0],.5,.5),(sp.outputs[1],.5,.5),(cam.outputs['View Z Depth'],.2,-1.0)]):
+        q=N('ShaderNodeMath'); q.operation='MULTIPLY_ADD'; q.inputs[1].default_value=k; q.inputs[2].default_value=add; nt.links.new(src,q.inputs[0]); nt.links.new(q.outputs[0],mix.inputs[i])
+    e=N('ShaderNodeEmission'); nt.links.new(mix.outputs[0],e.inputs[0]); o=N('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0],o.inputs[0])
+    sc=bpy.context.scene; bpy.context.view_layer.material_override=m; sc.cycles.samples=24; sc.cycles.use_denoising=False; sc.cycles.max_bounces=0; return pixels(px)
 if __name__=='__main__':
     px,samples=int(sys.argv[1]),int(sys.argv[2]); out=os.path.abspath(sys.argv[3]); os.makedirs(out,exist_ok=True)
     for n in sys.argv[4:]:
         t=time.time(); bpy.ops.wm.read_factory_settings(use_empty=True); ALL[n](); stage(px,VIEW.get(n,(0,-7.4,2.0)),samples)
+        if os.environ.get('RELIEF'): v,al=relief(px); np.savez_compressed(f'{out}/{n}-relief.npz',v=v.astype('f2'),al=al.astype('f2')); print('OK relief',n,round(time.time()-t),'s',flush=True); continue
         A=[lamp((-4.2,-2.6,3.4),(2.2,3.2),560),lamp((-1.2,-6.5,5.5),(2.5,1.2),90),lamp((-5.2,-6.2,.2),(3.4,2.2),130)]; B=[lamp((4.4,.6,2.4),(1.6,3.6),760),lamp((2.6,3.6,3.2),(3,1.4),260),lamp((6.2,-3.6,-.6),(1.1,5),90)]; P=[]
         for on,off in ((A,B),(B,A)):
             for l in on: l.hide_render=False

@@ -1,7 +1,7 @@
 // Punk: scissors, glue and somebody else's photocopier.
 Show.style((kit) => {
   "use strict";
-  const { clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, blend, joltAt, FLIGHT } = kit;
+  const { clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, blend, joltAt, FLIGHT, spring, sway } = kit;
   const solid = (g) => (g.globalCompositeOperation = "source-over");
   const pale = (way) => (way.mode === "multiply" ? way.ground : way.hero), dark = (way) => (way.mode === "multiply" ? way.hero : way.ground);
   const marks = document.createElement("canvas").getContext("2d");
@@ -28,10 +28,12 @@ Show.style((kit) => {
     rows.forEach((r, j) => { let x = -r.reduce((n, i) => n + wides[i] + gap, -gap) / 2 + (roll() - 0.5) * 40; for (const i of r) { for (const l of cut[i]) { spots.push({ ...l, x: x + l.w * 0.46, y: (j - (rows.length - 1) / 2) * 158 }); x += l.w * 0.93; } x += gap; } });
     return (g, t, age) => {
       solid(g); g.translate(W / 2, H / 2); g.scale(s * (1 + age * 0.01), s * (1 + age * 0.01)); g.textAlign = "left"; g.textBaseline = "alphabetic";
-      for (const l of spots) {
+      const slap = sway(words, t, 0.12, 24);
+      for (const [n, l] of spots.entries()) {
         const since = t - l.t; if (since < -0.07) continue;
-        const far = clamp(-since / 0.07), hit = since > 0 ? 0.12 * Math.exp(-since / 0.06) * Math.cos(since * 34) : 0;
-        g.save(); g.translate(l.x, l.y + l.off); g.rotate(l.turn + far * 0.5); g.scale(1 + far * 0.8 - hit, 1 + far * 0.8 - hit);
+        const far = clamp(-since / 0.07), hit = since > 0 ? 0.2 * Math.exp(-since / 0.09) * Math.cos(since * 26) : 0, still = 1 - far, q = Math.floor(t * 8 + n * 0.37) + n * 3;
+        // Re-stuck by hand, eight times a second.
+        g.save(); g.translate(l.x + still * (((q * 37) % 11) - 5) * 0.45, l.y + l.off + still * ((((q * 53) % 11) - 5) * 0.45 + slap * 9 * (n % 2 ? 1 : -1))); g.rotate(l.turn + far * 0.5 + still * ((((q * 29) % 11) - 5) * 0.0055 + slap * 0.05 * (n % 2 ? 1 : -1))); g.scale(1 + far * 0.8 - hit, 1 + far * 0.8 - hit);
         g.fillStyle = "rgba(0,0,0,.3)"; g.beginPath(); l.pts.forEach(([x, y]) => g.lineTo(x + 5 + far * 30, y + 7 + far * 40)); g.fill();
         g.fillStyle = l.bg; g.beginPath(); l.pts.forEach(([x, y]) => g.lineTo(x, y)); g.fill();
         g.scale(l.z, l.z); g.fillStyle = l.fg; g.font = `100px "${l.f}", sans-serif`; g.fillText(l.s, l.dx, l.dy); g.restore();
@@ -50,12 +52,12 @@ Show.style((kit) => {
       solid(g);
       for (const it of items) {
         const since = t - it.type.start; if (since < -FLIGHT) continue;
-        const far = clamp(-since / FLIGHT) ** 0.7, hit = since > 0 ? Math.exp(-since / 0.06) * Math.cos(since * 30) * 0.02 : 0;
-        g.save(); g.translate(W / 2 + it.side * far * W * 1.2, it.y); g.rotate(it.tilt + hit);
+        const far = clamp(-since / FLIGHT) ** 0.7, hit = since > 0 ? Math.exp(-since / 0.12) * Math.cos(since * 24) * 0.04 : 0, over = since > 0 ? Math.exp(-since / 0.13) * Math.sin(since * 20) * W * 0.035 : 0;
+        g.save(); g.translate(W / 2 + it.side * (far * W * 1.2 - over) + Math.sin(t * 1.5 + it.y) * W * 0.012, it.y + sway(words, t) * high * 0.05 * it.side); g.rotate(it.tilt + hit + 0.009 * Math.sin(t * 1.8 + it.y * 0.02));
         g.fillStyle = "rgba(0,0,0,.28)"; g.save(); g.translate(0, high * 0.05); shape(g, it, 0.02); g.restore();
         g.fillStyle = "#f4f1ea"; shape(g, it, 0.028); g.fillStyle = it.bg; shape(g, it, 0); // the white core shows where it ripped
         // The copier drags: the same word again, a bit late.
-        const drag = W * 0.012 * (1 + 2 * joltAt(it.type.words, t)); g.globalAlpha = 0.28; g.fillStyle = it.fg; for (let k = 2; k; k--) { g.save(); g.translate(-it.side * drag * k, 0); draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
+        const drag = W * (0.012 + 0.008 * Math.sin(t * 2.3 + it.y)) * (1 + 3 * joltAt(it.type.words, t)); g.globalAlpha = 0.28; g.fillStyle = it.fg; for (let k = 2; k; k--) { g.save(); g.translate(-it.side * drag * k, 0); draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
         g.globalAlpha = 1; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore();
       }
     };

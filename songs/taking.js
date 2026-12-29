@@ -3,7 +3,7 @@
 // The objects are 3D models: things/README.md says how they were made.
 Show.tailor((kit) => {
   "use strict";
-  const { clamp, lerp, out, inOut, TAU, EM, dice, setType, fit, draw, gather, glow, lamp, rgb, blend } = kit;
+  const { clamp, lerp, out, inOut, TAU, EM, dice, setType, fit, draw, gather, glow, lamp, rgb, blend, spring, sway } = kit;
   const BLACK = "#070104", INK = "#12030b", WHITE = "#fbe9f3", PINK = "#ee2189", HOT = "#ff5fb0", ROSE = "#8a0d52", BLUE = "#1f5fd0", SKY = "#5aa2ff", NAVY = "#102e70";
   const DARK = { ground: BLACK, hero: WHITE, a: PINK, b: BLUE, mode: "screen" }, LOUD = { ground: PINK, hero: BLACK, a: WHITE, b: BLUE, mode: "multiply" }, CHILL = { ground: "#1a4fb4", hero: WHITE, a: HOT, b: BLACK, mode: "screen" };
   const INKS = [DARK, LOUD, CHILL], NIGHT = 0, POSTER = 1, COLD = 2;
@@ -28,10 +28,88 @@ Show.tailor((kit) => {
     }
     return o;
   }
-  // `size` is the longer side. The two lamps are turned up and down separately.
-  function put(g, name, x, y, size, { turn = 0, pink = 1, blue = 1, alpha = 1, flip = 1 } = {}) {
-    const o = get(name); if (!o || alpha < 0.01) return; const k = size / Math.max(o.w, o.h), w = o.w * k, h = o.h * k;
-    g.save(); g.translate(x, y); g.rotate(turn); g.scale(flip, 1); g.globalAlpha = alpha; over(g); g.drawImage(o.shape, -w / 2, -h / 2, w, h); over(g, "screen");
+  // Turning one round. Its shape is known (things/*-shape.webp), so the picture can be looked at from a little to the
+  // side, and each lamp then catches whatever has turned towards it. Up to about 25 degrees; past that it would tear.
+  let T = 0, kick = 0, turner; // the moment being drawn, and how hard the last word shoved everything
+  const shapes = new Map();
+  const VERT = "attribute vec2 a;varying vec2 v;void main(){v=(a*.5+.5)*1.24-.12;gl_Position=vec4(a.x,-a.y,0.,1.);}";
+  const FRAG = `precision highp float;varying vec2 v;uniform sampler2D pic,rel;uniform vec2 reach,ang,lamp;uniform float steps;
+    vec4 at(vec2 q,float k){return texture2D(pic,vec2((clamp(q.x,.002,.998)+k)*.5,q.y));}
+    float shape(vec2 q,float k){return texture2D(rel,vec2((clamp(q.x,.004,.996)+k)/3.,q.y)).r;}
+    vec3 dye(float x,vec3 a,vec3 b,vec3 c){return x<.35?a*x/.35:x<.75?mix(a,b,(x-.35)/.4):mix(b,c,(x-.75)/.25);}
+    void main(){
+      vec2 s=sin(ang),c=cos(ang),p=(v-.5)/c+.5;vec2 slope=vec2(s.x,s.y)*reach,q=p;float d=1.,hit=0.,was=1.;
+      // Walk from the front to the back until something is there. What comes into view from behind an edge was never
+      // photographed, so it borrows from the surface next to it.
+      float edge=0.,ed=0.,ew=0.,open=0.;
+      for(int i=0;i<=36;i++){float k=float(i)/steps;if(k>1.)break;d=.96-.92*k;q=p-slope*(d-.5);float in_=0.;
+        if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){float z=shape(q,2.)-d,o=at(q,0.).a;
+          if(z>=0.&&o>.1){if(z<max(.06,1.3/steps)){hit=1.;break;}if(open>.5&&edge<.5){edge=1.;ed=d;ew=was;}}else if(z<0.&&o>.6)in_=1.;}
+        open=in_;was=d;}
+      if(hit<.5&&edge<.5)discard;
+      if(hit<.5){d=ed;was=ew;for(int i=0;i<4;i++){float m=(d+was)*.5;vec2 k=p-slope*(m-.5);if(shape(k,2.)<m&&at(k,0.).a>.6)was=m;else d=m;}q=p-slope*(was-.5);}
+      else for(int i=0;i<4;i++){float m=(d+was)*.5;vec2 k=p-slope*(m-.5);float z=shape(k,2.)-m;if(z>=0.&&z<.1&&at(k,0.).a>.1){d=m;q=k;}else was=m;}
+      vec3 n=vec3(shape(q,0.)*2.-1.,shape(q,1.)*2.-1.,0.);n.z=sqrt(max(.02,1.-dot(n.xy,n.xy)));n=normalize(n);
+      vec3 m=vec3(n.x*c.x+n.z*s.x,n.y,n.z*c.x-n.x*s.x);m=vec3(m.x,m.y*c.y-m.z*s.y,m.z*c.y+m.y*s.y);
+      vec3 A=normalize(vec3(-.72,.42,.5)),B=normalize(vec3(.8,.34,.32)),HA=normalize(A+vec3(0.,0.,1.)),HB=normalize(B+vec3(0.,0.,1.));
+      float a=at(q,0.).r*clamp((.3+max(dot(m,A),0.))/(.3+max(dot(n,A),0.)),.35,1.9),b=at(q,1.).r*clamp((.3+max(dot(m,B),0.))/(.3+max(dot(n,B),0.)),.35,1.9);
+      a+=.55*max(0.,pow(max(dot(m,HA),0.),36.)-pow(max(dot(n,HA),0.),36.));b+=.55*max(0.,pow(max(dot(m,HB),0.),36.)-pow(max(dot(n,HB),0.),36.));
+      vec3 x=dye(min(a,1.),vec3(.541,.051,.322),vec3(.933,.129,.537),vec3(1.,.62,.824))*lamp.x,y=dye(min(b,1.),vec3(.063,.18,.439),vec3(.122,.373,.816),vec3(.51,.725,1.))*lamp.y;
+      float o=at(q,0.).a;gl_FragColor=vec4((1.-(1.-min(x,1.))*(1.-min(y,1.)))*o,o);}`;
+  function lathe() {
+    if (turner !== undefined) return turner;
+    turner = null;
+    try {
+      const c = board(720, 720), l = c.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, failIfMajorPerformanceCaveat: true });
+      if (!l) return null; // no graphics chip to speak of: flat pictures move better
+      const part = (kind, src) => { const q = l.createShader(kind); l.shaderSource(q, src); l.compileShader(q); if (!l.getShaderParameter(q, l.COMPILE_STATUS)) throw new Error(l.getShaderInfoLog(q)); return q; };
+      const prog = l.createProgram(); l.attachShader(prog, part(l.VERTEX_SHADER, VERT)); l.attachShader(prog, part(l.FRAGMENT_SHADER, FRAG)); l.linkProgram(prog); if (!l.getProgramParameter(prog, l.LINK_STATUS)) throw new Error("link"); l.useProgram(prog);
+      l.bindBuffer(l.ARRAY_BUFFER, l.createBuffer()); l.bufferData(l.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), l.STATIC_DRAW); const a = l.getAttribLocation(prog, "a"); l.enableVertexAttribArray(a); l.vertexAttribPointer(a, 2, l.FLOAT, false, 0, 0);
+      const u = {}; for (const k of ["pic", "rel", "reach", "ang", "lamp", "steps"]) u[k] = l.getUniformLocation(prog, k); l.uniform1i(u.pic, 0); l.uniform1i(u.rel, 1);
+      // If the phone takes the graphics away, go back to flat pictures, and start afresh next time it's asked for.
+      c.addEventListener("webglcontextlost", () => { turner = null; for (const o of stock.values()) o.tex = null; });
+      turner = { c, l, u };
+    } catch { turner = null; }
+    return turner;
+  }
+  const upload = (l, img) => { const t = l.createTexture(); l.bindTexture(l.TEXTURE_2D, t); l.pixelStorei(l.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); l.texImage2D(l.TEXTURE_2D, 0, l.RGBA, l.RGBA, l.UNSIGNED_BYTE, img); for (const [k, v] of [[l.TEXTURE_WRAP_S, l.CLAMP_TO_EDGE], [l.TEXTURE_WRAP_T, l.CLAMP_TO_EDGE], [l.TEXTURE_MIN_FILTER, l.LINEAR], [l.TEXTURE_MAG_FILTER, l.LINEAR]]) l.texParameteri(l.TEXTURE_2D, k, v); return t; };
+  /** The thing, turned: draws it into the workbench and says how big it came out there. */
+  function turned(name, o, yaw, pitch, pink, blue, px) {
+    let r = shapes.get(name);
+    if (!r) { r = { img: new Image(), ready: false }; shapes.set(name, r); r.img.onerror = () => {}; r.img.src = `things/${name}-shape.webp`; r.img.decode().then(() => (r.ready = true), () => {}); }
+    if (!r.ready) return null;
+    const L = lathe(); if (!L) return null; const { c, l, u } = L;
+    if (!o.tex) o.tex = [upload(l, o.img), upload(l, r.img)];
+    const k = Math.min(px, 580) / Math.max(o.w, o.h), w = Math.max(8, Math.round(o.w * k * 1.24)), h = Math.max(8, Math.round(o.h * k * 1.24));
+    l.viewport(0, 720 - h, w, h); l.enable(l.SCISSOR_TEST); l.scissor(0, 720 - h, w, h); l.clearColor(0, 0, 0, 0); l.clear(l.COLOR_BUFFER_BIT);
+    o.tex.forEach((t, i) => { l.activeTexture(l.TEXTURE0 + i); l.bindTexture(l.TEXTURE_2D, t); });
+    // 254 pixels of the picture to a unit, 2.7 units from black to white.
+    l.uniform2f(u.reach, 686 / (o.img.width / 2), 686 / o.img.height); l.uniform2f(u.ang, yaw, pitch); l.uniform2f(u.lamp, pink, blue); l.uniform1f(u.steps, clamp((Math.hypot(Math.sin(yaw), Math.sin(pitch)) * 1.2 * Math.min(px, 580)) / 5, 5, 36)); l.drawArrays(l.TRIANGLES, 0, 3);
+    return { c, w, h };
+  }
+
+  // In a crowd they take it in turns: each is turned afresh every second or third frame, and copied in between.
+  let frame = 0, drawn = 0, crowd = 1; const kept = new Map();
+  function tick(t, push) { T = t; kick = push; frame++; crowd = drawn > 6 ? 3 : drawn > 3 ? 2 : 1; drawn = 0; }
+  function spun(name, o, yaw, pitch, pink, blue, px) {
+    const i = drawn++, key = `${i} ${name}`, old = kept.get(key);
+    if (crowd === 1) return turned(name, o, yaw, pitch, pink, blue, px);
+    if (old && frame - old.frame < 4 && (frame + i) % crowd) return old;
+    const q = turned(name, o, yaw, pitch, pink, blue, px); if (!q) return null;
+    if (kept.size > 40) kept.clear();
+    const e = old || { c: board(1, 1) }; kept.set(key, e); if (e.c.width < q.w || e.c.height < q.h) { e.c.width = q.w; e.c.height = q.h; }
+    const z = e.c.getContext("2d"); z.globalCompositeOperation = "copy"; z.drawImage(q.c, 0, 0, q.w, q.h, 0, 0, q.w, q.h); return Object.assign(e, { w: q.w, h: q.h, frame });
+  }
+  // `size` is the longer side. The two lamps are turned up and down separately. Left alone, things sway a little and
+  // get shoved round by each word; `yaw` and `pitch` add to that.
+  const LOOSE = {}; THINGS.forEach((n, i) => (LOOSE[n] = [i * 1.7, 0.75 + (i % 4) * 0.13, i % 2 ? 1 : -1]));
+  function put(g, name, x, y, size, { turn = 0, pink = 1, blue = 1, alpha = 1, flip = 1, yaw = 0, pitch = 0, loose = 1, wide = 1 } = {}) {
+    const o = get(name); if (!o || alpha < 0.01) return; const k = size / Math.max(o.w, o.h), w = o.w * k * wide, h = (o.h * k) / wide, [phase, pace, side] = LOOSE[name], far = name === "ruin" ? 0.22 : 0.44; // all those bars hide too much
+    const ay = clamp(yaw + loose * (0.17 * Math.sin(T * pace + phase) + 0.2 * kick * side), -far, far), ax = clamp(pitch + loose * (0.08 * Math.sin(T * pace * 0.8 + phase * 2) + 0.06 * kick), -0.3, 0.3);
+    g.save(); g.translate(x, y); g.rotate(turn + loose * 0.03 * kick * side); g.scale(flip, 1); g.globalAlpha = alpha; over(g);
+    const q = spun(name, o, ay, ax, clamp(pink), clamp(blue), size * Math.min(1.6, window.devicePixelRatio || 1));
+    if (q) { g.drawImage(q.c, 0, 0, q.w, q.h, -w * 0.62, -h * 0.62, w * 1.24, h * 1.24); g.restore(); return; }
+    g.scale(Math.cos(ay), 1); g.drawImage(o.shape, -w / 2, -h / 2, w, h); over(g, "screen");
     [pink, blue].forEach((v, i) => { if (v > 0.01) { g.globalAlpha = clamp(v) * alpha; g.drawImage(o.dyed[i], -w / 2, -h / 2, w, h); } }); g.restore();
   }
   // Where it used to be.
@@ -46,6 +124,7 @@ Show.tailor((kit) => {
   let lights; const bulbs = () => (lights ||= { pink: glow(PINK), blue: glow(BLUE), white: glow(WHITE), fire: glow("#ff9ad0") });
   // Words turn the lamps up, pink and blue by turns; in between they swing.
   function lampsAt(words, t) {
+    tick(t, sway(words, t));
     let p = 0, b = 0; words.forEach((w, i) => { const u = t - w.start; if (u < 0 || u > 1.5) return; const v = Math.exp(-u / 0.35); if (i % 2) b = Math.max(b, v); else p = Math.max(p, v); });
     return [clamp(0.62 + 0.14 * Math.sin(t * 1.3) + 0.3 * p), clamp(0.62 + 0.14 * Math.sin(t * 1.3 + 2.4) + 0.3 * b)];
   }
@@ -55,8 +134,8 @@ Show.tailor((kit) => {
   }
   // Lettering between the lamps: each throws its own shadow.
   function lit(g, it, t, p, b, { x = it.x, y = it.y, colour = WHITE, alpha = 1, enter = "punch" } = {}) {
-    if (t < it.type.start - 0.1 || alpha < 0.01) return; const d = it.f.h * 0.05; g.save(); g.translate(x, y); g.globalAlpha = alpha; over(g);
-    g.save(); g.translate(d * (0.6 + b), d * 0.7); g.fillStyle = PINK; draw(g, it.f.cut, it.f.w, it.f.h, t, enter); g.restore(); g.save(); g.translate(-d * (0.6 + p), d * 0.4); g.fillStyle = BLUE; draw(g, it.f.cut, it.f.w, it.f.h, t, enter); g.restore();
+    if (t < it.type.start - 0.1 || alpha < 0.01) return; const d = it.f.h * 0.06 * (1 + 0.5 * kick), lift = Math.sin(t * 1.4) * 0.5; g.save(); g.translate(x, y); g.globalAlpha = alpha; over(g);
+    g.save(); g.translate(d * (0.6 + b), d * (0.7 + lift)); g.fillStyle = PINK; draw(g, it.f.cut, it.f.w, it.f.h, t, enter); g.restore(); g.save(); g.translate(-d * (0.6 + p), d * (0.4 - lift)); g.fillStyle = BLUE; draw(g, it.f.cut, it.f.w, it.f.h, t, enter); g.restore();
     g.fillStyle = colour; draw(g, it.f.cut, it.f.w, it.f.h, t, enter); g.restore();
   }
   // Groups of words stacked to fill a box.
@@ -75,6 +154,8 @@ Show.tailor((kit) => {
     return { font: pen.font, sx, sy, letters: [...text].map((s) => { const w = pen.measureText(s).width, o = { s, x: (x + w / 2) * sx, y: ((a - d) / 2) * sy }; x += w; return o; }) };
   }
   function letter(g, font, s, x, y, sx, sy, turn = 0, line = 0) { g.save(); g.translate(x, y); g.rotate(turn); g.scale(sx, sy); g.font = font; g.textAlign = "center"; g.textBaseline = "alphabetic"; if (line) { g.lineWidth = line / Math.min(sx, sy); g.lineJoin = "round"; g.strokeText(s, 0, 0); } else g.fillText(s, 0, 0); g.restore(); }
+  // Once a letter has landed: a bounce off the baseline, then a slow swell that runs along the word.
+  function alive(k, u, t, H) { const f = u > 0 ? Math.exp(-u / 0.15) : 0, on = clamp(u / 0.5), s = k % 2 ? 1 : -1; return { y: H * (-0.05 * f * Math.sin(u * 19) + 0.014 * on * Math.sin(t * 2.3 - k * 0.8)), turn: s * 0.07 * f * Math.sin(u * 15) + 0.022 * on * Math.sin(t * 1.9 - k * 0.7 + 1), give: u > 0 ? 0.17 * Math.exp(-u / 0.085) * Math.cos(u * 25) : 0 }; }
   const chance = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 
   // THIEVIN' becomes STEALIN' becomes TAKIN': each word takes the letters it needs from the last, and the rest get dropped.
@@ -82,20 +163,20 @@ Show.tailor((kit) => {
     // On a phone every other time is sideways, where there's room for it.
     const turned = env.H > env.W && shot.n % 2 === 0, W = turned ? env.H : env.W, H = turned ? env.W : env.H, { way } = env, loss = shot.loss || 0, sets = []; for (const w of words) { const s = plain(w).toUpperCase(), prev = sets[sets.length - 1]; if (prev && s === "NOT") prev.s += ` ${s}`; else sets.push({ s, t: w.start }); }
     sets.forEach((o, i) => {
-      Object.assign(o, spell(o.s, i % 3 === 2 ? FAT : TALL, W * 0.9, H * (H > W ? 0.42 : 0.74))); const old = i ? sets[i - 1].letters.map((l) => ({ l, used: false })) : [];
+      Object.assign(o, spell(o.s, i % 3 === 2 ? FAT : TALL, W * 0.87, H * (H > W ? 0.42 : 0.74))); const old = i ? sets[i - 1].letters.map((l) => ({ l, used: false })) : [];
       o.letters.forEach((l, k) => { const m = old.find((q) => !q.used && q.l.s === l.s && l.s !== " "); if (m) { m.used = true; l.from = m.l; } l.taken = loss && chance(k + 1, i + shot.n * 7) < loss; }); if (i) sets[i - 1].left = old.filter((q) => !q.used).map((q) => q.l);
     });
     const main = way.hero, hot = way === LOUD ? WHITE : way.a;
     return (g, t) => {
       over(g); g.translate(env.W / 2, env.H / 2); if (turned) g.rotate(-Math.PI / 2); let i = 0; while (i < sets.length - 1 && t >= sets[i + 1].t - 0.1) i++; const o = sets[i], p = clamp((t - o.t + 0.1) / 0.17), prev = sets[i - 1];
-      if (prev && prev.left) { const u = t - o.t + 0.1; if (u < 0.5) { g.fillStyle = main; prev.left.forEach((l, k) => { const side = l.x < 0 ? -1 : 1; g.globalAlpha = clamp(1.4 - u * 3); letter(g, prev.font, l.s, l.x + side * u * W * 0.3, l.y - H * 0.5 * u + H * 5.5 * u * u, prev.sx, prev.sy, side * u * (3 + k)); }); g.globalAlpha = 1; } }
-      const rest = out(p), dent = p === 1 ? 0.06 * Math.exp(-(t - o.t - 0.07) / 0.06) : 0;
+      if (prev && prev.left) { const u = t - o.t + 0.1; if (u < 0.5) { g.fillStyle = main; prev.left.forEach((l, k) => { const side = l.x < 0 ? -1 : 1; g.globalAlpha = clamp(1.4 - u * 3); letter(g, prev.font, l.s, l.x + side * u * W * (0.2 + 0.25 * chance(k, i)), l.y - H * (0.7 + 0.8 * chance(i, k)) * u + H * 5.5 * u * u, prev.sx, prev.sy, side * u * (2 + 4 * chance(k, 3))); }); g.globalAlpha = 1; } }
+      const rest = out(p);
       o.letters.forEach((l, k) => {
         const f = l.from; let x, y, sx = o.sx, sy = o.sy, turn = 0;
         if (f) { x = lerp(f.x, l.x, rest); y = lerp(f.y, l.y, rest) - Math.sin(Math.PI * rest) * H * 0.16 * (k % 2 ? 1 : -1); sx = lerp(prev.sx, o.sx, rest); sy = lerp(prev.sy, o.sy, rest); turn = Math.sin(Math.PI * rest) * 0.4 * (k % 2 ? 1 : -1); } else { const far = (1 - p) ** 2; x = l.x; y = l.y + (k % 2 ? 1 : -1) * far * H * 1.1; }
         if (l.taken) { g.strokeStyle = main; g.globalAlpha = 0.55 * p; letter(g, o.font, l.s, x, y, sx, sy, turn, Math.min(W, H) * 0.004); g.globalAlpha = 1; return; }
         // Fresh from somebody else's word, it's still warm.
-        g.fillStyle = f ? blend(hot, main, clamp((t - o.t - 0.12) / 0.3)) : main; letter(g, o.font, l.s, x, y, sx * (1 + dent), sy * (1 - dent), turn);
+        const v = alive(k, t - o.t - 0.07 - k * 0.018, t, H); g.fillStyle = f ? blend(hot, main, clamp((t - o.t - 0.12) / 0.3)) : main; letter(g, o.font, l.s, x, y + v.y, sx * (1 + v.give), sy * (1 - v.give), turn + v.turn);
       });
     };
   }
@@ -103,7 +184,7 @@ Show.tailor((kit) => {
   // YOURS, minus one letter, is OURS. Then not even that.
   function ours(env, words, { shot, until }) {
     const { W, H, way } = env, tall = H > W, halves = [[]]; words.forEach((w, i) => { halves[halves.length - 1].push(w); if (/^yours/i.test(w.text) && i < words.length - 1) halves.push([]); });
-    const parts = halves.map((ws, i) => { const last = ws[ws.length - 1], pre = ws.slice(0, -1), big = spell(plain(last).toUpperCase(), TALL, W * 0.94, H * (tall ? 0.46 : 0.84)); return { from: ws[0].start, t: last.start, big, head: pre.length ? gather(pre, 9, 0.3).map((q, j) => { const type = setType(q, j % 2 ? TALL : FAT, false); return { type, f: fit(type, W * 0.92, H * (tall ? 0.4 : 0.78), 1.5) }; }) : [], all: i > 0 || shot.loss > 0.4 }; });
+    const parts = halves.map((ws, i) => { const last = ws[ws.length - 1], pre = ws.slice(0, -1), big = spell(plain(last).toUpperCase(), TALL, W * 0.89, H * (tall ? 0.46 : 0.82)); return { from: ws[0].start, t: last.start, big, head: pre.length ? gather(pre, 9, 0.3).map((q, j) => { const type = setType(q, j % 2 ? TALL : FAT, false); return { type, f: fit(type, W * 0.88, H * (tall ? 0.4 : 0.76), 1.5) }; }) : [], all: i > 0 || shot.loss > 0.4 }; });
     const cy = H / 2, line = Math.min(W, H) * 0.005;
     return (g, t) => {
       let i = 0; while (i < parts.length - 1 && t >= parts[i + 1].from - 0.08) i++; const o = parts[i], next = parts[i + 1], end = next ? next.from : until, u = t - o.t; over(g);
@@ -113,7 +194,9 @@ Show.tailor((kit) => {
       g.translate(W / 2, cy); g.scale(z, z); const close = out((u - late - 0.1) / 0.22) * (o.all ? 0 : 1), shift = (letters[1].x - letters[0].x) * 0.5;
       letters.forEach((l, k) => {
         const start = k ? late + 0.1 + k * 0.05 : late, gone = k && !o.all ? 0 : clamp((u - start) / 0.24), x = l.x - (k ? shift * close : 0);
-        if (gone > 0) { g.strokeStyle = ink; g.globalAlpha = 0.7 * (1 - (k ? 0 : close)); letter(g, font, l.s, l.x, l.y, sx, sy, 0, line); g.globalAlpha = 1; if (gone < 1) { const up = gone * gone; g.fillStyle = hot; letter(g, font, l.s, x - (k % 2 ? -1 : 1) * up * W * 0.12, l.y - up * H * 1.5, sx, sy, (k % 2 ? 1 : -1) * up * 0.7); } } else { g.fillStyle = k ? ink : blend(ink, hot, clamp(u / 0.12)); letter(g, font, l.s, x, l.y, sx, sy); }
+        if (gone > 0) { g.strokeStyle = ink; g.globalAlpha = 0.7 * (1 - (k ? 0 : close)); letter(g, font, l.s, l.x, l.y, sx, sy, 0, line); g.globalAlpha = 1; if (gone < 1) { const up = gone * gone; g.fillStyle = hot; letter(g, font, l.s, x - (k % 2 ? -1 : 1) * up * W * 0.12, l.y - up * H * 1.5, sx, sy, (k % 2 ? 1 : -1) * up * 0.7); } } else {
+          // The thief's letter strains before it goes, and the others lean into the gap and rock back.
+          const v = alive(k, u - k * 0.02, t, H), pull = k ? 0 : clamp((u - late + 0.12) / 0.12), lean = k ? 0.09 * (close ? spring(u - late - 0.1, 14, 0.2) - close : 0) : 0; g.fillStyle = k ? ink : blend(ink, hot, clamp(u / 0.12)); letter(g, font, l.s, x, l.y + v.y + pull * H * 0.03, sx * (1 + v.give + pull * 0.1), sy * (1 - v.give - pull * 0.12), v.turn - lean); }
       });
     };
   }
@@ -125,11 +208,11 @@ Show.tailor((kit) => {
   const stand = (name, S, i) => { const o = get(name), [x, y] = S.at[i]; return [x, o ? y + S.size * 0.52 - (o.h / Math.max(o.w, o.h)) * S.size * 0.5 : y]; };
   const RACK = [["book", "lighter", "record", "mug", "tape"], ["tape", "jewels", "ruin", "keys", "book"], ["mug", "record", "lit", "book", "jewels"], ["ring", "tape", "mug", "lighter", "record"]];
   function shelf(env, words, { shot }) {
-    const { W, H } = env, tall = H > W, S = shelfAt(env), names = RACK[shot.n % RACK.length], hits = words.filter((w) => plain(w).length > 4 || /takin|yours/i.test(w.text)), sets = gather(words, 12, 0.3), texts = sets.map((b, i) => { const type = setType(b, i % 2 ? FAT : TALL, !(i % 2)); return { type, f: fit(type, W * 0.92, H * (tall ? 0.24 : 0.36), 1.5), x: W / 2, y: H * (tall ? 0.8 : 0.77) }; });
+    const { W, H } = env, tall = H > W, S = shelfAt(env), names = RACK[shot.n % RACK.length], hits = words.filter((w) => plain(w).length > 4 || /takin|yours/i.test(w.text)), sets = gather(words, 12, 0.3), texts = sets.map((b, i) => { const type = setType(b, i % 2 ? FAT : TALL, !(i % 2)); return { type, f: fit(type, W * 0.89, H * (tall ? 0.24 : 0.36), 1.5), x: W / 2, y: H * (tall ? 0.8 : 0.77) }; });
     const order = S.at.map((_, i) => (i * 3 + shot.n) % S.at.length);
     return (g, t) => {
       const [p, b] = lampsAt(words, t); room(g, env, p, b); boards(g, env, S, p, b);
-      S.at.forEach((_, i) => { const name = names[i], [x, y] = stand(name, S, i), hit = hits[order[i]], u = hit ? t - hit.start : -1; if (u < 0) return put(g, name, x, y, S.size, { pink: p, blue: b }); ghost(g, name, x, y, S.size, i % 2 ? NAVY : ROSE, 0.75); const q = u / 0.2; if (q < 1) put(g, name, x + (i % 2 ? 1 : -1) * q * q * W * 0.1, y - q * q * H * 0.9, S.size * (1 + q * 0.4), { pink: 1, blue: 1, turn: (i % 2 ? 1 : -1) * q }); });
+      S.at.forEach((_, i) => { const name = names[i], [x, y] = stand(name, S, i), hit = hits[order[i]], u = hit ? t - hit.start : -1, dir = i % 2 ? 1 : -1; if (u < 0) { const c = clamp((u + 0.16) / 0.16) ** 2, hop = Math.max(0, kick * (i % 2 ? 1 : -1)) * (1 - c); return put(g, name, x - dir * c * S.size * 0.05, y - hop * S.size * 0.1 + c * S.size * 0.05, S.size, { pink: p, blue: b, wide: 1 + c * 0.07, turn: -dir * c * 0.12, yaw: -dir * c * 0.25 }); } ghost(g, name, x, y, S.size, i % 2 ? NAVY : ROSE, 0.75); const q = u / 0.2; if (q < 1) put(g, name, x + (i % 2 ? 1 : -1) * q * q * W * 0.1, y - q * q * H * 0.9, S.size * (1 + q * 0.4), { pink: 1, blue: 1, turn: dir * q * 1.3, yaw: dir * (q * 0.8 - 0.25), wide: 1 - 0.14 * Math.sin(Math.PI * Math.min(1, q * 1.4)) }); });
       let i = 0; while (i < texts.length - 1 && t >= texts[i + 1].type.start - 0.1) i++; lit(g, texts[i], t, p, b);
     };
   }
@@ -143,10 +226,10 @@ Show.tailor((kit) => {
     for (const it of page.all) for (const q of it.f.cut.parts) spots.push({ t: q.t, x: it.x + (q.mid + it.f.cut.l - it.f.cut.w / 2) * (it.f.w / it.f.cut.w), y: it.y }); spots.sort((a, b) => a.t - b.t);
     const start = { x: W * (shot.n % 2 ? 1.2 : -0.2), y: H * 0.4 }, R = m * (tall ? 0.46 : 0.43);
     return (g, t) => {
-      over(g); g.fillStyle = BLACK; g.fillRect(-W, -H, W * 3, H * 3); let { x, y } = start; for (const s of spots) { const k = inOut((t - s.t + 0.17) / 0.18); x = lerp(x, s.x, k); y = lerp(y, s.y, k); } x += Math.sin(t * 1.9) * m * 0.02; y += Math.cos(t * 1.5) * m * 0.02;
+      tick(t, sway(words, t)); over(g); g.fillStyle = BLACK; g.fillRect(-W, -H, W * 3, H * 3); let { x, y } = start; for (const s of spots) { const k = spring(t - s.t + 0.17, 13, 0.13); x = lerp(x, s.x, k); y = lerp(y, s.y, k); } x += Math.sin(t * 1.9) * m * 0.05 + Math.sin(t * 5.3) * m * 0.006; y += Math.cos(t * 1.5) * m * 0.045 + Math.cos(t * 6.1) * m * 0.006;
       const text = (colour) => { g.fillStyle = colour; for (const it of page(t)) { g.save(); g.translate(it.x, it.y); draw(g, it.f.cut, it.f.w, it.f.h, t, "drift"); g.restore(); } };
       text("#450a2b"); beam(g, x, y, R, () => { if (prop) { over(g, "multiply"); ghost(g, prop, W / 2, H / 2, m * 0.8, ROSE, 0.35); over(g); } g.save(); g.translate(m * 0.012, m * 0.016); text("#a3105f"); g.restore(); text(BLACK); });
-      const e = spots[spots.length - 1], found = prop ? clamp((t - e.t - 0.12) / 0.18) : 0; if (found) put(g, prop, W / 2, H * 0.5, m * lerp(0.6, 0.86, out(found)), { alpha: found, pink: 1, blue: 0.7, turn: 0.03 * Math.sin(t) });
+      const e = spots[spots.length - 1], found = prop ? clamp((t - e.t - 0.12) / 0.18) : 0; if (found) put(g, prop, W / 2, H * 0.5, m * lerp(0.5, 0.86, spring(t - e.t - 0.12, 12, 0.2)), { alpha: found, pink: 1, blue: 0.7, yaw: 0.3 * Math.sin(t * 1.4) });
     };
   }
 
@@ -160,9 +243,9 @@ Show.tailor((kit) => {
       items.forEach((it, i) => {
         const next = items[i + 1], end = next ? next.type.start + 0.12 : until; if (t < it.type.start - 0.1 || t > end) return;
         const dir = (i + shot.n) % 2 ? -1 : 1, t0 = Math.max(it.type.start + 0.1, end - 0.44), q = clamp((t - t0) / Math.max(0.12, end - t0)), x = lerp(-size * 0.55, W + size * 0.55, dir > 0 ? q : 1 - q);
-        g.save(); g.beginPath(); if (q > 0) { if (dir > 0) g.rect(x, -H, W * 3, H * 3); else g.rect(-W * 2, -H, x + W * 2, H * 3); } else g.rect(-W, -H, W * 3, H * 3); g.clip(); g.translate(W / 2, H / 2); if (it.turned) g.rotate(-Math.PI / 2); lit(g, it, t, p, b, { x: 0, y: 0, alpha: 1 - loss * 0.6 }); g.restore(); it.at = q > 0 && q < 1 ? { x, q, dir } : null;
+        g.save(); g.beginPath(); if (q > 0) { if (dir > 0) g.rect(x, -H, W * 3, H * 3); else g.rect(-W * 2, -H, x + W * 2, H * 3); } else g.rect(-W, -H, W * 3, H * 3); g.clip(); g.translate(W / 2, H / 2); if (it.turned) g.rotate(-Math.PI / 2); { const tug = q > 0 ? q * q : 0; if (tug) { const s = it.turned ? [0, dir] : [dir, 0]; g.translate(s[0] * tug * W * 0.09, s[1] * tug * W * 0.05); g.transform(1, 0, -dir * tug * 0.22, 1, 0, 0); } } lit(g, it, t, p, b, { x: 0, y: 0, alpha: 1 - loss * 0.6 }); g.restore(); it.at = q > 0 && q < 1 ? { x, q, dir } : null;
       });
-      for (const it of items) if (it.at) { const { x, q, dir } = it.at; put(g, it.prop, x, H / 2 - Math.sin(q * Math.PI) * H * 0.05, size, { turn: dir * (q - 0.5) * 1.1 }); it.at = null; }
+      for (const it of items) if (it.at) { const { x, q, dir } = it.at; put(g, it.prop, x, H / 2 - Math.sin(q * Math.PI) * H * 0.05, size, { turn: dir * (q - 0.5) * 1.3, yaw: dir * (0.42 - q * 0.84), loose: 0 }); it.at = null; }
     };
   }
 
@@ -180,8 +263,8 @@ Show.tailor((kit) => {
     const bits = Array.from({ length: 34 }, (_, i) => [chance(i, 1), chance(i, 2), chance(i, 3)]);
     return (g, t, age) => {
       let [p, b] = lampsAt(words, t); if (fx === "cold") p *= 1 - 0.85 * inOut(age / 1.4); const on = fire ? clamp((t - fire.start + 0.02) / 0.09) : 0; if (fire) { p *= 0.55 + 0.45 * on; b *= 0.8 - 0.25 * on; }
-      room(g, env, p, b); const z = 1 + 0.035 * out(age / 0.7) + age * 0.01, sway = 0.035 * Math.sin(t * 0.9 + shot.n), x = ox + (1 - out(age / 0.35)) * side * W * (tall ? 0 : 0.3), y = oy + m * 0.012 * Math.sin(t * 1.2), name = fire && on ? "lit" : prop, fade = fx === "fade" ? clamp((t - key.start + 0.1) / 1.1) : 0;
-      put(g, name, x, y, size * z * (name === "lit" ? 1.12 : 1), { pink: p * (1 + 0.3 * on), blue: b, turn: sway, alpha: 1 - fade * 0.75 });
+      room(g, env, p, b); const z = 1 + 0.035 * out(age / 0.7) + age * 0.01, tilt = 0.05 * Math.sin(t * 0.9 + shot.n), come = spring(age, 7.5, 0.3), x = ox + (1 - come) * side * W * (tall ? 0 : 0.42), y = oy + m * 0.022 * Math.sin(t * 1.5) - (tall ? (1 - come) * H * 0.35 : 0), name = fire && on ? "lit" : prop, fade = fx === "fade" ? clamp((t - key.start + 0.1) / 1.1) : 0;
+      put(g, name, x, y, size * z * (name === "lit" ? 1.12 : 1), { pink: p * (1 + 0.3 * on), blue: b, turn: tilt + (1 - come) * side * 0.35, yaw: (1 - come) * -side * 0.5 + 0.14 * Math.sin(t * 1.1), pitch: 0.06 * Math.cos(t * 0.8), alpha: 1 - fade * 0.75 });
       if (on) flame(g, x + size * z * 0.2, y - size * z * 0.2, size * 0.3 * on, t);
       if (fx === "smoke") smoke(g, x, y - size * 0.14, size * 0.72, t);
       if (fx === "bars") { over(g); g.fillStyle = BLACK; const step = size / 6.5; for (let i = -5; i <= 5; i++) g.fillRect(ox + (i - 0.2) * step + Math.sin(t * 0.7) * step * 0.4, oy - size * 0.75, step * 0.36, size * 1.5 * out(age / 0.4)); }
@@ -197,7 +280,11 @@ Show.tailor((kit) => {
     const spots = Array.from({ length: n }, (_, i) => { const a = i * 2.4 + shot.n, r = 0.62 + 0.3 * chance(i, shot.n + 4); return { name: names[(i + shot.n * 4) % names.length], x: W / 2 + Math.cos(a) * W * 0.46 * r, y: H / 2 + Math.sin(a) * H * 0.46 * r, turn: (chance(i, 9) - 0.5) * 0.9, size: m * (tall ? 0.62 : 0.52) * (0.85 + 0.3 * chance(i, 6)), t: (words[i] || words[words.length - 1]).start + (words[i] ? 0 : (i - words.length + 1) * 0.14) }; });
     return (g, t) => {
       const [p, b] = lampsAt(words, t); room(g, env, p, b);
-      for (const s of spots) { const u = t - s.t; if (u < -0.12) continue; const far = clamp(-u / 0.12), hit = u > 0 ? 0.06 * Math.exp(-u / 0.07) * Math.cos(u * 30) : 0; put(g, s.name, s.x, s.y - far * H * 0.3, s.size * (1 + far * 0.6 - hit), { turn: s.turn + far * 0.6, pink: p * 0.86, blue: b * 0.86, alpha: clamp(1.4 - far) }); }
+      for (const s of spots) {
+        const u = t - s.t; if (u < -0.12) continue; const far = clamp(-u / 0.12), hit = u > 0 ? 0.1 * Math.exp(-u / 0.1) * Math.cos(u * 24) : 0; let dx = 0, dy = 0, spin = 0;
+        for (const o of spots) { const v = t - o.t; if (o === s || v <= 0 || v > 1.1 || o.t < s.t) continue; const ex = s.x - o.x, ey = s.y - o.y, d = Math.hypot(ex, ey) + 1, f = (m * 0.05 * Math.exp(-v / 0.2) * Math.sin(v * 15)) / (0.5 + d / m); dx += (ex / d) * f; dy += (ey / d) * f; spin += (ex > 0 ? 1 : -1) * (f / m) * 2; }
+        put(g, s.name, s.x + dx, s.y + dy - far * H * 0.3, s.size * (1 + far * 0.6), { turn: s.turn + far * 0.6 + spin, yaw: spin * 3 + far * 0.3, wide: 1 + hit, pink: p * 0.86, blue: b * 0.86, alpha: clamp(1.4 - far) });
+      }
       let i = 0; while (i < texts.length - 1 && t >= texts[i + 1].type.start - 0.1) i++; const it = texts[i]; g.save(); g.translate(it.x, it.y); g.strokeStyle = BLACK; draw(g, it.f.cut, it.f.w, it.f.h, t, "punch", { stroke: 46 }); g.restore(); lit(g, it, t, p, b);
     };
   }
@@ -222,7 +309,7 @@ Show.tailor((kit) => {
       over(g); const f = g.createLinearGradient(0, 0, W, H); f.addColorStop(0, HOT); f.addColorStop(0.7, PINK); f.addColorStop(1, "#a8115f"); g.fillStyle = f; g.fillRect(-W, -H, W * 3, H * 3); g.fillStyle = "#7d0b49"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.font = `${m * 0.04}px "gothic", sans-serif`;
       for (let i = 0; i <= 12; i++) { const y = floor - (high * i) / 12, big = i % 3 === 0; g.fillRect(0, y, big ? W : W * 0.035, big ? m * 0.005 : m * 0.003); if (big) g.fillText(`${3 + i / 3}'0"`, W * 0.012, y - m * 0.012); }
       let now = 0; while (now < calls.length - 1 && t >= calls[now + 1][0].t - 0.1) now++;
-      for (const c of calls[now]) { const u = t - c.t; if (u < -0.1) continue; const p = clamp((u + 0.1) / 0.1), y = floor + (1 - p * p) * high * 0.5, give = u > 0 ? 0.08 * Math.exp(-u / 0.07) * Math.cos(u * 30) : 0; g.save(); g.globalAlpha = p; for (const [dx, dy, ink] of [[m * 0.028, 0, BLUE], [0, 0, BLACK]]) { g.fillStyle = ink; letter(g, c.word.font, c.s, c.x + dx, y + dy, c.word.sx * (1 + give), c.word.sy * (1 - give)); } g.restore(); }
+      for (const c of calls[now]) { const u = t - c.t; if (u < -0.1) continue; const p = clamp((u + 0.1) / 0.1), y = floor + (1 - p * p) * high * 0.5, give = (u > 0 ? 0.17 * Math.exp(-u / 0.1) * Math.cos(u * 23) : 0) + 0.012 * Math.sin(t * 2.2 + c.x); g.save(); g.globalAlpha = p; g.translate(c.x, floor); g.rotate(clamp(u / 0.4) * 0.022 * Math.sin(t * 1.7 + c.x * 0.02)); g.translate(-c.x, -floor); for (const [dx, dy, ink] of [[m * 0.028, 0, BLUE], [0, 0, BLACK]]) { g.fillStyle = ink; letter(g, c.word.font, c.s, c.x + dx, y + dy, c.word.sx * (1 + give), c.word.sy * (1 - give)); } g.restore(); }
       g.fillStyle = "#5d0836"; g.fillRect(0, floor, W, H);
     };
   }
@@ -258,7 +345,7 @@ Show.tailor((kit) => {
     const bands = sets.map((s, i) => { const text = s.map(plain).join(" ").toUpperCase(), r = R - step * i, mid = r - step * 0.84, size = step * 0.88; pen.font = `${size}px "gothic", sans-serif`; return { text, t: s[0].start, r, mid, size, wide: Math.min(1.35, ((tall ? 1.7 : 2.5) * mid) / pen.measureText(text).width), ink: inks[i % 6] }; });
     return (g, t) => {
       const [p, b] = lampsAt(words, t); room(g, env, p, b);
-      bands.forEach((o, i) => { const u = out((t - o.t + 0.12) / 0.3); if (u <= 0) return; g.fillStyle = o.ink; g.beginPath(); g.arc(cx, cy, o.r, Math.PI, Math.PI * (1 + u)); g.arc(cx, cy, o.r - step * 0.97, Math.PI * (1 + u), Math.PI, true); g.fill(); if (t > o.t - 0.02) { g.fillStyle = i % 2 ? WHITE : BLACK; bend(g, o.text, cx, cy, o.mid, -Math.PI / 2, o.size * lerp(1.25, 1, out((t - o.t) / 0.12)), o.wide); } });
+      bands.forEach((o, i) => { const u = out((t - o.t + 0.12) / 0.3); if (u <= 0) return; g.fillStyle = o.ink; g.beginPath(); g.arc(cx, cy, o.r, Math.PI, Math.PI * (1 + u)); g.arc(cx, cy, o.r - step * 0.97, Math.PI * (1 + u), Math.PI, true); g.fill(); if (t > o.t - 0.02) { g.fillStyle = i % 2 ? WHITE : BLACK; bend(g, o.text, cx, cy, o.mid, -Math.PI / 2 + 0.05 * Math.sin(t * 1.3 - i * 0.8) + (i % 2 ? 1 : -1) * 0.5 * (1 - spring(t - o.t + 0.05, 11, 0.22)), o.size * lerp(1.25, 1, out((t - o.t) / 0.12)), o.wide); } });
       put(g, "book", cx, cy - r0 * (tall ? 0.05 : 0.38), r0 * (tall ? 1.5 : 1.05), { pink: p, blue: b, turn: 0.04 * Math.sin(t) });
     };
   }
@@ -280,10 +367,10 @@ Show.tailor((kit) => {
   // Half a box of lentils, poured into the shape of a sentence.
   let bead;
   function pour(env, words) {
-    const { W, H } = env, tall = H > W, m = Math.min(W, H), gap = Math.max(5.5, m * 0.0145), rows = column(words, W * 0.04, H * (tall ? 0.16 : 0.06), W * 0.92, H * (tall ? 0.68 : 0.88), tall ? 8 : 12, { face: () => "any125", max: 1.8 }), c = board(Math.ceil(W / 2), Math.ceil(H / 2)), z = c.getContext("2d", { willReadFrequently: true }), dots = [];
+    const { W, H } = env, tall = H > W, m = Math.min(W, H), wave = 5 / W, gap = Math.max(5.5, m * 0.0145), rows = column(words, W * 0.04, H * (tall ? 0.16 : 0.06), W * 0.92, H * (tall ? 0.68 : 0.88), tall ? 8 : 12, { face: () => "any125", max: 1.8 }), c = board(Math.ceil(W / 2), Math.ceil(H / 2)), z = c.getContext("2d", { willReadFrequently: true }), dots = [];
     if (!bead) { bead = board(40, 34); const q = bead.getContext("2d"), f = q.createLinearGradient(0, 0, 40, 26); f.addColorStop(0, "#ffb0d8"); f.addColorStop(0.35, PINK); f.addColorStop(0.62, ROSE); f.addColorStop(0.82, BLUE); f.addColorStop(1, SKY); q.fillStyle = f; q.beginPath(); q.ellipse(20, 17, 19, 15, 0, 0, TAU); q.fill(); }
     rows.forEach((it, j) => { z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, c.width, c.height); z.scale(0.5, 0.5); z.translate(it.x, it.y); z.fillStyle = "#fff"; draw(z, it.f.cut, it.f.w, it.f.h, 1e9); const d = z.getImageData(0, 0, c.width, c.height).data, marks = it.f.cut.parts.map((q) => [it.x + (q.x + it.f.cut.l - it.f.cut.w / 2) * (it.f.w / it.f.cut.w), q.t]); let k = 0; for (let y = it.y - it.h * 0.6; y < it.y + it.h * 0.6; y += gap * 0.86, k++) for (let x = (k % 2) * gap * 0.5; x < W; x += gap) { const px = Math.floor(x / 2), py = Math.floor(y / 2); if (py < 0 || py >= c.height || d[(py * c.width + px) * 4 + 3] < 140) continue; let at = it.type.start; for (const [mx, mt] of marks) if (x >= mx - gap) at = Math.max(at, mt); const r = chance(x, y); dots.push([x + (r - 0.5) * gap * 0.3, y + (chance(y, x) - 0.5) * gap * 0.3, at - 0.03 + (1 - (y - it.y + it.h / 2) / it.h) * 0.09 + r * 0.05, (r - 0.5) * 1.6]); } });
-    return (g, t) => { const [p, b] = lampsAt(words, t); room(g, env, p, b); const s = gap * 1.16; for (const [x, y, at, turn] of dots) { const u = (t - at + 0.13) / 0.13; if (u <= 0) continue; const far = u < 1 ? 1 - u * u : 0; if (far) g.drawImage(bead, x - s / 2, y - far * H * 0.5 - s * 0.42, s, s * (0.85 + far)); else { const c1 = Math.cos(turn) * 0.2; g.drawImage(bead, x - s / 2, y - s * 0.42 + c1, s, s * 0.85); } } };
+    return (g, t) => { const [p, b] = lampsAt(words, t); room(g, env, p, b); const s = gap * 1.16; for (const [x, y, at, turn] of dots) { const u = (t - at + 0.13) / 0.13; if (u <= 0) continue; const far = u < 1 ? 1 - u * u : 0; if (far) g.drawImage(bead, x - s / 2, y - far * H * 0.5 - s * 0.42, s, s * (0.85 + far)); else { const v = (t - at) * 2.2, land = v < 2 ? Math.abs(Math.sin(v * 3)) * Math.exp(-v * 2.2) * gap * 2.4 : 0, hop = Math.max(0, kick) * gap * (0.6 + turn); g.drawImage(bead, x - s / 2 + Math.cos(t * 1.6 - y * wave) * gap * 0.25, y - s * 0.42 - land - hop + Math.sin(x * wave * 2 - t * 2.6) * gap * 0.55, s, s * 0.85); } } };
   }
 
   // A light on for every one of them.
@@ -302,8 +389,8 @@ Show.tailor((kit) => {
     return (g, t) => {
       const [p, b] = lampsAt(words, t); room(g, env, p, b); let bump = 0; const flying = [];
       for (let i = 0; i < n; i++) { const u = (t - from - (i / n) * (long - 0.5)) / 0.5; if (u >= 1) bump = Math.max(bump, Math.exp(-(u - 1) * 5)); else if (u > 0) flying.push([i, u]); }
-      put(g, "carton", bx, by + m * 0.012 * bump, box * (1 + 0.02 * bump), { pink: p, blue: b });
-      for (const [i, u] of flying) { const side = i % 2 ? 1 : -1, x = lerp(bx + side * W * 0.62, bx, u), y = lerp(H * (0.3 + 0.4 * chance(i, 2)), by - box * 0.2, u) - Math.sin(Math.PI * u) * H * 0.3; put(g, names[i], x, y, m * lerp(0.5, 0.14, u * u), { turn: side * (1 - u) * 2.2, pink: 1, blue: 1, alpha: clamp((1 - u) * 6) }); }
+      put(g, "carton", bx, by + m * 0.02 * bump, box, { pink: p, blue: b, wide: 1 + 0.07 * bump, turn: 0.03 * Math.sin(t * 9) * bump, loose: 0.6 });
+      for (const [i, u] of flying) { const side = i % 2 ? 1 : -1, x = lerp(bx + side * W * 0.62, bx, u), y = lerp(H * (0.3 + 0.4 * chance(i, 2)), by - box * 0.2, u) - Math.sin(Math.PI * u) * H * 0.3; put(g, names[i], x, y, m * lerp(0.5, 0.14, u * u), { turn: side * (1 - u) * 2.2, yaw: side * (0.5 - u) * 0.8, pink: 1, blue: 1, alpha: clamp((1 - u) * 6) }); }
       for (const it of page(t)) lit(g, it, t, p, b);
     };
   }
@@ -312,7 +399,7 @@ Show.tailor((kit) => {
   function night(env, words, { shot, until }) {
     const { W, H } = env, tall = H > W, S = shelfAt(env), names = RACK[0], m = Math.min(W, H), title = column(window.Lyrics.splitWords(shot.label).map((w) => ({ ...w, start: 0, end: 0.1 })), W * 0.05, H * (tall ? 0.6 : 0.58), W * 0.9, H * (tall ? 0.32 : 0.38), tall ? 13 : 30), long = until - shot.from;
     return (g, t, age) => {
-      over(g); g.fillStyle = BLACK; g.fillRect(-W, -H, W * 3, H * 3); const off = shot.empty && age > long - 1.1, u = age / Math.max(1, long); if (off) return;
+      tick(t, 0); over(g); g.fillStyle = BLACK; g.fillRect(-W, -H, W * 3, H * 3); const off = shot.empty && age > long - 1.1, u = age / Math.max(1, long); if (off) return;
       const x = W * (0.5 + 0.44 * Math.sin(u * 7.5 - 1.7)), y = H * (0.5 + 0.24 * Math.sin(u * 12 - 1)), r = m * 0.44, all = (dim) => { boards(g, env, S, dim ? 0.12 : 0.2, 0.12); S.at.forEach((_, i) => { const [a, b] = stand(names[i], S, i); if (shot.empty) ghost(g, names[i], a, b, S.size, dim ? "#1d0512" : ROSE, dim ? 1 : 0.9); else if (dim) put(g, names[i], a, b, S.size, { pink: 0.1, blue: 0.26 }); else { ghost(g, names[i], a + m * 0.02, b + m * 0.015, S.size, "#6d0a40", 0.8); put(g, names[i], a, b, S.size, { pink: 1, blue: 0.5 }); } }); g.fillStyle = dim ? "#2a0619" : BLACK; for (const it of title) { g.save(); g.translate(it.x, it.y); draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); } };
       all(true); g.save(); g.globalAlpha = clamp(age / 0.2); beam(g, x, y, r, () => all(false)); g.restore();
     };
@@ -347,6 +434,7 @@ Show.tailor((kit) => {
 
   return {
     id: "taking", name: "Taking What's Not Yours",
+    glide: true, life: 1,
     match: (title, artists) => /^taking what['’]?s not yours\b/i.test(title) && artists.some((a) => /^tv girl$/i.test(a)),
     casts: [{ loud: [TALL], voice: FAT, odd: TALL }], hits: ["punch"], knock: 0, shout: 0, gusto: 0, grit: 0.35, ways: [NIGHT, POSTER, COLD], wipes: ["cut"], odds: {}, titles: ["rob"],
     photos: [], inks: INKS, scenes: { rob, ours, shelf, torch, haul, keepsake, heap, doubt, lineup, print, behind, rainbow, disc, pour, rooms, pack, night }, script,
