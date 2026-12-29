@@ -43,8 +43,9 @@ Show.style((kit) => {
   // Third-generation videotape, tracking slipping whenever a word lands.
   const tape = document.createElement("canvas"), v = tape.getContext("2d");
   function tracking(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, k = 0.5, sets = gather(words, tall ? 6 : 4, 0.4), rows = sets.map((b, i) => ({ type: setType(b, face(env, i), roll() < 0.6) })), high = (H * 0.72) / rows.length; rows.forEach((r, i) => { r.f = fit(r.type, W * 0.86, high * 0.86, 1.5); r.y = H * 0.46 + (i - (rows.length - 1) / 2) * high; });
+    const { W, H, roll, way } = env, tall = H > W, k = 0.5, sets = gather(words, tall ? 6 : 4, 0.4), rows = sets.map((b, i) => ({ type: setType(b, face(env, i), roll() < 0.6) })), high = (H * 0.72) / rows.length; rows.forEach((r, i) => { r.f = fit(r.type, W * 0.86, high * 0.9, 1.9); r.y = H * 0.46 + (i - (rows.length - 1) / 2) * high; });
     const blue = mixInk(way.b, 0.25), red = mixInk(way.a, 0.25), pad = (n) => String(Math.floor(n)).padStart(2, "0");
+    const played = document.createElement("canvas"), r = played.getContext("2d"), dpr = Math.min(1.5, window.devicePixelRatio || 1); played.width = Math.ceil(W * dpr); played.height = Math.ceil(H * dpr); r.scale(dpr, dpr);
     return (g, t, age) => {
       if (tape.width !== Math.round(W * k * 2) || tape.height !== Math.round(H * k * 2)) { tape.width = Math.round(W * k * 2); tape.height = Math.round(H * k * 2); }
       const jolt = joltAt(words, t), tick = Math.floor(t * 18), roll2 = dice(tick + 5), slip = Math.min(W, H) * (0.007 + 0.03 * jolt);
@@ -52,18 +53,19 @@ Show.style((kit) => {
       v.textAlign = "left"; v.globalCompositeOperation = "screen"; for (const [c, dx] of [[red, -slip * 1.6], [blue, slip * 1.6], [way.hero, 0]]) { v.fillStyle = c; for (const r of rows) { v.save(); v.translate(W / 2 + dx, r.y); draw(v, r.f.cut, r.f.w, r.f.h, t, "punch"); v.restore(); } }
       v.globalCompositeOperation = "source-over"; const osd = Math.min(W, H) * 0.075; v.font = `${osd}px "vt", monospace`; v.fillStyle = "#ffffff"; v.textBaseline = "alphabetic"; v.textAlign = "left"; v.globalAlpha = 0.9; v.fillText("PLAY \u25b6", osd * 0.8, osd * 1.35); v.textAlign = "right"; v.fillText(`0:${pad(t / 60)}:${pad(t % 60)}`, W - osd * 0.8, H - osd * 0.8); v.globalAlpha = 1;
       // Played back in strips: a slow wobble, one torn band, and rubbish along the bottom.
-      solid(g); const n = 90, sh = tape.height / n, band = ((t * 0.17 + env.phase) % 1.25) * n; g.fillStyle = way.ground; g.fillRect(0, 0, W, H);
-      for (let i = 0; i < n; i++) { const near = Math.max(0, 1 - Math.abs(i - band) / 5), foot = Math.max(0, (i - n * 0.955) / (n * 0.045)), dx = Math.sin(i * 0.21 + t * 2.1) * W * 0.0016 + near * W * (0.03 + 0.05 * jolt) * (roll2() - 0.35) + foot * W * 0.07 * Math.sin(tick + i); g.drawImage(tape, 0, i * sh, tape.width, sh, dx, (i * H) / n, W, H / n + 0.6); if (near > 0.45) { g.fillStyle = `rgba(255,255,255,${0.09 * near})`; g.fillRect(0, (i * H) / n, W, H / n); } }
-      g.fillStyle = "rgba(255,255,255,.5)"; for (let i = 0; i < 34; i++) { const low = i < 20, y = low ? H * (0.955 + 0.045 * roll2()) : ((band + (roll2() - 0.5) * 7) * H) / n; g.fillRect(roll2() * W, y, W * 0.05 * roll2(), 1.6); }
-      g.fillStyle = "rgba(0,0,0,.16)"; for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1.5);
+      solid(r); const n = 90, sh = tape.height / n, band = ((t * 0.17 + env.phase) % 1.25) * n; r.fillStyle = way.ground; r.fillRect(0, 0, W, H);
+      for (let i = 0; i < n; i++) { const near = Math.max(0, 1 - Math.abs(i - band) / 5), foot = Math.max(0, (i - n * 0.955) / (n * 0.045)), dx = Math.sin(i * 0.21 + t * 2.1) * W * 0.0016 + near * W * (0.03 + 0.05 * jolt) * (roll2() - 0.35) + foot * W * 0.07 * Math.sin(tick + i); r.drawImage(tape, 0, i * sh, tape.width, sh, dx, (i * H) / n, W, H / n + 0.6); if (near > 0.45) { r.fillStyle = `rgba(255,255,255,${0.09 * near})`; r.fillRect(0, (i * H) / n, W, H / n); } }
+      r.fillStyle = "rgba(255,255,255,.5)"; for (let i = 0; i < 34; i++) { const low = i < 20, y = low ? H * (0.955 + 0.045 * roll2()) : ((band + (roll2() - 0.5) * 7) * H) / n; r.fillRect(roll2() * W, y, W * 0.05 * roll2(), 1.6); }
+      r.fillStyle = "rgba(0,0,0,.16)"; for (let y = 0; y < H; y += 4) r.fillRect(0, y, W, 1.5);
+      solid(g); g.drawImage(played, 0, 0, W, H);
     };
   }
 
   return {
     id: "retro", name: "Retro", spot: [345, 1],
     casts: [{ loud: ["audiowide", "righteous"], voice: "yellowtail", odd: "monoton" }, { loud: ["righteous", "yellowtail"], voice: "michroma", odd: "audiowide" }, { loud: ["audiowide", "any"], voice: "yellowtail", odd: "righteous" }],
-    needs: ["vt"], hits: ["punch", "whip", "slam"], knock: 0.4, drive: 0.2, shout: 0.45, gusto: 0.7, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "cut"],
-    odds: { crowd: 0.6, stack: 0.8, slam: 0.8, chase: 0.8, tunnel: 1.6, wheel: 0.8, march: 1.6, murmur: 0.4, ribbon: 0.6, cutout: 0.7, columns: 0.5, signs: 1.8, flaps: 1.5, lift: 0.8, magnets: 0.6, pile: 0.6, dominoes: 0.6, elastic: 0.8 }, own: { drive: 11, tracking: 9 }, titles: ["drive", "tracking", "tunnel"], lift: "grid",
+    needs: ["vt"], hits: ["punch", "whip", "slam", "skid", "flip"], knock: 0.4, drive: 0.2, shout: 0.45, gusto: 0.7, split: true, backdrop: "scan", ways: [1, 3], wipes: ["blinds", "drop", "cut"],
+    odds: { crowd: 0.6, stack: 0.8, slam: 0.8, chase: 0.8, tunnel: 1.6, wheel: 0.8, march: 1.6, murmur: 0.4, ribbon: 0.6, cutout: 0.7, columns: 0.5, signs: 1.8, flaps: 1.5, lift: 0.8, magnets: 0.6, pile: 0.6, dominoes: 0.6, elastic: 0.8, swarm: 1.6, kaleido: 1.2, melt: 1.1, shatter: 0.9, crossword: 0.8, marquee: 1.6, stitched: 0.1, globe: 1.6 }, own: { drive: 11, tracking: 9 }, titles: ["drive", "tracking", "tunnel"], lift: "grid",
     scenes: { drive, tracking },
   };
 });

@@ -44,6 +44,15 @@ test("the scenes in scenes/ load, have odds and don't clash with the ones in sho
     assert.deepEqual(Object.keys(more.odds).sort(), Object.keys(more.scenes).sort());
     more.busy.forEach((k) => assert.ok(more.scenes[k], k)); } };
   for (const f of fs.readdirSync(path.join(root, "scenes"))) { new Function("Show", "document", read(`scenes/${f}`))(Show, {}); assert.ok(read("index.html").includes(`scenes/${f}`), f); }
-  assert.equal(seen.size, 12);
+  assert.equal(seen.size, 20);
   assert.equal((show.match(/^\s+only: \{[^}]*signs/gm) || []).length, 1);
+});
+
+test("every way a word can land, and every scene a genre or vibe has odds for, exists", () => {
+  const show = read("show.js"), files = ["show.js", "airs.js", ...fs.readdirSync(path.join(root, "styles")).map((f) => `styles/${f}`)].map(read).join("\n");
+  const ways = /const ENTER = \{([\s\S]*?)\n  \};/.exec(show)[1].match(/^ {4}\w+/gm).map((s) => s.trim());
+  for (const [, list] of files.matchAll(/hits: \[([^\]]*)\]/g)) for (const [, hit] of list.matchAll(/"(\w+)"/g)) assert.ok(ways.includes(hit), hit);
+  const { styles, extras } = gather(), known = new Set([.../const SCENES = \{([^}]*)\}/.exec(show)[1].match(/\w+/g), ...fs.readdirSync(path.join(root, "scenes")).flatMap((f) => /return \{ scenes: \{([^}]*)\}/.exec(read(`scenes/${f}`))[1].match(/\w+/g)), ...[...styles, ...Object.values(extras)].flatMap((s) => Object.keys(s.scenes))]);
+  for (const [, list] of files.matchAll(/\b(?:odds|only): \{([^}]*)\}/g)) for (const [, name] of list.matchAll(/(\w+):/g)) assert.ok(known.has(name), name);
+  for (const [, name] of /const LEANS = \{([^}]*)\}/.exec(show)[1].matchAll(/(\w+):/g)) assert.ok(known.has(name), name);
 });
