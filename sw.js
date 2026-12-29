@@ -15,6 +15,7 @@ const CORE = [
   "sense.js",
   "tap.js",
   "trail.js",
+  "beat.js",
   "show.js",
   "scenes/forces.js",
   "scenes/places.js",

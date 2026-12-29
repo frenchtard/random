@@ -10,6 +10,8 @@
   function create(tick = () => performance.now()) {
     return {
       pos: 0, at: 0, playing: false, length: 0, loop: false, reports: [], unsure: false,
+      run: 0, // goes up whenever we have to find our place afresh
+      pin: null, // when the song was at zero, if the listener has told us
       log: [], // every report this song, for the timing report
 
       now() {
@@ -30,13 +32,14 @@
         if (fresh || !playing || !this.playing || this.loop || ahead > 0.9 || ahead < -2.5) {
           entry.reset = true;
           this.reports = playing ? [report] : [];
+          this.pin = null; this.run++;
           Object.assign(this, { pos: told, at: now, playing, length, loop: false });
           return;
         }
         this.reports = [...this.reports, report].slice(-60);
         // Later than we think, several times running: they skipped back a little, or it stalled.
         const est = this.best(), before = this.reports.length, later = (n, by) => this.reports.length > n && this.reports.slice(-n).every((r) => r.start > est + by);
-        if (later(3, 0.9) || later(6, 0.6)) this.reports = this.reports.slice(later(3, 0.9) ? -3 : -6);
+        if (later(3, 0.9) || later(6, 0.6)) { this.reports = this.reports.slice(later(3, 0.9) ? -3 : -6); this.pin = null; this.run++; }
         else this.unsure = report.start > est + 0.9;
         entry.reset = this.reports.length < before;
         const here = this.now(), off = now / 1000 - this.best() - here;
@@ -45,8 +48,15 @@
         Object.assign(this, { pos: here + (Math.abs(off) > 0.25 ? off : off * 0.5), at: now, length });
       },
 
+      /** The listener can hear that we're `by` seconds behind. Holds until a pause or a skip. */
+      shift(by) {
+        this.pos = Math.max(0, this.pos + by);
+        this.pin = this.at / 1000 - this.pos;
+      },
+
       // The earliest start, near enough: not the very first, in case one report is a fluke.
       best() {
+        if (this.pin !== null) return this.pin;
         const quick = Math.min(...this.reports.map((r) => r.slack)) + 0.2;
         const starts = this.reports.filter((r) => r.slack <= quick).map((r) => r.start).sort((a, b) => a - b);
         return starts[Math.floor(starts.length * 0.12)];

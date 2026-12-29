@@ -26,7 +26,8 @@ let staged = null, stagedCover = null;
 function stageSong(s, img) {
   staged = s;
   if (img !== undefined) stagedCover = img;
-  const { ground, hero } = show.load(s.lines && s.lines.length ? { ...s, lines: sungLines(s) } : s, img);
+  const beat = s.demo ? null : beatOf(s);
+  const { ground, hero } = show.load({ ...s, beat, ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
 }
@@ -40,6 +41,7 @@ function frame(stamp) {
   if (slow === 60) { slow = 0; show.soften(); }
 
   if (tapping) return void followTaps();
+  if (beating) return void followBeat();
   const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
   const label = show.paint(real + (song ? offset + LEAD : 0));
   if (frame.label !== label) $("stage").setAttribute("aria-label", (frame.label = label));
@@ -145,6 +147,7 @@ const say = (text) => { if ($("status").textContent !== text) $("status").textCo
 function setSong(s) {
   if (tapping) endTaps(true);
   if (spelling) $("speller").close();
+  if (beating) endBeat(true, true);
   song = s;
   $("title").textContent = s ? s.title : "";
   $("artist").textContent = s ? s.artists.join(", ") : "";
@@ -468,6 +471,109 @@ $("report").onclick = async () => {
 };
 $("close-report").onclick = () => $("report-box").close();
 
+/* ---------- Tapping the beat ---------- */
+
+let beating = null; // while tapping: { song, saved, rounds, found, nudge, fingers }
+const canBeat = (s) => connected && s && !s.demo && s.duration > 0;
+const beatOf = (s) => { const rounds = Beat.unpack(store.get(`beat.${s.key}`)); return rounds && Beat.solve(rounds); };
+const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const tempo = (b) => (60 / b.period).toFixed(1).replace(/\.0$/, "");
+
+// The clock's idea of the time is off by something else in every run of it, so taps are filed by run.
+let beatRuns = { key: null, ids: new Map() };
+function runId(s, saved) {
+  if (beatRuns.key !== s.key) beatRuns = { key: s.key, ids: new Map() };
+  const { ids } = beatRuns;
+  if (!ids.has(clock.run)) ids.set(clock.run, Math.max(-1, ...saved.map((r) => r.run), ...ids.values()) + 1);
+  return ids.get(clock.run);
+}
+
+function startBeat() {
+  if (!canBeat(song) || asking()) return;
+  beating = { song, saved: Beat.unpack(store.get(`beat.${song.key}`)) || [], rounds: [], found: null, nudge: 0, fingers: new Set() };
+  $("beat-title").textContent = `The beat of ${song.title}`;
+  weighBeat();
+  $("beater").showModal();
+  $("beat-pad").focus();
+}
+
+function beatTap(e, finger) {
+  e.preventDefault();
+  if (!beating || !clock.playing || beating.fingers.has(finger)) return;
+  beating.fingers.add(finger);
+  const at = songTime(e), { rounds, saved, song: s } = beating, run = runId(s, saved), round = rounds[rounds.length - 1], last = round && round.taps[round.taps.length - 1];
+  // A long rest, a pause or a skip starts a new round.
+  if (!round || round.run !== run || at < last || at - last > 4) rounds.push({ run, taps: [at] }); else round.taps.push(at);
+  weighBeat();
+}
+
+const goodRounds = () => beating.rounds.filter((r) => r.taps.length >= Beat.ENOUGH).map((r) => ({ run: r.run, taps: Beat.warmed(r.taps) }));
+
+// What all the taps so far add up to.
+function weighBeat() {
+  const { song: s, saved, rounds } = beating, known = saved.length ? Beat.solve(saved) : null, mine = goodRounds(), round = rounds[rounds.length - 1];
+  const found = (beating.found = mine.length ? Beat.solve([...saved, ...mine]) : known || { why: "few" }), good = !found.why;
+  // How far ahead of the beat we've been running this time, which goes for the lyrics too.
+  beating.nudge = (good && mine.length && -found.ahead[mine[mine.length - 1].run]) || 0;
+  const shown = good ? found : known;
+  if (shown) { const small = document.createElement("small"); small.textContent = "beats a minute"; $("beat-tempo").replaceChildren(tempo(shown), small); } else $("beat-tempo").textContent = round ? round.taps.length : "Tap";
+  const [from, to] = shown ? Beat.reach(shown) : [0, 0], bar = $("beat-map").firstElementChild, share = (t) => clamp(t / s.duration, 0, 1) * 100;
+  bar.style.left = `${share(from)}%`; bar.style.width = `${share(to) - share(from)}%`;
+  $("beat-save").disabled = !good || !mine.length;
+  $("beat-again").hidden = !rounds.length;
+  $("beat-remove").hidden = !saved.length;
+  $("beat-cancel").textContent = rounds.length ? "Discard" : "Close";
+}
+
+function beatHint() {
+  const { found, rounds, song: s, saved } = beating, round = rounds[rounds.length - 1];
+  if (!clock.playing) return "Paused. Press play in Spotify to carry on.";
+  if (round && round.taps.length < Beat.ENOUGH && clock.now() + offset - round.taps[round.taps.length - 1] < 4) return `Keep going, ${Beat.ENOUGH - round.taps.length} more.`;
+  if (found.why === "few") return "Tap on every beat, the way you'd nod along.";
+  if (found.why === "uneven") return "Those taps don't make one steady beat yet. Keep going, or start over.";
+  if (found.why === "between") return "Those taps fall between the beats you saved. Start over on the beat, or remove the old one.";
+  if (found.why === "tempo") return `This part goes at ${(60 / found.now).toFixed(0)} a minute and the rest at ${(60 / found.was).toFixed(0)}. This only works for songs that keep one tempo.`;
+  if (found.why === "far") return `That's too far from your other taps to be sure. Tap some more around ${minutes(found.between)}.`;
+  const [from, to] = Beat.reach(found), lined = rounds.length ? "" : saved.length ? "Lyrics off today? Tap 8 beats to line them up. " : "";
+  if (to >= s.duration - 1) return `${lined}${from > 5 ? `The beat is locked in from ${minutes(from)} to the end.` : "The beat is locked in for the whole song."}`;
+  return `${lined}The beat is locked in until ${minutes(to)}. Let it play, then tap 8 more at about ${minutes(to)} to carry it further.`;
+}
+
+// Runs every frame in place of the show.
+function followBeat() {
+  const hint = beatHint(), at = clock.now() + offset, known = beating.found.why ? null : beating.found;
+  if ($("beat-hint").textContent !== hint) $("beat-hint").textContent = hint;
+  $("beat-map").lastElementChild.style.left = `${clamp(at / beating.song.duration, 0, 1) * 100}%`;
+  // The ring shows the beat we think you mean.
+  const u = known ? (at + beating.nudge - known.at) / known.period : 0, push = known && clock.playing ? Math.exp(-(u - Math.floor(u)) * 5) : 0;
+  $("beat-ring").style.transform = `scale(${calm.matches ? 1 : 0.8 + 0.2 * push})`;
+  $("beat-ring").style.opacity = 0.14 + 0.2 * push;
+}
+
+// `leaving`: the clock already belongs to another song.
+function endBeat(keep, leaving) {
+  const { song: s, saved, found, nudge } = beating, mine = goodRounds();
+  beating = null;
+  $("beater").close();
+  if (!keep || !mine.length || found.why) return;
+  // Once the clock has been put right, this run's taps count as right as well.
+  const now = mine[mine.length - 1].run, here = !leaving && now === runId(s, saved);
+  const all = [...saved, ...mine.map((r) => (here && r.run === now ? { run: r.run, taps: r.taps.map((t) => t + nudge) } : r))];
+  const text = Beat.pack(all.length > 12 ? [all[0], ...all.slice(-11)] : all);
+  store.set(`beat.${s.key}`, text);
+  if (here) clock.shift(nudge);
+  if (!leaving) stageSong(s);
+  const moved = here && Math.abs(nudge) >= 0.03 ? ` Lyrics now come ${Math.abs(nudge).toFixed(2)} s ${nudge > 0 ? "earlier" : "later"}.` : "";
+  tell(s, store.get(`beat.${s.key}`) === text ? `Saved the beat of ${s.title}.${moved}` : "This browser is out of room, so the beat will be lost when you close the page.");
+}
+
+$("beat").onclick = startBeat;
+$("beat-save").onclick = () => endBeat(true);
+$("beat-cancel").onclick = () => endBeat(false);
+$("beat-again").onclick = () => { beating.rounds = []; weighBeat(); $("beat-pad").focus(); };
+$("beat-remove").onclick = () => { const s = beating.song; store.set(`beat.${s.key}`, null); endBeat(false); stageSong(s); };
+$("beater").oncancel = (e) => { e.preventDefault(); if (beating && !beating.rounds.some((r) => r.taps.length >= Beat.ENOUGH)) endBeat(false); };
+
 /* ---------- Spelling words the way they're sung ---------- */
 
 let spelling = null; // while the list is open: { song, edits, picked: { key, said, buttons }, changed }
@@ -476,8 +582,8 @@ const stretches = () => store.get("stretch") !== "off";
 function editsOf(s) {
   try { return JSON.parse(store.get(`spell.${s.key}`)) || {}; } catch { return {}; }
 }
-function sungLines(s) {
-  try { return Trail.sing(s.lines, { auto: stretches(), edits: s.demo ? {} : editsOf(s) }); } catch { return s.lines; }
+function sungLines(s, beat) {
+  try { return Trail.sing(beat ? Beat.tighten(s.lines, beat) : s.lines, { auto: stretches(), edits: s.demo ? {} : editsOf(s) }); } catch { return s.lines; }
 }
 
 function startSpelling() {
@@ -566,7 +672,7 @@ $("speller").onclose = () => {
 /* ---------- Timing a song by tapping along ---------- */
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
-const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); };
+const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); };
 
 function startTaps() {
   if (!canTap(song)) return;
@@ -639,7 +745,11 @@ function endTaps(keep) {
   store.set(`taps.${s.key}`, text);
   const note = store.get(`taps.${s.key}`) === text ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
   if (song === s) stageSong(s);
-  // If the song just ended, let the next one say its piece first.
+  tell(s, note);
+}
+
+// A passing note about `s`. If that song just ended, let the next one say its piece first.
+function tell(s, note) {
   setTimeout(() => {
     if (song !== s && $("status").textContent) return;
     say(note);
@@ -660,14 +770,17 @@ $("tap-remove").onclick = () => {
 };
 // Escape closes it, unless that would throw taps away.
 $("tapper").oncancel = (e) => { e.preventDefault(); if (tapping && !tapping.taps.done) endTaps(false); };
-$("pad").onpointerdown = (e) => { $("pad").focus(); tapDown(e, e.pointerId); };
-for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => tapUp(e, e.pointerId));
-$("tapper").onkeydown = (e) => {
-  const key = e.key.toLowerCase();
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) { if (key === " " && e.target === $("pad")) e.preventDefault(); return; }
-  if (key === "f" || key === "j" || (key === " " && e.target.tagName !== "BUTTON")) tapDown(e, key);
-};
-addEventListener("keyup", (e) => tapUp(e, e.key.toLowerCase()));
+const lift = (e, finger) => { tapUp(e, finger); if (beating) beating.fingers.delete(finger); };
+for (const [dialog, pad, down] of [["tapper", "pad", tapDown], ["beater", "beat-pad", beatTap]]) {
+  $(pad).onpointerdown = (e) => { $(pad).focus(); down(e, e.pointerId); };
+  $(dialog).onkeydown = (e) => {
+    const key = e.key.toLowerCase();
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) { if (key === " " && e.target === $(pad)) e.preventDefault(); return; }
+    if (key === "f" || key === "j" || (key === " " && e.target.tagName !== "BUTTON")) down(e, key);
+  };
+}
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => lift(e, e.pointerId));
+addEventListener("keyup", (e) => lift(e, e.key.toLowerCase()));
 
 /* ---------- Buttons and keys ---------- */
 
@@ -748,6 +861,7 @@ addEventListener("keydown", (e) => {
   if (asking() || e.target === picker || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "f" || e.key === "F") $("full").click();
   if (e.key === "r" || e.key === "R") remix();
+  if (e.key === "b" || e.key === "B") startBeat();
   if (e.key === "[") $("later").click();
   if (e.key === "]") $("earlier").click();
 });

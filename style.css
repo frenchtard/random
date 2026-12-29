@@ -121,15 +121,15 @@ dialog :focus-visible { outline-color: var(--ground); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 
 /* Tapping along */
-#tapper {
+.pads {
   inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0;
   padding: max(20px, env(safe-area-inset-top)) var(--edge) max(18px, env(safe-area-inset-bottom));
   flex-direction: column; gap: 16px; user-select: none; -webkit-user-select: none;
 }
-#tapper[open] { display: flex; }
-#tapper header { min-height: 5.2em; }
-#tapper h1 { font-size: clamp(20px, 4vw, 28px); margin-bottom: 4px; }
-#pad {
+.pads[open] { display: flex; }
+.pads header { min-height: 5.2em; }
+.pads h1 { font-size: clamp(20px, 4vw, 28px); margin-bottom: 4px; }
+.pad {
   flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.7em; overflow: hidden;
   cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
 }
@@ -139,13 +139,23 @@ dialog :focus-visible { outline-color: var(--ground); }
 #tap-line .hit { opacity: 1; }
 #tap-line .due { opacity: 1; background: var(--ground); color: var(--ink); }
 #tap-next { font-size: clamp(17px, 3vw, 30px); opacity: 0.75; }
-#tapper footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pads footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #tap-count { flex: 1; min-width: 9em; padding: 0 8px; font-variant-numeric: tabular-nums; }
 #tap-each { display: flex; }
 #tap-each button { border-color: var(--ground); }
-#tapper button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-#tapper button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
+.pads button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.pads button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
 #tap-each [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
+
+/* Tapping the beat */
+#beat-pad { position: relative; align-items: center; }
+#beat-ring { position: absolute; width: min(62vw, 46vh); aspect-ratio: 1; border-radius: 50%; background: var(--ground); opacity: 0.18; will-change: transform; }
+#beat-tempo { position: relative; font-weight: 850; font-stretch: 125%; line-height: 1.05; text-align: center; font-size: clamp(44px, min(16vw, 20vh), 150px); font-variant-numeric: tabular-nums; }
+#beat-tempo small { display: block; font-size: 0.2em; font-weight: 600; font-stretch: 100%; margin-top: 0.4em; }
+#beat-map { position: relative; height: 10px; background: color-mix(in oklab, var(--ground) 22%, transparent); }
+#beat-map i { position: absolute; inset: 0 auto; background: var(--ground); }
+#beat-map b { position: absolute; inset: -5px auto; width: 3px; margin-left: -1px; background: var(--ground); }
+#beat-again { margin-right: auto; }
 
 /* Spelling words as they're sung */
 #speller {
@@ -192,7 +202,7 @@ dialog :focus-visible { outline-color: var(--ground); }
   #tap-count { order: -1; flex-basis: 100%; padding: 0; }
   #tap-each { flex-basis: 100%; }
   #tap-each button { flex: 1; }
-  #tapper footer > button { padding: 0 9px; }
+  .pads footer > button { padding: 0 9px; }
   #tap-save { margin-left: auto; }
   #spell-text { flex-basis: 100%; }
   #spell-word button { flex: 1; padding: 0 8px; border-color: var(--ground); }
