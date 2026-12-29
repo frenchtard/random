@@ -30,10 +30,10 @@ Show.style((kit) => {
       }
       items.forEach((it, i) => {
         const next = items[i + 1], since = t - it.type.start; if (since < -0.16) return; const gone = next ? clamp((t - next.type.start + 0.12) / 0.34) : 0; if (gone >= 1) return;
-        const p = clamp((since + 0.16) / 0.16), z = lerp(0.06, 1, p * p) * (1 + Math.max(0, since) * 0.03) * (1 + gone * gone * 1.6), y = lerp(line, H * (tall ? 0.42 : 0.44), p * p) - gone * H * 0.12, { cut, w, h } = it.f;
+        const p = clamp((since + 0.16) / 0.16), z = lerp(0.06, 1, p * p) * (1 + 0.05 * out(Math.max(0, since) / 2.5)) * (1 + gone * gone * 1.6), y = lerp(line, H * (tall ? 0.42 : 0.44), p * p) - gone * H * 0.12, { cut, w, h } = it.f;
         g.save(); g.translate(W / 2, y); g.scale(z, z); g.globalAlpha = 1 - gone;
-        g.strokeStyle = deep(way.ground, 0.6); draw(g, cut, w, h, 1e9, "slam", { stroke: 26 }); g.strokeStyle = thin(mixInk(way.b, 0.4), 1); draw(g, cut, w, h, 1e9, "slam", { stroke: 9 });
-        g.fillStyle = chrome(g, cut, way); draw(g, cut, w, h, 1e9); g.restore();
+        g.strokeStyle = deep(way.ground, 0.6); draw(g, cut, w, h, 1e9, "slam", { stroke: 26, held: t }); g.strokeStyle = thin(mixInk(way.b, 0.4), 1); draw(g, cut, w, h, 1e9, "slam", { stroke: 9, held: t });
+        g.fillStyle = chrome(g, cut, way); draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
         // A glint where it lands.
         const gl = clamp(1 - Math.abs(since - 0.12) / 0.22) * (1 - gone); if (gl > 0) { g.save(); g.translate(W / 2 + w * 0.4 * (i % 2 ? -1 : 1), y - h * 0.36); g.rotate(since); g.fillStyle = "#fff"; const q = Math.min(W, H) * 0.09 * gl; for (let k = 0; k < 2; k++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(-q, 0); g.quadraticCurveTo(0, 0, 0, -q * 0.12); g.quadraticCurveTo(0, 0, q, 0); g.quadraticCurveTo(0, 0, 0, q * 0.12); g.quadraticCurveTo(0, 0, -q, 0); g.fill(); } g.restore(); }
       });

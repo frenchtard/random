@@ -1,7 +1,7 @@
 // Punk: scissors, glue and somebody else's photocopier.
 Show.style((kit) => {
   "use strict";
-  const { clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, blend, joltAt, FLIGHT, spring, sway } = kit;
+  const { clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, blend, joltAt, FLIGHT, spring, sway, says, lag } = kit;
   const solid = (g) => (g.globalCompositeOperation = "source-over");
   const pale = (way) => (way.mode === "multiply" ? way.ground : way.hero), dark = (way) => (way.mode === "multiply" ? way.hero : way.ground);
   const marks = document.createElement("canvas").getContext("2d");
@@ -10,13 +10,11 @@ Show.style((kit) => {
   function ransom(env, words) {
     const { W, H, roll, way, cast } = env, faces = [...cast.loud, cast.odd, cast.voice, "slab", "anton"].filter((f, i, all) => f !== "any" && all.indexOf(f) === i && document.fonts.check(`20px "${f}"`)).concat("any50", "any150");
     const paper = blend(pale(way), "#ffffff", 0.4), ink = dark(way), PAIRS = [[paper, ink], [ink, paper], [way.a, way.mode === "multiply" ? ink : paper], [paper, ink], [way.b, way.mode === "multiply" ? ink : paper]];
-    let k = 0;
-    const cut = words.map((w) => [...w.text].map((s) => {
+    const cut = words.map((w) => [...says(w)].map((s, at) => {
       const up = roll() < 0.62 ? s.toUpperCase() : s.toLowerCase(), f = roll.pick(faces); marks.font = `100px "${f}", sans-serif`; const m = marks.measureText(up), wide = Math.max(18, m.actualBoundingBoxLeft + m.actualBoundingBoxRight), high = Math.max(18, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent), z = 100 / Math.max(high, 40), [bg, fg] = PAIRS[Math.floor(roll() * 5)];
       const w0 = Math.max(56, wide * z * 1 + 34), h0 = 134, j = () => (roll() - 0.5) * 15;
-      return { s: up, f, z, dx: (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, dy: (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2, w: w0, h: h0, bg, fg, turn: (roll() - 0.5) * 0.24, off: (roll() - 0.5) * 22, t: w.start + Math.min(0.1, k++ * 0) , pts: [[-w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), h0 / 2 + j()], [-w0 / 2 + j(), h0 / 2 + j()]] };
+      return { s: up, f, z, dx: (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, dy: (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2, w: w0, h: h0, bg, fg, turn: (roll() - 0.5) * 0.24, off: (roll() - 0.5) * 22, t: w.start + (w.run ? lag(w, at) : Math.min(at, 8) * 0.014), pts: [[-w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), h0 / 2 + j()], [-w0 / 2 + j(), h0 / 2 + j()]] };
     }));
-    cut.forEach((ls) => ls.forEach((l, i) => (l.t += Math.min(i, 8) * 0.014)));
     // As many rows as fill the frame best.
     const wides = cut.map((ls) => ls.reduce((n, l) => n + l.w * 0.93, 0)), gap = 46; let best = null;
     for (let n = 1; n <= Math.min(words.length, 7); n++) {
@@ -57,8 +55,8 @@ Show.style((kit) => {
         g.fillStyle = "rgba(0,0,0,.28)"; g.save(); g.translate(0, high * 0.05); shape(g, it, 0.02); g.restore();
         g.fillStyle = "#f4f1ea"; shape(g, it, 0.028); g.fillStyle = it.bg; shape(g, it, 0); // the white core shows where it ripped
         // The copier drags: the same word again, a bit late.
-        const drag = W * (0.012 + 0.008 * Math.sin(t * 2.3 + it.y)) * (1 + 3 * joltAt(it.type.words, t)); g.globalAlpha = 0.28; g.fillStyle = it.fg; for (let k = 2; k; k--) { g.save(); g.translate(-it.side * drag * k, 0); draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
-        g.globalAlpha = 1; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore();
+        const drag = W * (0.012 + 0.008 * Math.sin(t * 2.3 + it.y)) * (1 + 3 * joltAt(it.type.words, t)); g.globalAlpha = 0.28; g.fillStyle = it.fg; for (let k = 2; k; k--) { g.save(); g.translate(-it.side * drag * k, 0); draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "slam", { held: t }); g.restore(); }
+        g.globalAlpha = 1; draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "slam", { held: t }); g.restore();
       }
     };
   }

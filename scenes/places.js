@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are somewhere: a street at night, a departure hall, a lift.
 "use strict";
-Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn }) => {
+Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn, says, lag }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   /** Which item is on now, given when each starts. */
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
@@ -59,7 +59,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
   /* ---------- Departure board ---------- */
   // Split flaps, clattering round to each word as it's sung.
   function flaps(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), REEL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&?!", list = words.map((w) => ({ s: [...w.text.toUpperCase()], t: w.start })), long = Math.max(...list.map((w) => w.s.length)), all = list.reduce((s, w) => s + w.s.length + 1, 0);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), REEL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&?!", list = words.map((w) => ({ s: [...says(w).toUpperCase()], t: w.start, w })), long = Math.max(...list.map((w) => w.s.length)), all = list.reduce((s, w) => s + w.s.length + 1, 0);
     // The fewest columns that still leave every word whole and the line on the board.
     const lay = (cols) => { const rows = [[]]; let at = 0; for (const w of list) { if (at && at + w.s.length > cols) { rows.push([]); at = 0; } rows[rows.length - 1].push({ ...w, at }); at += w.s.length + 1; } return rows; };
     const shape = tall ? 1.55 : 1.42; let cols = Math.max(long, tall ? 6 : 9), rows = lay(cols); while (rows.length * ((W * 0.98) / cols) * shape > H * (tall ? 0.62 : 0.86) && cols < all + 2) rows = lay(++cols);
@@ -67,7 +67,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
     const atlas = new Map(), cut = face(env, 0), family = cut === "any" || ["monoton", "climate"].includes(cut) ? "any75" : cut, k = clamp(140 / cw, 0.6, 1.6), gapW = cw * 0.045;
     const tile = (c, lit) => { const key = c + lit, colour = lit ? blend(leaf, "#000000", 0.25) : pale, back = lit ? pale : leaf; let p = atlas.get(key); if (!p) { p = board((cw - gapW * 2) * k, (ch - gapW * 2) * k); const g = p.getContext("2d"), w = p.width, h = p.height, sheen = g.createLinearGradient(0, 0, 0, h); sheen.addColorStop(0, blend(back, "#ffffff", 0.09)); sheen.addColorStop(0.49, back); sheen.addColorStop(0.51, blend(back, "#ffffff", 0.05)); sheen.addColorStop(1, blend(back, "#000000", 0.22)); g.fillStyle = sheen; g.beginPath(); g.roundRect(0, 0, w, h, w * 0.09); g.fill(); if (c !== " ") { g.fillStyle = colour; g.textAlign = "center"; g.font = `${h}px "${family}", "any75", sans-serif`; const q = g.measureText(c), hi = g.measureText("H").actualBoundingBoxAscent, s = Math.min((h * 0.72) / hi, ((w * 0.84) / q.width) * 1.6), sx = Math.min(s, (w * 0.84) / q.width); g.save(); g.translate(w / 2, h / 2 + (hi * s) / 2); g.scale(sx, s); g.fillText(c, 0, 0); g.restore(); } g.fillStyle = bed; g.fillRect(0, h / 2 - Math.max(1, h * 0.008), w, Math.max(2, h * 0.016)); atlas.set(key, p); } return p; };
     const cells = []; for (let r = 0; r < many; r++) for (let c = -2; c < cols + 2; c++) cells.push({ r, c, to: " ", t: 1e9, n: 0, seed: Math.floor(roll() * 1e6) });
-    rows.forEach((line, r) => { const wide = line[line.length - 1].at + line[line.length - 1].s.length, off = Math.floor((cols - wide) / 2); for (const w of line) w.s.forEach((c, j) => { const q = cells[(first + r) * row + 2 + off + w.at + j]; if (q) Object.assign(q, { to: c, t: w.t + j * 0.018, n: 5 + Math.floor(roll() * 4) + j, w: w.t }); }); });
+    rows.forEach((line, r) => { const wide = line[line.length - 1].at + line[line.length - 1].s.length, off = Math.floor((cols - wide) / 2); for (const w of line) w.s.forEach((c, j) => { const q = cells[(first + r) * row + 2 + off + w.at + j]; if (q) Object.assign(q, { to: c, t: w.t + (w.w.run ? lag(w.w, j) : j * 0.018), n: 5 + Math.floor(roll() * 4) + j, w: w.t }); }); });
     const RATE = 24, starts = list.map((w) => ({ t: w.t }));
     return (g, t, age) => {
       flood(g, W, H, bed); const cur = starts[nowAt(starts, t, 0)].t, since = t - cur, thud = since > 0 ? Math.exp(-since / 0.09) * Math.cos(since * 34) : 0; g.translate(W / 2, H / 2 + thud * ch * 0.014 * (env.mood.knock ? 1 : 0.2)); g.rotate(-0.028 + 0.008 * Math.sin(age * 0.5)); const zoom = 1.06 + Math.min(0.06, age * 0.012); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);

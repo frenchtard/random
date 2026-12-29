@@ -36,8 +36,8 @@ Show.style((kit) => {
       const f = g.createLinearGradient(0, line, 0, H); f.addColorStop(0, blend(dark, warm, 0.5)); f.addColorStop(1, blend(dark, warm, 0.12)); g.fillStyle = f; g.fillRect(-W, line, W * 3, H * 2);
       items.forEach((it, i) => {
         const next = items[i + 1], since = t - it.type.start; if (since < -0.3 || (next && t > next.type.start - 0.1)) return; const { cut, w, h } = it.f, foot = (cut.h - cut.a) * (h / cut.h), heat = Math.sin(t * 1.6 + i), up = spring(since + 0.17, 10, 0.17), rise = Math.min(1, up), stretch = 1 + 0.55 * Math.max(-0.2, up > 1 || since > 0 ? up - 1 : 0), gone = next ? clamp((t - next.type.start + 0.36) / 0.24) ** 2 : 0, drop = (1 - rise + gone) * (h * 1.15);
-        g.save(); g.beginPath(); g.rect(-W, -H, W * 3, H + line + 1); g.clip(); g.translate(W / 2, line); g.scale(1 + 0.008 * heat, (1 + 0.022 * heat) * stretch); g.translate(0, -h / 2 + foot + drop); g.fillStyle = front; draw(g, cut, w, h, 1e9); g.restore();
-        g.save(); g.beginPath(); g.rect(-W, line, W * 3, H); g.clip(); g.translate(W / 2, line); g.transform(1, 0, (env.lean ? -1 : 1) * (0.55 + 0.1 * Math.sin(age * 0.6)), -1.25 - 0.06 * heat, 0, 0); g.translate(0, -h / 2 + foot + drop); const q = g.createLinearGradient(0, 0, 0, -cut.a); q.addColorStop(0, thin(ink, 0.6)); q.addColorStop(1, thin(ink, 0)); g.fillStyle = q; draw(g, cut, w, h, 1e9); g.restore();
+        g.save(); g.beginPath(); g.rect(-W, -H, W * 3, H + line + 1); g.clip(); g.translate(W / 2, line); g.scale(1 + 0.008 * heat, (1 + 0.022 * heat) * stretch); g.translate(0, -h / 2 + foot + drop); g.fillStyle = front; draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
+        g.save(); g.beginPath(); g.rect(-W, line, W * 3, H); g.clip(); g.translate(W / 2, line); g.transform(1, 0, (env.lean ? -1 : 1) * (0.55 + 0.1 * Math.sin(age * 0.6)), -1.25 - 0.06 * heat, 0, 0); g.translate(0, -h / 2 + foot + drop); const q = g.createLinearGradient(0, 0, 0, -cut.a); q.addColorStop(0, thin(ink, 0.6)); q.addColorStop(1, thin(ink, 0)); g.fillStyle = q; draw(g, cut, w, h, 1e9, "slam", { held: t }); g.restore();
       });
     };
   }

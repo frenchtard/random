@@ -38,6 +38,7 @@
     <button id="full" type="button" title="Full screen ( F )">Full screen</button>
     <button id="flash" type="button" aria-pressed="false" title="Flash harder on choruses. Not safe for people with photosensitive epilepsy.">Flash harder</button>
     <button id="tap" type="button" title="Time this song yourself by tapping along" hidden>Tap timing</button>
+    <button id="spell" type="button" title="Spell words the way they're sung" hidden>Spelling</button>
     <button id="report" type="button" title="Copy details to share when lyrics are out of time" hidden>Copy timing report</button>
     <button id="disconnect" type="button" hidden>Disconnect</button>
     <button id="connect" class="primary" type="button">Connect Spotify</button>
@@ -110,6 +111,25 @@
   </footer>
 </dialog>
 
+<dialog id="speller" aria-labelledby="spell-title">
+  <header>
+    <h1 id="spell-title"></h1>
+    <p>Pick a word, then spell it the way you hear it. A line that comes back changes everywhere.</p>
+    <label><input id="spell-auto" type="checkbox"> Stretch long notes by themselves</label>
+  </header>
+  <ol id="spell-lines"></ol>
+  <footer>
+    <div id="spell-word" hidden>
+      <input id="spell-text" type="text" aria-label="Spelling" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      <button id="spell-less" type="button">Shorter</button>
+      <button id="spell-more" type="button">Longer</button>
+      <button id="spell-reset" type="button">Undo changes</button>
+    </div>
+    <p id="spell-note" role="status"></p>
+    <button id="spell-done" class="primary" type="button">Done</button>
+  </footer>
+</dialog>
+
 <dialog id="report-box" aria-labelledby="report-title">
   <h1 id="report-title">Timing report</h1>
   <p>Your browser wouldn't copy it. Select the text and copy it yourself:</p>
@@ -121,6 +141,7 @@
 <script src="clock.js"></script>
 <script src="lyrics.js"></script>
 <script src="tap.js"></script>
+<script src="trail.js"></script>
 <script src="genre.js"></script>
 <script src="sense.js"></script>
 <script src="show.js"></script>

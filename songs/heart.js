@@ -40,9 +40,10 @@ Show.tailor((kit) => {
     for (let n = 1; n <= Math.min(most, words.length); n++) {
       const size = words.reduce((a, w) => a + w.text.length + 1, 0) / n, sets = [[]]; let have = 0;
       words.forEach((w, i) => { if (sets.length < n && sets[sets.length - 1].length && (have + w.text.length / 2 > size * sets.length || words.length - i <= n - sets.length)) sets.push([]); sets[sets.length - 1].push(w); have += w.text.length + 1; });
-      const types = sets.map((s) => setType(s, face, false)), high = types.map((ty) => { const c = ty.cut(4); return Math.min((box.w * c.h) / c.w, box.h * tallest); }), sum = high.reduce((a, b) => a + b, 0), k = Math.min(1, box.h / sum);
+      const types = sets.map((s) => setType(s, face, false)), grown = sets.map((s) => (s.some((w) => w.run) ? 2.1 : 1)), high = types.map((ty, i) => { const c = ty.cut(4); return Math.min(((box.w * c.h) / c.w) * grown[i], box.h * tallest); }), sum = high.reduce((a, b) => a + b, 0), k = Math.min(1, box.h / sum);
       let y = box.y + (box.h - sum * k) * (box.foot ?? 0.5), area = 0;
-      const rows = sets.map((s, i) => { const h = high[i] * k, r = row(s, face, 0, y + h / 2, box.w, h * gap); r.x = box.x + (box.left ? r.f.w / 2 : box.w / 2); y += h; area += r.f.w * r.f.h; return r; });
+      const rows = sets.map((s, i) => { const h = high[i] * k, r = row(s, face, 0, y + h / 2, box.w, h * gap, 1.2 * grown[i]); // a drawn-out word grows tall, or its length would make it tiny
+        r.x = box.x + (box.left ? r.f.w / 2 : box.w / 2); y += h; area += r.f.w * r.f.h; return r; });
       if (!best || area > best.area) best = { rows, area };
     }
     return best.rows;

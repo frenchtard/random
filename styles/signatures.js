@@ -75,7 +75,7 @@ Show.extend("groove", ({ clamp, lerp, out, fit, setType, draw, gather, face, ble
     const rows = sets.map((b, i) => { const type = setType(b, face(env, i), false); return { type, f: fit(type, W * 0.74, high * 0.64, 1.25), y: H / 2 + (i - (sets.length - 1) / 2) * high, x: W / 2 + (sets.length > 1 ? (i % 2 ? 1 : -1) * W * 0.03 : 0) }; }), mid = blend(way.a, way.b, 0.5), bands = [way.a, way.ground, way.b, way.ground, mid, way.ground];
     return (g, t) => {
       g.globalCompositeOperation = "source-over"; const jolt = joltAt(words, t);
-      for (let k = bands.length; k > 0; k--) for (const r of rows) { const since = t - r.type.start - k * 0.028; if (since < 0) continue; const p = out(since / 0.22), s = (k * 25 + 9 * jolt + 5 * Math.sin(t * 3.4 - k * 0.8)) * p + 6; g.save(); g.translate(r.x, r.y + Math.sin(t * 2.1 - k * 0.42) * H * 0.006 * k); g.rotate(0.02 * Math.sin(t * 2.1 - k * 0.3)); g.strokeStyle = bands[k - 1]; draw(g, r.f.cut, r.f.w, r.f.h, 1e9, "slam", { stroke: s * 2 }); g.restore(); }
+      for (let k = bands.length; k > 0; k--) for (const r of rows) { const since = t - r.type.start - k * 0.028; if (since < 0) continue; const p = out(since / 0.22), s = (k * 25 + 9 * jolt + 5 * Math.sin(t * 3.4 - k * 0.8)) * p + 6; g.save(); g.translate(r.x, r.y + Math.sin(t * 2.1 - k * 0.42) * H * 0.006 * k); g.rotate(0.02 * Math.sin(t * 2.1 - k * 0.3)); g.strokeStyle = bands[k - 1]; draw(g, r.f.cut, r.f.w, r.f.h, 1e9, "slam", { stroke: s * 2, held: t }); g.restore(); }
       for (const r of rows) { g.save(); g.translate(r.x, r.y); g.rotate(0.02 * Math.sin(t * 2.1)); g.fillStyle = way.hero; draw(g, r.f.cut, r.f.w, r.f.h, t, "punch", { landed: true }); g.restore(); }
     };
   }

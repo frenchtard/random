@@ -30,7 +30,7 @@ Show.style((kit) => {
         const f = g.createLinearGradient(x, 0, x + it.w, 0); f.addColorStop(0, front ? it.tint : blend(it.tint, L, 0.45)); f.addColorStop(1, front ? blend(it.tint, L, 0.55) : blend(it.tint, L, 0.6)); g.fillStyle = f; g.fillRect(x, y, it.w, bar); g.fillStyle = D; g.fillRect(x, y + bar - e, it.w, e);
         g.save(); g.beginPath(); g.rect(x, y, it.w - bar * 3.3, bar); g.clip(); g.font = `${bar * 0.52}px "silkscreen", monospace`; g.textBaseline = "middle"; g.textAlign = "left"; g.fillText(label, x + bar * 0.35, y + bar * 0.5); g.restore();
         for (let k = 0; k < 3; k++) { const bx = x + it.w - bar * (k + 0.92), by = y + bar * 0.2, s = bar * 0.58; g.fillStyle = D; g.fillRect(bx - e / 2, by - e / 2, s + e, s + e); g.fillStyle = L; g.fillRect(bx, by, s, s); g.strokeStyle = D; g.lineWidth = e * 0.9; g.beginPath(); const q = s * 0.27; if (k === 0) { g.moveTo(bx + q, by + q); g.lineTo(bx + s - q, by + s - q); g.moveTo(bx + s - q, by + q); g.lineTo(bx + q, by + s - q); } else if (k === 1) g.rect(bx + q, by + q, s - q * 2, s - q * 2); else { g.moveTo(bx + q, by + s - q); g.lineTo(bx + s - q, by + s - q); } g.stroke(); }
-        g.translate(0, bar / 2); g.save(); g.translate(m * 0.008, m * 0.01); if (!it.flip) { g.fillStyle = it.tint; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); } g.restore(); g.fillStyle = it.ink; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore();
+        g.translate(0, bar / 2); g.save(); g.translate(m * 0.008, m * 0.01); if (!it.flip) { g.fillStyle = it.tint; draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "slam", { held: t }); } g.restore(); g.fillStyle = it.ink; draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "slam", { held: t }); g.restore();
       });
     };
   }
