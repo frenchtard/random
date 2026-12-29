@@ -297,7 +297,10 @@
     });
   }
 
-  const api = { ENOUGH, snap, solve, heard, join, count: countAt, when, sure, reach, late, warmed, tighten, pack, unpack };
+  /** The tempo people nod along to: 170 is felt as 85, and 55 as 110. */
+  const felt = (bpm) => (bpm > 165 ? bpm / 2 : bpm < 65 ? bpm * 2 : bpm);
+
+  const api = { felt, ENOUGH, snap, solve, heard, join, count: countAt, when, sure, reach, late, warmed, tighten, pack, unpack };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Beat = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

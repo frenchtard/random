@@ -286,14 +286,20 @@
     return m;
   }
 
-  // Complete looks, see looks.js. A song's own number decides which it gets, and asking for another goes on to the next.
+  // Complete looks, see looks.js. A song gets the one that's nearest to it (see mind.js), unless you've taken against it.
+  // Songs that are much alike would all end up in the same one, so a song's own number has a small say too.
   const LOOKS = {};
-  function looksFor(genre, mood, vibe, key) {
+  function looksFor(genre, mood, vibe, key, about = {}) {
     if (isTailored(mood) || mood.world) return [null];
-    const roll = dice(hash(`look ${key}`)), list = [[null, 1.2]];
-    for (const [id, k] of Object.entries(LOOKS)) { const w = (k.genres[genre] || 0) * (vibe ? k.vibes[vibe] ?? 0.12 : 1); if (w > 0.2) list.push([id, w]); }
-    // Heavier ones tend to come first, in an order that's always the same for this song.
-    return list.map(([id, w]) => [id, Math.max(1e-6, roll()) ** (1 / w)]).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    const M = window.Mind, at = about.at || M.about({ genre, fit: vibe ? { [vibe]: 1 } : null }), roll = dice(hash(`look ${key}`));
+    const wide = !mood.only && genre !== "haze" ? 0.12 : 0; // a loud genre may borrow a look it isn't listed for, if it's a very good match
+    const worth = (id, gate) => gate ** 0.32 * M.lookNear(at, id, genre) ** 1.5 * M.taste(about.taste, `look:${id || "own"}`, at) * (0.8 + 0.4 * roll());
+    const list = [[null, 0.68 * worth(null, 1)]]; // where a song is depends on its genre too, which flatters the genre's own
+    for (const [id, k] of Object.entries(LOOKS)) {
+      const gate = k.genres[genre] || (k.genres.hush ? 0 : wide), feel = about.fit ? Object.entries(about.fit).reduce((t, [v, p]) => t + p * (k.vibes[v] ?? 0.12), 0) : vibe ? k.vibes[vibe] ?? 0.12 : 1, w = worth(id, gate * feel);
+      if (gate * feel > 0.03) list.push([id, w]);
+    }
+    return list.sort((a, b) => b[1] - a[1]).map(([id]) => id);
   }
   function styled(mood, k) {
     const m = { ...mood, look: k, backdrop: k.backdrop, lift: mood.lift === "burst" || mood.lift === "grid" ? "burst" : null, tear: false, split: false };
@@ -602,8 +608,9 @@
 
   // The frame shakes for quick songs, and holds still for slow ones. Heavy, electronic and hip-hop always keep some.
   // Slow singing can sit on top of something fierce, so a measured energy counts for more than the words do.
-  function paced(mood, lines, energy) {
-    const words = clamp((window.Lyrics.pace(lines) - 1.7) / 0.9), quick = lerp(mood.drive || 0, 1, energy == null ? words : 0.35 * words + 0.65 * clamp((energy - 0.4) / 0.4));
+  function paced(mood, lines, energy, tempo) {
+    const words = clamp((window.Lyrics.pace(lines) - 1.7) / 0.9), beat = tempo > 0 ? clamp((window.Beat.felt(tempo) - 75) / 75) : null, how = energy == null ? words : 0.35 * words + 0.65 * clamp((energy - 0.4) / 0.4);
+    const quick = lerp(mood.drive || 0, 1, beat == null ? how : 0.85 * how + 0.15 * beat);
     if (isTailored(mood)) return { mood, quick: mood.knock ? 1 : 0.4 };
     if (!mood.knock) return { mood, quick: 0.4 };
     return { quick: lerp(0.4, 1, quick), mood: { ...mood, knock: mood.knock * quick, shout: mood.shout * lerp(0.45, 1, quick), hits: quick < 0.35 ? ["drift", "drift", "punch"] : mood.hits } };
@@ -1707,6 +1714,7 @@
     for (const k in SHARED) odds[k] = SHARED[k](facts);
     if (mood.knock > 0.5) for (const k of HUSHED) odds[k] *= 0.3;
     for (const k in mood.odds) odds[k] *= mood.odds[k];
+    if (mood.at) for (const k in odds) odds[k] *= (0.35 + 1.1 * window.Mind.near(mood.at, window.Mind.sceneAt(k))) * window.Mind.taste(mood.taste, `scene:${k}`, mood.at);
     if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
     if (line.energy != null) for (const k in odds) odds[k] *= 9 ** ((LEANS[k] || 0) * (line.energy - 0.5) * 2);
@@ -1874,6 +1882,7 @@
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     let dressing = Promise.resolve();
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
+    let at = null, choices = [null]; // where the song is on every scale, and the looks that suit it, best first (see mind.js)
     let arc = null, thread = null, letter = null; // how far it has built up, and what runs through it (see director.js)
     const specks = new Map(), stock = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
@@ -1916,13 +1925,16 @@
     function plan() {
       specks.clear(); stock.clear();
       mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe, song.mood); airy = !isTailored(mood);
-      { const list = looksFor(song.mood, mood, song.vibe, song.key), pick = song.style !== undefined ? song.style : list[(song.look || 0) % list.length]; if (pick && LOOKS[pick]) mood = styled(mood, LOOKS[pick]); }
+      at = window.Mind.about({ genre: song.mood, fit: song.fit || (song.vibe ? { [song.vibe]: 1 } : null), facts: song.facts, year: song.year, pace: song.lines && song.lines.length ? window.Lyrics.pace(song.lines) : null });
+      choices = looksFor(song.mood, mood, song.vibe, song.key, { at, fit: song.fit, taste: song.taste });
+      { const pick = song.style !== undefined ? song.style : song.kept !== undefined && choices.includes(song.kept) ? song.kept : choices[0]; if (pick && LOOKS[pick]) mood = styled(mood, LOOKS[pick]); }
+      if (airy) mood = { ...mood, at, taste: song.taste };
       const colour = readCover(cover);
       if (mood.drab) colour.c *= mood.drab;
       ways = mood.inks || (mood.look ? mood.look.ways(colour, mood.spot || [25, 1]) : colourways(colour, mood));
       const grey = !colour.c;
       if (grey && colour.tint != null) { colour.h1 = colour.h2 = colour.tint; colour.c = 0.3; }
-      { const p = paced(mood, song.lines, song.facts && song.facts.energy); mood = p.mood; verve = p.quick; life = calm ? 0 : mood.life ?? (isTailored(mood) ? 0.7 : 1); glides = !calm && (!isTailored(mood) || mood.glide); }
+      { const p = paced(mood, song.lines, song.facts && song.facts.energy, song.facts && song.facts.tempo); mood = p.mood; verve = p.quick; life = calm ? 0 : mood.life ?? (isTailored(mood) ? 0.7 : 1); glides = !calm && (!isTailored(mood) || mood.glide); }
       beat = !calm && song.beat ? song.beat : null;
       // Films made for one song know how it goes already.
       shape = calm || isTailored(mood) ? null : window.Shape.read(song.lines, song.duration, song.facts ? song.facts.energy : null);
@@ -1930,7 +1942,8 @@
       drive = verve;
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
-      cast = mood.casts[seed % mood.casts.length];
+      // The lettering that suits the song best, though Remix can always reach the rest.
+      { const M = window.Mind, roll = dice(seed ^ 0x51ab), loose = song.look ? 1.2 : 0.6; cast = isTailored(mood) ? mood.casts[seed % mood.casts.length] : mood.casts.map((c) => [c, M.near(at, M.castAt(c)) * M.taste(song.taste, `cast:${M.castKey(c)}`, at) * (1 + loose * (roll() - 0.5))]).sort((a, b) => b[1] - a[1])[0][0]; }
       arc = shape && !mood.world && !mood.choose ? window.Director.climb(shape.parts, song.duration) : null; letter = null;
       { const word = window.Lyrics.splitWords(song.title || "").map((w) => w.text.replace(/[^\p{L}\p{N}'’]/gu, "")).filter((w) => w.length > 2 && w.length < 12 && !window.Sense.isSmall(w)).sort((a, b) => b.length - a.length)[0];
         thread = arc && !mood.only && !mood.look ? { kind: window.Director.thread(song.mood, word && !RTL.test(word), dice(seed ^ 0x7e3a)), word, side: seed % 2 ? 1 : -1 } : null; }
@@ -2174,6 +2187,8 @@
       get dressed() { return dressing; },
       /** The complete look this song has taken on, if any. */
       get look() { return mood.look ? mood.look.name : null; },
+      /** What's on: { look, choices, cast, scene, at }, looks by their id in the order they suit the song, null being the genre's own. */
+      get wearing() { const id = Object.keys(LOOKS).find((k) => LOOKS[k] === mood.look) || null, s = show.now && show.now.words.length ? show.now : null; return { look: id, choices, cast: airy ? window.Mind.castKey(cast) : null, scene: s ? s.scene : null, at, free: airy && !mood.world }; },
       /** Call again whenever the song's lines, cover or look change. */
       load(next, img) {
         if (img !== undefined || !cover) { cover = img || blankCover(); plate = makePlate(cover); }
@@ -2314,7 +2329,7 @@
     /** What genres are printed on: `make` returns { backdrops, wear, grain, clean }. */
     /** Complete looks a song can take on. */
     look(make) { Object.assign(LOOKS, make({ ...kit, ink, letters: (face, size) => fontOf(face).replace(`${EM}px`, `${size}px`), clock: (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, "0")}` })); },
-    looks: LOOKS, looksFor: (genre, vibe, key) => looksFor(genre, dressed(MOODS[genre], vibe, genre), vibe, key),
+    looks: LOOKS, looksFor: (genre, vibe, key, about) => looksFor(genre, dressed(MOODS[genre], vibe, genre), vibe, key, about),
     ground(make) { GROUND = make(kit); Object.assign(BACKDROPS, GROUND.backdrops); },
     /** How vibes change a genre: `make` returns { vibe: { air, ways, knock, sway, odds } }. */
     dress(make) { Object.assign(DRESS, make(kit)); },

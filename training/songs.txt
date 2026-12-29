@@ -1,0 +1,895 @@
+Rolling in the Deep|Adele|pop|fierce sad
+Hello|Adele|pop|sad
+Easy on Me|Adele|pop|sad
+When We Were Young|Adele|pop|sad tender
+Make You Feel My Love|Adele|pop|tender
+Thinking Out Loud|Ed Sheeran|pop|tender
+Photograph|Ed Sheeran|pop|tender sad
+Castle on the Hill|Ed Sheeran|pop|hopeful sunny
+Bad Habits|Ed Sheeran|pop|party dark
+Just the Way You Are|Bruno Mars|pop|tender sunny
+Grenade|Bruno Mars|pop|sad fierce
+Locked Out of Heaven|Bruno Mars|pop|flirty party sultry
+That's What I Like|Bruno Mars|silk|flirty party
+When I Was Your Man|Bruno Mars|pop|sad
+24K Magic|Bruno Mars|groove|party
+Leave the Door Open|Silk Sonic|silk|sultry flirty
+Halo|Beyoncé|silk|tender hopeful
+Single Ladies (Put a Ring on It)|Beyoncé|silk|party flirty fierce
+Drunk in Love|Beyoncé|silk|sultry
+Partition|Beyoncé|silk|sultry
+Irreplaceable|Beyoncé|silk|fierce sad
+Formation|Beyoncé|street|fierce
+Umbrella|Rihanna|pop|tender hopeful
+We Found Love|Rihanna|neon|party hopeful tender
+Diamonds|Rihanna|pop|dreamy hopeful tender
+Stay|Rihanna|pop|sad tender
+S&M|Rihanna|pop|sultry flirty
+Only Girl (In the World)|Rihanna|neon|flirty party
+Disturbia|Rihanna|neon|dark party
+Don't Stop the Music|Rihanna|neon|party flirty
+Work|Rihanna|street|flirty sultry
+Love on the Brain|Rihanna|silk|sad sultry tender
+Needed Me|Rihanna|silk|dark sultry fierce
+Poker Face|Lady Gaga|pop|party flirty
+Just Dance|Lady Gaga|pop|party
+Shallow|Lady Gaga|country|tender hopeful sad
+Born This Way|Lady Gaga|pop|hopeful party
+Paparazzi|Lady Gaga|pop|dark flirty
+Rain on Me|Lady Gaga|neon|party hopeful
+Roar|Katy Perry|pop|hopeful fierce
+Dark Horse|Katy Perry|pop|dark sultry
+California Gurls|Katy Perry|pop|sunny party flirty
+Last Friday Night (T.G.I.F.)|Katy Perry|pop|party
+Hot n Cold|Katy Perry|pop|flirty fierce
+I Kissed a Girl|Katy Perry|pop|flirty
+The One That Got Away|Katy Perry|pop|sad
+Blank Space|Taylor Swift|pop|flirty dark
+Style|Taylor Swift|pop|sultry flirty
+Anti-Hero|Taylor Swift|pop|sad dark
+All Too Well|Taylor Swift|country|sad
+You Belong With Me|Taylor Swift|country|tender hopeful sunny
+Lover|Taylor Swift|pop|tender
+Look What You Made Me Do|Taylor Swift|pop|dark fierce
+Bad Blood|Taylor Swift|pop|fierce
+Wildest Dreams|Taylor Swift|pop|dreamy sultry sad
+cardigan|Taylor Swift|hush|sad tender dreamy
+Don't Start Now|Dua Lipa|groove|party fierce
+New Rules|Dua Lipa|pop|fierce sad
+Physical|Dua Lipa|neon|party flirty
+Houdini|Dua Lipa|neon|flirty party
+Break My Heart|Dua Lipa|groove|sad party
+Everytime|Britney Spears|pop|sad
+...Baby One More Time|Britney Spears|pop|sad flirty
+Oops!...I Did It Again|Britney Spears|pop|flirty
+Womanizer|Britney Spears|pop|fierce flirty
+Gimme More|Britney Spears|pop|sultry party
+Genie in a Bottle|Christina Aguilera|pop|flirty sultry
+Beautiful|Christina Aguilera|pop|hopeful tender sad
+Fighter|Christina Aguilera|pop|fierce
+Candyman|Christina Aguilera|jazz|flirty party
+Hips Don't Lie|Shakira|groove|party flirty
+Whenever, Wherever|Shakira|pop|tender flirty
+Can't Get You Out of My Head|Kylie Minogue|neon|flirty sultry
+Like a Prayer|Madonna|pop|hopeful party
+Hung Up|Madonna|neon|party sad
+Material Girl|Madonna|retro|flirty
+Vogue|Madonna|neon|party
+Like a Virgin|Madonna|retro|flirty tender
+La Isla Bonita|Madonna|pop|sunny dreamy
+I Wanna Dance with Somebody (Who Loves Me)|Whitney Houston|groove|party tender
+I Will Always Love You|Whitney Houston|silk|sad tender
+Greatest Love of All|Whitney Houston|silk|hopeful
+My Heart Will Go On|Céline Dion|pop|tender sad hopeful
+Because You Loved Me|Céline Dion|pop|tender
+Without You|Mariah Carey|silk|sad
+Fantasy|Mariah Carey|silk|dreamy flirty sunny
+We Belong Together|Mariah Carey|silk|sad
+Always Be My Baby|Mariah Carey|silk|tender
+Beat It|Michael Jackson|groove|fierce
+Smooth Criminal|Michael Jackson|groove|dark fierce
+Man in the Mirror|Michael Jackson|groove|hopeful
+Rock with You|Michael Jackson|groove|party tender
+Don't Stop 'Til You Get Enough|Michael Jackson|groove|party
+Black or White|Michael Jackson|groove|hopeful fierce
+Heal the World|Michael Jackson|pop|hopeful
+Kiss|Prince|groove|flirty sultry
+Purple Rain|Prince|retro|sad tender
+When Doves Cry|Prince|groove|sad sultry
+1999|Prince|groove|party
+Raspberry Beret|Prince|groove|sunny flirty
+Let's Get It On|Marvin Gaye|silk|sultry
+What's Going On|Marvin Gaye|silk|hopeful sad
+Ain't No Mountain High Enough|Marvin Gaye|groove|hopeful tender
+I Heard It Through the Grapevine|Marvin Gaye|groove|sad dark
+My Girl|The Temptations|groove|sunny tender
+Papa Was a Rollin' Stone|The Temptations|groove|dark sad
+Respect|Aretha Franklin|groove|fierce
+(You Make Me Feel Like) A Natural Woman|Aretha Franklin|silk|tender
+(Sittin' On) The Dock of the Bay|Otis Redding|groove|sad dreamy sunny
+At Last|Etta James|jazz|tender
+I Put a Spell on You|Nina Simone|jazz|dark sultry
+Isn't She Lovely|Stevie Wonder|groove|tender sunny
+Signed, Sealed, Delivered (I'm Yours)|Stevie Wonder|groove|tender sunny
+Sir Duke|Stevie Wonder|groove|sunny party
+I Just Called to Say I Love You|Stevie Wonder|retro|tender
+Lean on Me|Bill Withers|groove|hopeful tender
+Three Little Birds|Bob Marley & The Wailers|groove|sunny hopeful
+Is This Love|Bob Marley & The Wailers|groove|tender sunny
+No Woman, No Cry|Bob Marley & The Wailers|groove|hopeful tender
+Redemption Song|Bob Marley & The Wailers|hush|hopeful
+Could You Be Loved|Bob Marley & The Wailers|groove|hopeful party
+Le Freak|CHIC|groove|party
+Good Times|CHIC|groove|party sunny
+Y.M.C.A.|Village People|groove|party sunny
+Hot Stuff|Donna Summer|groove|sultry party flirty
+I Feel Love|Donna Summer|neon|sultry dreamy
+Funkytown|Lipps Inc.|groove|party
+We Are Family|Sister Sledge|groove|party sunny
+Celebration|Kool & The Gang|groove|party
+Mamma Mia|ABBA|groove|flirty sad party
+Gimme! Gimme! Gimme! (A Man After Midnight)|ABBA|groove|party sad sultry
+The Winner Takes It All|ABBA|retro|sad
+Knowing Me, Knowing You|ABBA|retro|sad
+More Than a Woman|Bee Gees|groove|tender
+How Deep Is Your Love|Bee Gees|silk|tender
+You Should Be Dancing|Bee Gees|groove|party
+God's Plan|Drake|street|hopeful fierce
+One Dance|Drake|groove|flirty party
+Passionfruit|Drake|silk|sad sultry
+Marvins Room|Drake|silk|sad
+Started From the Bottom|Drake|street|fierce hopeful
+In My Feelings|Drake|street|flirty party
+goosebumps|Travis Scott|street|dark sultry
+HIGHEST IN THE ROOM|Travis Scott|street|dreamy dark
+Antidote|Travis Scott|street|party dark
+Stronger|Kanye West|street|fierce party
+Gold Digger|Kanye West|street|flirty party
+Heartless|Kanye West|street|sad
+POWER|Kanye West|street|fierce
+Runaway|Kanye West|street|sad dark
+Flashing Lights|Kanye West|street|sad dreamy
+Black Skinhead|Kanye West|street|fierce dark
+Ultralight Beam|Kanye West|street|hopeful
+99 Problems|JAY-Z|street|fierce
+Empire State of Mind|JAY-Z|street|hopeful
+Big Pimpin'|JAY-Z|street|party flirty
+Hypnotize|The Notorious B.I.G.|street|party fierce flirty
+Suicidal Thoughts|The Notorious B.I.G.|street|dark sad
+California Love|2Pac|street|party sunny
+Changes|2Pac|street|hopeful sad
+Dear Mama|2Pac|street|tender
+Hit 'Em Up|2Pac|street|fierce
+Nuthin' But a "G" Thang|Dr. Dre|street|party fierce
+Still D.R.E.|Dr. Dre|street|fierce party
+Gin and Juice|Snoop Dogg|street|party
+Drop It Like It's Hot|Snoop Dogg|street|party fierce
+It Was a Good Day|Ice Cube|street|sunny
+Straight Outta Compton|N.W.A.|street|fierce
+Without Me|Eminem|street|fierce party
+The Real Slim Shady|Eminem|street|fierce party
+Mockingbird|Eminem|street|sad tender
+Love the Way You Lie|Eminem|street|dark sad fierce
+Not Afraid|Eminem|street|hopeful fierce
+Cleanin' Out My Closet|Eminem|street|fierce sad dark
+The Monster|Eminem|street|dark hopeful
+Swimming Pools (Drank)|Kendrick Lamar|street|dark party
+Money Trees|Kendrick Lamar|street|dreamy dark
+m.A.A.d city|Kendrick Lamar|street|fierce dark
+LOVE.|Kendrick Lamar|silk|tender
+Not Like Us|Kendrick Lamar|street|fierce party
+King Kunta|Kendrick Lamar|street|fierce
+Hey Ya!|OutKast|groove|party
+So Fresh, So Clean|OutKast|street|flirty party
+N.Y. State of Mind|Nas|street|dark fierce
+If I Ruled the World (Imagine That)|Nas|street|hopeful
+C.R.E.A.M. (Cash Rules Everything Around Me)|Wu-Tang Clan|street|dark fierce
+Shook Ones, Pt. II|Mobb Deep|street|dark fierce
+Killing Me Softly With His Song|Fugees|silk|sad tender
+Doo Wop (That Thing)|Ms. Lauryn Hill|silk|fierce sunny
+Ex-Factor|Ms. Lauryn Hill|silk|sad
+No Diggity|Blackstreet|silk|flirty sultry
+Lucid Dreams|Juice WRLD|street|sad dark
+SAD!|XXXTENTACION|street|sad dark
+Look At Me!|XXXTENTACION|street|fierce
+Sunflower|Post Malone|street|sunny tender
+rockstar|Post Malone|street|dark party
+Better Now|Post Malone|street|sad
+Congratulations|Post Malone|street|hopeful party
+Mask Off|Future|street|dark
+Bad and Boujee|Migos|street|fierce flirty
+Bodak Yellow|Cardi B|street|fierce
+I Like It|Cardi B|groove|party
+Super Bass|Nicki Minaj|pop|flirty
+Anaconda|Nicki Minaj|street|flirty party
+Starships|Nicki Minaj|neon|party
+Savage|Megan Thee Stallion|street|fierce flirty
+Old Town Road|Lil Nas X|country|fierce sunny party
+MONTERO (Call Me By Your Name)|Lil Nas X|pop|sultry flirty
+INDUSTRY BABY|Lil Nas X|street|fierce party
+EARFQUAKE|Tyler, The Creator|silk|sad tender
+See You Again|Tyler, The Creator|silk|dreamy tender
+Yonkers|Tyler, The Creator|street|dark fierce
+Thinkin Bout You|Frank Ocean|silk|tender sad dreamy
+Nights|Frank Ocean|silk|dreamy sad
+Pink + White|Frank Ocean|silk|dreamy tender sunny
+Self Control|Frank Ocean|silk|sad tender
+Ivy|Frank Ocean|silk|sad dreamy
+The Hills|The Weeknd|silk|dark sultry
+Can't Feel My Face|The Weeknd|pop|party flirty dark
+Starboy|The Weeknd|neon|fierce dark
+Save Your Tears|The Weeknd|retro|sad
+Often|The Weeknd|silk|sultry
+Call Out My Name|The Weeknd|silk|sad
+Wicked Games|The Weeknd|silk|sultry dark sad
+After Hours|The Weeknd|neon|sad dark
+Yeah!|USHER|street|party flirty
+Burn|USHER|silk|sad
+U Got It Bad|USHER|silk|tender sad
+Climax|USHER|silk|sad sultry
+Ignition (Remix)|R. Kelly|silk|party flirty
+Pretty Wings|Maxwell|silk|sad tender
+Untitled (How Does It Feel)|D'Angelo|silk|sultry
+On & On|Erykah Badu|silk|dreamy
+No Ordinary Love|Sade|silk|sultry sad
+Smooth Operator|Sade|jazz|sultry dark
+By Your Side|Sade|silk|tender hopeful
+If I Ain't Got You|Alicia Keys|silk|tender
+Fallin'|Alicia Keys|silk|sad tender
+No One|Alicia Keys|silk|tender hopeful
+Say My Name|Destiny's Child|silk|fierce dark
+Survivor|Destiny's Child|silk|fierce hopeful
+Bootylicious|Destiny's Child|silk|flirty party
+No Scrubs|TLC|silk|fierce flirty
+Waterfalls|TLC|silk|sad hopeful
+Are You That Somebody?|Aaliyah|silk|flirty sultry
+Rock the Boat|Aaliyah|silk|sultry
+Crazy|Gnarls Barkley|groove|dark
+Snooze|SZA|silk|tender sultry
+The Weekend|SZA|silk|sultry sad
+Best Part|Daniel Caesar|silk|tender
+Get You|Daniel Caesar|silk|sultry tender
+Redbone|Childish Gambino|silk|sultry dark
+This Is America|Childish Gambino|street|dark fierce
+Smells Like Teen Spirit|Malia J|pop|dark
+Come as You Are|Nirvana|heavy|dark dreamy
+Heart-Shaped Box|Nirvana|heavy|dark
+Lithium|Nirvana|heavy|dark fierce
+Something in the Way|Nirvana|hush|dark sad
+Jeremy|Pearl Jam|heavy|dark
+Alive|Pearl Jam|heavy|hopeful sad
+Black|Pearl Jam|heavy|sad
+Man in the Box|Alice In Chains|heavy|dark
+Rooster|Alice In Chains|heavy|dark
+Would?|Alice In Chains|heavy|dark
+Everlong|Foo Fighters|heavy|tender fierce
+Best of You|Foo Fighters|heavy|fierce hopeful
+Learn to Fly|Foo Fighters|heavy|hopeful
+One|Metallica|heavy|dark fierce
+Fade to Black|Metallica|heavy|dark sad
+Seek & Destroy|Metallica|heavy|fierce
+Paranoid|Black Sabbath|heavy|dark fierce
+Iron Man|Black Sabbath|heavy|dark fierce
+Black Sabbath|Black Sabbath|heavy|dark
+Raining Blood|Slayer|heavy|dark fierce
+Walk|Pantera|heavy|fierce
+Painkiller|Judas Priest|heavy|fierce
+Run to the Hills|Iron Maiden|heavy|fierce dark
+The Trooper|Iron Maiden|heavy|fierce
+Fear of the Dark|Iron Maiden|heavy|dark
+Ace of Spades|Motörhead|heavy|fierce
+Back In Black|AC/DC|heavy|fierce party
+Thunderstruck|AC/DC|heavy|fierce party
+You Shook Me All Night Long|AC/DC|heavy|flirty party sultry
+Welcome to the Jungle|Guns N' Roses|heavy|fierce dark
+Sweet Child O' Mine|Guns N' Roses|heavy|tender
+November Rain|Guns N' Roses|heavy|sad tender
+Livin' on a Prayer|Bon Jovi|heavy|hopeful
+It's My Life|Bon Jovi|heavy|fierce hopeful
+Pour Some Sugar on Me|Def Leppard|heavy|flirty sultry party
+Rock and Roll All Nite|KISS|heavy|party
+Whole Lotta Love|Led Zeppelin|heavy|sultry fierce
+Stairway to Heaven|Led Zeppelin|heavy|dreamy hopeful
+Immigrant Song|Led Zeppelin|heavy|fierce
+Toxicity|System Of A Down|heavy|fierce dark
+B.Y.O.B.|System Of A Down|heavy|fierce
+Aerials|System Of A Down|heavy|dark dreamy
+Freak On a Leash|Korn|heavy|dark fierce
+Break Stuff|Limp Bizkit|heavy|fierce
+Last Resort|Papa Roach|heavy|dark sad fierce
+Down with the Sickness|Disturbed|heavy|fierce dark
+Duality|Slipknot|heavy|fierce dark
+Psychosocial|Slipknot|heavy|fierce dark
+Snuff|Slipknot|heavy|sad
+Bring Me To Life|Evanescence|heavy|dark hopeful
+My Immortal|Evanescence|heavy|sad
+Crawling|Linkin Park|heavy|dark sad fierce
+What I've Done|Linkin Park|heavy|hopeful fierce sad
+Change (In the House of Flies)|Deftones|heavy|dark dreamy sultry
+Be Quiet and Drive (Far Away)|Deftones|heavy|dreamy sad
+Du hast|Rammstein|heavy|fierce dark
+Schism|TOOL|heavy|dark
+Bulls On Parade|Rage Against the Machine|heavy|fierce
+Seven Nation Army|The White Stripes|heavy|fierce
+Holiday|Green Day|punk|fierce
+American Idiot|Green Day|punk|fierce
+Good Riddance (Time of Your Life)|Green Day|hush|sad hopeful tender
+What's My Age Again?|blink-182|punk|party sunny
+I Miss You|blink-182|punk|sad dark tender
+Fat Lip|Sum 41|punk|fierce party
+The Middle|Jimmy Eat World|punk|hopeful
+Mr. Brightside|Run The Jewels|punk|sad
+Sugar, We're Goin Down|Fall Out Boy|punk|fierce sad flirty
+Thnks fr th Mmrs|Fall Out Boy|punk|sad fierce flirty
+I Write Sins Not Tragedies|Panic! At The Disco|punk|dark fierce
+High Hopes|Panic! At The Disco|pop|hopeful
+Helena|My Chemical Romance|punk|sad dark
+I'm Not Okay (I Promise)|My Chemical Romance|punk|sad fierce
+Teenagers|My Chemical Romance|punk|fierce dark
+Still Into You|Paramore|pop|tender sunny
+crushcrushcrush|Paramore|punk|flirty fierce
+Complicated|Avril Lavigne|punk|sad
+Sk8er Boi|Avril Lavigne|punk|flirty party fierce
+I'm with You|Avril Lavigne|pop|sad
+Anarchy in the U.K.|Sex Pistols|punk|fierce
+God Save the Queen|Sex Pistols|punk|fierce
+London Calling|The Clash|punk|fierce dark
+Should I Stay or Should I Go|The Clash|punk|flirty party
+I Wanna Be Sedated|Ramones|punk|party
+California Über Alles|Dead Kennedys|punk|fierce dark
+Self Esteem|The Offspring|punk|sad fierce
+You're Gonna Go Far, Kid|The Offspring|punk|fierce dark
+Bro Hymn|Pennywise|punk|hopeful fierce sad
+Fake Plastic Trees|Radiohead|indie|sad
+High and Dry|Radiohead|indie|sad
+Paranoid Android|Radiohead|indie|dark
+Exit Music (For a Film)|Radiohead|indie|dark sad
+Weird Fishes / Arpeggi|Radiohead|indie|dreamy
+How to Disappear Completely|Radiohead|haze|dreamy sad
+Bitter Sweet Symphony|The Verve|indie|hopeful sad
+The Drugs Don't Work|The Verve|indie|sad
+Don't Look Back in Anger|Oasis|indie|hopeful
+Champagne Supernova|Oasis|indie|dreamy
+Song 2|Blur|indie|party fierce
+Girls & Boys|Blur|indie|party flirty
+Common People|Pulp|indie|fierce party
+There Is a Light That Never Goes Out|The Smiths|indie|sad tender
+This Charming Man|The Smiths|indie|flirty sunny
+How Soon Is Now?|The Smiths|indie|sad dark
+Last Nite|The Strokes|indie|party sad
+Someday|The Strokes|indie|sunny
+Reptilia|The Strokes|indie|fierce
+I Bet You Look Good on the Dancefloor|Arctic Monkeys|indie|party flirty
+R U Mine?|Arctic Monkeys|indie|sultry fierce flirty
+I Wanna Be Yours|Arctic Monkeys|indie|tender sultry
+Fluorescent Adolescent|Arctic Monkeys|indie|flirty sad
+Why'd You Only Call Me When You're High?|Arctic Monkeys|indie|sultry flirty
+Time to Pretend|MGMT|indie|party dreamy
+Little Dark Age|MGMT|retro|dark
+The Less I Know the Better|Tame Impala|indie|sad sultry
+Let It Happen|Tame Impala|indie|dreamy
+Feels Like We Only Go Backwards|Tame Impala|haze|dreamy sad
+Lisztomania|Phoenix|indie|sunny party
+1901|Phoenix|indie|sunny party
+Take Me Out|Franz Ferdinand|indie|fierce flirty party
+Somebody Told Me|The Killers|indie|party flirty
+When You Were Young|The Killers|indie|hopeful
+All These Things That I've Done|The Killers|indie|hopeful
+Clocks|Coldplay|indie|hopeful dreamy
+The Scientist|Coldplay|indie|sad tender
+Paradise|Coldplay|pop|hopeful dreamy
+Sparks|Coldplay|hush|tender dreamy
+Hymn for the Weekend|Coldplay|pop|party hopeful
+Chasing Cars|Snow Patrol|indie|tender
+Dreams|The Cranberries|indie|hopeful dreamy tender
+Linger|The Cranberries|indie|sad tender
+Demons|Imagine Dragons|indie|dark
+Radioactive|Imagine Dragons|indie|fierce dark hopeful
+Believer|Imagine Dragons|indie|fierce hopeful
+Stressed Out|Twenty One Pilots|indie|sad
+Ride|Twenty One Pilots|indie|dark sunny
+Heathens|Twenty One Pilots|indie|dark
+Take Me to Church|Hozier|indie|dark sultry tender
+Cherry Wine|Hozier|hush|sad
+Little Lion Man|Mumford & Sons|indie|sad fierce
+I Will Wait|Mumford & Sons|indie|hopeful tender
+Budapest|George Ezra|indie|tender sunny
+Shotgun|George Ezra|indie|sunny
+Send Me On My Way|Rusted Root|indie|sunny hopeful
+Island in the Sun|Weezer|indie|sunny
+Buddy Holly|Weezer|indie|sunny tender
+Say It Ain't So|Weezer|indie|sad dark
+Young Folks|Peter Bjorn and John|indie|flirty sunny
+Float On|Modest Mouse|indie|hopeful sunny
+Two Weeks|Grizzly Bear|indie|tender dreamy
+Such Great Heights|The Postal Service|indie|tender dreamy
+I Will Follow You into the Dark|Death Cab for Cutie|hush|tender sad
+Skinny Love|Birdy|hush|sad
+Mykonos|Fleet Foxes|hush|dreamy
+White Winter Hymnal|Fleet Foxes|hush|dreamy
+First Day of My Life|Bright Eyes|hush|tender hopeful
+The Blower's Daughter|Damien Rice|hush|sad tender
+Naked As We Came|Iron & Wine|hush|tender sad
+Flightless Bird, American Mouth|Iron & Wine|hush|sad tender dreamy
+Heartbeats|José González|hush|tender dreamy
+Motion Sickness|Phoebe Bridgers|indie|sad fierce
+Moon Song|Phoebe Bridgers|hush|sad
+Savior Complex|Phoebe Bridgers|hush|sad dark
+Say Yes|Elliott Smith|hush|tender sad
+Northern Sky|Nick Drake|hush|tender hopeful
+River Man|Nick Drake|hush|dreamy sad
+Both Sides Now|Joni Mitchell|hush|sad dreamy
+A Case of You|Joni Mitchell|hush|tender sad
+River|Joni Mitchell|hush|sad
+Suzanne|Leonard Cohen|hush|dreamy tender
+Famous Blue Raincoat|Leonard Cohen|hush|sad dark
+Heart of Gold|Neil Young|hush|hopeful tender
+Harvest Moon|Neil Young|country|tender
+Fire and Rain|James Taylor|hush|sad
+You've Got a Friend|Carole King|hush|hopeful tender
+Father and Son|Cat Stevens|hush|sad tender
+Wild World|Cat Stevens|hush|sad
+Blowin' in the Wind|Bob Dylan|hush|hopeful
+Don't Think Twice, It's All Right|Bob Dylan|hush|sad
+Like a Rolling Stone|Bob Dylan|retro|fierce
+Mrs. Robinson|Simon & Garfunkel|hush|sunny
+Bridge Over Troubled Water|Simon & Garfunkel|hush|hopeful tender
+The Boxer|Simon & Garfunkel|hush|sad hopeful
+liability|Lorde|hush|sad
+Green Light|Lorde|pop|party sad hopeful
+Ribs|Lorde|pop|dreamy sad
+Young And Beautiful|Lana Del Rey|pop|sad tender dreamy
+Born To Die|Lana Del Rey|pop|sad dark
+West Coast|Lana Del Rey|pop|sultry dreamy
+when the party's over|Billie Eilish|pop|sad
+everything i wanted|Billie Eilish|pop|dark sad dreamy
+lovely|Billie Eilish|pop|sad dark
+BIRDS OF A FEATHER|Billie Eilish|pop|tender
+What Was I Made For?|Billie Eilish|pop|sad
+you should see me in a crown|Billie Eilish|pop|dark fierce
+LUNCH|Billie Eilish|pop|flirty sultry
+deja vu|Olivia Rodrigo|pop|sad fierce
+traitor|Olivia Rodrigo|pop|sad
+bad idea right?|Olivia Rodrigo|punk|flirty party
+Please Please Please|Sabrina Carpenter|pop|flirty sad
+Nonsense|Sabrina Carpenter|pop|flirty
+Good Luck, Babe!|Chappell Roan|pop|sad fierce
+HOT TO GO!|Chappell Roan|pop|party flirty
+Casual|Chappell Roan|pop|sad sultry
+thank u, next|Ariana Grande|pop|hopeful
+7 rings|Ariana Grande|street|fierce flirty
+Into You|Ariana Grande|neon|flirty sultry
+Dangerous Woman|Ariana Grande|silk|sultry
+no tears left to cry|Ariana Grande|pop|hopeful party
+positions|Ariana Grande|silk|sultry flirty
+Side To Side|Ariana Grande|pop|sultry flirty
+Wrecking Ball|Miley Cyrus|pop|sad
+The Climb|Miley Cyrus|country|hopeful
+Party In The U.S.A.|Miley Cyrus|pop|party sunny
+Midnight Sky|Miley Cyrus|retro|fierce party
+Adore You|Harry Styles|pop|tender
+Sign of the Times|Harry Styles|retro|sad hopeful
+Late Night Talking|Harry Styles|groove|sunny tender
+Sorry|Justin Bieber|pop|sad flirty
+Love Yourself|Justin Bieber|pop|sad fierce
+Baby|Justin Bieber|pop|tender sad
+Peaches|Justin Bieber|silk|sultry sunny tender
+Treat You Better|Shawn Mendes|pop|tender sad
+Señorita|Shawn Mendes|pop|sultry flirty
+Havana|Camila Cabello|pop|flirty sultry
+Attention|Charlie Puth|pop|flirty fierce
+See You Again|Wiz Khalifa|street|sad hopeful
+Heat Waves|Glass Animals|indie|sad dreamy
+Gooey|Glass Animals|indie|sultry dreamy
+Call Me Maybe|Carly Rae Jepsen|pop|flirty sunny
+Run Away With Me|Carly Rae Jepsen|pop|tender hopeful party
+TiK ToK|Kesha|pop|party
+We R Who We R|Kesha|neon|party
+Praying|Kesha|pop|hopeful sad
+Since U Been Gone|Kelly Clarkson|pop|fierce hopeful
+Because of You|Kelly Clarkson|pop|sad
+Pocketful of Sunshine|Natasha Bedingfield|pop|sunny hopeful
+Bubbly|Colbie Caillat|hush|tender sunny
+I'm Yours|Jason Mraz|hush|sunny tender
+Lucky|Jason Mraz|hush|tender
+Hey, Soul Sister|Train|pop|sunny tender
+Drops of Jupiter (Tell Me)|Train|pop|dreamy
+You're Beautiful|James Blunt|pop|sad tender
+Bad Day|Daniel Powter|pop|sad hopeful
+Counting Stars|OneRepublic|pop|hopeful
+Apologize|OneRepublic|pop|sad
+Sugar|Maroon 5|pop|flirty sultry
+She Will Be Loved|Maroon 5|pop|tender sad
+Moves Like Jagger|Maroon 5|pop|party flirty
+Something Good Can Work|Two Door Cinema Club|indie|sunny hopeful
+What You Know|Two Door Cinema Club|indie|sunny party
+When You Sleep|my bloody valentine|haze|dreamy
+Sometimes|my bloody valentine|haze|dreamy tender
+Just Like Honey|The Jesus and Mary Chain|haze|dreamy tender sultry
+Heaven or Las Vegas|Cocteau Twins|haze|dreamy
+Myth|Beach House|haze|dreamy
+Into Dust|Mazzy Star|haze|sad dreamy
+K.|Cigarettes After Sex|haze|tender dreamy
+Cry|Cigarettes After Sex|haze|sad tender
+Nothing's Gonna Hurt You Baby|Cigarettes After Sex|haze|tender
+Roads|Portishead|haze|sad
+Sour Times|Portishead|haze|dark sad
+Angel|Massive Attack|haze|dark sultry
+Unfinished Sympathy|Massive Attack|neon|sad
+Oblivion|Grimes|neon|dark dreamy
+Genesis|Grimes|neon|dreamy
+Wait|M83|haze|dreamy sad
+Outro|M83|haze|dreamy hopeful
+Ode to Viceroy|Mac DeMarco|haze|dreamy sunny
+My Kind of Woman|Mac DeMarco|indie|tender
+Salad Days|Mac DeMarco|indie|sunny sad
+Cigarettes out the Window|TV Girl|indie|sad flirty
+Blue Hair|TV Girl|indie|sad
+The Way I Loved You|TV Girl|indie|sad
+Wake Up|Avicii|neon|hopeful
+Hey Brother|Avicii|neon|hopeful
+Waiting For Love|Avicii|neon|hopeful tender
+Without You|Avicii|neon|hopeful sad
+Summer|Calvin Harris|neon|sunny tender party
+Feel So Close|Calvin Harris|neon|party tender
+This Is What You Came For|Calvin Harris|neon|party flirty
+How Deep Is Your Love|Calvin Harris|neon|sultry party
+Closer|The Chainsmokers|neon|flirty sad
+Something About You|Hayden James|neon|sultry tender
+Lean On|Major Lazer|neon|party tender
+Where Are Ü Now|Skrillex|neon|sad
+Bangarang|Skrillex|neon|party fierce
+Turn Down for What|DJ Snake|neon|party fierce
+Let Me Love You|DJ Snake|neon|tender hopeful
+Faded|Alan Walker|neon|sad dreamy
+Alone|Marshmello|neon|sad
+Happier|Marshmello|neon|sad
+Wake Me Up Before You Go-Go|Wham!|retro|party sunny
+Careless Whisper|George Michael|retro|sad sultry
+Freedom! '90|George Michael|groove|hopeful party
+Faith|George Michael|retro|flirty
+Last Christmas|Wham!|retro|sad
+Insomnia|Faithless|neon|dark party
+Born Slippy (Nuxx)|Underworld|neon|dark party
+Firestarter|The Prodigy|neon|fierce dark
+Breathe|The Prodigy|neon|dark fierce
+Block Rockin' Beats|The Chemical Brothers|neon|party
+Music Sounds Better With You|Stardust|neon|tender party sunny
+Instant Crush|Daft Punk|retro|sad dreamy
+Digital Love|Daft Punk|neon|tender dreamy
+Harder, Better, Faster, Stronger|Daft Punk|neon|party
+Something About Us|Daft Punk|silk|tender sultry
+Show Me Love|Robin S|neon|party tender
+What Is Love|Haddaway|neon|sad party
+Rhythm Is a Dancer|SNAP!|neon|party
+Pump Up the Jam|Technotronic|neon|party
+Dancing On My Own|Robyn|neon|sad party
+With Every Heartbeat|Robyn|neon|sad
+Blue Monday|New Order|retro|dark sad
+Love Will Tear Us Apart|Joy Division|retro|sad dark
+She's Lost Control|Joy Division|retro|dark
+Just Like Heaven|The Cure|retro|dreamy tender
+Lovesong|The Cure|retro|tender
+Friday I'm in Love|The Cure|retro|sunny tender
+Boys Don't Cry|The Cure|retro|sad
+Pictures of You|The Cure|retro|sad dreamy
+A Forest|The Cure|retro|dark
+Enjoy the Silence|Depeche Mode|retro|tender dark
+Personal Jesus|Depeche Mode|retro|dark sultry
+Just Can't Get Enough|Depeche Mode|retro|sunny flirty party
+Don't You Want Me|The Human League|retro|sad party
+Don't You (Forget About Me)|Simple Minds|retro|hopeful sad
+Everybody Wants to Rule the World|Tears for Fears|retro|dreamy hopeful
+Shout|Tears for Fears|retro|fierce dark
+Time After Time|Cyndi Lauper|retro|tender sad
+Girls Just Want to Have Fun|Cyndi Lauper|retro|party sunny
+Africa|TOTO|retro|hopeful dreamy
+Hungry Like the Wolf|Duran Duran|retro|flirty sultry party
+In the Air Tonight|Phil Collins|retro|dark
+Against All Odds|Phil Collins|retro|sad
+Total Eclipse of the Heart|Bonnie Tyler|retro|sad dark
+I Want to Know What Love Is|Foreigner|retro|tender hopeful
+Jump|Van Halen|retro|party hopeful
+Never Gonna Give You Up|Rick Astley|retro|tender sunny
+Forever Young|Alphaville|retro|dreamy hopeful sad
+Roxanne|The Police|retro|sad
+Dancing in the Dark|Bruce Springsteen|retro|hopeful sad
+Born to Run|Bruce Springsteen|retro|hopeful
+Go Your Own Way|Fleetwood Mac|retro|sad fierce
+The Chain|Fleetwood Mac|retro|dark fierce
+Everywhere|Fleetwood Mac|retro|tender dreamy
+Hotel California|Eagles|retro|dark
+More Than a Feeling|Boston|retro|hopeful dreamy
+Mr. Blue Sky|Electric Light Orchestra|retro|sunny
+Wish You Were Here|Pink Floyd|retro|sad
+Comfortably Numb|Pink Floyd|retro|dreamy dark
+Another Brick in the Wall, Pt. 2|Pink Floyd|retro|fierce dark
+Time|Pink Floyd|retro|dark sad
+Let It Be|The Beatles|retro|hopeful
+Yesterday|The Beatles|retro|sad
+Something|The Beatles|retro|tender
+Eleanor Rigby|The Beatles|retro|sad dark
+Help!|The Beatles|retro|sad
+Lucy in the Sky with Diamonds|The Beatles|retro|dreamy
+Twist and Shout|The Beatles|retro|party
+Imagine|John Lennon|retro|hopeful
+Wouldn't It Be Nice|The Beach Boys|retro|hopeful sunny tender
+God Only Knows|The Beach Boys|retro|tender
+Surfin' U.S.A.|The Beach Boys|retro|sunny party
+Gimme Shelter|The Rolling Stones|retro|dark fierce
+(I Can't Get No) Satisfaction|The Rolling Stones|retro|fierce
+Angie|The Rolling Stones|retro|sad
+Sympathy for the Devil|The Rolling Stones|retro|dark
+Don't Stop Me Now|Queen|retro|party sunny
+We Will Rock You|Queen|retro|fierce
+We Are the Champions|Queen|retro|hopeful fierce
+Somebody to Love|Queen|retro|hopeful sad
+Under Pressure|Queen|retro|hopeful dark
+I Want to Break Free|Queen|retro|hopeful
+Life on Mars?|David Bowie|retro|dreamy sad
+Let's Dance|David Bowie|retro|party tender
+Starman|David Bowie|retro|dreamy hopeful
+Changes|David Bowie|retro|hopeful
+Rocket Man|Elton John|retro|sad dreamy
+Tiny Dancer|Elton John|retro|tender dreamy
+Your Song|Elton John|retro|tender
+I'm Still Standing|Elton John|retro|fierce hopeful sunny
+Riders on the Storm|The Doors|retro|dark
+Light My Fire|The Doors|retro|sultry
+People Are Strange|The Doors|retro|dark sad
+White Rabbit|Jefferson Airplane|retro|dreamy dark
+California Dreamin'|The Mamas & The Papas|retro|dreamy sad
+Brown Eyed Girl|Van Morrison|retro|sunny
+Moondance|Van Morrison|jazz|tender flirty sultry
+Bad Moon Rising|Creedence Clearwater Revival|retro|dark
+Have You Ever Seen the Rain|Creedence Clearwater Revival|retro|sad
+Fortunate Son|Creedence Clearwater Revival|retro|fierce
+Can't Help Falling in Love|Elvis Presley|retro|tender
+Jailhouse Rock|Elvis Presley|retro|party
+Suspicious Minds|Elvis Presley|retro|sad
+Unchained Melody|The Righteous Brothers|retro|tender
+The Way You Look Tonight|Frank Sinatra|jazz|tender
+My Way|Frank Sinatra|jazz|hopeful fierce sad
+New York, New York|Frank Sinatra|jazz|hopeful party
+Strangers in the Night|Frank Sinatra|jazz|tender
+I've Got You Under My Skin|Frank Sinatra|jazz|tender flirty
+My Funny Valentine|Chet Baker|jazz|tender
+I Fall in Love Too Easily|Chet Baker|jazz|sad tender
+Summertime|Ella Fitzgerald|jazz|dreamy tender
+Dream a Little Dream of Me|Ella Fitzgerald|jazz|dreamy tender
+Strange Fruit|Billie Holiday|jazz|dark
+Blue Moon|Billie Holiday|jazz|tender dreamy
+Autumn Leaves|Nat King Cole|jazz|sad
+L-O-V-E|Nat King Cole|jazz|tender sunny
+Unforgettable|Nat King Cole|jazz|tender
+Fever|Peggy Lee|jazz|sultry flirty
+Sway|Dean Martin|jazz|flirty sultry
+That's Amore|Dean Martin|jazz|sunny tender
+Mack the Knife|Bobby Darin|jazz|dark party
+Beyond the Sea|Bobby Darin|jazz|tender hopeful
+Don't Know Why|Norah Jones|jazz|sad
+Come Away With Me|Norah Jones|jazz|tender dreamy
+Valentine|Laufey|jazz|tender
+From The Start|Laufey|jazz|flirty sunny
+Georgia on My Mind|Ray Charles|jazz|tender sad
+Hit the Road Jack|Ray Charles|jazz|fierce party
+I Walk the Line|Johnny Cash|country|tender
+Folsom Prison Blues|Johnny Cash|country|sad dark
+9 to 5|Dolly Parton|country|fierce sunny
+Friends in Low Places|Garth Brooks|country|party
+The Gambler|Kenny Rogers|country|dark
+Islands in the Stream|Kenny Rogers|country|tender
+Always on My Mind|Willie Nelson|country|sad tender
+On the Road Again|Willie Nelson|country|sunny
+Crazy|Patsy Cline|country|sad
+Need You Now|Lady A|country|sad
+Die A Happy Man|Thomas Rhett|country|tender
+Cruise|Florida Georgia Line|country|sunny flirty party
+Body Like A Back Road|Sam Hunt|country|flirty sultry
+Something in the Orange|Zach Bryan|country|sad
+Broken Halos|Chris Stapleton|country|sad hopeful
+Last Night|Morgan Wallen|country|sad flirty
+Whiskey Lullaby|Brad Paisley|country|sad dark
+Goodbye Earl|The Chicks|country|dark party
+Landslide|The Chicks|country|sad tender
+Jesus, Take the Wheel|Carrie Underwood|country|hopeful
+Man! I Feel Like A Woman!|Shania Twain|country|party flirty
+You're Still The One|Shania Twain|country|tender
+That Don't Impress Me Much|Shania Twain|country|flirty fierce
+Rainbow|Kacey Musgraves|country|hopeful
+Slow Burn|Kacey Musgraves|country|dreamy
+Butterflies|Kacey Musgraves|country|tender
+I Love It|Icona Pop|hyper|party fierce
+Von dutch|Charli xcx|hyper|fierce party
+Apple|Charli xcx|hyper|sad party
+Unlock It (Lock It)|Charli XCX|hyper|flirty party
+Boom Clap|Charli XCX|pop|tender party
+Girl, so confusing|Charli xcx|hyper|sad
+It's Okay To Cry|SOPHIE|hyper|tender hopeful
+Ponyboy|SOPHIE|hyper|sultry fierce dark
+Hey QT|QT|hyper|flirty sunny
+stupid horse|100 gecs|hyper|party
+hand crushed by a mallet|100 gecs|hyper|sad fierce
+Dream Machine|Mark Farina|neon|dreamy
+Barbie Girl|Aqua|hyper|flirty party
+Caramelldansen|Caramella Girls|hyper|party sunny
+SexyBack|Justin Timberlake|neon|sultry fierce party
+Rock Your Body|Justin Timberlake|groove|party flirty
+Can't Stop the Feeling!|Justin Timberlake|groove|party sunny
+Mirrors|Justin Timberlake|pop|tender
+Milkshake|Kelis|street|flirty
+Buttons|The Pussycat Dolls|pop|sultry flirty
+Don't Cha|The Pussycat Dolls|pop|flirty
+Promiscuous|Nelly Furtado|pop|flirty sultry
+Maneater|Nelly Furtado|pop|fierce flirty
+Say It Right|Nelly Furtado|pop|dreamy dark
+Hollaback Girl|Gwen Stefani|street|fierce party
+Don't Speak|No Doubt|indie|sad
+Just a Girl|No Doubt|punk|fierce
+Murder On The Dancefloor|Sophie Ellis-Bextor|groove|party flirty
+I Gotta Feeling|The Black Eyed Peas|neon|party
+Where Is The Love?|The Black Eyed Peas|street|hopeful sad
+Low|Flo Rida|street|party flirty
+Give Me Everything|Pitbull|neon|party
+Party Rock Anthem|LMFAO|neon|party
+The Edge of Glory|Lady Gaga|pop|hopeful
+Chandelier|Sia|pop|sad party
+Unstoppable|Sia|pop|fierce hopeful
+Cheap Thrills|Sia|pop|party
+Elastic Heart|Sia|pop|fierce sad
+Issues|Julia Michaels|pop|tender
+Creep|TLC|silk|sultry sad
+Criminal|Fiona Apple|jazz|sultry dark
+You Oughta Know|Alanis Morissette|heavy|fierce sad
+Ironic|Alanis Morissette|indie|sad sunny
+Torn|Natalie Imbruglia|pop|sad
+Losing My Religion|R.E.M.|indie|sad
+Shiny Happy People|R.E.M.|indie|sunny
+With or Without You|U2|retro|sad tender
+I Still Haven't Found What I'm Looking For|U2|retro|hopeful
+One|U2|retro|sad hopeful
+Under the Bridge|Red Hot Chili Peppers|heavy|sad
+Californication|Red Hot Chili Peppers|heavy|dark dreamy
+Give It Away|Red Hot Chili Peppers|groove|party fierce
+Scar Tissue|Red Hot Chili Peppers|heavy|sad
+Snow (Hey Oh)|Red Hot Chili Peppers|heavy|hopeful
+1979|The Smashing Pumpkins|indie|dreamy
+Bullet With Butterfly Wings|The Smashing Pumpkins|heavy|fierce dark
+Tonight, Tonight|The Smashing Pumpkins|indie|hopeful
+Where Is My Mind?|Pixies|indie|dreamy
+Closer|Nine Inch Nails|heavy|sultry dark
+The Beautiful People|Marilyn Manson|heavy|dark fierce
+Bela Lugosi's Dead|Bauhaus|retro|dark
+Army Of Me|Björk|neon|fierce dark
+Hyperballad|Björk|neon|dreamy tender
+Venus as a Boy|Björk|haze|sultry tender
+Banana Pancakes|Jack Johnson|hush|sunny tender
+Upside Down|Jack Johnson|hush|sunny hopeful
+Jammin'|Bob Marley & The Wailers|groove|sunny party
+Don't Worry Be Happy|Bobby McFerrin|jazz|sunny hopeful
+Soak Up the Sun|Sheryl Crow|pop|sunny hopeful
+Steal My Sunshine|Len|pop|sunny flirty
+All Summer Long|Kid Rock|country|sunny party
+Good Day Sunshine|The Beatles|retro|sunny tender
+I Can See Clearly Now|Johnny Nash|groove|sunny hopeful
+California Girls|The Beach Boys|retro|sunny flirty
+Kokomo|The Beach Boys|retro|sunny dreamy
+Happy Together|The Turtles|retro|sunny tender
+Daydream Believer|The Monkees|retro|sunny tender
+I'm a Believer|The Monkees|retro|sunny flirty
+Sunny Afternoon|The Kinks|retro|sunny sad
+Lazy Sunday Afternoon|Small Faces|retro|sunny
+Summer in the City|The Lovin' Spoonful|retro|sunny party
+Do You Believe in Magic|The Lovin' Spoonful|retro|sunny party
+Sugar, Sugar|The Archies|retro|flirty sunny
+Coconut|Harry Nilsson|retro|sunny party
+Summertime|DJ Jazzy Jeff & The Fresh Prince|street|sunny party
+Feel Good Inc.|Gorillaz|street|dark party
+Sunday Best|Surfaces|pop|sunny hopeful
+Sunflower|Rex Orange County|indie|sunny tender
+Loving Is Easy|Rex Orange County|indie|sunny tender
+Coming of Age|Foster the People|indie|sunny hopeful
+Paradise|George Ezra|pop|sunny tender
+Best Day of My Life|American Authors|pop|sunny hopeful
+Geronimo|Sheppard|pop|sunny hopeful
+Put Your Records On|Corinne Bailey Rae|silk|sunny hopeful
+Better Together|Jack Johnson|hush|tender sunny
+Chicken Fried|Zac Brown Band|country|sunny party
+Toes|Zac Brown Band|country|sunny party
+Knee Deep|Zac Brown Band|country|sunny
+Life Is a Highway|Rascal Flatts|country|sunny hopeful
+Kiss Me More|Doja Cat|pop|flirty sultry
+Dance the Night|Dua Lipa|groove|party flirty
+Cake by the Ocean|DNCE|groove|party flirty
+Sunroof|Nicky Youre|pop|sunny flirty
+Lil Boo Thang|Paul Russell|groove|flirty sunny
+Rise|Katy Perry|pop|hopeful fierce
+Hall of Fame|The Script|pop|hopeful
+Superheroes|The Script|pop|hopeful
+Stand by You|Rachel Platten|pop|hopeful tender
+Whatever It Takes|Imagine Dragons|indie|hopeful fierce
+Don't Give Up|Peter Gabriel|retro|hopeful sad
+You've Got the Love|Florence + The Machine|indie|hopeful
+Shake It Out|Florence + The Machine|indie|hopeful dark
+Keep Your Head Up|Andy Grammer|pop|hopeful sunny
+Don't Give Up on Me|Andy Grammer|pop|hopeful tender
+Carry On|fun.|indie|hopeful
+We Are Young|fun.|indie|party hopeful
+Some Nights|fun.|indie|hopeful
+It's Time|Imagine Dragons|indie|hopeful
+Clearest Blue|CHVRCHES|neon|hopeful party
+Alive|Sia|pop|hopeful fierce
+One Moment in Time|Whitney Houston|silk|hopeful
+Hero|Mariah Carey|silk|hopeful tender
+I Believe I Can Fly|Yolanda Adams|silk|hopeful
+You Raise Me Up|Josh Groban|hush|hopeful tender
+A Change Is Gonna Come|Sam Cooke|silk|hopeful sad
+Rather Be|Clean Bandit|neon|hopeful tender
+The Nights|Avicii|neon|hopeful party
+Beautiful Now|Zedd|neon|party hopeful
+Sun Is Shining|Axwell /\ Ingrosso|neon|hopeful party
+Thunder|Boys Like Girls|punk|tender hopeful
+Dare You to Move|Switchfoot|indie|hopeful
+Meant to Live|Switchfoot|indie|hopeful
+I'd Do Anything|Simple Plan|punk|sad tender
+Welcome Home|Radical Face|indie|hopeful sad
+Glory|Common|street|hopeful
+Champion|Kanye West|street|hopeful party
+Good Morning|Kanye West|street|hopeful
+Dream On|Aerosmith|heavy|hopeful sad
+Holding Out for a Hero|Bonnie Tyler|retro|fierce hopeful
+The Morning|The Weeknd|silk|sultry dark
+Brown Sugar|D'Angelo|silk|sultry flirty
+The Sweetest Taboo|Sade|silk|sultry tender
+Cherish the Day|Sade|silk|sultry tender
+Red Light Special|TLC|silk|sultry
+Slow Motion|Trey Songz|silk|sultry
+Neighbors Know My Name|Trey Songz|silk|sultry
+Bed|J. Holiday|silk|sultry tender
+Rocket|Beyoncé|silk|sultry
+Undisclosed Desires|Muse|indie|sultry dark
+Knee Socks|Arctic Monkeys|indie|sultry flirty
+Skin|Rihanna|silk|sultry
+Kiss It Better|Rihanna|silk|sultry
+Nights Like This|Kehlani|silk|sad sultry
+Honey|Kehlani|silk|tender sultry
+Streets|Doja Cat|silk|sultry
+Come Through and Chill|Miguel|silk|sultry flirty
+Coffee|Miguel|silk|sultry tender
+I'm a Slave 4 U|Britney Spears|pop|sultry party
+Dirrty|Christina Aguilera|street|party sultry
+Naughty Girl|Beyoncé|silk|sultry party
+Espresso Macchiato|Tommy Cash|pop|flirty party
+I Really Like You|Carly Rae Jepsen|pop|flirty sunny
+Kiss Kiss|Holly Valance|pop|flirty party
+Boyfriend|Justin Bieber|pop|flirty sultry
+Pretty Woman|Roy Orbison|retro|flirty
+I Want You Back|The Jackson 5|groove|flirty sad
+ABC|The Jackson 5|groove|flirty sunny
+Sucker|Jonas Brothers|pop|flirty party
+Golden|Harry Styles|pop|sunny hopeful
+Lazuli|Beach House|haze|dreamy
+Sweet|Cigarettes After Sex|haze|sultry dreamy
+White Ferrari|Frank Ocean|silk|dreamy sad
+Eventually|Tame Impala|haze|dreamy sad
+Everything in Its Right Place|Radiohead|haze|dreamy dark
+Pyramid Song|Radiohead|indie|dreamy dark
+Echoes|Pink Floyd|haze|dreamy
+Breathe (In the Air)|Pink Floyd|haze|dreamy
+Across the Universe|The Beatles|retro|dreamy tender
+Moon River|Audrey Hepburn|jazz|dreamy tender
+Dream a Little Dream of Me|The Mamas & The Papas|jazz|dreamy tender
+Orinoco Flow|Enya|haze|dreamy hopeful
+Only Time|Enya|haze|dreamy hopeful
+Red Right Hand|Nick Cave & The Bad Seeds|indie|dark
+Lullaby|The Cure|indie|dark dreamy
+Head Like a Hole|Nine Inch Nails|heavy|fierce dark
+Disorder|Joy Division|punk|dark
+Them Bones|Alice in Chains|heavy|dark fierce
+Seven Devils|Florence + The Machine|indie|dark fierce
+Somebody's Watching Me|Rockwell|groove|dark party
+Monster|Kanye West|street|dark fierce
+Mind Playing Tricks on Me|Geto Boys|street|dark
+Season of the Witch|Donovan|retro|dark dreamy
+The Killing Moon|Echo & The Bunnymen|indie|dark dreamy
+Sweet Talk|Samantha Jade|pop|sultry flirty

@@ -47,11 +47,11 @@ Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, 
 
 ### Vibes
 
-Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flirty, Tender, Heartbroken, Dark, Fierce, Party, Sunny, Hopeful or Dreamy. `vibe.js` reads it from the words that are sung and, when [ReccoBeats](https://reccobeats.com) knows the recording, from how energetic, cheerful, danceable and acoustic it is. Strong lyrics outrank the measurements, but only up to a point: a recording at full blast isn't Tender however often it says "darling". The genre settles close calls, and if nothing stands out there's no vibe at all.
+Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flirty, Tender, Heartbroken, Dark, Fierce, Party, Sunny, Hopeful or Dreamy. `vibe.js` works it out from what the words mean, how it's sung, the genre and, when [ReccoBeats](https://reccobeats.com) knows the recording, how it sounds. What counts for how much was learned from about 900 songs labelled by hand (`training/`), and the result is `learned.js`, a table of 9,000 words and their pull on every vibe. It all runs on your device.
 
-Swearing only counts as Fierce when the recording is energetic, and words in the title count for more than the same words further down. When MusicBrainz has no useful tags for an artist, the app sends the artist's name and the song's title to the iTunes Search API and goes by the genre the song is sold under. The answer is kept in your browser.
+On 144 other songs it picks a fitting vibe about 7 times in 10 when it answers, and it stays quiet on the 1 in 10 it's least sure of. Songs are rarely one thing, so the whole mix is used for choosing the look, not only the winner. It mostly knows English: other languages lean on sound, genre and a few hundred common words.
 
-Every genre is also printed on something (`grounds.js`): halftone for Pop, a pasted-over wall for Hip-hop, barn boards for Country, late sun through a window for Quiet. Its ink wears the way that would, except in scenes made of light, metal or water, which get a little film grain instead.
+Genre and vibe are settled together when an artist's tags fit several genres.
 
 A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour. If it misreads a song, pick another vibe from the menu, or **Genre only** for none; that's remembered for the song. Songs with their own film have no vibe.
 
@@ -63,7 +63,20 @@ How hard words shake the screen follows the song's pace as well as its genre: a 
 
 ### Complete looks
 
-Two pop songs needn't look related. `looks.js` holds ten complete looks, each with its own lettering, inks, scenery and finish: Riso print, Swiss poster, Supergraphic, Cut paper, Phosphor, Rave flyer, Playbill, Widescreen, and Cyanotype and Nocturne for quiet songs. They still take their colours from the cover, apart from Cyanotype, which is blue on principle. A song gets one that suits its genre and its vibe, or keeps the genre's own look, and always the same one until you press **Remix** (`R`), which moves on to the next and tells you its name. Dreamy, Hopeful and songs with a film of their own keep theirs.
+Two pop songs needn't look related. `looks.js` holds ten complete looks, each with its own lettering, inks, scenery and finish: Riso print, Swiss poster, Supergraphic, Cut paper, Phosphor, Rave flyer, Playbill, Widescreen, and Cyanotype and Nocturne for quiet songs. They still take their colours from the cover, apart from Cyanotype, which is blue on principle.
+
+### How a song finds its look
+
+`mind.js` puts every song on seven scales: calm to intense, clean to rough, old to new, electronic to handmade, gloomy to cheerful, serious to playful, and for one person to for a crowd. The vibe mix, the measurements, the tempo, how fast it's sung, the genre and the release year all move it. Every look, typeface and scene has a place on the same scales, and whatever is nearest wins. Similar songs differ a little, so they don't all end up in the same outfit.
+
+### What it learns from you
+
+- **Remix** away from a look and it, its lettering and the scene that was on count for less, mostly on songs like that one. A few of those and it stops suggesting it there.
+- **Stay** for most of a song and its look counts for a little more, and for a lot more if you remixed your way to it.
+- **Save a clip** and what's in it counts for more still.
+- **Pick another vibe** and that singer's other songs lean that way too.
+
+A song keeps its look once it has settled in, until you remix it or change its genre or vibe. All of this stays in your browser. **Forget my taste** wipes what it learned.
 
 To change how a style behaves, edit `MOODS` in `show.js`, or its file in `styles/`. The genres there each have scenes nobody else gets: slides and film for Indie, ransom notes and torn paper for Punk, satin and lacquer for R&B, record sleeves for Jazz, playbills and sunsets for Country, a night drive and a bad VHS tape for Retro, pop-up windows and jelly letters for Hyperpop. `styles/signatures.js` adds one each to Heavy, Electronic, Hip-hop and Groovy. To add a genre, copy one of them, give it tags in `genre.js`, and list the file in `index.html` and `sw.js`. To change which genres lead to it, edit `MOODS` in `genre.js`. The words that act, in English, French and Spanish, are listed in `sense.js`, and how they do it is `ACTS` in `show.js`.
 
@@ -115,4 +128,4 @@ It has no sound, because Spotify doesn't share it. Add the song where you post t
 node --test
 ```
 
-`vendor/fonts/` holds the typefaces with their licences (OFL or Apache 2.0). `vendor/js-yaml.min.js` is [js-yaml](https://github.com/nodeca/js-yaml) (MIT).
+`vendor/fonts/` holds the typefaces with their licences (OFL or Apache 2.0). The word meanings behind `learned.js` come from [wink-embeddings-sg-100d](https://github.com/winkjs/wink-embeddings-sg-100d) (MIT, see `training/LICENSE-embeddings`), which is built on [GloVe](https://nlp.stanford.edu/projects/glove/) (public domain). `vendor/js-yaml.min.js` is [js-yaml](https://github.com/nodeca/js-yaml) (MIT).
