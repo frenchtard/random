@@ -64,6 +64,12 @@ When several people have timed the same recording, their versions are compared, 
 
 Spotify's idea of where you are is off by a slightly different amount every play. Eight taps on a beat you saved before show by how much, and move the lyrics to match until you pause or skip. That lines things up with the play you first tapped on, so get the lyrics in sync before you tap. The beat is kept in that browser, per song. The sums are in `beat.js`. Songs with their own film keep their own cuts.
 
+### How a song goes
+
+The app never hears the music, so `shape.js` works out how a song goes from its timed lyrics: which lines come back, how fast they're sung, how long notes are held, and where the singing stops. That gives an energy from 0 to 1 for every moment. Quiet parts get gentler scenes with the lights down, choruses get the big ones, a bridge gets scenes (and, if there are enough, colours) of its own, and the picture winds up before a chorus and opens on its first word. It's a guess: a quiet last chorus will still look like a big one.
+
+[ReccoBeats](https://reccobeats.com) fills in what lyrics can't say. The app sends it the Spotify ID of the song (and of the next one in your queue), and gets back how energetic the recording is as a whole and its tempo. The first makes a slow song over a wall of guitars look as loud as it is. The second lets one round of **Tap beat** reach much further. Songs it doesn't know go by their lyrics alone. Answers are kept in your browser.
+
 Words held for a long note are spelled the way they're sung: "run" turns into "ruuuuun", and the extra letters arrive while the note lasts. At most one word in a short line stretches, or two in a long one. Lines that only have a start time are left alone, because how long each word is held is a guess, and so are scripts other than Latin. **Spelling** lists the song's words, so you can make one longer or shorter or spell it the way you hear it ("gonna"), and switch the automatic part off. Your spellings are kept in that browser, per song, and apply everywhere the line comes back. The rules are in `trail.js`; a scene gets the spelling from `says(word)` and each letter's arrival from `lag(word, letter)`.
 
 ## Tests

@@ -88,6 +88,34 @@ async function findMood(artist) {
   return Genre.moodFrom(tagsOf(same));
 }
 
+/* ---------- What the recording is like, from ReccoBeats ---------- */
+
+const facting = new Map(); // songs being looked up right now
+// -> { tempo, energy }, both measured from the recording, or null if it isn't known there.
+async function factsFor(s) {
+  const id = (/^spotify:track:(\w+)$/.exec(s.key) || [])[1];
+  if (!id) return null;
+  try { const known = JSON.parse(store.get(`facts.${id}`)); if (known) return known; } catch {}
+  if (!facting.has(id)) facting.set(id, (async () => {
+    // It can take ten seconds to answer.
+    const res = await fetch(`https://api.reccobeats.com/v1/audio-features?ids=${id}`, { signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`ReccoBeats ${res.status}`);
+    const f = ((await res.json()).content || []).find((x) => String(x.href).endsWith(id));
+    if (!f || !(f.tempo > 30 && f.tempo < 300) || !(f.energy >= 0 && f.energy <= 1)) return null;
+    const facts = { tempo: f.tempo, energy: f.energy };
+    store.set(`facts.${id}`, JSON.stringify(facts));
+    return facts;
+  })().catch(() => { facting.delete(id); return null; }));
+  return facting.get(id);
+}
+
+async function matchFacts(s) {
+  const facts = await factsFor(s);
+  if (!facts) return;
+  s.facts = facts;
+  if (song === s && staged === s) stageSong(s);
+}
+
 const asked = new Map(); // artists being looked up right now
 async function genreFor(s) {
   const key = `genre.${s.artistKey}`, known = store.get(key);
@@ -323,6 +351,7 @@ async function lookAhead() {
     if (song && s.key === song.key) return;
     if (!store.get(`taps.${s.key}`)) lyricsFor(s).catch(() => {});
     genreFor(s);
+    factsFor(s);
     if (s.cover) { ahead.cover = new Image(); ahead.cover.crossOrigin = "anonymous"; ahead.cover.src = s.cover; }
   } catch {}
 }
@@ -343,6 +372,7 @@ function hear(state, sent, got) {
   setSong(s);
   fetchLyrics(song);
   matchMood(song);
+  matchFacts(song);
 }
 
 async function poll() {
@@ -475,7 +505,7 @@ $("close-report").onclick = () => $("report-box").close();
 
 let beating = null; // while tapping: { song, saved, rounds, found, nudge, fingers }
 const canBeat = (s) => connected && s && !s.demo && s.duration > 0;
-const beatOf = (s) => { const rounds = Beat.unpack(store.get(`beat.${s.key}`)); return rounds && Beat.solve(rounds); };
+const beatOf = (s) => { const saved = Beat.unpack(store.get(`beat.${s.key}`)); return saved && Beat.solve(saved.rounds, saved.bpm); };
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const tempo = (b) => (60 / b.period).toFixed(1).replace(/\.0$/, "");
 
@@ -490,7 +520,8 @@ function runId(s, saved) {
 
 function startBeat() {
   if (!canBeat(song) || asking()) return;
-  beating = { song, saved: Beat.unpack(store.get(`beat.${song.key}`)) || [], rounds: [], found: null, nudge: 0, fingers: new Set() };
+  const kept = Beat.unpack(store.get(`beat.${song.key}`)) || { rounds: [], bpm: 0 };
+  beating = { song, saved: kept.rounds, bpm: kept.bpm || (song.facts && song.facts.tempo) || 0, rounds: [], found: null, nudge: 0, fingers: new Set() };
   $("beat-title").textContent = `The beat of ${song.title}`;
   weighBeat();
   $("beater").showModal();
@@ -511,8 +542,8 @@ const goodRounds = () => beating.rounds.filter((r) => r.taps.length >= Beat.ENOU
 
 // What all the taps so far add up to.
 function weighBeat() {
-  const { song: s, saved, rounds } = beating, known = saved.length ? Beat.solve(saved) : null, mine = goodRounds(), round = rounds[rounds.length - 1];
-  const found = (beating.found = mine.length ? Beat.solve([...saved, ...mine]) : known || { why: "few" }), good = !found.why;
+  const { song: s, saved, rounds, bpm } = beating, known = saved.length ? Beat.solve(saved, bpm) : null, mine = goodRounds(), round = rounds[rounds.length - 1];
+  const found = (beating.found = mine.length ? Beat.solve([...saved, ...mine], bpm) : known || { why: "few" }), good = !found.why;
   // How far ahead of the beat we've been running this time, which goes for the lyrics too.
   beating.nudge = (good && mine.length && -found.ahead[mine[mine.length - 1].run]) || 0;
   const shown = good ? found : known;
@@ -552,14 +583,14 @@ function followBeat() {
 
 // `leaving`: the clock already belongs to another song.
 function endBeat(keep, leaving) {
-  const { song: s, saved, found, nudge } = beating, mine = goodRounds();
+  const { song: s, saved, found, nudge, bpm } = beating, mine = goodRounds();
   beating = null;
   $("beater").close();
   if (!keep || !mine.length || found.why) return;
   // Once the clock has been put right, this run's taps count as right as well.
   const now = mine[mine.length - 1].run, here = !leaving && now === runId(s, saved);
   const all = [...saved, ...mine.map((r) => (here && r.run === now ? { run: r.run, taps: r.taps.map((t) => t + nudge) } : r))];
-  const text = Beat.pack(all.length > 12 ? [all[0], ...all.slice(-11)] : all);
+  const text = Beat.pack(all.length > 12 ? [all[0], ...all.slice(-11)] : all, found.measured ? bpm : 0);
   store.set(`beat.${s.key}`, text);
   if (here) clock.shift(nudge);
   if (!leaving) stageSong(s);
