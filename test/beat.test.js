@@ -1,0 +1,97 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Beat = require("../beat.js");
+const Clock = require("../clock.js");
+
+// Someone tapping, a little unevenly, `n` beats from `from`.
+let seed = 5;
+const wobble = (by) => { seed = (seed * 48271) % 2147483647; return (seed / 2147483647 - 0.5) * 2 * by; };
+const taps = (from, n, { period = 0.5, at = 0.13, by = 0.03, off = 0, run = 0 } = {}) => ({ run, taps: Array.from({ length: n }, (_, i) => at + (Math.ceil((from - at) / period) + i) * period + wobble(by) + off) });
+const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what || ""} ${a} should be within ${by} of ${b}`);
+
+test("finds the tempo and where the beat falls", () => {
+  const b = Beat.solve([taps(10, 20)]);
+  near(b.period, 0.5, 0.004, "period");
+  near(Beat.late(b, 15.13), 0, 0.03, "beat");
+  const [from, to] = Beat.reach(b);
+  assert.ok(from < 10 && to > 25 && to < 150, `sure from ${from} to ${to}`);
+});
+
+test("a missed tap and a bounced finger don't throw it", () => {
+  const r = taps(10, 22);
+  r.taps.splice(7, 2);
+  r.taps.splice(12, 0, r.taps[11] + 0.06);
+  near(Beat.solve([r]).period, 0.5, 0.004);
+});
+
+test("a second round further on carries it through the song", () => {
+  const b = Beat.solve([taps(10, 20), taps(45, 16)]);
+  near(b.period, 0.5, 0.0008);
+  assert.ok(Beat.reach(b)[1] > 150);
+  assert.ok(Beat.solve([taps(10, 20), taps(45, 12, { period: 1 })]).period < 0.51, "tapping half as often is the same beat");
+});
+
+test("says why when it can't", () => {
+  assert.equal(Beat.solve([taps(10, 5)]).why, "few");
+  assert.equal(Beat.solve([{ run: 0, taps: [1, 1.3, 2.1, 2.4, 3.3, 3.6, 4.6, 4.9, 5.8, 6.5, 6.8] }]).why, "uneven");
+  assert.equal(Beat.solve([taps(10, 20), taps(40, 20, { period: 0.55 })]).why, "tempo");
+  assert.equal(Beat.solve([taps(10, 10, { by: 0.05 }), taps(200, 10, { by: 0.05 })]).why, "far");
+  const faster = []; let t = 10, p = 0.5;
+  for (let i = 0; i < 30; i++) { faster.push(t); t += p; p *= 0.99; }
+  assert.equal(Beat.solve([{ run: 0, taps: Beat.warmed(faster) }]).why, "uneven");
+});
+
+test("a false start is forgiven", () => {
+  const r = taps(10, 14);
+  r.taps.unshift(8.2, 9.1);
+  assert.equal(Beat.solve([{ run: 0, taps: Beat.warmed(r.taps) }]).why, undefined);
+});
+
+test("taps on a known beat say how far out the clock is this time", () => {
+  const known = [taps(10, 20), taps(45, 16)];
+  for (const off of [0.11, -0.09]) near(Beat.solve([...known, taps(30, 10, { off, run: 1 })]).ahead[1], off, 0.03, "ahead");
+  assert.equal(Beat.solve([...known, taps(30, 10, { off: 0.25, run: 1 })]).why, "between", "on the off-beat");
+});
+
+test("only words already near the beat move, and they stay in order", () => {
+  const b = Beat.solve([taps(0, 40, { by: 0 })]);
+  const words = [[5.15, 5.4], [5.52, 5.6], [5.63 + 0.02, 6]].map(([start, end]) => ({ text: "x", start, end, space: true }));
+  const line = { text: "x x x", start: 5.15, end: 6, words }, [out] = Beat.tighten([line], b);
+  near(out.words[0].start, 5.13, 0.003);
+  assert.equal(out.words[1].start, 5.52);
+  near(out.words[2].start, 5.63, 0.003);
+  assert.equal(out.start, out.words[0].start);
+  assert.equal(line.words[0].start, 5.15, "the lyrics themselves aren't touched");
+  const late = { ...line, start: 900, end: 901, words: words.map((w) => ({ ...w, start: w.start + 895, end: w.end + 895 })) };
+  assert.equal(Beat.tighten([late], Beat.solve([taps(10, 10)]))[0], late, "too far from any tap");
+});
+
+test("saves survive a round trip, and rubbish is ignored", () => {
+  const rounds = [taps(10, 20), taps(45, 16, { run: 1 })];
+  near(Beat.solve(Beat.unpack(Beat.pack(rounds))).period, Beat.solve(rounds).period, 1e-4);
+  for (const bad of [null, "", "{}", '{"v":1,"rounds":[]}', '{"v":1,"rounds":[[0,["a"]]]}']) assert.equal(Beat.unpack(bad), null);
+});
+
+test("the clock keeps what the listener told it until a pause or a skip", () => {
+  let now = 0;
+  const c = Clock.create(() => now), report = (stale) => c.sync(now / 1000 - stale, now, now, true, 200, false);
+  c.sync(0, 0, 0, true, 200, true);
+  const run = c.run;
+  for (now = 1000; now < 9000; now += 1000) report(0.12);
+  const before = c.now();
+  c.shift(0.12);
+  near(c.now(), before + 0.12, 1e-9);
+  for (; now < 30000; now += 1000) report(0.05 + (now % 3000) / 6000);
+  near(c.now(), before + 0.12 + (now - 9000) / 1000, 0.001);
+  assert.equal(c.run, run);
+  c.sync(100, now, now, true, 200, false);
+  near(c.now(), 100, 0.001);
+  assert.notEqual(c.run, run);
+  assert.equal(c.pin, null);
+  // A skip back too small to spot at once still wins in the end.
+  c.shift(0.05);
+  const again = c.run, from = now;
+  for (now += 1000; now < from + 12000; now += 1000) c.sync(100 + (now - from) / 1000 - 1.5, now, now, true, 200, false);
+  near(c.now(), 100 + (now - from) / 1000 - 1.5, 0.05);
+  assert.notEqual(c.run, again);
+});

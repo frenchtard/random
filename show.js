@@ -487,8 +487,8 @@
           let dx = 0, dy = 0, turn = 0, sx = 1, sy = 1, hop = 0, tip = 0, give = 0;
           if (u < 0) { const gone = 1 + u / flight; [dx, dy, turn, sx, sy] = fx(soft ? 1 - out(gone) : 1 - gone ** 2.2); }
           else if (u < REST && !soft) { const f = Math.exp(-u / 0.13); give = 0.24 * Math.exp(-u / 0.085) * Math.cos(u * 25); hop = -0.075 * f * Math.sin(u * 21); tip = 0.075 * f * Math.sin(u * 17) * c.side; }
-          const calm = soft ? clamp((u + 0.3) / 0.9) : clamp((u - 0.05) / 0.7), beat = c.x / EM * 1.05 - now * 2.1;
-          hop += 0.021 * swell * calm * Math.sin(beat); tip += 0.019 * swell * calm * Math.cos(beat * 0.9 + 1);
+          const calm = soft ? clamp((u + 0.3) / 0.9) : clamp((u - 0.05) / 0.7), roll = c.x / EM * 1.05 - rhythm(now);
+          hop += 0.021 * swell * calm * Math.sin(roll); tip += 0.019 * swell * calm * Math.cos(roll + 1);
           const up = up0 * z;
           g.save();
           g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
@@ -526,10 +526,20 @@
 
   // How hard the most recent word just landed.
   let verve = 1; // less on slow songs
+  // The song's beat, if somebody has tapped it out, and the part of the song it's sure for.
+  let beat = null, beatFrom = 0, beatTo = 0;
+  /** A push on every beat, dying away before the next: 1 to 0. */
+  const beatAt = (t) => { if (!beat || t < beatFrom || t > beatTo) return 0; const p = beat.period, u = (t - beat.at) / p; return Math.exp((-(u - Math.floor(u)) * p) / Math.min(0.13, p * 0.27)); };
+  /** What slow, endless movement counts time by: radians, about `rate` a second, but in step with the beat when there is one. */
+  function rhythm(t, rate = 2.1) {
+    if (!beat) return t * rate;
+    const turn = TAU / rate / beat.period, beats = 2 ** Math.max(0, Math.round(Math.log2(turn)));
+    return ((t - beat.at) / beat.period / beats) * TAU;
+  }
   function joltAt(words, t) {
     let j = 0;
     for (const w of words) if (t >= w.start) j = Math.exp(-(t - w.start) / 0.09) * clamp(0.45 + (w.end - w.start) * 0.6);
-    return j * verve;
+    return Math.max(j, 0.4 * beatAt(t)) * verve;
   }
 
   // The frame shakes for quick songs, and holds still for slow ones. Heavy, electronic and hip-hop always keep some.
@@ -1781,6 +1791,8 @@
       const grey = !colour.c;
       if (grey && colour.tint != null) { colour.h1 = colour.h2 = colour.tint; colour.c = 0.3; }
       { const p = paced(mood, song.lines); mood = p.mood; verve = p.quick; life = calm ? 0 : mood.life ?? (isTailored(mood) ? 0.7 : 1); glides = !calm && (!isTailored(mood) || mood.glide); }
+      beat = !calm && song.beat ? song.beat : null;
+      if (beat) [beatFrom, beatTo] = window.Beat.reach(beat);
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
       cast = mood.casts[seed % mood.casts.length];
@@ -1789,11 +1801,30 @@
       // On a black and white cover the accent is kept to one colourway in four.
       const spare = !mood.inks && grey && mood.ways.includes(2) && !mood.only;
       shots = direct(song, seed, calm, { ...mood, bold, ...(spare && { ways: [0, 1, 2, 3] }) }, tall);
+      if (beat && !isTailored(mood)) onBeat(shots);
       const mine = ++ready;
       const cut = shots;
       // Anything measured before its typeface arrived has to be set again.
       (mood.photos || []).forEach(develop);
       loadCast(cast, mood.needs).then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+    }
+
+    // Cuts wait for a beat, or come early to catch one, as long as that spoils nothing that's being sung.
+    function onBeat(list) {
+      list.forEach((s, i) => {
+        const before = list[i - 1], next = list[i + 1];
+        if (!before || mood.soft || s.from < beatFrom || s.from > beatTo) return;
+        const p = beat.period, end = before.words.length ? before.words[before.words.length - 1].end - 0.04 : before.from + 0.4;
+        let at;
+        if (s.words.length) {
+          const first = s.words[0].start;
+          at = beat.at + Math.floor((first - 0.05 - beat.at) / p) * p;
+          if (first - at > 0.5) return;
+        } else at = beat.at + Math.round((s.from - beat.at) / p) * p;
+        if (at < Math.max(end, before.from + 0.3) || (next && at > next.from - 0.3)) return;
+        if (before.until === s.from) before.until = at;
+        s.from = at; s.cued = true;
+      });
     }
 
     // The next shot is set up while this one plays, so that a cut never has to wait for it.
@@ -1803,7 +1834,7 @@
     function prepare(s) {
       if (!s || s.paint || waiting === s || isTailored(mood)) return; // films made for one song keep their own time
       waiting = s;
-      (window.requestIdleCallback || ((go) => setTimeout(go, 30)))(() => { if (waiting === s && !s.paint) shoot(wings, s, s.words.length ? s.words[0].start + 0.05 : s.from + 0.1); waiting = null; }, { timeout: 400 });
+      (window.requestIdleCallback || ((go) => setTimeout(go, 30)))(() => { if (waiting === s && !s.paint && shots.includes(s)) shoot(wings, s, s.words.length ? s.words[0].start + 0.05 : s.from + 0.1); waiting = null; }, { timeout: 400 });
     }
 
     // Inking a photo takes long enough to be seen, so each kind of shot is run once out of sight, a little at a time.
@@ -1901,7 +1932,12 @@
         const back = typeof behind === "function" ? behind : BACKDROPS[behind];
         if (back) { back(g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
         if (mood.knock && s.words.length) knock(g, s.words, t, s.force || 1);
-        if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(t * 2.1) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(t * 4.2) * H * 0.008); }
+        if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
+        if (beat && t >= beatFrom && t <= beatTo) {
+          // Loud songs punch in on the beat. Calm ones only breathe with it.
+          const z = mood.knock && verve > 0.55 ? 1 + 0.02 * beatAt(t) * Math.min(1, mood.knock) : 1.005 + 0.005 * Math.sin(rhythm(t, 1.6));
+          g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
+        }
       }
       // One long, slow camera move per shot, so nothing is ever quite parked.
       if (glides) { const age = Math.max(0, t - s.from), side = s.seed % 2 ? 1 : -1, z = 1.03 + 0.02 * (1 - Math.exp(-age / 2.2)); g.translate(W / 2 + side * W * 0.007 * Math.sin(age * 0.7 + (s.seed % 5)), H / 2 + H * 0.007 * Math.cos(age * 0.55 + (s.seed % 7))); g.rotate(side * 0.0055 * Math.sin(age * 0.5)); g.scale(z, z); g.translate(-W / 2, -H / 2); }

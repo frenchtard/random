@@ -1,0 +1,154 @@
+// The beat of a song, from someone tapping along. Times are in seconds into the song.
+// Taps are a few hundredths out each, so one round only pins the beat down for a while either side of it.
+// Another round further on carries it further. A round is { run, taps }: Spotify is a little wrong about where
+// we are, by a different amount in each `run` (every play, pause or skip starts one), so that gets worked out too.
+(function (root) {
+  "use strict";
+
+  const ENOUGH = 8; // taps before a round says anything
+  const TWITCH = 0.018; // nobody taps more evenly than this, whatever eight lucky taps say
+  const ASTRAY = 0.08; // how far out Spotify's idea of where we are tends to be
+  const SURE = 0.1; // how far out the beat may be, in beats, and still be worth landing on
+
+  const middle = (list) => { const s = [...list].sort((a, b) => a - b), n = s.length; return n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+
+  // The line through points [k, t]: the time of beat k is about `at + k * period`.
+  function line(pts) {
+    const n = pts.length, mk = pts.reduce((s, p) => s + p[0], 0) / n, mt = pts.reduce((s, p) => s + p[1], 0) / n;
+    let kk = 0, kt = 0, off = 0;
+    for (const [k, t] of pts) { kk += (k - mk) ** 2; kt += (k - mk) * (t - mt); }
+    const period = kt / kk, at = mt - mk * period;
+    for (const [k, t] of pts) off += (t - at - k * period) ** 2;
+    return { period, at, mid: mk, kk, n, sd: Math.max(TWITCH, Math.sqrt(off / Math.max(1, n - 2))) };
+  }
+
+  function invert(m) {
+    const n = m.length, a = m.map((r, i) => [...r, ...r.map((_, j) => (i === j ? 1 : 0))]);
+    for (let i = 0; i < n; i++) {
+      let best = i;
+      for (let r = i + 1; r < n; r++) if (Math.abs(a[r][i]) > Math.abs(a[best][i])) best = r;
+      [a[i], a[best]] = [a[best], a[i]];
+      const d = a[i][i];
+      for (let c = 0; c < 2 * n; c++) a[i][c] /= d;
+      for (let r = 0; r < n; r++) if (r !== i) { const f = a[r][i]; for (let c = 0; c < 2 * n; c++) a[r][c] -= f * a[i][c]; }
+    }
+    return a.map((r) => r.slice(n));
+  }
+
+  // The same through points [k, t, run], where each run may be off by a constant, most likely a small one.
+  function fit(pts, sd) {
+    const runs = [...new Set(pts.map((p) => p[2]))].sort((a, b) => a - b), size = 2 + runs.length, n = pts.length;
+    const mk = pts.reduce((s, p) => s + p[0], 0) / n, mt = pts.reduce((s, p) => s + p[1], 0) / n;
+    const m = Array.from({ length: size }, () => Array(size).fill(0)), v = Array(size).fill(0);
+    const rows = pts.map(([k, t, run]) => { const x = Array(size).fill(0); x[0] = 1; x[1] = k - mk; x[2 + runs.indexOf(run)] = 1; return [x, t - mt]; });
+    for (const [x, t] of rows) for (let i = 0; i < size; i++) { v[i] += (x[i] * t) / sd ** 2; for (let j = 0; j < size; j++) m[i][j] += (x[i] * x[j]) / sd ** 2; }
+    for (let i = 2; i < size; i++) m[i][i] += 1 / ASTRAY ** 2;
+    const cov = invert(m), sol = cov.map((r) => r.reduce((s, c, i) => s + c * v[i], 0));
+    let off = 0;
+    for (const [x, t] of rows) off += (t - x.reduce((s, c, i) => s + c * sol[i], 0)) ** 2;
+    const cost = off / sd ** 2 + sol.slice(2).reduce((s, c) => s + (c / ASTRAY) ** 2, 0);
+    // Everything is told in the time of the first run.
+    const a = mt + sol[0] + sol[2], doubt = [cov[0][0] + 2 * cov[0][2] + cov[2][2], cov[0][1] + cov[1][2], cov[1][1]];
+    return { period: sol[1], at: a - mk * sol[1], mid: mk, doubt, sd, off, cost, n, ahead: Object.fromEntries(runs.map((r, i) => [r, sol[2 + i] - sol[2]])) };
+  }
+
+  // Which beat each tap was for. Missed beats leave a gap; a finger that bounced doesn't count twice.
+  function count(taps) {
+    const ts = taps.filter((t, i) => !i || t - taps[i - 1] > 0.2);
+    if (ts.length < ENOUGH) return null;
+    let period = middle(ts.slice(1).map((t, i) => t - ts[i]));
+    let pts = [];
+    for (let go = 0; go < 4; go++) {
+      let k = 0;
+      pts = ts.map((t, i) => { if (i) k += Math.max(1, Math.round((t - ts[i - 1]) / period)); return [k, t]; });
+      period = line(pts).period;
+    }
+    // One wild tap shouldn't bend the rest.
+    const all = line(pts), kept = pts.filter(([k, t]) => Math.abs(t - all.at - k * all.period) < Math.max(0.05, 2.5 * all.sd));
+    return kept.length >= ENOUGH ? kept : pts;
+  }
+
+  const steady = (l) => l.sd < Math.min(0.075, l.period * 0.13);
+
+  /** A round without a false start of a few taps, if that's all that was wrong with it. */
+  function warmed(taps) {
+    for (let i = 0; i <= 4 && taps.length - i >= ENOUGH; i++) { const pts = count(taps.slice(i)); if (pts && steady(line(pts))) return taps.slice(i); }
+    return taps;
+  }
+
+  /**
+   * -> { period, at, ahead, … }, where `ahead` is how far each run was ahead of the first; or { why } it can't be done:
+   * "few" taps, "uneven" ones, another "tempo", taps too "far" from the others, or halfway "between" the known beats.
+   */
+  function solve(rounds) {
+    const parts = rounds.map((r) => ({ run: r.run, pts: count(r.taps) })).filter((p) => p.pts).map((p) => ({ ...p, pts: p.pts.map(([k, t]) => [k, t, p.run]), ...line(p.pts) }));
+    if (!parts.length) return { why: "few" };
+    if (parts.some((p) => !steady(p))) return { why: "uneven" };
+    const usual = parts[0].period;
+    // Start from the surest round, then add the others, nearest first.
+    parts.sort((a, b) => a.sd / a.period / Math.sqrt(a.kk) - b.sd / b.period / Math.sqrt(b.kk));
+    const first = parts.shift();
+    let pts = first.pts, sd = first.sd, known = fit(pts, sd);
+    const from = (p) => Math.min(...pts.map(([, t]) => Math.abs(t - p.at - p.mid * p.period)));
+    while (parts.length) {
+      parts.sort((a, b) => from(a) - from(b));
+      const p = parts.shift(), ratio = p.period / known.period, step = [0.5, 1, 2].sort((a, b) => Math.abs(Math.log(ratio / a)) - Math.abs(Math.log(ratio / b)))[0];
+      const other = { why: "tempo", was: known.period, now: p.period / step };
+      if (Math.abs(ratio / step - 1) > Math.max(0.012, 3 * Math.hypot(p.sd / Math.sqrt(p.kk) / p.period, Math.sqrt(known.doubt[2]) / known.period))) return other;
+      const grid = Math.min(1, step), start = (p.at + p.mid * p.period - known.at) / known.period - p.mid * step, near = Math.round(start / grid) * grid;
+      sd = Math.max(sd, p.sd);
+      // Any drift since the last round could have hidden a whole beat, so try the neighbours too.
+      const tries = [0, -1, 1, -2, 2, -3, 3].map((j) => { const all = pts.concat(p.pts.map(([k, t, r]) => [near + j * grid + k * step, t, r])); return { ...fit(all, sd), all }; }).sort((a, b) => a.cost - b.cost);
+      const middleOf = p.at + p.mid * p.period, [lo, hi] = reach(known);
+      if (tries[1].cost - tries[0].cost < 5) return middleOf > lo && middleOf < hi ? { why: "between" } : { why: "far", between: (middleOf + known.at + known.mid * known.period) / 2 };
+      if (tries[0].off / tries[0].n > Math.max(sd * 1.6, 0.03) ** 2) return other;
+      ({ all: pts, ...known } = tries[0]);
+    }
+    // Tapping half or twice as often later on doesn't change what counts as the beat.
+    const z = [0.5, 1, 2].sort((a, b) => Math.abs(Math.log((known.period / usual) / a)) - Math.abs(Math.log((known.period / usual) / b)))[0], [c, k, kk] = known.doubt;
+    return { ...known, period: known.period / z, mid: known.mid * z, doubt: [c, k / z, kk / z ** 2] };
+  }
+
+  /** The stretch of song, as [from, to], where the beat is sure enough to land things on. */
+  function reach(b) {
+    const [c, k, kk] = b.doubt, room = (SURE * b.period) ** 2, root = Math.sqrt(Math.max(0, k * k - kk * (c - room)));
+    return [(-k - root) / kk, (-k + root) / kk].map((x) => b.at + (b.mid + x) * b.period);
+  }
+
+  /** How late `t` is for the beat nearest to it; negative is early. `parts` counts half beats (2) and so on. */
+  function late(b, t, parts = 1) {
+    const p = b.period / parts, u = (t - b.at) / p;
+    return (u - Math.round(u)) * p;
+  }
+
+  // Words that were all but on the beat land exactly on it. The rest are the singer's business.
+  function tighten(lines, b) {
+    const [from, to] = reach(b), near = Math.min(0.06, b.period * 0.11);
+    return lines.map((l, i) => {
+      if (l.start < from || l.end > to) return l;
+      let before = i ? lines[i - 1].start : -1, moved = false;
+      const words = l.words.map((w) => {
+        const by = late(b, w.start, 2), start = w.start - by;
+        const go = Math.abs(by) <= near && Math.abs(by) > 0.002 && start > before + 0.04 && start < w.end - 0.05;
+        before = go ? start : w.start;
+        if (go) moved = true;
+        return go ? { ...w, start } : w;
+      });
+      if (!moved) return l;
+      for (let k = 0; k < words.length - 1; k++) if (words[k].end > words[k + 1].start) words[k] = { ...words[k], end: Math.max(words[k].start + 0.03, words[k + 1].start) };
+      return { ...l, words, start: words[0].start };
+    });
+  }
+
+  const pack = (rounds) => JSON.stringify({ v: 1, rounds: rounds.map((r) => [r.run, r.taps.map((t) => Math.round(t * 1000) / 1000)]) });
+  function unpack(text) {
+    try {
+      const { v, rounds } = JSON.parse(text), list = rounds.map(([run, taps]) => ({ run, taps }));
+      return v === 1 && list.every((r) => Number.isInteger(r.run) && r.taps.every(Number.isFinite)) && !solve(list).why ? list : null;
+    } catch { return null; }
+  }
+
+  const api = { ENOUGH, solve, reach, late, warmed, tighten, pack, unpack };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.Beat = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

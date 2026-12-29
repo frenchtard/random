@@ -38,6 +38,7 @@
     <button id="full" type="button" title="Full screen ( F )">Full screen</button>
     <button id="flash" type="button" aria-pressed="false" title="Flash harder on choruses. Not safe for people with photosensitive epilepsy.">Flash harder</button>
     <button id="tap" type="button" title="Time this song yourself by tapping along" hidden>Tap timing</button>
+    <button id="beat" type="button" title="Tap along so the visuals hit on the beat ( B )" hidden>Tap beat</button>
     <button id="spell" type="button" title="Spell words the way they're sung" hidden>Spelling</button>
     <button id="report" type="button" title="Copy details to share when lyrics are out of time" hidden>Copy timing report</button>
     <button id="disconnect" type="button" hidden>Disconnect</button>
@@ -89,12 +90,12 @@
   <div class="actions"><button id="close-install" class="primary" type="button">Got it</button></div>
 </dialog>
 
-<dialog id="tapper" aria-labelledby="tap-title">
+<dialog id="tapper" class="pads" aria-labelledby="tap-title">
   <header>
     <h1 id="tap-title"></h1>
     <p id="tap-hint" role="status"></p>
   </header>
-  <div id="pad" tabindex="0" role="button" aria-label="Tap here, or press space, in time with the song" autofocus>
+  <div id="pad" class="pad" tabindex="0" role="button" aria-label="Tap here, or press space, in time with the song" autofocus>
     <p id="tap-line"></p>
     <p id="tap-next"></p>
   </div>
@@ -108,6 +109,24 @@
     <button id="tap-remove" type="button">Remove my timing</button>
     <button id="tap-cancel" type="button">Close</button>
     <button id="tap-save" class="primary" type="button">Save timing</button>
+  </footer>
+</dialog>
+
+<dialog id="beater" class="pads" aria-labelledby="beat-title">
+  <header>
+    <h1 id="beat-title"></h1>
+    <p id="beat-hint" role="status"></p>
+  </header>
+  <div id="beat-pad" class="pad" tabindex="0" role="button" aria-label="Tap here, or press space, on every beat" autofocus>
+    <i id="beat-ring"></i>
+    <p id="beat-tempo"></p>
+  </div>
+  <div id="beat-map" aria-hidden="true"><i></i><b></b></div>
+  <footer>
+    <button id="beat-again" type="button">Start over</button>
+    <button id="beat-remove" type="button">Remove beat</button>
+    <button id="beat-cancel" type="button">Close</button>
+    <button id="beat-save" class="primary" type="button">Save beat</button>
   </footer>
 </dialog>
 
@@ -142,6 +161,7 @@
 <script src="lyrics.js"></script>
 <script src="tap.js"></script>
 <script src="trail.js"></script>
+<script src="beat.js"></script>
 <script src="genre.js"></script>
 <script src="sense.js"></script>
 <script src="show.js"></script>
