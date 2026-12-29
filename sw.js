@@ -18,6 +18,7 @@ const CORE = [
   "trail.js",
   "beat.js",
   "shape.js",
+  "director.js",
   "show.js",
   "grounds.js",
   "airs.js",

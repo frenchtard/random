@@ -339,11 +339,32 @@
         const inside = new Map();
         for (const a of at) for (const k of keys.slice(a, a + size)) inside.set(k, (inside.get(k) || 0) + 1);
         const own = [...inside].reduce((sum, [k, x]) => sum + x / count.get(k), 0) / inside.size;
-        const score = share * (1 + size * 0.15) * own;
+        // What a song opens with is usually a verse, even when it comes back whole.
+        const score = share * (1 + size * 0.15) * own * (at[0] < 3 ? 0.75 : 1);
         if (!best || score > best.score) best = { score, at, size };
       }
     }
-    return keys.map((_, i) => !!best && best.at.some((a) => i >= a && i < a + best.size));
+    if (!best) return keys.map(() => false);
+    // It goes on for as long as most of them go on the same way, up to a proper break. Before it there may be
+    // a run-up that isn't part of it, so going back they all have to agree.
+    const gap = (i) => (lines[i] && lines[i - 1] ? lines[i].start - lines[i - 1].end : 99), parts = best.at.map((a) => [a, a + best.size - 1]), inside = keys.map(() => false);
+    const mark = () => { for (const [a, b] of parts) for (let i = a; i <= b; i++) inside[i] = true; };
+    mark();
+    for (const step of [1, -1]) {
+      for (let going = parts; ;) {
+        const at = (p) => (step > 0 ? p[1] + 1 : p[0] - 1), open = going.filter((p) => { const i = at(p); return i > 0 && i < n && !inside[i] && count.get(keys[i]) > 1 && gap(step > 0 ? i : i + 1) < 3.5; });
+        const votes = new Map(); for (const p of open) votes.set(keys[at(p)], [...(votes.get(keys[at(p)]) || []), p]);
+        const same = [...votes.values()].sort((a, b) => b.length - a.length)[0] || [];
+        if (same.length < 2 || same.length < parts.length * (step > 0 ? 0.5 : 1) || (inside.filter(Boolean).length + same.length) / n > 0.45) break;
+        for (const p of same) p[step > 0 ? 1 : 0] = at(p);
+        mark(); going = same;
+      }
+    }
+    // The last one is often cut short or mixed up, so a few of its lines in a row will do.
+    const its = new Set(keys.filter((_, i) => inside[i])), apart = [...its].filter((k) => keys.filter((x, i) => x === k && !inside[i]).length <= parts.length * 2);
+    const near = keys.map((k, i) => inside[i] || apart.includes(k)), run = (i) => { let a = i, b = i; while (near[a - 1]) a--; while (near[b + 1]) b++; return new Set(keys.slice(a, b + 1)).size; };
+    const more = near.map((x, i) => inside[i] || (x && run(i) >= Math.min(3, its.size)));
+    return more.map((x, i) => x || !!(more[i - 1] && more[i + 1]));
   }
 
   // Long lines, cut where a singer would breathe: at commas and pauses, near the middle.

@@ -1647,6 +1647,8 @@
 
   // Scenes that bring enough scenery of their own.
   const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "murmur", "march"]);
+  // Scenes that are nothing but words, so there's no edge to show when the camera stands further back.
+  const LOOSE = new Set(["crowd", "columns", "slam", "chase", "echo", "march", "stack", "murmur", "cutout", "elastic", "magnets", "swarm", "melt", "shatter", "ink", "stitched"]);
   // How likely the scenes in scenes/ are, worked out from the line.
   const SHARED = {};
 
@@ -1657,17 +1659,12 @@
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
   const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.5, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0, wheel: 0.2, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.5, stack: 0.6, chase: 0.5, lift: 0.1, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1 };
 
-  function chooseScene(line, roll, recent, mood, tall, used) {
+  /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
+  function suits(line, mood, tall) {
     const { words } = line;
     const n = words.length, len = Math.max(0.2, line.end - line.start);
     const held = Math.max(...words.map((w) => w.end - w.start));
     const letters = line.text.length;
-    if (mood.choose) return mood.choose({ ...line, n, len, held, letters }, roll, recent, tall);
-    if (mood.only) {
-      const names = Object.keys(mood.only).filter((k) => mood.only[k] * (k === recent[0] ? 0.4 : 1) > roll() * 3);
-      return names.length ? roll.pick(names) : Object.keys(mood.only)[0];
-    }
-    if (RTL.test(line.text)) return roll.pick(n < 7 ? ["slam", "stack", "crowd"] : ["stack", "crowd"]);
     const same = words.some((w, i) => i && fold(w.text) === fold(words[i - 1].text));
     const odds = {
       crowd: n >= 3 && n <= 12 ? 3 : 0.3,
@@ -1690,14 +1687,27 @@
     if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
     if (line.energy != null) for (const k in odds) odds[k] *= 9 ** ((LEANS[k] || 0) * (line.energy - 0.5) * 2);
+    const must = [same && "march", held > 1.1 && n <= 10 && "echo", /^[(\[]/.test(line.text) && "murmur", n <= 9 && words.some((w) => w.act) && "solo"].filter((k) => k && odds[k] > 0);
+    return { odds, must };
+  }
+
+  function chooseScene(line, roll, recent, mood, tall, used, cast) {
+    if (mood.choose) { const n = line.words.length, len = Math.max(0.2, line.end - line.start); return mood.choose({ ...line, n, len, held: Math.max(...line.words.map((w) => w.end - w.start)), letters: line.text.length }, roll, recent, tall); }
+    if (mood.only) {
+      const names = Object.keys(mood.only).filter((k) => mood.only[k] * (k === recent[0] ? 0.4 : 1) > roll() * 3);
+      return names.length ? roll.pick(names) : Object.keys(mood.only)[0];
+    }
+    if (RTL.test(line.text)) return roll.pick(line.words.length < 7 ? ["slam", "stack", "crowd"] : ["stack", "crowd"]);
+    let { odds, must } = suits(line, mood, tall);
+    if (cast) { const kept = window.Director.pick(odds, cast, line); for (const k of must) kept[k] = odds[k]; odds = kept; }
     // The first line of a chorus is the one everybody waited for.
     if (line.opens && line.energy != null) for (const k in odds) odds[k] *= (LEANS[k] ?? 0.5) >= 0.5 ? 3 : 0.25;
     // A bridge should look like nothing that came before it.
     if (line.bridge && used) for (const k in odds) if (used.has(k)) odds[k] *= 0.3;
-    recent.forEach((name, i) => { odds[name] *= i === 0 ? (name === "solo" ? 0.25 : 0) : 0.3; });
+    recent.forEach((name, i) => { if (name in odds) odds[name] *= i === 0 ? (name === "solo" ? 0.25 : Object.keys(odds).length < 3 ? 0.1 : 0) : cast ? 0.5 : 0.3; });
     let r = roll() * Object.values(odds).reduce((a, b) => a + b, 0);
     for (const k in odds) if ((r -= odds[k]) < 0) return k;
-    return "crowd";
+    return Object.keys(odds)[0] || "crowd";
   }
 
   // Plan the whole song. -> [{ from, scene, way, words, seed, ... }] in order.
@@ -1760,6 +1770,8 @@
     if (!lines.length) title(0, Math.max(end, 6));
     const recall = new Map();
     const recent = [], used = new Set();
+    // A handful of scenes for the whole song, some of them kept for the chorus.
+    const directed = shape && !mood.only && !mood.choose, troupe = directed ? window.Director.cast(lines.filter((l) => l.words.length && !RTL.test(l.text)).map((l) => ({ chorus: l.chorus, bridge: l.bridge, odds: suits(l, mood, tall).odds })), dice(seed ^ 0x51ed)) : null;
     lines.forEach((line, i) => {
       const prev = lines[i - 1];
       const free = prev ? prev.end : 0;
@@ -1775,16 +1787,16 @@
       const twice = prev && fold(prev.text) === fold(line.text);
       // Dance tracks can say the same thing thirty times, so after three it's due a change.
       if (!look || twice || (look.used >= 3 && (!mood.only || mood.world))) {
-        look = { scene: twice && !mood.only && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent, mood, tall, used), seed: Math.floor(roll() * 1e9) };
+        look = { scene: twice && !mood.only && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent, mood, tall, used, troupe), seed: Math.floor(roll() * 1e9) };
         if (!recall.has(key) || recall.get(key).used >= 3) recall.set(key, look);
       }
       look.used = (look.used || 0) + 1;
       if (!line.bridge) used.add(look.scene);
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
       shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label,
-        chorus: line.chorus, drop: line.opens, bridge: line.bridge, energy: line.energy,
+        chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy,
         // Verses hold back so the chorus has somewhere to go, and the last one goes furthest.
-        force: line.energy != null ? lerp(0.45, 1.6, line.energy) : line.chorus ? (line.last ? 1.5 : 1.25) : builds ? 0.75 : 1 });
+        force: line.energy != null ? lerp(0.45, 1.6, line.energy) * (line.chorus && line.last ? 1.2 : 1) : line.chorus ? (line.last ? 1.5 : 1.25) : builds ? 0.75 : 1 });
     });
     const last = lines[lines.length - 1];
     if (last && end - last.end > 4) { if (mood.world) rest(last.end + 1.2, end, last); else title(last.end + 2.5, end); }
@@ -1799,6 +1811,8 @@
     shots.forEach((s, i) => {
       const free = i && s.from - changed >= (mood.bold ? 0.6 : 1.4) && !calm;
       if (s.bridge && apart !== null && (free || way === null)) { if (way !== apart) changed = s.from; way = apart; }
+      // The last chorus gets every colour there is.
+      else if (s.chorus && s.last && directed && free && way === special && others.length > 1) { way = others[at++ % others.length]; changed = s.from; }
       else if (s.chorus && pool !== mood.ways && (free || way === null)) { if (way !== special) changed = s.from; way = special; }
       else if (way === null || (free && (!mood.single || (way === special && pool !== mood.ways) || way === apart))) {
         at = (at + 1 + Math.floor(roll() * (pool.length - 1))) % pool.length;
@@ -1837,6 +1851,7 @@
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     let dressing = Promise.resolve();
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
+    let arc = null, thread = null, letter = null; // how far it has built up, and what runs through it (see director.js)
     const specks = new Map(), stock = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
@@ -1892,6 +1907,9 @@
       if (mood.backdrop === "wash") melted = melt(cover, colour);
       seed = hash(`${song.key}/${song.look || 0}`);
       cast = mood.casts[seed % mood.casts.length];
+      arc = shape && !mood.only && !mood.choose ? window.Director.climb(shape.parts, song.duration) : null; letter = null;
+      { const word = window.Lyrics.splitWords(song.title || "").map((w) => w.text.replace(/[^\p{L}\p{N}'’]/gu, "")).filter((w) => w.length > 2 && w.length < 12 && !window.Sense.isSmall(w)).sort((a, b) => b.length - a.length)[0];
+        thread = arc ? { kind: window.Director.thread(song.mood, word && !RTL.test(word), dice(seed ^ 0x7e3a)), word, side: seed % 2 ? 1 : -1 } : null; }
       tall = H > W * 1.2;
       photos = new Map(); shades = new Map();
       // On a black and white cover the accent is kept to one colourway in four.
@@ -1906,7 +1924,7 @@
       (mood.photos || []).forEach(develop);
       const arrived = loadCast(cast, mood.needs);
       dressing = Promise.all([arrived, ...(mood.photos || []).map((p) => develop(p).arrived)]).catch(() => {});
-      arrived.then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+      arrived.then(() => { if (mine === ready) for (const s of cut) s.paint = null; letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
     }
 
     // Cuts wait for a beat, or come early to catch one, as long as that spoils nothing that's being sung.
@@ -2039,6 +2057,15 @@
       return { wound, burst };
     }
 
+    // What runs through the whole song: behind the words, a shade away from the paper, and as big as the song is right now.
+    function weave(g, s, t, way, jolt) {
+      const m = Math.min(W, H), v = arc.at(t), up = clamp((v - 0.2) / 0.5), one = blend(way.ground, way.a, 0.45 + 0.4 * up), two = blend(way.ground, way.b, 0.55 + 0.4 * up);
+      if (thread.kind === "name" && !letter) { const f = fit(setType([{ text: thread.word, start: -9, end: -8, space: false }], cast.loud[0], true), 1200, 300, 1.2); letter = { w: f.w, h: f.h, draw: (g, high, c) => { g.save(); g.scale(high / f.h, high / f.h); g.fillStyle = c; draw(g, f.cut, f.w, f.h, 9, "drift", { landed: true }); g.restore(); } }; }
+      g.save(); g.globalCompositeOperation = "source-over";
+      window.Director.THREADS[thread.kind](g, { W, H: screen.h, m, one, two, letter }, t, v, jolt, clamp(t / (song.duration || 200)), thread.side);
+      g.restore();
+    }
+
     function shoot(g, s, t) {
       now = t;
       if (shape) verve = drive * lerp(0.65, 1.12, shape.at(t));
@@ -2060,9 +2087,10 @@
       g.save();
       g.globalCompositeOperation = way.mode;
       if (!calm) {
-        const behind = (s.chorus && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
+        const behind = (s.chorus && (!thread || arc.rise(s.from + 0.15) > 0.99) && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
         const back = typeof behind === "function" ? behind : BACKDROPS[behind];
         if (back) { back(g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
+        if (thread && !BUSY.has(s.scene)) weave(g, s, t, way, joltAt(s.words, t) * Math.min(1, 0.3 + mood.knock));
         if (mood.knock && !mood.world && s.words.length) knock(g, s.words, t, s.force || 1);
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
         if (beat && window.Beat.sure(beat, t)) {
@@ -2076,6 +2104,12 @@
       if (wound || burst) {
         const z = 1 + 0.11 * wound + (burst ? 0.07 * burst.force * Math.exp(-burst.age / 0.28) : 0);
         g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
+      }
+      // Verses keep their distance. Every chorus leans in, a little further than the last one did.
+      if (arc && !calm) {
+        const rise = arc.rise(s.from + 0.15), age = Math.max(0, t - s.from), side = s.seed % 2 ? 1 : -1;
+        if (rise) { const push = rise * (mood.knock ? 0.35 + 0.65 * drive : 0.4), go = 1 - Math.exp(-age / 1.5), z = 1 + 0.075 * push * go; g.translate(W / 2, H / 2); g.rotate(side * 0.022 * push * (go - 0.35)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
+        else if (LOOSE.has(s.scene) && !s.bridge && arc.all) { g.translate(W / 2, H / 2); g.scale(0.86, 0.86); g.translate(-W / 2, -H / 2); }
       }
       s.paint(g, t, Math.max(0, t - s.from));
       g.restore();
