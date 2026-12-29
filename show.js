@@ -211,6 +211,7 @@
     climate: "climate-crisis", bodoni: "bodoni-moda", playfair: "playfair-display", bowlby: "bowlby-one", elite: "special-elite",
     marker: "permanent-marker", fraktur: "unifrakturcook", slab: "alfa-slab-one", brush: "caveat-brush", jersey: "jersey-10", rubik: "rubik-mono-one",
     garamond: "cormorant-garamond", beanie: "reenie-beanie", pirata: "pirata-one", mania: "metal-mania", neon: "tilt-neon",
+    grace: "covered-by-your-grace", gochi: "gochi-hand", abril: "abril-fatface", gothic: "league-gothic", holtwood: "holtwood-one-sc", bagel: "bagel-fat-one", vt: "vt323", unica: "unica-one",
   };
   // Art direction by genre. Each song draws one cast: `loud` faces carry the words,
   // `voice` is for asides, `odd` turns up now and then.
@@ -220,6 +221,8 @@
   //   wipes   how scenes change         soft    seconds one scene takes to melt into the next
   //   spot    [hue, strength] of the accent for black and white covers      rest    what plays while nobody sings
   //   lift    what appears behind a chorus    gusto   how much words act out their meaning (1 unless given)
+  // More genres are in styles/, with scenes of their own. On top of the above:
+  //   scenes  scenes only it has               own     how likely those are      needs   other typefaces they use
   const MOODS = {
     pop: {
       name: "Pop", spot: [25, 1],
@@ -272,9 +275,9 @@
     }
     return loaded.get(family);
   }
-  const loadCast = (cast) => Promise.all([
+  const loadCast = (cast, more = []) => Promise.all([
     ...FLEX.map((w) => loadFace(`any${w}`, `any${w}`)),
-    ...[...cast.loud, cast.voice, cast.odd].filter((f) => f !== "any").map((f) => loadFace(f, FILES[f] || f)),
+    ...[...cast.loud, cast.voice, cast.odd, ...more].filter((f) => f !== "any").map((f) => loadFace(f, FILES[f] || f)),
   ]);
 
   const EM = 200; // everything is measured at this size, then scaled
@@ -1545,6 +1548,7 @@
       solo: n <= 9 && words.some((w) => w.act) ? 9 : 0,
     };
     for (const k in mood.odds) odds[k] *= mood.odds[k];
+    if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
     recent.forEach((name, i) => { odds[name] *= i === 0 ? (name === "solo" ? 0.25 : 0) : 0.3; });
     let r = roll() * Object.values(odds).reduce((a, b) => a + b, 0);
@@ -1722,7 +1726,7 @@
       const cut = shots;
       // Anything measured before its typeface arrived has to be set again.
       (mood.photos || []).forEach(develop);
-      loadCast(cast).then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+      loadCast(cast, mood.needs).then(() => { if (mine === ready) for (const s of cut) s.paint = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
     }
 
     // Inking a photo takes long enough to be seen, so each kind of shot is run once out of sight, a little at a time.
@@ -1808,7 +1812,8 @@
       g.globalCompositeOperation = way.mode;
       if (!calm) {
         const behind = (s.chorus && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
-        if (BACKDROPS[behind]) { BACKDROPS[behind](g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
+        const back = typeof behind === "function" ? behind : BACKDROPS[behind];
+        if (back) { back(g, s.env, t, joltAt(s.words, t)); g.globalCompositeOperation = way.mode; }
         if (mood.knock && s.words.length) knock(g, s.words, t, s.force || 1);
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(t * 2.1) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(t * 4.2) * H * 0.008); }
       }
@@ -1869,7 +1874,7 @@
     return show;
   }
 
-  /* ---------- What styles made for one song are built from ---------- */
+  /* ---------- What the styles in songs/ and styles/ are built from ---------- */
 
   // Words stacked to fill a box, each row as tall as its share of the letters allows.
   function stack(env, words, box, { most = 4, quickest = 0.4, enters = ["slam", "stamp", "slam"] } = {}) {
@@ -1932,11 +1937,16 @@
     g.imageSmoothingQuality = "high"; g.drawImage(print, -pw * ax, -ph * ay, pw, ph); g.restore();
   }
 
-  const kit = { plate, place, clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, overprint, joltAt, beats, stack, printRow };
+  const kit = { plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, bites, face, glow, lamp, stack, printRow };
 
   window.Show = {
     create: createShow,
-    moods: Object.entries(MOODS).map(([id, m]) => ({ id, name: m.name })),
+    /** The styles anyone can pick, in the order of the menu. */
+    get moods() { return Object.entries(MOODS).filter(([, m]) => !isTailored(m)).map(([id, m]) => ({ id, name: m.name })); },
+    /** Add a genre: `make` gets the drawing tools and returns the style. */
+    style(make) { const m = make(kit); MOODS[m.id] = m; },
+    /** Give a genre more scenes: `make` returns { scenes, own, needs }. */
+    extend(id, make) { Object.assign(MOODS[id], make(kit)); },
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
     /** The style made for this song, if there is one. */
