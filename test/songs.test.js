@@ -130,7 +130,7 @@ test("No Other Heart shows every word once, whole lines or cut into phrases", ()
     const shots = style.script({ lines, roll: dice(), duration: 120 });
     scenesExist(style, shots, []);
     assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), all.flatMap((l) => l.words.map((w) => w.start)));
-    assert.deepEqual([...new Set(shots.map((s) => s.scene))].sort(), Object.keys(style.scenes).filter((k) => k !== "nowhere").sort());
+    assert.deepEqual([...new Set(shots.map((s) => s.scene))].sort(), Object.keys(style.scenes).filter((k) => k !== "hop").sort());
     assert.equal(shots.filter((s) => s.scene === "another").length, 1);
     assert.equal(shots.at(-1).scene, "dusk");
     for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
