@@ -1826,7 +1826,7 @@
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
     /** The style made for this song, if there is one. */
     // Whether a style is made with other people's photos, which have to be credited.
-    hasPhotos: (id) => Boolean(MOODS[id] && MOODS[id].photos),
+    hasPhotos: (id) => Boolean(MOODS[id] && MOODS[id].photos && MOODS[id].photos.length),
     tailored(title, artists) {
       const found = Object.entries(MOODS).find(([, m]) => isTailored(m) && m.match(title, artists));
       return found ? { id: found[0], name: found[1].name } : null;
