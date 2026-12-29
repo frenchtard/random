@@ -19,7 +19,7 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
 test("every photo a song uses exists, is stored for offline use and is credited", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
-  for (const song of ["godzilla", "louise", "fever", "spell"]) {
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart"]) {
     const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
     for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
     for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
@@ -116,9 +116,30 @@ test("Under Your Spell shows every word once, and what's permanent piles up", ()
   for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
 });
 
+test("No Other Heart is Mac DeMarco's, however his name is written", () => {
+  const { match } = load("../songs/heart.js");
+  assert.ok(match("No Other Heart", ["Mac DeMarco"]) && match("No Other Heart", ["Mac Demarco"]));
+  assert.ok(!match("No Other Heart", ["Somebody Else"]) && !match("Another One", ["Mac DeMarco"]));
+});
+
+test("No Other Heart shows every word once, whole lines or cut into phrases", () => {
+  const style = load("../songs/heart.js"), all = [line(20, "Is it true?"), line(24, "You've been feeling sort of low these days"), line(34, "Must be bringing you down"), line(44, "Then come on give this lover boy a try"), line(49, "I'll put the sparkle right back in your eyes"), line(55, "What could you lose?"),
+    line(60, "Well for one, her heart belongs to another"), line(71, "And no other heart will do"), line(81, "Is it wrong? To think my love could really help you"), line(90, "It's simply just my stubborn heart no doubt, rambling away")];
+  const phrases = all.flatMap((l, i) => [{ ...l, line: i, words: l.words.slice(0, 2) }, { ...l, line: i, words: l.words.slice(2) }]);
+  for (const lines of [all, phrases]) {
+    const shots = style.script({ lines, roll: dice(), duration: 120 });
+    scenesExist(style, shots, []);
+    assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), all.flatMap((l) => l.words.map((w) => w.start)));
+    assert.deepEqual([...new Set(shots.map((s) => s.scene))].sort(), Object.keys(style.scenes).filter((k) => k !== "nowhere").sort());
+    assert.equal(shots.filter((s) => s.scene === "another").length, 1);
+    assert.equal(shots.at(-1).scene, "dusk");
+    for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
+  }
+});
+
 test("no song's own scene takes the name of a shared one", () => {
   const show = require("node:fs").readFileSync(require("node:path").join(__dirname, "../show.js"), "utf8");
   const shared = show.match(/const SCENES = \{(.*)\};/)[1].match(/\b[a-z]+(?=[,:])/g);
   assert.ok(shared.includes("slam") && shared.includes("swell"));
-  for (const song of ["godzilla", "louise", "fever", "spell"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
 });

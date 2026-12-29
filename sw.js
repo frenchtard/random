@@ -19,6 +19,7 @@ const CORE = [
   "songs/louise.js",
   "songs/fever.js",
   "songs/spell.js",
+  "songs/heart.js",
   "style.css",
   "photos/credits.html",
   "manifest.webmanifest",
