@@ -29,6 +29,7 @@ const CORE = [
   "learned.js",
   "vibe.js",
   "mind.js",
+  "scenes/classics.js",
   "scenes/forces.js",
   "scenes/places.js",
   "scenes/light.js",

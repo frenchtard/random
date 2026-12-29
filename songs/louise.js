@@ -216,7 +216,7 @@ Show.tailor((kit) => {
   }
 
   // The flag, one third at a time, in the inks we've got.
-  function flag(env, words) {
+  function tricolour(env, words) {
     const { W, H, cast } = env, tall = !wide(env), list = beats(words, tall ? 3 : 6, 0.3), each = Math.ceil(list.length / 3), bands = [BLUE.mid, WHITE, PINK.mid], inks = [WHITE, BLACK, BLACK], begin = words[0].start;
     const cols = [0, 1, 2].map((k) => list.slice(k * each, (k + 1) * each)).map((bs, k) => bs.map((b, i) => { const type = setType(b, cast.loud[(i + k) % 2], true), room = (H * 0.92) / bs.length; return { type, y: H * 0.04 + room * (i + 0.5), f: tall ? fit(type, H * 0.86, (W / 3) * 0.72, 1.8) : fit(type, (W / 3) * 0.86, room * 0.8, 2.2) }; }));
     return (g, t) => { mix(g); cols.forEach((c, k) => { const at = c.length ? c[0].type.start : begin + k * 0.3, down = out((t - at + 0.16) / 0.16); if (down <= 0) return; g.fillStyle = bands[k]; g.fillRect((k * W) / 3, 0, W / 3 + 1, H * down); for (const r of c) { g.save(); g.translate(((k + 0.5) * W) / 3, r.y); if (tall) g.rotate(-Math.PI / 2); g.fillStyle = inks[k]; draw(g, r.f.cut, r.f.w, r.f.h, t, "stamp"); g.restore(); } }); };
@@ -271,7 +271,7 @@ Show.tailor((kit) => {
     [/\bphone\b/, "cameo", [HERS, HIS], "phone"],
     [/\battention\b/, "lenses", [NIGHT, HERS]],
     [/\b(apartment|streets?|rent)\b/, "facade", [NIGHT]],
-    [/\bfrance\b/, "flag", [NIGHT]],
+    [/\bfrance\b/, "tricolour", [NIGHT]],
     [/\b(dead|puppy|hell)\b/, "heart", [NIGHT]],
   ];
 
@@ -309,6 +309,6 @@ Show.tailor((kit) => {
     match: (title, artists) => /^louise$/i.test(title) && artists.some((a) => /^tv girl$/i.test(a)),
     casts: [{ loud: ["any", "bowlby"], voice: "any", odd: "any" }],
     hits: ["stamp", "slam", "punch"], knock: 0, shout: 1, gusto: 0.7, grit: 1.7, ways: [NIGHT, HERS, HIS], wipes: ["cut", "iris"], odds: { ribbon: 2 }, titles: ["ribbon", "wheel", "crowd"],
-    photos: ["braid", "backlit", "wayfarer", "heel", "rose", "phone", "nails", "palm", "sheets"], inks: INKS, scenes: { leader, titles, card, cameo, pair, name, sheet, lenses, whisper, bed, facade, train, flag, heart, dance, leaving }, script,
+    photos: ["braid", "backlit", "wayfarer", "heel", "rose", "phone", "nails", "palm", "sheets"], inks: INKS, scenes: { leader, titles, card, cameo, pair, name, sheet, lenses, whisper, bed, facade, train, tricolour, heart, dance, leaving }, script,
   };
 });

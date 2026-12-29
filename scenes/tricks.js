@@ -77,10 +77,12 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, 
   // Every word is poured in from above, sets for a moment, and starts to run.
   function melt(env, words) {
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 7), 0.5), calm = Boolean(env.mood.soft), deep = blend(way.ground, "#000000", 0.12), coats = [legible(way.b, way.ground, "#ffffff", 0.12), legible(way.a, way.ground, light(way.ground) > 0.5 ? "#000000" : "#ffffff", 0.2), inkOn(way, way.ground)];
-    const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.85), f = fit(type, W * 0.88, H * (tall ? 0.32 : 0.5), 1.6), p = Array.from({ length: 5 }, () => roll() * TAU); return { t: type.start, type, f, p, y: H * (tall ? 0.44 : 0.43), pics: null }; });
+    const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.85), f = fit(type, W * 0.88, H * (tall ? 0.4 : 0.54), tall ? 2.4 : 1.7), p = Array.from({ length: 5 }, () => roll() * TAU); return { t: type.start, type, f, p, y: H * (tall ? 0.44 : 0.43), pics: null }; });
     // How far each drop has run. Mostly nothing, then a few long ones: runs gather.
     const run = (p, x) => { const v = 0.5 + 0.26 * Math.sin(x * 13 + p[0]) + 0.17 * Math.sin(x * 29 + p[1]) + 0.12 * Math.sin(x * 53 + p[2]); return clamp(v) ** 3.2 * 1.25 + 0.06; };
     const poured = (it) => (it.pics ||= coats.map((c) => picture(it.f, c, Math.min(crisp(), 1100 / it.f.w))));
+    // It runs down from above as well, behind the words.
+    const above = Array.from({ length: 5 }, () => roll() * TAU), sheetInk = [0.55, 0.3].map((k) => blend(coats[0], way.ground, k)), begun = items[0].t;
     // Sliced up on a sheet of its own: slices are slow to draw once the camera leans.
     const q = Math.min(1.5, crisp()), sheet = board(W * q, H * q), z = sheet.getContext("2d"); z.imageSmoothingQuality = "low";
     const from = 0.52; // the part of a letter that softens
@@ -89,7 +91,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, 
       for (let j = Math.max(0, i - 1); j <= i; j++) {
         const it = items[j], u = t - it.t, v = j < i ? t - items[j + 1].t + 0.2 : -1, gone = v > 0 ? clamp(v / 0.42) : 0; if (gone >= 1 || u < -0.2) continue;
         const pics = poured(it), { w, h } = it.f, x0 = W / 2 - w / 2, y0 = it.y - h / 2, cols = Math.min(220, Math.ceil(w / 3.5)), cw = w / cols;
-        const land = clamp((u + 0.2) / 0.2), ooze = 1 - Math.exp(-Math.max(0, u - 0.1) / (calm ? 2.4 : 1.5)), wob = sway(it.type.words, t) * m * 0.012;
+        const land = clamp((u + 0.2) / 0.2), ooze = 1 - Math.exp(-Math.max(0, u - 0.1) / (calm ? 2 : 1.1)), wob = sway(it.type.words, t) * m * 0.012;
         z.globalAlpha = 1 - gone ** 2;
         coats.forEach((_, c) => {
           const pic = pics[c], back = 2 - c, sw = pic.width / cols, cut = pic.height * from, kept = h * from;
@@ -101,6 +103,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, 
         });
         z.globalAlpha = 1;
       }
+      sheetInk.forEach((c, k) => { const ran = 1 - Math.exp(-Math.max(0, t - begun + 0.6 - k * 0.2) / 2.2); g.fillStyle = c; g.beginPath(); g.moveTo(-W * 0.1, -H * 0.2); for (let x = -W * 0.1; x <= W * 1.1; x += W / 90) g.lineTo(x, H * (0.03 - 0.02 * k) + H * 0.62 * (1 - 0.3 * k) * run(above, (x / m) * 0.55 + k * 0.6) * ran + m * 0.012 * Math.sin((x / W) * 8 + t * 1.6 + k * 2)); g.lineTo(W * 1.1, -H * 0.2); g.fill(); });
       g.drawImage(sheet, 0, 0, W, H);
       // What has run off collects at the bottom.
       const full = m * (0.03 + 0.1 * clamp((t - items[0].t) / 5)); coats.slice(0, 2).forEach((c, q) => { g.fillStyle = q ? c : blend(c, deep, 0.35); g.beginPath(); g.moveTo(-W, H * 2); for (let x = -W * 0.1; x <= W * 1.1; x += W / 50) g.lineTo(x, H - full * (1.5 - q * 0.6) + Math.sin((x / W) * 9 + t * (1.3 + q * 0.5) + q * 2) * m * 0.012); g.lineTo(W * 2, H * 2); g.fill(); });

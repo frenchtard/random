@@ -774,174 +774,13 @@
   // One beat at a time, filling the frame. The last one lingers as an afterimage.
   // Words that replace each other full-screen may do so about twice a second; faster would strobe, so quick lines come in bigger bites.
   const bites = (words, most) => clamp(Math.round((words[words.length - 1].end - words[0].start) * 2.2), 1, most);
-  function slam(env, words) {
-    const { W, H, roll, way } = env;
-    const plate = roll() < 0.5 ? Math.floor(roll() * 999) : 0;
-    const tall = H > W;
-    const items = gather(words, bites(words, 14), 0.4).map((b, i) => {
-      const type = setType(b, face(env, i), roll() < env.mood.shout);
-      const long = type.text.length > 5;
-      const turned = tall ? long : !long && roll() < 0.2;
-      const lean = (roll() - 0.5) * 0.22, stand = turned ? (roll.sign() * Math.PI) / 2 : 0;
-      return { type, turned, tilt: lean + stand, lean, stand, enter: roll.pick(env.mood.hits), sliced: type.held > 0.55 && roll() < 0.5, dx: (roll() - 0.5) * 0.1, dy: (roll() - 0.5) * 0.12 };
-    });
-    // Swapping ink and paper on the beat, but never fast enough to strobe.
-    let last = -9, on = false;
-    const pace = (words[words.length - 1].start - words[0].start) / Math.max(1, items.length - 1);
-    const allowed = roll() < 0.6 && (items.length < 2 || pace > 0.6);
-    for (const it of items) {
-      if (allowed && it.type.start - last > 0.95) { on = !on; last = it.type.start; }
-      it.negative = on;
-    }
-    // It straightens up as it's held, but a word standing on end stays on end.
-    const settling = (it, u) => it.stand + it.lean * Math.max(-0.4, 1 - u * 0.3);
-    // Growing towards you is good; growing out of the frame costs letters. Whatever room is left decides how far off centre it may sit.
-    const within = (it, f, z) => { const w = (it.turned ? f.h : f.w) / W, h = (it.turned ? f.w : f.h) / H, s = z * Math.min(1, 0.94 / (Math.max(w, h) * 1.16)), room = (v) => Math.max(0, 0.495 - (v * s) / 2); return [clamp(it.dx, -room(w), room(w)), clamp(it.dy, -room(h), room(h)), s]; };
-    return (g, t, age) => {
-      let i = 0;
-      while (i < items.length - 1 && t >= items[i + 1].type.start - FLIGHT) i++;
-      const it = items[i], before = items[i - 1];
-      const since = Math.max(0, t - it.type.start);
-      if (it.negative) {
-        g.globalCompositeOperation = "source-over"; g.fillStyle = way.hero; g.fillRect(-W, -H, W * 3, H * 3);
-      } else if (plate) plateBehind(g, env, t, age, plate);
-      if (before && t < it.type.start && before.negative === it.negative) {
-        // The old word holds its ground until the new one hits it; a gap in between would blink.
-        const f = fit(before.type, (before.turned ? H : W) * 0.9, (before.turned ? W : H) * 0.78, 1.5), was = t - before.type.start, z = 1 + Math.min(0.16, was * 0.07);
-        const [px, py, pz] = airy ? within(before, f, z) : [before.dx, before.dy, z];
-        g.save(); g.translate(W * (0.5 + px), H * (0.5 + py)); g.rotate(airy ? settling(before, was) : before.tilt * (1 - was * 0.15)); g.scale(pz, pz);
-        g.fillStyle = it.negative ? way.ground : way.hero; draw(g, f.cut, f.w, f.h, 1e9); g.restore();
-      } else if (before && !it.negative && !plate) {
-        const f = fit(before.type, before.turned ? H : W, before.turned ? W : H, 1.5);
-        const z = 1.15 + since * 0.5;
-        g.save(); g.translate(W * (0.5 - before.dx * 3), H * (0.5 - before.dy * 3)); g.rotate(before.tilt); g.scale(z, z);
-        g.fillStyle = way.a; draw(g, f.cut, f.w, f.h, 1e9); g.restore();
-      }
-      const f = fit(it.type, (it.turned ? H : W) * 0.9, (it.turned ? W : H) * 0.78, 1.5);
-      const jolt = joltAt(it.type.words, t);
-      const z = 1 + Math.min(0.16, since * 0.07);
-      g.save();
-      const [px, py, pz] = airy ? within(it, f, z) : [it.dx, it.dy, z];
-      g.translate(W * (0.5 + px), H * (0.5 + py)); g.rotate(airy ? settling(it, since) : it.tilt * (1 - since * 0.15)); g.scale(pz, pz);
-      if (it.sliced && since > 0.12) {
-        // Held words come apart in strips.
-        const n = 5, pull = out((since - 0.12) / 0.8) * Math.min(f.h * 0.05, f.w * 0.012);
-        for (let k = 0; k < n; k++) {
-          g.save();
-          g.beginPath(); g.rect(-f.w * 2, -f.h / 2 + (f.h * k) / n - (k ? 0 : f.h), f.w * 4, f.h / n + (k && k < n - 1 ? 0.5 : f.h)); g.clip();
-          g.translate(Math.sin(k * 1.9 + since * 5) * pull, 0);
-          if (it.negative) overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.ground, jolt);
-          else overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.hero, jolt);
-          g.restore();
-        }
-      } else if (it.negative) overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.ground, jolt);
-      else overprint(g, env, f.cut, f.w, f.h, t, it.enter, way.hero, jolt);
-      g.restore();
-    };
-  }
 
-  // Words laid end to end, round corners, with a camera chasing them.
-  function chase(env, words) {
-    const { W, H, roll, way } = env;
-    const plate = Math.floor(roll() * 999);
-    let x = 0, y = 0, dir = 0;
-    const items = gather(words, bites(words, 12)).map((b, i) => {
-      const type = setType(b, face(env, i), roll() < env.mood.shout);
-      const cut = type.cut(2.6);
-      const h = 100 * (0.8 + roll() * 0.5 + clamp(type.held - 0.4) * 0.8), w = (h * cut.w) / cut.h, gap = 16;
-      if (i) dir = dir === 0 && roll() < 0.68 ? roll.sign() : 0;
-      const it = { type, cut, w, h, dir, enter: roll.pick(env.mood.hits) };
-      if (dir === 0) { it.x = x + w / 2; it.y = y - h / 2; x += w + gap; }
-      else {
-        it.x = x + h / 2;
-        it.y = dir > 0 ? y - 80 + w / 2 : y - w / 2;
-        y = dir > 0 ? y - 80 + w : y - w + 80;
-        x += h + gap;
-      }
-      return it;
-    });
-    const view = (it) => {
-      const zoom = Math.min((W * 0.88) / it.w, (H * 0.6) / it.h);
-      return { x: it.x, y: it.y, turn: (-it.dir * Math.PI) / 2, zoom: Math.log(zoom) };
-    };
-    const views = items.map(view);
-    return (g, t, age) => {
-      let cam = { ...views[0] };
-      for (let i = 1; i < items.length; i++) {
-        const p = inOut((t - items[i].type.start + 0.2) / 0.24);
-        if (p <= 0) break;
-        for (const k in cam) cam[k] = lerp(cam[k], views[i][k], p);
-      }
-      const jolt = joltAt(words, t);
-      if (env.H > env.W || plate % 2) { g.save(); plateBehind(g, env, t, age, plate, 1.3); g.restore(); }
-      const z = Math.exp(cam.zoom) * (1 + 0.05 * jolt);
-      g.translate(W / 2, H / 2);
-      g.rotate(cam.turn + Math.sin(age * 1.3 + plate) * 0.045);
-      g.scale(z, z);
-      g.translate(-cam.x, -cam.y);
-      items.forEach((it, i) => {
-        if (t < it.type.start - FLIGHT) return;
-        const live = i === items.length - 1 || t < items[i + 1].type.start;
-        g.save(); g.translate(it.x, it.y); g.rotate((it.dir * Math.PI) / 2);
-        const grow = 1 + 0.3 * clamp(it.type.held - 0.6) * out((t - it.type.start) / Math.max(0.2, it.type.held));
-        if (airy) halo(g, env, it, 1, grow, t, it.enter);
-        overprint(g, env, it.cut, it.w, it.h * grow, t, it.enter, way.hero, live ? jolt : 0, i % 2 ? way.a : way.b);
-        g.restore();
-      });
-    };
-  }
 
   // A long note throws off copies of itself for as long as it lasts.
   // A border of bare paper, so lettering reads on top of a crowd.
   function halo(g, env, f, sx, sy, t, enter) {
     g.save(); g.globalCompositeOperation = "source-over"; g.scale(sx, sy); g.strokeStyle = env.way.ground;
     draw(g, f.cut, f.w, f.h, t, enter, { stroke: 30, landed: true }); g.restore();
-  }
-  function echo(env, words) {
-    const { W, H, roll, way } = env;
-    let peak = 0;
-    words.forEach((w, i) => { if (w.end - w.start > words[peak].end - words[peak].start) peak = i; });
-    const star = setType([words[peak]], env.cast.loud[env.lean % env.cast.loud.length], roll() < 0.6);
-    const aside = (list) => (list.length ? beats(list, 3, 0.7).map((b) => setType(b, env.cast.voice, false)) : []);
-    const before = aside(words.slice(0, peak)), after = aside(words.slice(peak + 1));
-    const twist = roll.sign() * (0.03 + roll() * 0.05), lift = roll.sign();
-    const row = (g, list, t, top, hh = H * 0.13) => {
-      list.forEach((type, i) => {
-        const f = fit(type, W * 0.8, hh, 1);
-        g.save(); g.translate(W * (0.5 + (i % 2 ? 0.06 : -0.06) * (list.length > 1 ? 1 : 0)), top + (i - (list.length - 1) / 2) * hh * 1.15);
-        halo(g, env, f, 1, 1, t, "stamp"); overprint(g, env, f.cut, f.w, f.h, t, "stamp"); g.restore();
-      });
-    };
-    return (g, t, age) => {
-      const since = t - star.start, len = star.end - star.start;
-      const early = since < -FLIGHT;
-      if (early) { row(g, before, t, H * 0.5, (H * 0.62) / Math.max(1, before.length)); return; }
-      const grow = out(since / Math.max(0.6, len)), fade = out((t - star.end) / 0.5);
-      const box = fit(star, W * (H > W ? 0.7 : 0.62), H * 0.34, H > W ? 3 : 1.6); // tall and narrow on a phone, or a long word is tiny
-      const copies = 8, rows = (after.length ? after : before).length, half = (box.h * 1.6) / 2, deep = H * (0.15 * rows + 0.03);
-      // Clear of the lines above or below it, as far as there's room.
-      let y = H / 2;
-      if (after.length) y = Math.max(half + H * 0.03, Math.min(y, H * 0.96 - deep - half));
-      else if (rows) y = Math.min(H * 0.97 - half, Math.max(y, H * 0.04 + deep + half));
-      g.save();
-      g.translate(W / 2, y + lift * H * 0.02);
-      for (let k = since > 0 ? copies : 0; k >= 1; k--) {
-        // Rings of the word going out like sound does: quick at first, thinner and fainter the further they get.
-        const p = (k - 1 + ((since * 0.9) % 1)) / copies, s = 1 + 2.1 * p ** 1.15 * grow * (1 - fade * 0.6);
-        g.save(); g.rotate(twist * 2.2 * p * grow + 0.025 * Math.sin(since * 1.7 - k * 0.6)); g.scale(s, s);
-        g.strokeStyle = Math.floor(since * 0.9 - k + 99) % 2 ? way.a : way.b; g.globalAlpha = Math.min(1, (1 - p) * 1.7) * Math.min(1, p * copies * 1.5);
-        // Whole from the start, since rings of half a word are a scribble.
-        draw(g, box.cut, box.w, box.h, 1e9, "slam", { stroke: (13 - 6 * p) / s ** 0.5 });
-        g.restore();
-      }
-      const z = 1 + 0.28 * grow;
-      halo(g, env, box, z, z * (1 + 0.25 * grow), t, "slam");
-      g.scale(z, z * (1 + 0.25 * grow));
-      overprint(g, env, box.cut, box.w, box.h, t, "slam", way.hero, joltAt([words[peak]], t), way.ground);
-      g.restore();
-      if (after.length) row(g, after, t, H * (0.96 - 0.075 * after.length));
-      if (before.length && !after.length) row(g, before, 1e9, H * (0.04 + 0.075 * before.length));
-    };
   }
 
   // Every letter of a cut on its own, for setting along a path.
@@ -1024,26 +863,6 @@
     };
   }
 
-  // Quiet lines: small, italic, adrift, with the cover looming behind.
-  function murmur(env, words) {
-    const { W, H, roll } = env;
-    const seed = Math.floor(roll() * 999);
-    const rows = beats(words, Math.max(2, Math.min(4, Math.round(words.length / 2))), 1).map((b) => setType(b, env.cast.voice, false));
-    const hh = Math.min(H * 0.19, (H * 0.62) / rows.length);
-    const shift = rows.map(() => (roll() - 0.5) * 0.3);
-    return (g, t, age) => {
-      plateBehind(g, env, t, age, seed, 1.25);
-      rows.forEach((type, i) => {
-        const f = fit(type, W * (H > W ? 0.88 : 0.66), hh, 1);
-        const sway = Math.sin(age * 0.9 + i * 1.7);
-        g.save();
-        g.translate(W * (0.5 + shift[i] * (1 - f.w / W) * 1.5) + sway * W * 0.012, H / 2 + (i - (rows.length - 1) / 2) * hh * 1.35 - age * H * 0.008);
-        g.rotate(sway * 0.02);
-        overprint(g, env, f.cut, f.w, f.h, t, "drift", env.way.hero, 0, env.way.ground);
-        g.restore();
-      });
-    };
-  }
 
   // Nobody singing: two printings of the cover slide over each other until the next line is due.
   function interlude(env, _words, { until, next }) {
@@ -1391,14 +1210,14 @@
 
   // Light pours through the letters from a lamp wandering behind them.
   function beam(env, words, { until }) {
-    const { W, H } = env, items = spotlit(env, words, {}), lights = env.melted ? env.melted.lamps : [glow(env.way.a)], n = 13;
+    const { W, H } = env, items = spotlit(env, words, { h: W > H ? 0.72 : 0.36 }), lights = env.melted ? env.melted.lamps : [glow(env.way.a)], n = 8;
     return (g, t) => {
       for (const it of items) {
         const [come, go] = shown(it, t); if (!come || go >= 1) continue;
-        const u = t - it.start, flash = Math.exp(-Math.max(0, u) / 0.5) * come, x = it.side * W * 0.3 * Math.cos(u * 0.55 + 0.5), y = -H * 0.2 + H * 0.1 * Math.sin(u * 0.6), a = come * (1 - go) ** 1.5, long = 0.055 + 0.03 * flash + 0.03 * go;
+        const u = t - it.start, flash = Math.exp(-Math.max(0, u) / 0.5) * come, x = it.side * W * 0.46 * Math.cos(u * 0.95 + 0.5), y = -H * 0.24 + H * 0.16 * Math.sin(u * 0.9), a = come * (1 - go) ** 1.5, long = 0.115 + 0.06 * flash + 0.012 * Math.sin(u * 1.7) + 0.03 * go;
         g.save(); g.translate(W / 2, H * 0.52); g.globalCompositeOperation = "screen";
         lamp(g, lights[0], x, y, Math.max(W, H) * (0.75 + 0.35 * flash), a * (0.6 + 0.4 * flash));
-        for (let k = n; k >= 1; k--) { const z = 1 + k * long; g.save(); g.translate(x * (1 - z), y * (1 - z)); it.prints[k % 3 ? 1 : 0](g, 1.5 + k * 0.22, a * (0.34 + 0.3 * flash) * (1 - k / (n + 1)), z, true); g.restore(); }
+        for (let k = n; k >= 1; k--) { const z = 1 + k * long; g.save(); g.translate(x * (1 - z), y * (1 - z)); it.prints[k % 3 ? 1 : 0](g, k > 4 ? 3 : 2, a * (0.46 + 0.36 * flash) * (1 - k / (n + 1)), z, true); g.restore(); }
         g.globalCompositeOperation = "source-over";
         it.prints[0](g, 3, a * (0.35 + 0.5 * flash), 1.015, true); it.prints[0](g, lerp(4, 0.1, come) + go * 4, a, 1 + u * 0.008 + go * 0.12); g.restore();
       }
@@ -1422,18 +1241,20 @@
   }
 
   // Three colours of light that make white where they meet, which is on the beat.
+  // Too fine to be split into colours and still be read.
+  const SLIGHT = new Set(["monoton", "poiret", "italiana", "pinyon", "neon", "jost"]);
   function prism(env, words) {
-    const { W, H } = env, wide = W > H, items = spotlit(env, words, { most: 2, colours: ["#ff4a5e", "#3fe08a", "#5a6bff", env.way.hero] });
+    const { W, H } = env, wide = W > H, items = spotlit(env, words, { most: 2, h: wide ? 0.68 : 0.34, voice: SLIGHT.has(env.cast.loud[env.lean]) ? "any" : null, colours: ["#ff4a5e", "#3fe08a", "#5a6bff", env.way.hero] });
     return (g, t) => {
       for (const it of items) {
         const [come, go] = shown(it, t, 0.6); if (!come || go >= 1) continue;
-        const u = Math.max(0, t - it.start), apart = 1 - come + 0.16 * (1 - Math.exp(-u / 1.4)) + go * 0.7, a = Math.min(1, come * 1.4) * (1 - go) ** 1.4, white = Math.exp(-u / 0.35) * (come >= 1 ? 1 : come ** 4);
+        const u = Math.max(0, t - it.start), apart = 1 - come + (0.3 + 0.12 * Math.sin(u * 1.5)) * (1 - Math.exp(-u / 0.9)) + go * 0.7, a = Math.min(1, come * 1.4) * (1 - go) ** 1.4, white = Math.exp(-u / 0.35) * (come >= 1 ? 1 : come ** 4);
         g.save(); g.translate(W / 2, H / 2); g.globalCompositeOperation = "screen";
         it.prints.slice(0, 3).forEach((print, k) => {
-          const turn = (k * TAU) / 3 + env.phase + t * 0.3, x = Math.cos(turn) * apart * W * 0.12, y = Math.sin(turn) * apart * H * 0.16;
-          g.save(); g.translate(x, y); g.rotate(it.side * apart * 0.12 * (k - 1)); print(g, 3.6, a * 0.7, 1.03, true); print(g, apart * 4, a, 1 + u * 0.01 + apart * 0.1 * k); g.restore();
+          const turn = (k * TAU) / 3 + env.phase + t * 0.75, x = Math.cos(turn) * apart * W * 0.12, y = Math.sin(turn) * apart * H * 0.16;
+          g.save(); g.translate(x, y); g.rotate(it.side * apart * 0.12 * (k - 1)); print(g, 4, a * 0.7, 1.03, true); print(g, apart * 4, a, 1 + u * 0.01 + apart * 0.1 * k); g.restore();
         });
-        it.prints[3](g, 4, a * white * 0.6, 1.05, true); it.prints[3](g, 0.1, a * lerp(0.55, 1, white) * clamp(1 - go * 2) * come, 1 + u * 0.01); g.restore();
+        it.prints[3](g, 4, a * white * 0.3, 1.05, true); it.prints[3](g, 0.1, a * lerp(0.55, 1, white) * clamp(1 - go * 2) * come, 1 + u * 0.01); g.restore();
       }
     };
   }
@@ -1469,29 +1290,17 @@
 
   // Folk and ballads: a page with a picture tipped in, words written on to it.
   function page(env, words) {
-    const { W, H, roll, way } = env;
-    const wide = W > H, picture = roll() < 0.6, left = roll() < 0.5;
-    const rows = beats(words, wide ? 4 : 5, 1.15).map((b, i) => setType(b, roll() < 0.15 ? env.cast.odd : env.cast.loud[env.lean], false));
-    const S0 = Math.min(W * (wide ? 0.36 : 0.62), H * (wide ? 0.72 : 0.34));
-    const px = wide ? (left ? W * 0.07 + S0 / 2 : W * 0.93 - S0 / 2) : W * 0.5, py = wide ? H * 0.5 : H * 0.05 + S0 / 2;
-    const room = picture ? (wide ? { x: left ? W * 0.12 + S0 : W * 0.07, y: H * 0.1, w: W * 0.81 - S0, h: H * 0.8 } : { x: W * 0.07, y: H * 0.1 + S0, w: W * 0.86, h: H * 0.85 - S0 }) : { x: W * 0.07, y: H * 0.07, w: W * 0.86, h: H * 0.86 };
-    const stair = roll() < 0.4 ? 0.09 : 0, em = Math.min(room.h / rows.length / 1.25, ...rows.map((r, i) => (room.w * (1 - stair * Math.min(3, i))) / (r.cuts[0].w / EM)), H * 0.3);
-    const tilt = (roll() - 0.5) * 0.07;
+    const { W, H, roll, way } = env, tall = H > W, list = beats(words, tall ? 5 : 3, 1), high = (H * 0.84) / list.length;
+    const rows = list.map((b, i) => { const type = setType(b, roll() < 0.15 ? env.cast.odd : env.cast.loud[(env.lean + (list.length > 3 ? i : 0)) % env.cast.loud.length], false), f = fit(type, W * 0.84, Math.min(high * 0.86, H * (tall ? 0.25 : 0.5)), 1.35); return { type, f, x: (i % 2 ? 1 : -1) * (env.lean ? 1 : -1) * (W * 0.86 - f.w) * 0.42 }; });
+    const full = rows.reduce((a, r) => a + r.f.h, 0), gap = Math.min(H * 0.06, (H * 0.88 - full) / rows.length); let y = H / 2 - (full + gap * (rows.length - 1)) / 2; for (const r of rows) { r.y = y + r.f.h / 2; y += r.f.h + gap; }
+    // The record sleeve fills the page, cut into strips that slide past one another.
+    const n = tall ? 6 : 4, S = Math.max(W, H) * 1.18, strips = Array.from({ length: n }, (_, i) => ({ go: (i % 2 ? 1 : -1) * (0.035 + roll() * 0.03), p: roll() * TAU, h: 0.7 + roll() * 0.6 })), sum = strips.reduce((a, s) => a + s.h, 0);
     return (g, t, age) => {
-      if (picture) {
-        g.save(); g.translate(px, py); g.rotate(tilt + age * 0.003);
-        const z = S0 * (1 + age * 0.006);
-        g.drawImage(env.plate(way.a), -z / 2, -z / 2, z, z);
-        g.translate(z * 0.012, z * 0.008); g.drawImage(env.plate(way.b), -z / 2, -z / 2, z, z); g.restore();
-      }
-      rows.forEach((type, i) => {
-        const cut = type.cuts[0], s = em / EM, w = cut.w * s, h = cut.h * s;
-        const base = room.y + room.h / 2 + (i - (rows.length - 1) / 2) * em * 1.2 + em * 0.3;
-        g.save();
-        g.translate(room.x + stair * i * room.w * 0.8 + w / 2 + Math.sin(age * 0.5 + i) * W * 0.002, base - (cut.a - cut.h / 2) * s);
-        g.fillStyle = way.hero;
-        draw(g, cut, w, h, t, "drift");
-        g.restore();
+      g.save(); g.globalAlpha *= 0.62; [way.a, way.b].forEach((c, k) => { const pic = env.plate(c); let y = 0; for (const s of strips) { const h = s.h / sum, x = W * (s.go * (age + 0.4) + 0.05 * Math.sin(t * 0.55 + s.p)) + k * S * 0.012; g.drawImage(pic, 0, pic.height * y, pic.width, pic.height * h, W / 2 - S / 2 + x, H / 2 - S / 2 + S * y + k * S * 0.006, S, S * h + 0.6); y += h; } }); g.restore();
+      rows.forEach(({ type, f, x, y }, i) => {
+        const u = t - type.start, float = Math.sin(t * 0.8 + i * 1.4);
+        g.save(); g.translate(W / 2 + x * (1 - 0.06 * clamp(u / 3)) + float * W * 0.012, y + Math.cos(t * 0.7 + i) * H * 0.006); g.rotate(float * 0.012); const z = 1 + 0.02 * clamp(u / 2); g.scale(z, z);
+        halo(g, env, f, 1, 1, t, "drift"); g.globalCompositeOperation = "source-over"; g.fillStyle = way.hero; draw(g, f.cut, f.w, f.h, t, "drift", { landed: true }); g.restore();
       });
     };
   }
@@ -1679,15 +1488,15 @@
   }
   const BREAKS = new Set(["macro", "orbit", "swell", "slats"]);
 
-  const SCENES = { macro, orbit, swell, slats, crowd, columns, slam, chase, echo, wheel, march, murmur, interlude, still, bloom, tide, beam, deep, prism, ripple, lull, page, tunnel, ribbon, cutout, solo, stack: (env, w) => crowd(env, w, { rows: true }) };
+  const SCENES = { macro, orbit, swell, slats, crowd, columns, wheel, march, interlude, still, bloom, tide, beam, deep, prism, ripple, lull, page, tunnel, ribbon, cutout, solo };
 
   // Scenes that bring enough scenery of their own.
   // The ones that paint every corner themselves, so nothing behind them would ever be seen.
   const FULL = new Set();
-  const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "murmur", "march"]);
+  const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "march"]);
   // Scenes that are nothing but words, so there's no edge to show when the camera stands further back.
-  const TURNS = new Set(["chrome", "elastic", "contours", "emboss", "projector", "kaleido", "stitched", "swarm", "solo", "echo", "crowd", "shadows", "origami", "vellum", "sunpatch", "ink"]);
-  const LOOSE = new Set(["crowd", "columns", "slam", "chase", "echo", "march", "stack", "murmur", "cutout", "elastic", "magnets", "swarm", "melt", "shatter", "ink", "stitched"]);
+  const TURNS = new Set(["beam", "prism", "strings", "lasers", "chrome", "elastic", "contours", "emboss", "projector", "kaleido", "stitched", "swarm", "solo", "crowd", "shadows", "origami", "vellum", "sunpatch", "ink"]);
+  const LOOSE = new Set(["crowd", "columns", "slam", "march", "cutout", "elastic", "magnets", "swarm", "melt", "shatter", "ink", "stitched"]);
   // How likely the scenes in scenes/ are, worked out from the line.
   const SHARED = {};
 
@@ -1701,7 +1510,7 @@
     extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5 };
 
   const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill"]; // scenes made for quiet songs, a rare breather in loud ones
-  const factsOf = ({ words, text, start, end }) => ({ n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), letters: text.length, latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
+  const factsOf = ({ words, text, start, end }) => ({ n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
   function suits(line, mood, tall) {
     if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
@@ -1712,14 +1521,9 @@
     const same = words.some((w, i) => i && fold(w.text) === fold(words[i - 1].text));
     const odds = {
       crowd: n >= 3 && n <= 12 ? 3 : 0.3,
-      stack: n >= 2 && n <= 7 ? 1.6 : 0,
       columns: n >= 2 && n <= 6 ? 2 : 0,
-      slam: n <= 5 ? 3 : len / n > 0.24 && n < 10 ? 1.6 : 0.3,
-      chase: n >= 3 ? 3.4 : 0,
       wheel: n >= 4 && letters > 16 && letters < 46 && len > 1.6 ? 1.8 : 0,
       march: same ? 9 : n >= 2 && n <= 5 ? 0.9 : 0,
-      echo: held > 1.1 && n <= 10 ? 7 : 0,
-      murmur: /^[(\[]/.test(line.text) ? 30 : len / n > 0.75 && held < 1.6 ? 2.2 : 0.15,
       tunnel: n >= 3 && len / n > 0.32 ? 2.6 : 0, // rapid lines would strobe
       ribbon: n >= 4 && letters < 60 ? 2 : 0,
       cutout: n <= 6 && letters < 34 ? 2 : 0,
@@ -2222,7 +2026,7 @@
       reserve(px) { if (px !== inset) { inset = px; resize(); } },
       setCalm(v) { calm = v; if (song) plan(); },
       /** Flash as hard as the song wants, past what's safe for everyone. */
-      setBold(v) { bold = v; if (song) plan(); },
+      setBold(v) { bold = v; screen.bold = v; if (song) plan(); },
       /** Play on a frame of another size: { w, h, dpr }, `from` where nothing before shows, `sharp` for as sharp as it gets, however slow. null: back to the window.
        *  Whoever sees a clip never agreed to be flashed at, so it's always gentle. */
       film(frame) { screen.film = frame; resize(); if (song) plan(); return show.dressed; },

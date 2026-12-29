@@ -21,7 +21,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
     };
     const [ax, ay] = flow(), [bx, by] = flow(), small = readable(w, h), sheet = small.createImageData(w, h), cloud = board(w, h), cg = cloud.getContext("2d");
     const items = sets.map((b, i) => {
-      const type = setType(b, whole(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.88 : 0.8), H * (tall ? 0.36 : 0.6), 1.35), x = W / 2 + (roll() - 0.5) * (W - f.w) * 0.35, y = H / 2 + (roll() - 0.5) * H * 0.12, ink = inks[(i + env.lean) % 3];
+      const type = setType(b, whole(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.86 : 0.84), H * (tall ? 0.4 : 0.68), tall ? 1.8 : 1.45), x = W / 2 + (roll() - 0.5) * (W - f.w) * 0.35, y = H / 2 + (roll() - 0.5) * H * 0.12, ink = inks[(i + env.lean) % 3];
       small.setTransform(1, 0, 0, 1, 0, 0); small.clearRect(0, 0, w, h); small.fillStyle = "#000"; small.setTransform(k, 0, 0, k, x * k, y * k); draw(small, f.cut, f.w, f.h, 1e9); small.setTransform(1, 0, 0, 1, 0, 0);
       const data = small.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h); for (let o = 0; o < mask.length; o++) mask[o] = data[o * 4 + 3];
       for (let go = 0; go < 2; go++) for (const step of [1, w]) for (let o = step, a = mask[0]; o < mask.length - step; o++) { const b = mask[o]; mask[o] = ((step === 1 ? a : mask[o - step]) + 2 * b + mask[o + step]) >> 2; a = b; } // soft edges, or the wisps show rings
@@ -31,7 +31,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
     });
     const jig = Float32Array.from({ length: 1024 }, () => roll()), soak = board(W / 2, H / 2), sg = soak.getContext("2d");
     function bleed(it, t, wide, sink, strength, most) {
-      const px = sheet.data, c = Math.cos(t * 0.45), s = Math.sin(t * 0.45), [r, g, b] = it.rgb, { mask } = it;
+      const px = sheet.data, c = Math.cos(t * 0.85), s = Math.sin(t * 0.85), [r, g, b] = it.rgb, { mask } = it;
       for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o++) {
         const vx = (ax[o] * c + bx[o] * s) * wide, vy = (ay[o] * c + by[o] * s) * wide - sink; let sum = 0;
         for (let q = 0; q < 9; q++) { const f = (q + jig[o & 1023]) / 9, sx = (x + vx * f + 0.5) | 0, sy = (y + vy * f + 0.5) | 0; if (sx >= 0 && sy >= 0 && sx < w && sy < h) sum += mask[sy * w + sx] * (0.72 - f * 0.45); }
@@ -45,16 +45,19 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
       const zoom = 1.02 + Math.min(0.06, age * 0.012); g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2); g.imageSmoothingQuality = "high";
       for (let j = Math.max(0, i - 1); j <= i; j++) {
         const it = items[j], u = t - it.t, v = j < i ? t - items[j + 1].t + 0.12 : -1, gone = v > 0 ? clamp(v / 1.05) : 0; if (u < -0.12 || gone >= 1) continue;
-        const pushed = v > 0 ? out(v / 1.25) : 0, wide = 3.5 + 6 * out(Math.max(0, u) / 2.2) + 26 * pushed, sink = 1.5 + 4 * out(Math.max(0, u) / 2.5) + 16 * pushed;
+        const pushed = v > 0 ? out(v / 1.25) : 0, wide = 5 + 15 * out(Math.max(0, u) / 2.4) + 26 * pushed, sink = 2 + 7 * out(Math.max(0, u) / 2.5) + 16 * pushed;
         bleed(it, t, wide, sink, 0.42 * clamp((u + 0.05) / 0.16) * (1 - gone) ** 1.3 * (1 + pushed), v > 0 ? lerp(215, 95, clamp(v / 0.35)) : 215); g.drawImage(cloud, 0, 0, W, H);
         const solid = v > 0.08 ? clamp(1 - (v - 0.08) / 0.15) : 1; if (solid <= 0) continue;
-        const hit = 1 + 0.13 * Math.exp(-Math.max(0, u) / 0.09) * Math.cos(Math.max(0, u) * 22), bob = Math.sin(t * 1.5 + j) * m * 0.006, place = (c) => { c.translate(it.x, it.y + bob); c.scale(hit, hit); c.rotate(0.008 * Math.sin(t * 1.1 + j * 2)); };
+        const hit = 1 + 0.13 * Math.exp(-Math.max(0, u) / 0.09) * Math.cos(Math.max(0, u) * 22), bob = Math.sin(t * 1.5 + j) * m * 0.014, place = (c) => { c.translate(it.x, it.y + bob); c.scale(hit, hit); c.rotate(0.008 * Math.sin(t * 1.1 + j * 2)); };
         g.globalAlpha = solid;
         if (u < 0.14) {
           sg.setTransform(1, 0, 0, 1, 0, 0); sg.globalCompositeOperation = "source-over"; sg.clearRect(0, 0, soak.width, soak.height); const grow = out((u + 0.12) / 0.26);
           for (const [x, y] of it.drops) { const r = Math.max(1, grow * (it.f.w * 0.17 + it.f.h * 0.62) * 0.5), q = sg.createRadialGradient(x / 2, y / 2, r * 0.55, x / 2, y / 2, r); q.addColorStop(0, "#000"); q.addColorStop(1, "transparent"); sg.fillStyle = q; sg.fillRect(x / 2 - r, y / 2 - r, r * 2, r * 2); }
           sg.globalCompositeOperation = "source-in"; sg.scale(0.5, 0.5); place(sg); sg.drawImage(it.pic, -it.f.w / 2, -it.f.h / 2, it.f.w, it.f.h); g.drawImage(soak, 0, 0, W, H);
-        } else { g.save(); place(g); g.drawImage(it.pic, -it.f.w / 2, -it.f.h / 2, it.f.w, it.f.h); g.restore(); }
+        } else {
+          // Seen through moving water: every strip of it leans a little differently.
+          g.save(); place(g); const n = 20, sh = it.pic.height / n, dh = it.f.h / n, soft = clamp((u - 0.14) / 0.5); for (let q = 0; q < n; q++) g.drawImage(it.pic, 0, q * sh, it.pic.width, sh, -it.f.w / 2 + soft * m * (0.0065 * Math.sin(q * 0.26 - t * 2.6 + j) + 0.0025 * Math.sin(q * 0.55 + t * 1.7)), -it.f.h / 2 + q * dh, it.f.w, dh + 0.7); g.restore();
+        }
         g.globalAlpha = 1;
       }
     };
