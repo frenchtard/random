@@ -1825,8 +1825,10 @@
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
   // These cut, stack or light up whole words, so they can't spell one out as it's sung. Slow songs see less of them.
   const ATONCE = ["slices", "inside", "marquee", "chrome", "tape", "forge", "raster", "arcade", "hoarding", "photocopy", "panels", "stickers", "pile"];
+  // What your remixes have taught it about a scene. It counts once, wherever the scene comes from.
+  const liking = (mood, k) => (mood.at ? window.Mind.taste(mood.taste, `scene:${k}`, mood.at) : 1);
   function suits(line, mood, tall) {
-    if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...(!mood.world && line.words.some((w) => w.back) && line.words.some((w) => !w.back) && { reply: 30 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
+    if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...(!mood.world && line.words.some((w) => w.back) && line.words.some((w) => !w.back) && { reply: 30 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * liking(mood, k) * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
     const { words } = line;
     const n = words.length, len = Math.max(0.2, line.end - line.start);
     const held = Math.max(...words.map((w) => w.end - w.start));
@@ -1849,8 +1851,8 @@
     for (const k of ["crowd", "slam", "chase", "columns", "stack"]) odds[k] *= 0.6;
     if (mood.knock > 0.5) for (const k of HUSHED) odds[k] *= 0.3;
     for (const k in mood.odds) odds[k] *= mood.odds[k];
-    if (mood.at) for (const k in odds) odds[k] *= (0.35 + 1.1 * window.Mind.near(mood.at, window.Mind.sceneAt(k))) * window.Mind.taste(mood.taste, `scene:${k}`, mood.at);
-    if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
+    if (mood.at) for (const k in odds) odds[k] *= (0.35 + 1.1 * window.Mind.near(mood.at, window.Mind.sceneAt(k))) * liking(mood, k);
+    if (mood.own && !JOINED.test(line.text)) for (const k in mood.own) odds[k] = mood.own[k] * liking(mood, k);
     // Stretched up the whole screen, a long word turns into a fence.
     if (Math.max(...words.map((w) => says(w).length)) > (tall ? 9 : 13)) for (const k of ["slices", "flag", "taffy", "forge", "photocopy", "hoarding", "lava", "boardwalk"]) if (odds[k]) odds[k] *= 0.12;
     if (words.some((w) => w.over > 0.08)) for (const k of ATONCE) if (odds[k]) odds[k] *= 0.15;
@@ -1879,6 +1881,16 @@
     let r = roll() * Object.values(odds).reduce((a, b) => a + b, 0);
     for (const k in odds) if ((r -= odds[k]) < 0) return k;
     return Object.keys(odds)[0] || "crowd";
+  }
+
+  /** What a wall of bars needs to know: the lines already on it, and which colour each family of rhymes has had since it went up. */
+  function barsOf(lines, i, wall, before) {
+    const prior = lines.slice(Math.max(0, i - 6), i).filter((l) => l.words.length).map((l) => l.words), slots = new Map(wall > 1 && before && before.slots ? before.slots : []), seen = new Set([...prior.flat(), ...lines[i].words].filter((w) => w.rhyme >= 0).map((w) => w.rhyme));
+    // With more families than colours, a new one takes over from whoever was heard longest ago: that's the top of the wall, or already off it.
+    const heard = new Map(); [...prior, lines[i].words].forEach((ws, k) => ws.forEach((w) => { if (w.rhyme >= 0) heard.set(w.rhyme, k); }));
+    for (const f of slots.keys()) if (!seen.has(f)) slots.delete(f);
+    for (const f of [...seen].sort((a, b) => heard.get(b) - heard.get(a))) if (!slots.has(f)) { const last = [0, 1, 2, 3, 4].map((k) => Math.max(-1, ...[...slots].filter(([, v]) => v === k).map(([x]) => heard.get(x)))); slots.set(f, last.indexOf(Math.min(...last))); }
+    return { wall, prior, slots };
   }
 
   /** The lines with every word in brackets marked as somebody else's: that's how backing vocals are written down. */
@@ -1992,7 +2004,7 @@
     const recall = new Map();
     // How long each scene has been up so far. Past a tenth of the song, it starts to tire.
     const spent = {}; let sum = 0; const share = (k) => (spent[k] || 0) / Math.max(sum, 45), tired = (k) => Math.min(1, (0.1 / Math.max(0.01, share(k))) ** 2.5);
-    const recent = [], used = new Set(); let wall = 0; // how many phrases in a row have gone on the same wall of bars
+    const recent = [], used = new Set(), placed = []; let wall = 0; // how many phrases in a row have gone on the same wall of bars
     // A handful of scenes for the whole song, some of them kept for the chorus.
     const directed = shape && !mood.world && !mood.choose, troupe = directed ? window.Director.cast(lines.filter((l) => l.words.length && !RTL.test(l.text)).map((l) => ({ chorus: l.chorus, bridge: l.bridge, odds: suits(l, mood, tall).odds })), dice(seed ^ 0x51ed), mood.star) : null;
     lines.forEach((line, i) => {
@@ -2006,14 +2018,16 @@
       // A repeated line keeps its look, so choruses come back as themselves.
       // The same words can turn up in a quiet part too, where they'd look different.
       const key = `${line.energy != null && line.chorus ? "chorus " : ""}${fold(line.text)}`;
-      let look = recall.get(key);
+      // Not if what the scene was about has gone, though: a duet needs both voices, and a picture has had its two goes.
+      const duet = line.words.some((w) => w.back) && line.words.some((w) => !w.back), still = (l) => !l || (l.scene === "reply" ? duet : l.scene === "emblem" ? Boolean(line.sign) : true), slot = still(recall.get(key)) ? key : `${key} without`;
+      let look = recall.get(slot);
       // A verse keeps building on the wall it started, for up to four phrases.
-      if (!look && mood.raps && wall && wall < 4 && share("bars") < 0.3 && !line.opens && !line.dye && !line.sign && line.words.length > 1 && line.start - free < 1.2 && !RTL.test(line.text)) recall.set(key, (look = { scene: "bars", seed: shots[shots.length - 1].seed }));
+      if (!look && mood.raps && wall && wall < 4 && share("bars") < 0.3 && !line.opens && !line.dye && !line.sign && line.words.length > 1 && line.start - free < 1.2 && !RTL.test(line.text)) recall.set(slot, (look = { scene: "bars", seed: shots[shots.length - 1].seed }));
       const twice = prev && fold(prev.text) === fold(line.text);
       // Dance tracks can say the same thing thirty times, so after three it's due a change.
       if (!look || twice || (look.used >= 3 && (!mood.only || mood.world))) {
         look = { scene: twice && !mood.only && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent, mood, tall, used, troupe, tired), seed: Math.floor(roll() * 1e9) };
-        if (!recall.has(key) || recall.get(key).used >= 3) recall.set(key, look);
+        if (!recall.has(slot) || recall.get(slot).used >= 3) recall.set(slot, look);
       }
       { const long = clamp((lines[i + 1] ? lines[i + 1].start : line.end) - line.start, 0.3, 8); spent[look.scene] = (spent[look.scene] || 0) + long; sum += long; }
       look.used = (look.used || 0) + 1; wall = look.scene === "bars" ? wall + 1 : 0;
@@ -2021,11 +2035,18 @@
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
       shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label, dye: line.dye,
         // What was just sung, for scenes that keep it in view.
-        ...(look.scene === "bars" && { wall, prior: lines.slice(Math.max(0, i - 6), i).filter((l) => l.words.length).map((l) => l.words) }),
+        ...(look.scene === "bars" && barsOf(lines, i, wall, shots[shots.length - 1])),
         chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy,
         // Verses hold back so the chorus has somewhere to go, and the last one goes furthest.
         force: line.energy != null ? lerp(0.45, 1.6, line.energy) * (line.chorus && line.last ? 1.2 : 1) : line.chorus ? (line.last ? 1.5 : 1.25) : builds ? 0.75 : 1 });
+      placed.push({ shot: shots[shots.length - 1], line, look });
     });
+    // The genre's own scene is what tells you which genre you're in, so if the dice never gave it a line, it gets the one that suits it best.
+    if (troupe && mood.star && !placed.some((p) => p.shot.scene === mood.star)) {
+      const spoken = new Set(["reply", "emblem", "bars", "march", "murmur"]);
+      let best = null, top = 0; for (const p of placed) { if (spoken.has(p.shot.scene) || p.line.bridge || RTL.test(p.line.text)) continue; const v = (suits(p.line, mood, tall).odds[mood.star] || 0) * (p.shot.scene === "solo" || p.line.opens ? 0.4 : 1) * (p.line.chorus ? 1.3 : 1); if (v > top) { top = v; best = p; } }
+      if (best) for (const p of placed) if (p.look === best.look) p.shot.scene = mood.star;
+    }
     const last = lines[lines.length - 1];
     if (last && end - last.end > 4) { if (mood.world) rest(last.end + 1.2, end, last); else title(last.end + 2.5, end); }
 

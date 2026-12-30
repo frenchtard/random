@@ -276,8 +276,9 @@ function applyMood(s) {
   vibePicker.hidden = tailored || !!s.demo;
   $("credits").hidden = !Show.hasPhotos(mood);
   $("mood-reach").textContent = s.demo ? "" : tailored ? "for this song" : "for this artist";
-  if (mood === s.mood && vibe === (s.vibe ?? null)) return false;
-  Object.assign(s, { mood, vibe });
+  // Picking the vibe it had already guessed still makes that vibe count for more.
+  if (mood === s.mood && vibe === (s.vibe ?? null) && feel === s.feel) return false;
+  Object.assign(s, { mood, vibe, feel });
   stageSong(s);
   return true;
 }
@@ -1078,7 +1079,8 @@ function chooseClip() {
   clipButtons();
 }
 
-const chorusAfter = (c) => { const starts = show.shots.filter((s) => s.drop && s.words.length).map((s) => c.lines.findIndex((l) => l.end > s.words[0].start)).filter((i) => i >= 0); return starts.find((i) => i > c.line) ?? starts[0]; };
+// The words say where the choruses are. A film's own big moments only count when the words don't.
+const chorusAfter = (c) => { if (!c.starts) { const flags = Lyrics.findChorus(c.lines); c.starts = flags.flatMap((f, i) => (f && !flags[i - 1] ? [i] : [])); if (!c.starts.length) c.starts = show.shots.filter((s) => s.drop && s.words.length).map((s) => c.lines.findIndex((l) => l.end > s.words[0].start)).filter((i) => i >= 0); } return c.starts.find((i) => i > c.line) ?? c.starts[0]; };
 const exactly = (t) => { const s = Math.round(t * 100) / 100; return minutes(s) + (s % 1).toFixed(2).slice(1); };
 function clipButtons() {
   const c = clipping, busy = !!c.stop, line = c.lines[c.line];

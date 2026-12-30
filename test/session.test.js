@@ -403,3 +403,23 @@ test('Where a clip starts is rounded as a whole', async () => {
   const a = await setup();
   assert.deepEqual([15.875, 15.999, 59.996, 61.5].map(t => a.read(`exactly(${t})`)), ['0:15.88', '0:16.00', '1:00.00', '1:01.50']);
 });
+
+test('A clip can jump to each chorus in turn, whatever the film cuts on', async () => {
+  const a = await setup();
+  await a.polls[0](track('A', 5000));
+  const jumps = (texts) => a.read(`(() => { const lines = Lyrics.buildTimeline(${JSON.stringify(texts)}.map((text,i) => ({text,start:1+i*3})),60); show.shots=[{from:1,words:lines[0].words}]; const c={lines}; return [0,2,6].map(line => chorusAfter(Object.assign(c,{line}))).join(); })()`);
+  const verse = ['paint it green','orange every morning','come back around','turquoise at noon','fresh from the oven','draw another one','come back around','turquoise at noon','fourth of the week','blue and late'];
+  assert.equal(jumps(verse), '2,6,2');
+  assert.equal(jumps(verse.map((t,i) => t+' '+'abcdefghij'[i])), ',,');
+});
+
+test('Picking the vibe it had already guessed counts at once', async () => {
+  const a = await setup();
+  const seen = a.read(`(() => { const loads=[], load=show.load.bind(show); show.load=(s,img)=>{loads.push({vibe:s.vibe,fit:{...s.fit}});return load(s,img)};
+    Show.moods.push({id:'pop',name:'Pop'});
+    setSong({key:'v',title:'Mock',artists:['Sample'],artistKey:'sample',duration:120,lines:[],scores:{pop:1},facts:{energy:.82,valence:.78,tempo:130,dance:.8,acoustic:.05}});
+    const was=loads.at(-1); vibePicker.blur=()=>{}; vibePicker.value=was.vibe; vibePicker.onchange(); const now=loads.at(-1); vibePicker.value=''; vibePicker.onchange(); const back=loads.at(-1);
+    return JSON.stringify([was.vibe,was.fit[was.vibe],now.fit[was.vibe],back.fit[was.vibe]]); })()`);
+  const [vibe, was, now, back] = JSON.parse(seen);
+  assert.ok(vibe && now > was + 0.2, seen); assert.equal(back, was);
+});

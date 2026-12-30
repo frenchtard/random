@@ -55,19 +55,20 @@
     let nth = 0;
     for (const p of parts) {
       if (p.chorus) nth++;
-      // With no chorus to wait for, it simply grows.
-      const to = p.chorus ? (all > 1 ? lerp(0.62, 1, (nth - 1) / (all - 1)) : 0.9) : p.kind === "bridge" ? 0 : all ? 0.16 + 0.05 * nth : lerp(0.15, 0.75, p.from / Math.max(duration, p.to));
+      const to = p.chorus ? (all > 1 ? lerp(0.62, 1, (nth - 1) / (all - 1)) : 0.9) : p.kind === "bridge" ? 0 : 0.16 + 0.05 * nth;
       const before = steps[steps.length - 1];
       if (before && before.chorus === p.chorus && before.kind === p.kind && p.from - before.end < 8) { before.end = p.to; continue; }
       steps.push({ from: p.from - 0.12, end: p.to, to, chorus: p.chorus, kind: p.kind, nth });
     }
+    // With no chorus to wait for, it simply grows, all the way through.
+    const whole = Math.max(duration, ...parts.map((p) => p.to)), goal = (s, t) => (all || s.kind === "bridge" ? s.to : lerp(0.15, 0.75, clamp(Math.min(t, s.end) / whole)));
     // It arrives with a little too much enthusiasm, and settles.
     const settle = (u) => (u <= 0 ? 0 : 1 - Math.exp(-u * 5.5) * Math.cos(u * 7));
     return {
       all,
       at(t) {
         let v = 0.1, last = 0.1;
-        for (const s of steps) { if (t < s.from) break; v = last + (s.to - last) * settle(s.chorus ? t - s.from : (t - s.from) * 0.6); last = s.to; }
+        for (const s of steps) { if (t < s.from) break; const to = goal(s, t); v = last + (to - last) * settle(s.chorus ? t - s.from : (t - s.from) * 0.6); last = goal(s, 1e9); }
         return Math.max(0, v);
       },
       /** 0 outside choruses; then up to 1 for the last one. */

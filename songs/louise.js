@@ -277,13 +277,15 @@ Show.tailor((kit) => {
   function leaving(env, words, { shot }) {
     const { W, H, cast } = env, tall = !wide(env), long = shot.until - shot.from, walk = Math.min(long * 0.62, 22), dh = H * (tall ? 0.42 : 0.6), dw = Math.min(dh * 0.46, W * 0.5), dx = W * (tall ? 0.5 : 0.62), floor = H * (tall ? 0.62 : 0.74);
     const fin = fit(setType([{ text: "FIN", start: 0, end: 0.1 }], cast.loud[0], true), W * (tall ? 0.6 : 0.34), H * (tall ? 0.09 : 0.24), 1.4), gx = W * (tall ? 0.5 : 0.45), gy = H * (tall ? 0.79 : 0.875);
+    // The last word is heard out before FIN comes up. With no time left for both, FIN is the one that goes.
+    const sung = words.length ? words[words.length - 1].end + 0.9 : -1e9, finAt = Math.max(shot.until - 6, shot.from + walk, sung), room = finAt < shot.until - 1.4;
     return (g, t, age) => {
       mix(g); const shut = inOut((age - walk) / 3) * 0.86, w = dw * (1 - shut), left = dx + dw / 2 - w;
       const f = g.createLinearGradient(0, floor, 0, H); f.addColorStop(0, BLUE.mid); f.addColorStop(1, BLUE.off); g.fillStyle = f; g.beginPath(); g.moveTo(left, floor); g.lineTo(dx + dw / 2, floor); g.lineTo(dx + dw * (tall ? 1.1 : 0.4), H * 1.1); g.lineTo(lerp(dx - dw * (tall ? 1.4 : 2.9), dx + dw * 0.1, shut), H * 1.1); g.fill();
       const l = g.createLinearGradient(0, floor - dh, 0, floor); l.addColorStop(0, BLUE.mid); l.addColorStop(1, BLUE.hi); g.fillStyle = l; g.fillRect(left, floor - dh, w, dh);
       const seen = clamp((age - walk * 0.3) / 1.5); if (seen) { g.globalAlpha = seen; place(g, plate("wayfarer", [BLACK, PINK.low, PINK.hi, WHITE], { contrast: 1.5, dots: 3 }), gx, gy, { w: Math.min(W * 0.5, H * 0.42), turn: 0.05 }); g.globalAlpha = 1; }
       const gone = clamp(age / (walk * 0.42)); if (gone < 1) { const step = age * 4, h = H * (tall ? 0.62 : 1.05); place(g, lit("braid"), lerp(W * (tall ? 0.5 : 0.34), W + h * 0.45, gone ** 1.7), H * (tall ? 0.72 : 0.6) - Math.abs(Math.sin(step)) * h * 0.018, { h, turn: Math.sin(step) * 0.02 }); }
-      if (age > long - 6 && age > walk) { g.save(); g.translate(W * (tall ? 0.5 : 0.24), H * (tall ? 0.1 : 0.34)); g.fillStyle = PINK.mid; draw(g, fin.cut, fin.w, fin.h, 1e9); g.restore(); } else subtitle(g, env, words, t, WHITE, H * (tall ? 0.92 : 0.08));
+      if (room && t > finAt) { g.save(); g.translate(W * (tall ? 0.5 : 0.24), H * (tall ? 0.1 : 0.34)); g.fillStyle = PINK.mid; draw(g, fin.cut, fin.w, fin.h, 1e9); g.restore(); } else subtitle(g, env, words, t, WHITE, H * (tall ? 0.92 : 0.08));
     };
   }
 

@@ -52,3 +52,7 @@ test("a calm song's own move never jerks", () => {
     assert.ok(a.every((x, i) => Math.abs(x - b[i]) < 0.06), `seed ${s} at ${u}`);
   } }
 });
+
+test("a quick word can be read the whole time it's being sung", () => {
+  for (const [name, play] of Object.entries(Moves.ACTS)) for (let u = 2 / 30; u < 0.24; u += 1 / 30) { const all = Array.from({ length: 8 }, (_, k) => play(u, k, 8, 0.24, (k * 0.37) % 1, (k - 3.5) * 0.6, 0, 0.5)); assert.ok(all.some((p) => Math.abs(p[3] * p[4]) > 0.04 && p[5] > 0.1), `${name} is gone at ${u.toFixed(2)} s`); }
+});
