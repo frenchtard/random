@@ -1649,11 +1649,24 @@
     const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
     const breaks = ["macro", "orbit", "swell", "slats"].map((x) => [roll(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     let turn = 0;
+    // While nobody sings, the name of the song or the band can take any scene a line of the lyrics could.
+    const free = !isTailored(mood) && !mood.world && !mood.choose, aside = dice(seed ^ 0x2b7d), lately = [], tempo = song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) : 0;
+    let gap = tempo ? 60 / tempo : 0.36; while (gap > 0.52) gap /= 2;
+    const spoken = (text, from, until, swell) => {
+      let at = from + 0.15; const words = window.Lyrics.splitWords(text).slice(0, 7).map((w) => ({ ...w, start: at, end: (at += gap) - 0.03 }));
+      if (!words.length) return null;
+      const energy = clamp(((song.facts && song.facts.energy) ?? 0.5) + swell), line = { words, text, start: words[0].start, end: Math.min(until, words[words.length - 1].end + 1), energy };
+      let scene; for (let i = 0; i < 6; i++) { scene = chooseScene(line, aside, lately.slice(0, 3), mood, tall, null, null); if (!lately.includes(scene)) break; }
+      lately.unshift(scene); lately.length = Math.min(lately.length, 9);
+      return { from, scene, words, until, label: song.title, energy };
+    };
     // A long stretch without words gets several shots; the last one opens on to the next line.
     const rest = (from, until, prev) => {
       const span = until - from, n = Math.max(1, Math.round(span / (mood.restFor || (mood.rest ? 11 : 6.5)))), motifs = [held(prev), name, by].filter(Boolean);
       for (let k = 0; k < n; k++) {
         const s = { from: from + (span * k) / n, words: [], until: from + (span * (k + 1)) / n, label: song.title, motif: motifs[(k + (mood.rest ? 1 : 0)) % motifs.length] };
+        const said = free && k % 2 && k < n - 1 && s.motif && spoken(s.motif, s.from, s.until, 0.12 * Math.sin(k));
+        if (said) { shots.push(said); continue; }
         s.scene = mood.rest || (k === n - 1 ? "interlude" : breaks[turn++ % breaks.length]);
         shots.push(s);
       }
@@ -1661,7 +1674,10 @@
     const title = (from, until) => {
       // Songs with nothing to sing along to still get a title that won't sit still.
       let n = 0;
+      const big = window.Lyrics.splitWords(name).map((w) => w.text.replace(/[^\p{L}\p{N}'’-]/gu, "")).filter((w) => w.length > 2 && !window.Sense.isSmall(w)).sort((a, b) => b.length - a.length)[0] || name;
       for (let t = from; t < until - 0.5; t += 5.5, n++) {
+        // The whole name, a pattern of it, one word of it, and who made it, swelling and falling back as it goes.
+        if (free && n % 4 !== 1) { const said = spoken([name, "", big, by || name][n % 4], t, t + 5.5, 0.22 * Math.sin(n * 0.8)); if (said) { shots.push(said); continue; } }
         if (n % 2 && !mood.only) { shots.push({ from: t, scene: breaks[turn++ % breaks.length], words: [], until: t + 5.5, label: song.title, motif: n % 4 === 1 && by ? by : name }); continue; }
         let at = t + 0.15;
         const words = window.Lyrics.splitWords(song.title).concat(n % (mood.only ? 2 : 4) && song.artists[0] ? window.Lyrics.splitWords(song.artists[0]) : [])
