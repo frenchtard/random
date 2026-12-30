@@ -10,9 +10,9 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, bl
     let wall = light(way.ground) > 0.3 ? way.ground : pale;
     for (let k = 0; light(wall) < 0.5 && k < 9; k++) wall = blend(wall, "#ffffff", 0.14);
     const shade = blend(blend(wall, light(way.ground) < 0.3 ? way.ground : way.hero, 0.45), "#07040f", 0.72), top = blend(wall, "#ffffff", 0.16);
-    const sets = gather(words, bites(words, tall ? 6 : 4), 0.4), rh = (H * (tall ? 0.8 : 0.86)) / Math.max(tall ? 3 : 1.6, sets.length), K = Math.min(0.4, 330 / m), reach = m * 0.55;
+    const sets = gather(words, bites(words, tall ? 6 : 4), 0.4), rh = (H * (tall ? 0.8 : 0.86)) / Math.max(tall ? 2 : 1.6, sets.length), K = Math.min(0.4, 330 / m), reach = m * 0.55;
     const items = sets.map((b, i) => {
-      const type = setType(b, face(env, i), roll() < 0.75), f = fit(type, W * 0.82, rh * 0.8, 1.35), side = (i + env.lean) % 2 ? 1 : -1;
+      const type = setType(b, face(env, i), roll() < 0.75), f = fit(type, W * 0.84, rh * 0.84, tall ? 2.1 : 1.35), side = (i + env.lean) % 2 ? 1 : -1;
       return { t: type.start, w: f.w, h: f.h, x: W / 2 + side * (W * 0.42 - f.w / 2) * 0.8, y: H / 2 + (i - (sets.length - 1) / 2) * rh, dark: picture(f, shade, K), pic: picture(f, top) };
     });
     // Smearing a shape along a line by doubling: eight copies of copies are as good as 256.
