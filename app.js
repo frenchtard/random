@@ -1128,7 +1128,7 @@ function tapEach(what) {
 // Runs every frame in place of the show.
 function followTaps() {
   const { taps, lines } = tapping, at = clock.now() + offset;
-  if (clock.playing) taps.follow(at);
+  if (clock.playing) { taps.settle(clock.run, clock.zero()); taps.follow(at); }
   const wait = taps.waiting(at) ? Math.ceil(taps.until(at)) : 0;
   const hint = !clock.playing ? "Paused. Press play in Spotify to carry on."
     : taps.over ? "That was the last line. Save it, or skip back in Spotify to redo a part."
@@ -1159,6 +1159,7 @@ function tapDown(e, finger) {
   e.preventDefault();
   if (!tapping || !clock.playing || tapping.fingers.has(finger)) return;
   const at = songTime(e);
+  tapping.taps.settle(clock.run, clock.zero());
   tapping.taps.follow(at);
   tapping.fingers.set(finger, tapping.taps.press(at));
 }
@@ -1170,6 +1171,7 @@ function tapUp(e, finger) {
 
 function endTaps(keep) {
   const { song: s, taps } = tapping;
+  if (song === s && clock.playing) taps.settle(clock.run, clock.zero());
   tapping = null;
   $("tapper").close();
   if (!keep || !taps.done) return;

@@ -28,6 +28,7 @@
     const taps = lines.map(() => []); // per line, per word: { at, end }
     const order = []; // [line, word] of every tap, for going back
     let i = 0, j = 0, last = -9, clock = null;
+    let place = { run: null, zero: 0 }; // how the song's clock stood last time we looked
 
     // How far this listener's taps usually fall from the times we had.
     const shift = () => {
@@ -48,6 +49,19 @@
       get done() { return taps.filter((t) => t.length).length; },
       /** Seconds until the next line should start, if we know. */
       until: (t) => due(i) - t,
+
+      /**
+       * Call often. `run` goes up when the clock finds its place afresh, and `zero` moves a little whenever it corrects
+       * itself. The taps it had already timed were out by just as much, so they move along with it.
+       */
+      settle(run, zero) {
+        const by = run === place.run ? zero - place.zero : 0;
+        if (Math.abs(by) > 1e-4) {
+          for (const line of taps) for (const tap of line) if (tap && tap.run === run) { tap.at += by; if (tap.end !== null) tap.end += by; }
+          last += by;
+        }
+        if (by || run !== place.run) place = { run, zero };
+      },
 
       /** Call often with the time in the song: follows skips, and moves on from lines that went by untapped. */
       follow(t) {
@@ -83,7 +97,7 @@
         else if (j === 1 && taps[i].length === 1 && lines[i].start - taps[i][0].at > 0.8 && Math.abs(t - lines[i].start) < 0.4) { taps[i] = []; order.pop(); j = 0; }
         if (j === 0) taps[i] = [];
         const spot = [i, j];
-        taps[i][j] = { at: t, end: null };
+        taps[i][j] = { at: t, end: null, run: place.run };
         order.push(spot);
         last = t;
         if (this.each === "line" || j === lines[i].words.length - 1) go(i + 1); else j++;
