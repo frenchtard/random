@@ -41,35 +41,59 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   }
 
   /* ---------- Strings ---------- */
-  // Taut lines right across the frame. A word is where they lift, and every one of them sets the rest humming.
+  // A harp seen down the strings. Notes travel in both directions along
+  // each strand. The silk parts at the centre for the live word.
   function strings(env, words) {
-    const { W, H, way } = env, tall = H > W, sets = gather(words, bites(words, 6), 0.7), F = across(H), n = Math.round((tall ? 74 : 54) * (F / H)), cols = tall ? 110 : 210, bed = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#050409", 0.4), ink = legible(way.hero, bed, light(bed) > 0.5 ? "#000000" : "#ffffff", 0.45), dims = [blend(bed, way.a, 0.75), blend(bed, way.b, 0.75)], top = H * 0.05, step = (F - top) / n;
-    const items = sets.map((b, i) => {
-      const type = setType(b, env.mood.soft ? face(env, i) : env.cast.voice, false), f = fit(type, W * 0.9, H * (tall ? 0.34 : 0.7), tall ? 1.8 : 1.5), c = board(cols, n), z = c.getContext("2d", { willReadFrequently: true });
-      z.scale(cols / W, n / (F - top)); z.translate(W / 2, H / 2 - top); z.fillStyle = z.strokeStyle = "#fff"; draw(z, f.cut, f.w, f.h, 1e9); if (env.mood.soft) draw(z, f.cut, f.w, f.h, 1e9, "drift", { stroke: 9 });
-      const d = z.getImageData(0, 0, cols, n).data, a = new Float32Array(cols * n); for (let k = 0; k < a.length; k++) a[k] = d[k * 4 + 3] / 255;
-      // Eased along each string, since a string can't turn a corner.
-      const s = new Float32Array(a.length); for (let y = 0; y < n; y++) for (let x = 0; x < cols; x++) { const o = y * cols; s[o + x] = (a[o + Math.max(0, x - 1)] + 2 * a[o + x] + a[o + Math.min(cols - 1, x + 1)]) / 4; }
-      return { t: type.start, s, a, f, x0: (W - f.w) / 2, w: f.w };
+    const { W, H, way } = env, tall = H > W, m = Math.min(W, H);
+    const bed = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#050409", 0.4);
+    const ink = inkOn(way, bed), colours = [way.a, way.b].map(c => legible(c, bed, ink, 0.33));
+    const items = gather(words, bites(words, 6), 0.7).map((b, i) => {
+      const type = setType(b, env.mood.soft ? face(env, i) : env.cast.voice, false);
+      const f = fit(type, W * 0.82, H * (tall ? 0.24 : 0.37), 1.6);
+      return { t: type.start, f };
     });
-    return (g, t, age) => {
-      flood(g, W, H, bed); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - 0.22) i++;
-      const now = items[i], old = items[i - 1], u = t - now.t + 0.22, come = clamp(u / 0.5), gone = old ? 1 - clamp(u / 0.4) : 0, high = step * 2.1, hum = Math.exp(-Math.max(0, u - 0.2) / 0.7) * (u > 0 ? 1 : 0); g.lineJoin = "round";
-      const hot = [new Path2D(), new Path2D()];
-      // Every word plucks them, and the pluck runs outwards from where it was sung.
-      const plucks = words.filter((w) => t > w.start && t - w.start < 1.8).map((w, k) => ({ v: t - w.start, x: 0.5 + 0.34 * Math.sin(w.start * 7.3), y: n * (0.5 + 0.3 * Math.cos(w.start * 5.1)) }));
-      for (let y = 0; y < n; y++) {
-        const o = y * cols, base = top + (y + 0.5) * step, path = new Path2D(), slow = 1.5 * step * Math.sin(t * 1.1 + y * 0.16), buzz = step * 0.5 * hum * Math.sin(t * 31 + y * 1.3); let on = false;
-        for (let x = 0; x < cols; x++) {
-          const p = x / (cols - 1), wave = Math.sin(p * Math.PI), sweep = clamp((come * 1.5 - Math.abs(p - 0.5)) * 3), e = sweep * sweep * (3 - 2 * sweep), v = now.s[o + x] * e + (old ? old.s[o + x] * gone * (1 - e) : 0), Y = base - high * v * (1 + 0.12 * Math.sin(t * 1.6 + x * 0.09)) + slow * wave * Math.sin(p * 5 + t * 0.5) + buzz * wave * Math.sin(p * 9) + plucks.reduce((a, q) => { const far = Math.hypot((p - q.x) * 2.4, (y - q.y) / n) - q.v * 1.5; return a + step * 2.6 * Math.exp(-q.v / 0.6 - far * far * 26) * Math.sin(q.v * 24); }, 0), X = p * W * 1.04 - W * 0.02;
-          if (x) path.lineTo(X, Y); else path.moveTo(X, Y);
-          if (v > 0.32) { if (on) hot[y % 2].lineTo(X, Y); else hot[y % 2].moveTo(X, Y); on = true; } else on = false;
+    const count = tall ? 28 : 19, width = W * 1.18, steps = 52;
+    const points = Array.from({ length: steps + 1 }, (_, x) => {
+      const p = x / steps;
+      return { p, x: (p - 0.5) * width, wave: Math.sin(Math.PI * p), gate: out(Math.min(p, 1 - p) * 5) };
+    });
+    return (g, t) => {
+      flood(g, W, H, bed);
+      let i = 0; while (i + 1 < items.length && t >= items[i + 1].t) i++;
+      const { f } = items[i];
+      const events = words.filter(w => w.start <= t && w.start > t - 1.9)
+        .map(w => ({ age: t - w.start, home: 0.5 + 0.32 * Math.sin(w.start * 4.7) }));
+      const gap = f.h * 0.61 + m * 0.05, step = Math.max(1, (H * 0.62 - gap) / count);
+      g.save(); g.translate(W / 2, H / 2); g.lineCap = "round";
+      for (const sign of [-1, 1]) {
+        const c = colours[sign === -1 ? 0 : 1];
+        const halo = g.createRadialGradient(0, sign * H * 0.49, 0, 0, sign * H * 0.49, H * 0.62);
+        halo.addColorStop(0, veil(c, 0.29)); halo.addColorStop(1, veil(c, 0));
+        g.fillStyle = halo; g.fillRect(-W, -H, 2 * W, 2 * H);
+        const strand = g.createLinearGradient(-W / 2, 0, W / 2, 0);
+        const peak = 0.5 + 0.3 * Math.sin(t * 0.88 + sign * 2);
+        strand.addColorStop(0, c); strand.addColorStop(peak - 0.13, c);
+        strand.addColorStop(peak, ink); strand.addColorStop(peak + 0.13, c); strand.addColorStop(1, c);
+        g.strokeStyle = strand;
+        for (let k = 0; k < count; k++) {
+          const base = k * step, phase = k * 0.18 + sign * (0.7 + t * 0.87);
+          g.beginPath();
+          for (const { p, x, wave, gate } of points) {
+            let y = base + gap * gate + step * wave * (2.1 * Math.sin(p * 7 + phase) + Math.cos(p * 11 - phase));
+            for (const { age, home } of events) {
+              const lag = age - Math.abs(p - home) * 0.81 - k * 0.019;
+              if (lag > 0 && lag < 0.9) y += step * 3.4 * wave * Math.exp(-lag * 5) * Math.sin(lag * 23);
+            }
+            const pos = sign * Math.max(y, (gap - m * 0.025) * gate);
+            if (p === 0) g.moveTo(x, pos); else g.lineTo(x, pos);
+          }
+          g.globalAlpha = 0.42 + 0.52 * Math.cos(phase) ** 2;
+          g.lineWidth = Math.max(0.55, Math.min(step * 0.39, m * 0.005)) * (k % 5 ? 0.67 : 1.35);
+          g.stroke();
         }
-        g.strokeStyle = dims[Math.floor(y / 3) % 2]; g.lineWidth = step * (0.13 + 0.09 * Math.sin(y * 0.31 - t * 1.4) ** 2); g.stroke(path);
       }
-      // A breath of the solid letter behind them, or the chunky typefaces fall to pieces.
-      for (const [it, a] of [[old, gone], [now, come]]) if (it && a > 0) { g.save(); g.globalAlpha = (env.mood.soft ? 0.42 : 0.62) * a; g.translate(W / 2, H / 2 - high * 0.9); g.fillStyle = ink; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
-      g.strokeStyle = ink; g.lineWidth = step * 0.62; g.stroke(hot[0]); g.stroke(hot[1]);
+      g.globalAlpha = 1; g.fillStyle = ink;
+      draw(g, f.cut, f.w, f.h, t, "drift", { landed: true }); g.restore();
     };
   }
 

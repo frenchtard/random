@@ -426,7 +426,7 @@
       bits.forEach((s, k) => {
         const x = ruler.measureText(text).width + pad, late = w.run || slow ? lag(w, k) : w.over === undefined ? (spread * k) / bits.length : 0;
         text += s; pad += track * size(s);
-        const p = { s, x, w: ruler.measureText(s).width + track * Math.max(0, size(s) - 1), t: w.start + late, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
+        const p = { s, x, span: held, w: ruler.measureText(s).width + track * Math.max(0, size(s) - 1), t: w.start + late, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
         if (w.act) p.act = { play: w.act === "own" ? null : w.act === "mark" ? moveFor(w.move) : ACTS[w.act], level: w.level || 0, k, n: bits.length, held, gusto: w.gusto, late, r: (hash(word + k) % 997) / 997, off: (x + p.w / 2 - x0 - wide / 2) / EM };
         if (slow) { p.fly = fly; p.trail = i > 0 || k > 0; }
         if (w.over === 0) p.whole = true;
@@ -530,6 +530,9 @@
   // `now` the moment being drawn.
   const REST = 0.9;
   let life = 1, now = 0;
+  // Active only inside the live scene pass. Never dress a texture, a mask,
+  // a still, or an authored film with the shared lettering treatments.
+  let liveInk = null;
   function lettersOf(cut, l) {
     if (l.set) return l.set;
     const s = JOINED.test(l.s) ? [l.s] : graphemes(l.s), z = l.k || 1;
@@ -564,6 +567,8 @@
     g.font = cut.font;
     g.textBaseline = "alphabetic";
     if (stroke) { g.lineWidth = stroke; g.lineJoin = "round"; }
+    const ink = surface && g.canvas === surface && !still && !baking && life && t < 1e8 ? liveInk : null;
+    if (ink && !stroke && h >= 22 && !down) window.Effects.coat(g, ink, cut.a, now);
     const print = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
     const put = !cut.track ? print : (s, x, y) => { for (const [c, dx] of spots(g, cut, s)) print(c, x + dx, y); };
     if (Math.min(t, held) >= cut.done && cut.text !== null && !life && !cut.loose && !down) put(cut.text, 0, 0);
@@ -572,6 +577,9 @@
       for (const l of cut.parts) {
         const since = (l.trail ? held : t) - l.t, flight = Math.max(soft ? 0.3 : FLIGHT, l.fly || 0), z = l.k || 1;
         if (since <= -flight || (landed && since < 0 && !soft)) continue;
+        // Short syllables travel less. Their last letter must arrive with
+        // their first, even if the next word follows immediately.
+        const weight = ink ? clamp((l.span ?? .36) / .34, .38, 1) : 1;
         const act = !down && t < 1e8 && l.act; // a word that's printed on something stays put
         if (act || (!life && !down)) {
           if (since >= SETTLE && !act) {
@@ -579,12 +587,14 @@
             continue;
           }
           const gone = 1 + since / flight; // 0 at launch, 1 at contact
-          const [dx, dy, turn, sx, sy] = fx(since < 0 ? (soft ? 1 - out(gone) : 1 - gone ** 2.2) : 0);
+          const pose = ink && window.Effects.pose(enter, since, flight, 1, weight);
+          const [dx, dy, turn, sx, sy] = pose || fx(since < 0 ? (soft ? 1 - out(gone) : 1 - gone ** 2.2) : 0);
           // On contact the word flattens, rebounds and settles.
-          const give = since >= 0 && since < SETTLE && !soft ? 0.2 * Math.exp(-since / 0.07) * Math.cos(since * 30) : 0, up = up0 * z;
+          const give = pose ? pose[7] : since >= 0 && since < SETTLE && !soft ? 0.2 * Math.exp(-since / 0.07) * Math.cos(since * 30) : 0, up = up0 * z;
           g.save();
-          g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
-          g.rotate(turn);
+          if (pose) g.globalAlpha *= pose[8];
+          g.translate(l.mid + dx * EM, (dy + (pose ? pose[5] : 0)) * EM - up + (l.y || 0));
+          g.rotate(turn + (pose ? pose[6] : 0));
           g.scale(sx * (1 + give), sy * (1 - give));
           if (act) {
             const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, acting - l.t);
@@ -599,10 +609,15 @@
           continue;
         }
         for (const c of lettersOf(cut, l)) {
-          const u = since - c.late;
+          const u = ink ? since : since - c.late;
           if (u <= -flight || (landed && u < 0 && !soft)) continue;
           let dx = 0, dy = 0, turn = 0, sx = 1, sy = 1, hop = 0, tip = 0, give = 0;
-          if (u < 0) { const gone = 1 + u / flight; [dx, dy, turn, sx, sy] = fx(soft ? 1 - out(gone) : 1 - gone ** 2.2); }
+          let alpha = 1;
+          if (ink && u < REST) {
+            // Stagger the response, never the spelling.
+            const age = u < 0 ? u : Math.max(0, u - c.late * weight * .6);
+            [dx, dy, turn, sx, sy, hop, tip, give, alpha] = window.Effects.pose(enter, age, flight, c.side, weight);
+          } else if (u < 0) { const gone = 1 + u / flight; [dx, dy, turn, sx, sy] = fx(soft ? 1 - out(gone) : 1 - gone ** 2.2); }
           else if (u < REST && !soft) { const f = Math.exp(-u / 0.13); give = 0.24 * Math.exp(-u / 0.085) * Math.cos(u * 25); hop = -0.075 * f * Math.sin(u * 21); tip = 0.075 * f * Math.sin(u * 17) * c.side; }
           const calm = soft ? clamp((u + 0.3) / 0.9) : clamp((u - 0.05) / 0.7), roll = c.x / EM * 1.05 - (still ? 0 : rhythm(now)); // `still`: the same pose every time, for what's cut out in layers
           hop += 0.021 * swell * calm * Math.sin(roll); tip += 0.019 * swell * calm * Math.cos(roll + 1);
@@ -610,6 +625,7 @@
           const reach = reachOf(l, t, c.x / EM);
           const up = up0 * z, across = (x) => (down < 0 ? cut.w - 2 * cut.l - x : x), mid = across(l.mid);
           g.save();
+          if (alpha !== 1) g.globalAlpha *= alpha;
           g.translate(mid + dx * EM, dy * EM - up + (l.y || 0));
           if (turn) g.rotate(turn);
           g.scale(sx, sy);
@@ -634,8 +650,10 @@
   // and only take their full ink on contact, which also keeps big pale words from flashing the screen.
   function overprint(g, env, cut, w, h, t, enter, colour, jolt = 0, slipInk, acting = t) {
     const slip = Math.min(w, h) * (0.025 + 0.09 * jolt);
+    const [x, y] = liveInk && g.canvas === surface
+      ? window.Effects.register(liveInk.kind, enter, jolt, Math.min(w, h)) : [slip, slip * .7];
     g.fillStyle = slipInk || env.way.a;
-    g.save(); g.translate(slip, slip * 0.7); draw(g, cut, w, h, t - 0.012, enter, { acting: acting - 0.012 }); g.restore();
+    g.save(); g.translate(x, y); draw(g, cut, w, h, t - 0.012, enter, { acting: acting - 0.012 }); g.restore();
     if (env.mood.split) {
       g.fillStyle = env.way.b;
       g.save(); g.translate(-slip * 1.3, -slip * 0.3); draw(g, cut, w, h, t, enter, { landed: true, acting }); g.restore();
@@ -774,9 +792,18 @@
       const [w, h] = boxOf(tree, it, W, H);
       weigh(tree, words[words.length - 1].start + 0.3);
       const [lw, lh] = boxOf(tree, it, W, H);
-      it.turned = h > w * 1.2 && lh > lw * 0.55; // and not if it would end up lying in a slot
+      it.turned = (env.turn || it.type.text.length > 8 || w < W * .45 || isTailored(env.mood))
+        && h > w * 1.2 && lh > lw * 0.55; // and not if it would end up lying in a slot
     }
-    const gap = Math.min(W, H) * 0.014;
+    const gap = Math.min(W, H) * .014;
+    const shared = !isTailored(env.mood);
+    for (const it of items) {
+      // A printed card belongs to the underlying layout even after all the
+      // neighbouring tiles arrive. Do not cover the set for a single word.
+      const sheet = way[it.fill];
+      it.paper = shared && sheet && items.length > 1 ? legible(sheet, way.hero, way.ground, .5) : null;
+      it.edge = shared ? blend(way.ground, way.a, .75) : null;
+    }
     const place = (g, node, x, y, w, h, t, jolt) => {
       if (node.m < 0.001) return;
       if (!node.item) {
@@ -787,22 +814,45 @@
       }
       const { type, enter, fill, flip, over, turned, next } = node.item;
       if (w < 3 || h < 3) return;
-      if (fill) { g.fillStyle = way[fill]; g.fillRect(x, y, w + 1, h + 1); }
-      // Lettering next to the edge of the frame keeps clear of it, because the camera moves.
-      const near = life ? 0.035 : 0, l = x < W * 0.03 ? W * near : 0, r = x + w > W * 0.97 ? W * near : 0, a = y < H * 0.03 ? H * near : 0, b = y + h > H * 0.97 ? H * near : 0;
-      const cw = Math.max(1, w - gap * 2 - l - r), ch = Math.max(1, h - gap * 2 - a - b);
       const live = !next || t < next.type.start;
+      const { paper, edge } = node.item;
+      if (shared) {
+        g.save(); g.globalCompositeOperation = "source-over";
+        if (paper) {
+          const d = Math.min(gap * 1.4, w * .045, h * .045);
+          g.globalAlpha = .9; g.fillStyle = paper; g.fillRect(x + d, y + d, w - 2 * d, h - 2 * d);
+          g.fillStyle = way.ground; g.globalAlpha = .6;
+          g.fillRect(x + d, y + h - d * 1.56, w - d * 2, d * .56);
+          g.globalAlpha = .32; g.fillStyle = way.hero;
+          g.fillRect(x + d, y + d, w - 2 * d, d * .13);
+        }
+        // A short rule follows the strip being sung. In the next strip it
+        // starts again at the corresponding edge of that piece of paper.
+        if (live && items.length > 1 && Math.min(w, h) > 48) {
+          const span = clamp((t - type.start) / Math.max(.1, type.end - type.start));
+          const thick = Math.max(.75, gap * .5), extent = (turned ? h : w) * .48 * span;
+          g.fillStyle = paper ? way.hero : edge; g.globalAlpha = .72;
+          if (turned) g.fillRect(x + gap * 2.4, y + h * .5 - extent / 2, thick, extent);
+          else g.fillRect(x + w * .5 - extent / 2, y + h - gap * 2.4, extent, thick);
+        }
+        g.restore();
+      } else if (fill) { g.fillStyle = way[fill]; g.fillRect(x, y, w + 1, h + 1); }
+      // Lettering next to the edge of the frame keeps clear of it, because the camera moves.
+      const near = shared ? .081 : life ? .035 : 0, l = x < W * 0.03 ? W * near : 0, r = x + w > W * 0.97 ? W * near : 0, a = y < H * 0.03 ? H * near : 0, b = y + h > H * 0.97 ? H * near : 0;
+      const cw = Math.max(1, w - gap * 2 - l - r), ch = Math.max(1, h - gap * 2 - a - b);
       g.save();
+      if (shared) g.globalCompositeOperation = "source-over";
       g.translate(x + (w + l - r) / 2, y + (h + a - b) / 2);
       if (turned) g.rotate((flip * Math.PI) / 2);
       else if (over) g.rotate(Math.PI);
-      const f = fit(type, turned ? ch : cw, turned ? cw : ch, 1.9);
-      overprint(g, env, f.cut, f.w, f.h, t, enter, way.hero, live ? jolt : 0, fill ? way.ground : way.a);
+      const f = fit(type, turned ? ch : cw, turned ? cw : ch, shared ? 1.43 : 1.9);
+      const margin = shared ? (live ? .88 : .84) : 1;
+      overprint(g, env, f.cut, f.w * margin, f.h * margin, t, enter, way.hero, live ? jolt : 0, (shared ? paper : fill) ? way.ground : way.a);
       g.restore();
     };
     return (g, t, age) => {
       weigh(tree, t);
-      const z = 1 + 0.03 * out(age / 4);
+      const z = 1 + (shared ? .01 : .03) * out(age / 4);
       g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
       place(g, tree, gap, gap, W - gap * 2, H - gap * 2, t, joltAt(words, t));
     };
@@ -1636,68 +1686,179 @@
 
   /* What sits behind everything, by mood. */
   let GROUND = null; // see grounds.js
+  // Light and ink share the album's palette. These paths are drawn behind
+  // the live words and restored before the scene chooses its blend mode.
+  function spectrum(g, x, y, a, b, stops) {
+    const f = g.createLinearGradient(x, y, a, b);
+    for (const [k, c] of stops) f.addColorStop(k, c);
+    return f;
+  }
+  function star(g, x, y, r) {
+    g.beginPath(); g.moveTo(x, y - r);
+    g.quadraticCurveTo(x + r * .035, y, x + r * .65, y);
+    g.quadraticCurveTo(x + r * .035, y, x, y + r);
+    g.quadraticCurveTo(x - r * .035, y, x - r * .65, y);
+    g.quadraticCurveTo(x - r * .035, y, x, y - r); g.fill();
+  }
   const BACKDROPS = {
-    // The cover itself, melted.
+    // A soft-focus cover photographed through a hanging crystal curtain.
     wash(g, env, t) {
-      const s = Math.hypot(env.W, env.H) * 1.25;
-      g.globalCompositeOperation = "source-over";
-      for (const [turn, alpha, z] of [[t * 0.017, 1, 1.1], [-t * 0.023 + 2, 0.5, 1.45 + Math.sin(t * 0.11) * 0.15]]) {
-        g.save(); g.translate(env.W / 2, env.H / 2); g.rotate(turn); g.scale(z, z); g.globalAlpha = alpha;
-        g.drawImage(env.melted, -s / 2, -s / 2, s, s); g.restore();
-      }
-      g.globalAlpha = 0.2; g.fillStyle = env.way.ground; g.fillRect(-env.W, -env.H, env.W * 3, env.H * 3);
-      // Coloured lights drifting about, up with the voice and up again for a chorus, and dust close to the lens.
+      const { W, H, way, phase, melted } = env, m = Math.min(W, H);
+      const s = Math.hypot(W, H) * 1.15, breathe = swellAt(env.words, t);
+      g.save(); g.globalCompositeOperation = "source-over";
+      g.save(); g.translate(W / 2, H / 2); g.rotate(t * .023);
+      g.drawImage(melted, -s / 2, -s / 2, s, s); g.restore();
+      g.fillStyle = way.ground; g.globalAlpha = .36; g.fillRect(0, 0, W, H);
       g.globalCompositeOperation = "screen";
-      const { W, H } = env, big = Math.max(W, H), up = (env.chorus ? 0.85 : 0.5) + 0.25 * swellAt(env.words, t);
-      env.melted.lamps.forEach((l, i) => lamp(g, l, W * (0.5 + 0.48 * Math.sin(t * (0.13 + i * 0.04) + i * 2.2 + env.phase)), H * (0.5 + 0.45 * Math.cos(t * (0.1 + i * 0.05) + i * 1.7 + env.phase)), big * (0.95 - i * 0.12), up * (0.8 - i * 0.14)));
-      for (let i = 0; i < 16; i++) {
-        const near = 0.3 + ((i * 7) % 10) / 10, y = 1.1 - (((i * 0.618 + t * 0.012 * near) % 1) + 1) % 1 * 1.2, x = (i * 0.381) % 1 + 0.03 * Math.sin(t * 0.3 + i);
-        lamp(g, env.melted.dust, W * x, H * y, Math.min(W, H) * 0.13 * near * near, 0.16 * (0.5 + 0.5 * Math.sin(t * 0.7 + i * 2)) * up);
+      const up = (env.chorus ? .83 : .55) + .21 * breathe;
+      melted.lamps.forEach((l, i) => lamp(g, l,
+        W * (.5 + .47 * Math.sin(t * (.13 + i * .04) + i * 2.2 + phase)),
+        H * (.5 + .45 * Math.cos(t * (.1 + i * .05) + i * 1.7 + phase)),
+        s * (.8 - i * .1), up * (.8 - i * .14)));
+      for (let i = 0; i < 21; i++) {
+        const near = .3 + (i * 7 % 10) / 10;
+        const y = H * (1.13 - ((i * .618 + t * .016 * near) % 1 + 1) % 1 * 1.32);
+        const x = W * (.5 + (i % 2 ? 1 : -1) * (.44 - .22 * (i % 7) / 7 + .05 * Math.sin(t * .35 + i)));
+        const z = .5 + .5 * Math.sin(t * .83 + i * 2.7 + phase), r = m * (.014 + .057 * near * near);
+        lamp(g, melted.dust, x, y, r * 2, (.06 + .15 * z) * up);
+        if (i % 3 === 1) {
+          g.fillStyle = way.hero; g.globalAlpha = .085 + .31 * z ** 4;
+          star(g, x, y, r * (.3 + .7 * z));
+        }
       }
-      g.globalAlpha = 1;
-    },
-    // Scan lines that swell where the word lands.
-    scan(g, env, t, jolt) {
-      const n = Math.round(env.H / 15), step = env.H / n;
-      g.fillStyle = env.way.b;
-      for (let i = -3; i < n + 3; i++) {
-        const swell = 0.5 + 0.5 * Math.sin(i * 0.33 - t * 2.2 + env.phase);
-        g.fillRect(-env.W * 0.2, i * step, env.W * 1.4, step * (0.06 + 0.3 * swell ** 3 + 0.3 * jolt * swell));
-      }
-    },
-    // A comic-book burst.
-    burst(g, env, t, jolt) {
-      const n = 13, R = Math.hypot(env.W, env.H);
-      g.fillStyle = env.way.b; g.beginPath();
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * TAU + t * 0.16 + env.phase, wide = (TAU / n) * (0.24 + 0.1 * jolt);
-        g.moveTo(env.W / 2, env.H / 2); g.lineTo(env.W / 2 + Math.cos(a - wide) * R, env.H / 2 + Math.sin(a - wide) * R); g.lineTo(env.W / 2 + Math.cos(a + wide) * R, env.H / 2 + Math.sin(a + wide) * R);
-      }
-      g.fill();
-    },
-    // The floor of every synthwave record sleeve.
-    grid(g, env, t, jolt) {
-      const { W, H, way } = env, top = H * 0.52;
-      g.strokeStyle = way.b;
-      for (let i = 0; i < 12; i++) { const p = ((i + t * 1.6) % 12) / 12, y = top + (H - top) * p ** 2.4; g.lineWidth = 1 + 7 * p * (1 + jolt); g.beginPath(); g.moveTo(-W * 0.2, y); g.lineTo(W * 1.2, y); g.stroke(); }
-      for (let i = -14; i <= 14; i++) { g.lineWidth = 2.5; g.beginPath(); g.moveTo(W / 2 + i * W * 0.035, top); g.lineTo(W / 2 + i * W * 0.24, H * 1.1); g.stroke(); }
-      g.fillStyle = way.a;
-      const R = Math.min(W, H) * 0.3 * (1 + 0.05 * jolt);
-      g.save(); g.beginPath(); g.rect(0, 0, W, top); g.clip();
-      for (let i = 0; i < 9; i++) { const y = -R + (i * 2 * R) / 9; g.save(); g.beginPath(); g.rect(W / 2 - R, top - R * 0.45 + y, 2 * R, ((2 * R) / 9) * (1 - i * 0.075)); g.clip(); g.beginPath(); g.arc(W / 2, top - R * 0.45, R, 0, TAU); g.fill(); g.restore(); }
       g.restore();
     },
-    // The cover, looming.
-    poster(g, env, t, jolt) { plateBehind(g, env, t, t - env.from, Math.floor(env.phase * 99), 1.3 + 0.03 * jolt); },
-    // Fat stripes round a corner, bulging on the beat.
-    rings(g, env, t, jolt) {
-      const R = Math.hypot(env.W, env.H), corner = Math.floor(env.phase * 4) % 4;
-      const x = corner % 2 ? env.W * 1.02 : -env.W * 0.02, y = corner > 1 ? env.H * 1.02 : -env.H * 0.02;
-      const breathe = 1 + 0.02 * Math.sin(t * 1.7) + 0.035 * jolt;
-      [0.86, 0.66, 0.46, 0.26].forEach((r, i) => {
-        g.strokeStyle = i % 2 ? env.way.a : env.way.b; g.lineWidth = R * 0.095;
-        g.beginPath(); g.arc(x, y, R * r * breathe, 0, TAU); g.stroke();
-      });
+
+    // Stacked oscilloscope traces. Each word excites a travelling ridge.
+    scan(g, { W, H, way, phase }, t, jolt) {
+      g.save(); g.globalCompositeOperation = "source-over";
+      const m = Math.min(W, H), n = Math.round(clamp(H / 11, 24, 66)), step = H / n;
+      const trace = spectrum(g, 0, 0, W, 0, [[0, way.a], [.32, way.b], [.6, way.a], [1, way.b]]);
+      const p = .5 + .25 * Math.sin(t * .83 + phase);
+      g.lineJoin = "round";
+      for (let i = -4; i <= n + 4; i++) {
+        const v = i / n, w = v * 3.8 + phase - t * .91;
+        const peak = p + .16 * Math.sin(w * 1.85);
+        g.beginPath();
+        for (let j = 0; j <= 48; j++) {
+          const u = j / 48, d = (u - peak) * 6;
+          const ridge = (1 + .5 * Math.sin(17 * u + w * 4)) / (1 + d * d);
+          const y = i * step - ridge * m * (.105 + .025 * jolt) + step * .45 * Math.sin(w * 6 + u * 13);
+          if (!j) g.moveTo(0, y); else g.lineTo(u * W, y);
+        }
+        g.lineWidth = i % 8 ? Math.max(.75, m * .0024) : Math.max(1.15, m * .0052);
+        g.globalAlpha = (.18 + .21 * Math.cos(w * 3) ** 2) * (1 - .5 * Math.sin(v * Math.PI) ** 2);
+        g.strokeStyle = i % 8 ? trace : way.a; g.stroke();
+      }
+      g.restore();
+    },
+
+    // A woodcut sunburst with two printing plates and short broken rays.
+    burst(g, { W, H, way, phase }, t, jolt) {
+      const r = Math.hypot(W, H), m = Math.min(W, H), opacity = g.globalAlpha;
+      g.save(); g.globalCompositeOperation = "source-over";
+      g.translate(W * (.5 + .09 * Math.cos(phase)), H * .49);
+      g.rotate(.12 * Math.sin(t * .65 + phase));
+      const n = 23;
+      for (let i = 0; i < n; i++) {
+        g.rotate(TAU / n);
+        const start = m * (.18 + .33 * (i * 19 % n) / n) * (1 - .12 * jolt);
+        const width = r * (.035 + .086 * (i * 7 % n) / n);
+        g.beginPath(); g.moveTo(start, 0);
+        g.lineTo(r, -width); g.lineTo(r, width * .62); g.closePath();
+        g.fillStyle = i % 3 ? way.b : way.a; g.globalAlpha = opacity * (.28 + .11 * (i % 2)); g.fill();
+        g.beginPath(); g.moveTo(start + m * .07, m * .019); g.lineTo(r, r * .116);
+        g.strokeStyle = way.a; g.lineWidth = m * (i % 4 ? .003 : .012);
+        g.globalAlpha = opacity * .34; g.stroke();
+        g.fillStyle = way.a;
+        for (let j = 0; j < 5; j++) {
+          g.beginPath(); g.arc(start + j * m * .041, 0, m * (.0015 + j * .0011), 0, TAU); g.fill();
+        }
+      }
+      g.restore();
+    },
+
+    // The grooves in the sun continue into a perspective runway. Two ridges
+    // of different depths drift past the fixed horizon at different speeds.
+    grid(g, { W, H, way, phase }, t, jolt) {
+      const m = Math.min(W, H), horizon = H * .59, x = W * (.5 + .085 * Math.sin(phase + t * .24));
+      const r = m * (.31 + .01 * jolt), y = horizon - r * .73;
+      g.save(); g.globalCompositeOperation = "source-over";
+      g.globalAlpha = .42;
+      g.fillStyle = spectrum(g, 0, horizon - r * 2.2, 0, horizon, [[0, way.ground], [.66, way.b], [1, way.a]]);
+      g.fillRect(0, 0, W, horizon);
+      g.fillStyle = way.a;
+      for (let i = 0; i < 17; i++) star(g, W * ((i * .617) % 1), horizon * (.81 * ((i * .35) % 1)), m * (.004 + .011 * Math.cos(t + i) ** 4));
+      g.save(); g.beginPath(); g.arc(x, y, r, 0, TAU); g.clip();
+      g.fillStyle = spectrum(g, 0, y - r, 0, y + r, [[0, way.hero], [.32, way.a], [1, way.b]]);
+      g.globalAlpha = .72;
+      for (let i = 0; i < 14; i++) g.fillRect(x - r, y - r + i * r / 7, 2 * r, r / 7 * (1 - .05 * i));
+      g.restore();
+      for (let i = 0; i < 2; i++) {
+        g.beginPath(); g.moveTo(0, horizon);
+        for (let j = 0; j <= 48; j++) {
+          const u = j / 48, a = u * 18 + .35 * (1 + i) * t + phase + i * 8;
+          const h = (.36 + .22 * Math.sin(a) + .12 * Math.sin(4 * a)) * (i ? .66 : 1);
+          g.lineTo(u * W, horizon - r * h * Math.abs(2 * u - 1));
+        }
+        g.lineTo(W, horizon); g.closePath();
+        g.fillStyle = i ? way.ground : blend(way.ground, way.b, .47); g.globalAlpha = 1; g.fill();
+      }
+      g.fillStyle = spectrum(g, 0, horizon, 0, H, [[0, way.b], [.22, way.ground], [1, way.ground]]);
+      g.globalAlpha = .34; g.fillRect(0, horizon, W, H - horizon);
+      g.strokeStyle = way.a; g.globalAlpha = .4;
+      for (let i = 0; i < 13; i++) {
+        const u = (((i + t * 1.14) % 13 + 13) % 13) / 13;
+        const dy = (H - horizon) * u ** 2.45;
+        g.lineWidth = .55 + m * .004 * u;
+        g.beginPath(); g.moveTo(0, horizon + dy); g.lineTo(W, horizon + dy); g.stroke();
+      }
+      g.lineWidth = Math.max(.7, m * .0026); g.beginPath();
+      for (let i = -15; i <= 15; i++) {
+        g.moveTo(x + i * W * .035, horizon); g.lineTo(x + i * W * .24, H);
+      }
+      g.stroke(); g.restore();
+    },
+
+    // Offset strips cut out of the same duotone poster. Avoid copying pixels
+    // every frame: re-use the cover plate that the app already keeps.
+    poster(g, env, t, jolt) {
+      const { W, H, way } = env, k = Math.floor(env.phase * 99);
+      g.save(); g.globalCompositeOperation = "source-over"; g.globalAlpha = .6;
+      plateBehind(g, env, t, t - env.from, k, 1.15);
+      for (const sign of [-1, 1]) {
+        const y = H * (.5 + sign * .32);
+        g.save(); g.translate(W / 2, y); g.rotate(-.08 * sign);
+        g.fillStyle = way.a; g.globalAlpha = .32; g.fillRect(-W, -H * .094, W * 2, H * .19);
+        g.beginPath(); g.rect(-W, -H * .09, 2 * W, H * .18); g.clip();
+        g.translate(-W / 2 + W * sign * (.09 + .03 * jolt), -y);
+        g.globalAlpha = .89;
+        plateBehind(g, env, t, t - env.from, k, 1.4);
+        g.restore();
+      }
+      g.restore();
+    },
+
+    // Nested two-colour ribbons, scored like a vinyl groove. One highlight
+    // moves along the arc instead of pulsing the brightness of the whole frame.
+    rings(g, { W, H, phase, way }, t, jolt) {
+      const r = Math.hypot(W, H), k = Math.floor(phase * 4) % 4;
+      const x = k % 2 ? W * 1.04 : -W * .04, y = k > 1 ? H * 1.04 : -H * .04;
+      g.save(); g.globalCompositeOperation = "source-over";
+      g.translate(x, y); g.scale(k % 2 ? -1 : 1, k > 1 ? -1 : 1);
+      const a = Math.PI / 4 + .67 * Math.sin(phase + t * .61);
+      for (let i = 0; i < 6; i++) {
+        const d = r * (.115 + .168 * i + .013 * Math.sin(t * 1.34 - i * .65) + jolt * .008);
+        const band = (dr, width, c, opacity, start = 0, end = Math.PI / 2) => {
+          g.globalAlpha = opacity; g.strokeStyle = c; g.lineWidth = width * r;
+          g.beginPath(); g.arc(0, 0, d + dr * r, start, end); g.stroke();
+        };
+        band(0, .095, i % 2 ? way.b : way.a, .46);
+        band(-.061, .009, way.a, .57); band(.055, .004, way.b, .68);
+        band(.034, .005, way.ground, .5);
+        band(-.029, .01, way.hero, .18, a, a + .09);
+      }
+      g.restore();
     },
   };
 
@@ -2048,16 +2209,21 @@
         if (!prev && line.start > 5) { title(0, 3.4); from = 3.6; }
         rest(from, line.start - 0.12, prev, i - 1);
       }
+      // Start a transition in silence. Starting every soft fade 450 ms
+      // early used to jump over entire short lines in the binary search.
+      const from = calm || isTailored(mood)
+        ? (mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1))
+        : Math.max(line.start - (mood.soft ? .45 : .23), prev ? Math.min(prev.end, line.start) : -1);
       const moment = moments.get(i);
       if (moment) {
-        shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: "trace", seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, trace: { story, i: moment.word, k: moment.k, of: story.moments.length, last: moment.last },
+        shots.push({ from, scene: "trace", seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, trace: { story, i: moment.word, k: moment.k, of: story.moments.length, last: moment.last },
           chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy, force: line.chorus ? 1.25 : 1 });
         recent.unshift("trace"); recent.length = Math.min(recent.length, 3); wall = 0;
         return;
       }
       const special = moves.has(i) ? { scene: "vacancy", vacant: moves.get(i) } : altered.has(i) ? { scene: "carbon", changed: altered.get(i) } : paired.has(i) ? { scene: both.scene, pair: paired.get(i) } : null;
       if (special) {
-        shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, ...special,
+        shots.push({ from, seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, ...special,
           chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy, force: line.chorus ? 1.25 : 1 });
         recent.unshift(special.scene); recent.length = Math.min(recent.length, 3); wall = 0;
         return;
@@ -2080,7 +2246,7 @@
       look.used = (look.used || 0) + 1; wall = look.scene === "bars" ? wall + 1 : 0;
       if (!line.bridge) used.add(look.scene);
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
-      shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label, dye: line.dye,
+      shots.push({ from, scene: look.scene, seed: look.seed, words: line.words, label: line.label, dye: line.dye,
         // What was just sung, for scenes that keep it in view.
         ...(look.scene === "bars" && barsOf(lines, i, wall, shots[shots.length - 1])),
         chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy,
@@ -2167,11 +2333,177 @@
     twist: [(g, W, H, p) => { const z = 1 + 1.6 * p * p; g.translate(W / 2, H / 2); g.rotate(-0.9 * p * p); g.scale(z, z); g.translate(-W / 2, -H / 2); }, (g, W, H, p) => { const q = 1 - p, z = 1 + 0.9 * q * q; g.beginPath(); g.arc(W / 2, H / 2, (Math.hypot(W, H) / 2) * p, 0, TAU); g.clip(); g.translate(W / 2, H / 2); g.rotate(0.7 * q * q); g.scale(z, z); g.translate(-W / 2, -H / 2); }],
   };
 
+  // On ordinary songs a change of scene belongs to the gap between syllables.
+  // Very short gaps get a straight cut on the next onset. No state to rewind.
+  function nativeCut(t, from, first, before) {
+    if (t >= first) return 1;
+    const words = before.words, last = words && words[words.length - 1];
+    const start = Math.max(from, last?.end ?? from);
+    const gap = first - start;
+    return gap < 0.065 ? 0 : clamp((t - start) / Math.min(gap, 0.28));
+  }
+
+  // All the shapes below reveal the new shot with a single clip. Their edges
+  // are attached to the frame, so paper fibres and teeth don't crawl on a seek.
+  const NATIVE_WIPES = {
+    iris(g, W, H, p) {
+      // Seven blades. The radius is measured to the flats, not the corners.
+      const r = Math.hypot(W, H) * p / (2 * Math.cos(Math.PI / 7));
+      for (let i = 0; i < 7; i++) {
+        const a = i * TAU / 7 + 0.66 * p;
+        const x = W / 2 + r * Math.cos(a), y = H / 2 + r * Math.sin(a);
+        if (!i) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.closePath();
+    },
+    blinds(g, W, H, p) {
+      // Louvres hinge in pairs, middle first. Each slit widens at both edges.
+      const n = W > H ? 7 : 5, w = W / n;
+      for (let i = 0; i < n; i++) {
+        const q = clamp(1.48 * p - 0.48 * Math.abs(2 * i / (n - 1) - 1));
+        if (!q) continue;
+        const x = (i + 0.5) * w, r = (w / 2 + 0.5) * q;
+        const bias = r * (1 - q) * (i % 2 ? 1 : -1);
+        g.moveTo(x - r + bias, 0); g.lineTo(x + r + bias, 0);
+        g.lineTo(x + r - bias, H); g.lineTo(x - r - bias, H); g.closePath();
+      }
+    },
+    side(g, W, H, p) {
+      // A torn sheet pulled across the frame. The large fold carries a fine edge.
+      const n = Math.round(clamp(H / 9, 24, 96)), slant = Math.min(0.31 * H, 0.54 * W);
+      const rip = Math.min(W, H) * 0.025, x = (W + slant + 2 * rip) * p - rip;
+      g.moveTo(-slant - 2 * rip, 0);
+      for (let i = 0; i <= n; i++) {
+        const fibre = ((i * 73 + i * i * 19) % 97) / 96 - 0.5;
+        g.lineTo(x - slant * i / n + rip * (fibre + 0.5 * Math.sin(i * 0.41)), H * i / n);
+      }
+      g.lineTo(-slant - 2 * rip, H); g.closePath();
+    },
+    drop(g, W, H, p) {
+      // Adjacent fingers of ink meet in a continuous meniscus.
+      const n = W > H ? 7 : 5, w = W / n, d = H * p * (1 - p);
+      const level = [0.26, 0.94, 0.04, 0.65, 0.36, 0.86, 0.12], lip = H * p - 0.52 * d;
+      g.moveTo(0, 0); g.lineTo(0, lip);
+      for (let i = 0; i < n; i++) {
+        const x = i * w, y = H * p + level[i] * d;
+        g.bezierCurveTo(x + w * 0.16, lip, x - w * 0.01, y, x + w * 0.5, y);
+        g.bezierCurveTo(x + w * 1.01, y, x + w * 0.84, lip, x + w, lip);
+      }
+      g.lineTo(W, 0); g.closePath();
+    },
+    jaws(g, W, H, p) {
+      // Two interlocking saws pull apart from an angled seam.
+      const n = W > H ? 16 : 10, h = Math.min(H * 0.16, W / 7);
+      const tooth = (i) => H / 2 + h * (i / n - (i % 2 ? 0 : 1));
+      g.moveTo(0, tooth(0) * (1 - p));
+      for (let i = 1; i <= n; i++) g.lineTo(W * i / n, tooth(i) * (1 - p));
+      for (let i = n; i >= 0; i--) g.lineTo(W * i / n, lerp(tooth(i), H, p));
+      g.closePath();
+    },
+    lift(g, W, H, p) {
+      // A curtain drawn up by one cord, trailing at the hem.
+      const y = H * (1 - p), d = y * p;
+      g.moveTo(0, H); g.lineTo(0, y + 0.55 * d);
+      g.bezierCurveTo(W * 0.18, y + 0.55 * d, W * 0.22, y - d, W * 0.37, y - d);
+      g.bezierCurveTo(W * 0.5, y - d, W * 0.72, y + d, W, y + 0.74 * d);
+      g.lineTo(W, H); g.closePath();
+    },
+    tiles(g, W, H, p) {
+      // A ripple of diamond shutters. At full travel even the corners meet.
+      const nx = W > H ? 7 : 4, ny = W > H ? 4 : 7, w = W / nx, h = H / ny;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+        const x = w * (i + 0.5), y = h * (j + 0.5);
+        const q = clamp(1.75 * p - 0.75 * Math.hypot(x - W / 2, y - H / 2) / Math.hypot((W - w) / 2, (H - h) / 2));
+        if (!q) continue;
+        const reach = Math.min(q, 0.5), flat = q - reach;
+        const a = (w + 0.5) * reach, b = (h + 0.5) * reach, dx = (w + 0.5) * flat, dy = (h + 0.5) * flat;
+        g.moveTo(x - a, y - dy); g.lineTo(x - dx, y - b); g.lineTo(x + dx, y - b); g.lineTo(x + a, y - dy);
+        g.lineTo(x + a, y + dy); g.lineTo(x + dx, y + b); g.lineTo(x - dx, y + b); g.lineTo(x - a, y + dy); g.closePath();
+      }
+    },
+    stairs(g, W, H, p) {
+      // Eight poster strips peel from one side, with a folded leading edge.
+      g.moveTo(0, 0);
+      for (let i = 0; i < 8; i++) {
+        const q = clamp(1.56 * p - i * 0.08), x = W * q, h = H / 8;
+        const fold = (i % 2 ? -1 : 1) * Math.min(W, h * 2) * q * (1 - q);
+        g.lineTo(x + fold, h * i); g.lineTo(x - fold, h * (i + 1));
+      }
+      g.lineTo(0, H); g.closePath();
+    },
+  };
+
+  // Cover the corners while rotating, even in a thin strip beside the panel.
+  function nativeRoll(g, W, H, angle) {
+    const z = Math.cos(angle) + Math.abs(Math.sin(angle)) * Math.max(W / H, H / W);
+    g.translate(W / 2, H / 2); g.rotate(angle); g.scale(z, z); g.translate(-W / 2, -H / 2);
+  }
+
+  const NATIVE_MOVES = {
+    through: [
+      // Dolly through a film gate. The outgoing frame accelerates towards us.
+      (g, W, H, p) => {
+        const z = 1 + 1.8 * p * p;
+        g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
+      },
+      (g, W, H, p) => {
+        const w = W * p, h = H * p, x = (W - w) / 2, y = (H - h) / 2;
+        const r = 0.42 * Math.min(w, h) * (1 - p);
+        g.beginPath(); g.moveTo(x + r, y);
+        g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+        g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+        g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.clip();
+        const z = 1 + 0.32 * (1 - p) ** 2;
+        g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
+      },
+    ],
+    pan: [
+      // The foreground page crosses the seam faster than the outgoing layer.
+      (g, W, H, p) => g.translate(-Math.max(0, W * 0.32 * p - 1), 0),
+      (g, W, H, p) => {
+        const x = W * (1 - p), d = 0.58 * x * p;
+        g.beginPath(); g.moveTo(x - d, 0); g.lineTo(W, 0); g.lineTo(W, H); g.lineTo(x + d, H); g.clip();
+        g.translate(x - d, 0);
+      },
+    ],
+    up: [
+      (g, W, H, p) => g.translate(0, -Math.max(0, H * p * 0.25 - 1)),
+      (g, W, H, p) => {
+        // The middle comes over the roller first.
+        const y = H * (1 - p), d = y * p * 0.54;
+        g.beginPath(); g.moveTo(0, y + d); g.quadraticCurveTo(W / 2, y - d * 2, W, y + d);
+        g.lineTo(W, H); g.lineTo(0, H); g.clip(); g.translate(0, y - d * 0.5);
+      },
+    ],
+    down: [
+      // A sheet drops across a slipping print, left edge first.
+      (g, W, H, p) => g.translate(0, Math.max(0, H * p * p * 0.3 - 1)),
+      (g, W, H, p) => {
+        const y = H * p, d = 0.68 * y * (1 - p);
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.lineTo(W, y - d); g.lineTo(0, y + d); g.clip();
+        g.translate(0, y + d - H);
+      },
+    ],
+    twist: [
+      // A spinning shutter sweeps the incoming shot over the old one.
+      (g, W, H, p) => nativeRoll(g, W, H, p * p * 0.38),
+      (g, W, H, p) => {
+        if (p >= 1) return;
+        g.beginPath(); g.moveTo(W / 2, H / 2);
+        g.arc(W / 2, H / 2, Math.hypot(W, H) / 2 + 1, -TAU / 4, TAU * (p - 0.25));
+        g.closePath(); g.clip();
+        nativeRoll(g, W, H, -((1 - p) ** 2) * 0.32);
+      },
+    ],
+  };
+
+
   function createShow(canvas) {
     const g = canvas.getContext("2d", { alpha: false });
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, lead = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
-    let dressing = Promise.resolve();
+    let dressing = Promise.resolve(), finish = null;
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
     let at = null, choices = [null]; // where the song is on every scale, and the looks that suit it, best first (see mind.js)
     let story = null, arc = null, thread = null, letter = null; // how far it has built up, and what runs through it (see director.js)
@@ -2227,6 +2559,8 @@
       choices = looksFor(song.mood, mood, song.vibe, song.key, { at, fit: song.fit, taste: song.taste });
       { const pick = song.style !== undefined ? song.style : song.kept !== undefined && choices.includes(song.kept) ? song.kept : choices[0]; if (pick && LOOKS[pick]) mood = styled(mood, LOOKS[pick]); }
       if (airy) mood = { ...mood, at, taste: song.taste };
+      finish = airy && !calm && window.Effects
+        ? window.Effects.face(song.mood, Object.keys(LOOKS).find(id => LOOKS[id] === mood.look)) : null;
       const colour = window.Tones.blend(readCover(cover), song.tones), own = isTailored(mood) ? null : window.Tones.waysOf(song.artists);
       if (mood.drab) colour.c *= mood.drab;
       ways = mood.inks || own || (mood.look ? mood.look.ways(colour, mood.spot || [25, 1]) : colourways(colour, mood));
@@ -2279,7 +2613,7 @@
       list.forEach((s, i) => {
         const before = list[i - 1], next = list[i + 1];
         if (!before || mood.soft || !sure(beat, s.from)) return;
-        const end = before.words.length ? before.words[before.words.length - 1].end - 0.04 : before.from + 0.4;
+        const end = before.words.length ? before.words[before.words.length - 1].end : before.from + 0.4;
         let at;
         if (s.words.length) {
           const first = s.words[0].start;
@@ -2436,13 +2770,18 @@
       const { wound, burst } = shape ? tension(t) : { wound: 0, burst: null };
       const way = ways[s.way];
       if (!s.paint) {
+        s.stock = finish ? window.Effects.stock(finish, way, blend) : null;
         now = s.from; // lettering that's set in advance comes out the same whenever that is
         const roll = dice(s.seed);
         // Quiet parts speak instead of shouting, and big ones shout.
         const tone = s.energy == null || !mood.knock ? mood : { ...mood, shout: mood.shout * lerp(0.5, 1.3, s.energy), hits: s.energy < 0.34 ? ["drift", ...mood.hits] : mood.hits };
-        const env = (s.env = { W, H, roll, way, cast: s.chorus ? lead : cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted: way.melted || melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
+        const env = (s.env = { W, H, dpr, roll, way, cast: s.chorus ? lead : cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted: way.melted || melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
         // One row of words is a thin strip on a phone held upright, so there it often runs up or down the screen instead.
-        const paint = (mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene], turn = tall && !isTailored(mood) && TURNS.has(s.scene) && s.words.length && !RTL.test(s.words.map((w) => w.text).join("")) && dice(s.seed ^ 0x77)() < 0.85 ? (s.seed % 3 ? -1 : 1) : 0;
+        const paint = (mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene];
+        const text = tall && TURNS.has(s.scene) ? s.words.map(says).join("") : "";
+        // Keep short hooks upright. A long line can use the phone's taller edge.
+        const turn = !isTailored(mood) && !RTL.test(text) && graphemes(text).length > 8 &&
+          dice(s.seed ^ 0x77)() < .55 ? (s.seed % 3 ? -1 : 1) : 0;
         const stood = (e, words, more) => { const inner = paint({ ...e, W: H, H: W }, words, more); return (g, t, age) => { g.translate(W / 2, H / 2); g.rotate((turn * Math.PI) / 2); g.translate(-H / 2, -W / 2); inner(g, t, age); }; };
         living = s.prints = []; if (!isTailored(mood)) baking++;
         try { s.paint = (turn ? stood : paint)(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s, tempo: { beat: (t) => rhythm(t, TAU * (song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) / 60 : 1.9)) / TAU } }); } finally { baking = 0; }
@@ -2489,7 +2828,9 @@
         if (rise) { const push = rise * (FULL.has(s.scene) ? 0.25 : tall ? 0.55 : 1) * (mood.look && mood.knock ? 1.35 : 1) * (mood.knock ? 0.35 + 0.65 * drive : 0.4), go = 1 - Math.exp(-age / 1.5), z = 1 + 0.075 * push * go; g.translate(W / 2, H / 2); g.rotate(side * 0.022 * push * (go - 0.35)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
         else if (LOOSE.has(s.scene) && !s.bridge && arc.all) { g.translate(W / 2, H / 2); g.scale(0.86, 0.86); g.translate(-W / 2, -H / 2); }
       }
-      s.paint(g, t, Math.max(0, t - s.from));
+      liveInk = s.stock;
+      try { s.paint(g, t, Math.max(0, t - s.from)); }
+      finally { liveInk = null; }
       g.restore();
       const film = isTailored(mood) || !GROUND;
       if (!film) {
@@ -2551,26 +2892,36 @@
         show.now = s;
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const first = s.words.length ? s.words[0].start : s.from + 0.2;
-        const soft = before && mood.soft && !calm ? (t - s.from) / mood.soft : 1;
-        const p = before && !calm && (WIPES[s.wipe] || MOVES[s.wipe]) ? (t - s.from) / clamp(first - s.from, 0.09, 0.2) : 1;
-        if (soft < 1) {
+        const ordinary = !calm && !isTailored(mood);
+        const wipes = ordinary ? NATIVE_WIPES : WIPES, moves = ordinary ? NATIVE_MOVES : MOVES;
+        const moving = wipes[s.wipe] || moves[s.wipe];
+        const gap = before && ordinary ? nativeCut(t, s.from, first, before) : 1;
+        const soft = before && mood.soft && !calm
+          ? ordinary && s.words.length ? gap : (t - s.from) / mood.soft : 1;
+        const p = before && !calm && moving
+          ? ordinary ? gap : (t - s.from) / clamp(first - s.from, 0.09, 0.2) : 1;
+        const q = ordinary ? p * (1 + (1 - p) * (2 * p - 1) * .6) : inOut(p);
+        if (before && ordinary && (p === 0 || soft === 0 || (!moving && !mood.soft && gap === 0))) {
+          show.now = before;
+          shoot(g, before, t);
+        } else if (soft < 1) {
           shoot(g, before, t);
           v.setTransform(dpr, 0, 0, dpr, 0, 0);
           shoot(v, s, t);
           g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = inOut(soft); g.drawImage(veil, 0, 0); g.restore();
-        } else if (p < 1 && MOVES[s.wipe]) {
-          const [leave, arrive] = MOVES[s.wipe], q = inOut(p);
+        } else if (p < 1 && moves[s.wipe]) {
+          const [leave, arrive] = moves[s.wipe];
           g.save(); leave(g, W, screen.h, q); shoot(g, before, t); g.restore();
           g.save(); arrive(g, W, screen.h, q); shoot(g, s, t); g.restore();
         } else if (p < 1) {
           shoot(g, before, t);
-          g.save(); g.beginPath(); WIPES[s.wipe](g, W, screen.h, inOut(p)); g.clip();
+          g.save(); g.beginPath(); wipes[s.wipe](g, W, screen.h, q); g.clip();
           shoot(g, s, t);
           g.restore();
         } else shoot(g, s, t);
-        strobe(s, t);
+        strobe(show.now, t);
         if (p >= 1 && soft >= 1 && t - s.from > 0.25) prepare(shots[lo]);
-        return s.label;
+        return show.now.label;
       },
       /** Trade sharpness for smoothness on slower machines. */
       soften() { if (quality > 1) { quality = quality > 1.5 ? 1.5 : 1; resize(); } },

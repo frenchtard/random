@@ -134,32 +134,67 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
   }
 
   /* ---------- Elastic ---------- */
-  // Rubber lettering. A long note gets hold of it and pulls; let go and it twangs.
+  // Elastic. A strip pulled between two chrome capstans. Pull on the
+  // stressed syllable, release into a damped vibration, leave the type intact.
   function elastic(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 6), 0.32);
+    const { W, H, roll, way } = env, m = Math.min(W, H);
+    const sets = gather(words, bites(words, 6), 0.32);
     const items = sets.map((b, i) => {
-      const type = setType(b, face(env, i), roll() < 0.6), f = fit(type, W * 0.82, H * (tall ? 0.3 : 0.5), 1.5), grabs = b.map((w) => { const own = f.cut.parts.filter((q) => q.t >= w.start - 0.001 && q.t < Math.max(w.end, w.start + 0.01)), u = own.length ? own.reduce((s, q) => s + q.mid, 0) / own.length : f.cut.w / 2 - f.cut.l; return { start: w.start, end: w.end, u: clamp((u + f.cut.l) / f.cut.w, 0.06, 0.94), hold: clamp((w.end - w.start - 0.4) / 1.1) }; });
-      // Which word each sliver of the picture belongs to, so they can come in one by one.
-      const marks = f.cut.parts.map((q) => [(q.x + f.cut.l) / f.cut.w - 0.004, grabs.reduce((s, w) => (q.t >= w.start - 0.001 ? w.start : s), b[0].start)]).sort((a, z) => a[0] - z[0]);
-      return { type, f, grabs, marks, up: (i + env.lean) % 2 ? 1 : -1, pics: [way.b, way.a, way.hero].map((c, k) => picture(f, c, k < 2 ? 0.4 : 0.85)), start: b[0].start };
+      const type = setType(b, face(env, i), roll() < 0.6);
+      const f = fit(type, W * 0.69, H * 0.29, 1.65);
+      const edge = (i + env.lean) % 2 ? way.a : way.b;
+      const strip = blend(way.ground, edge, 0.85);
+      return { t: type.start, b, f, strip, ink: inkOn(way, strip), dir: (i + env.lean) % 2 ? 1 : -1 };
     });
-    const paintOne = (g, it, pic, t, dx, sx, N) => {
-      const { w, h } = it.f, room = (H * (tall ? 0.86 : 0.94)) / h, pulls = it.grabs.map((q) => { const u = t - q.start; if (u < 0) return 0; const most = 0.35 + q.hold * (room - 1.35), held = Math.min(u, q.end - q.start), a = q.hold ? most * out(held / (0.35 + 0.5 * (q.end - q.start))) : 0, v = u - (q.end - q.start); return (q.hold && v > 0 ? a * Math.exp(-v / 0.24) * Math.cos(v * 21) : a) + 0.42 * Math.exp(-u / 0.16) * Math.sin(u * 23 + 0.6); });
-      // Never quite at rest: a slow ripple runs through it.
-      const calm = clamp((t - it.start) / 0.5), tallAt = (u) => { let s = 1 + calm * (0.055 * Math.sin(t * 3.1 - u * 7) + 0.03 * Math.sin(t * 1.9 + u * 11)); it.grabs.forEach((q, i) => { const d = (u - q.u) / 0.2; s += pulls[i] * Math.exp(-d * d); }); return clamp(s, 0.3, room * 1.05); };
-      // What's pulled long goes thin.
-      const s = Array.from({ length: N }, (_, i) => tallAt((i + 0.5) / N)), thin = s.map((v) => 1 / Math.max(0.6, 1 + (v - 1) * 0.42)), all = thin.reduce((a, b) => a + b, 0), px = pic.width / N; let x = -(w * sx) / 2 + dx;
-      for (let i = 0; i < N; i++) { const u = (i + 0.5) / N, wide = ((w * sx) / all) * thin[i]; let from = it.marks[0][1]; for (const [a, b] of it.marks) if (u >= a) from = b; const born = clamp((t - from + 0.05) / 0.07); if (born > 0) { const hh = h * s[i] * born, y = it.up < 0 ? h / 2 - hh : -h / 2; g.drawImage(pic, i * px, 0, px, pic.height, x, y, wide + 0.7, hh); } x += wide; }
-    };
+    const radius = m * 0.044;
+    function spindle(g, side, turn) {
+      g.save(); g.translate(side * (W / 2 - radius * 0.75), 0);
+      const metal = g.createLinearGradient(-radius, -radius, radius, radius);
+      [way.ground, "#fffefa", "#71717c", "#e7edf5", "#0c0b10"].forEach((c, i) => metal.addColorStop(i / 4, c));
+      g.fillStyle = metal; g.beginPath(); g.arc(0, 0, radius, 0, TAU); g.fill();
+      g.rotate(side * turn); g.fillStyle = "#151225";
+      g.fillRect(-radius * 0.75, -radius * 0.13, radius * 1.5, radius * 0.26);
+      g.restore();
+    }
     return (g, t) => {
+      let i = 0; while (i + 1 < items.length && t >= items[i + 1].t) i++;
+      const { b, f, strip, ink, dir } = items[i];
+      let pull = 0;
+      for (const w of b) {
+        const age = t - w.start; if (age < 0) continue;
+        const len = Math.max(0.06, w.end - w.start), release = Math.max(0, t - w.end);
+        const load = 0.2 + 0.8 * clamp((len - 0.15) / 1.05);
+        pull += load * out(Math.min(age / len, 1) * 1.16) * Math.exp(-release * 7) * Math.cos(release * 24);
+      }
+      const force = dir * clamp(pull, -0.5, 1), dy = H * 0.117 * force;
+      const half = f.h * 0.628 + m * 0.044, edge = W * 0.316;
       over(g); g.translate(W / 2, H / 2);
-      items.forEach((it, i) => {
-        const next = items[i + 1], u = t - it.start, bye = next ? t - next.start + 0.2 : -1; if (u < -0.12 || bye > 0.36) return;
-        // Drawn back like a catapult, then gone.
-        const back = bye > 0 ? Math.sin(Math.min(1, bye / 0.12) * Math.PI) * 0.07 : 0, fly = bye > 0.1 ? ((bye - 0.1) / 0.26) ** 2 : 0, come = i ? 1 - spring(u + 0.12, 14, 0.12) : 0, dir = it.up, dx = dir * (-back * W + fly * W * 1.7 - come * W * 1.1), sx = 1 + fly * 1.4 + Math.abs(come) * 0.7 - back * 1.4, off = it.up * -H * (tall ? 0.12 : 0.13) * -1;
-        const lift = it.grabs.some((q) => q.hold > 0.15) ? (it.up < 0 ? 1 : -1) * Math.max(0, (H * 0.94 - it.f.h) / 2) * 0.9 : 0;
-        g.save(); g.translate(0, lift); [0.085, 0.045, 0].forEach((lag, k) => { if (u - lag < -0.12) return; g.globalAlpha = 1; paintOne(g, it, it.pics[k], t - lag, dx, sx, k === 2 ? Math.min(260, Math.ceil(it.f.w / 3.5)) : 44); }); g.restore();
-      });
+      // The centre hardly bends. Most of the stretch happens near the pins.
+      const bow = (y, h, k) => {
+        g.beginPath(); g.moveTo(-W / 2, 0);
+        g.bezierCurveTo(-W * 0.4, y * k, -W * 0.44, y - h, -edge, y - h);
+        g.lineTo(edge, y - h); g.bezierCurveTo(W * 0.44, y - h, W * 0.4, y * k, W / 2, 0);
+        g.bezierCurveTo(W * 0.4, y * k, W * 0.44, y + h, edge, y + h);
+        g.lineTo(-edge, y + h); g.bezierCurveTo(-W * 0.44, y + h, -W * 0.4, y * k, -W / 2, 0);
+        g.closePath();
+      };
+      for (const sign of [-1, 1]) {
+        g.strokeStyle = sign > 0 ? way.a : way.b;
+        g.lineWidth = m * 0.005;
+        for (let j = 1; j <= 4; j++) {
+          const y = dy * (1 - 0.22 * j) + sign * (half + j * 0.042 * H);
+          bow(y, m * 0.003, 0.57); g.globalAlpha = 0.76 - j * 0.125; g.stroke();
+        }
+      }
+      g.globalAlpha = 1; bow(dy, half, 1.06);
+      g.fillStyle = strip; g.fill(); g.strokeStyle = ink; g.lineWidth = m * 0.006; g.stroke();
+      const sheen = g.createLinearGradient(0, dy - half, 0, dy + half);
+      for (const [at, c] of [[0, "#ffffff66"], [0.09, "#ffffff07"], [0.68, "#08041400"], [1, "#08041465"]])
+        sheen.addColorStop(at, c);
+      g.fillStyle = sheen; g.fill();
+      spindle(g, -1, force * 3); spindle(g, 1, force * 3);
+      g.translate(0, dy); g.scale(1 - 0.037 * Math.abs(force), 1 + 0.076 * Math.abs(force));
+      g.fillStyle = ink; draw(g, f.cut, f.w, f.h, t, "squash", { landed: true });
     };
   }
 

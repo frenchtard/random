@@ -226,3 +226,62 @@ test("the crowd spells a line's word the way the listener corrected it, and only
   assert.deepEqual(run([[0, 1, "beacon"], [2, 1, "beacon!"]]), [1, "BEACON"], "corrected both times");
   assert.deepEqual(run([[2, 1, "lanteeeern!"]]), [1, "LANTERN"], "only drawn out");
 });
+
+test("rapid lines keep their active word even when two crossfades would overlap", () => {
+  const env = page(), seen = [];
+  env.Show.share(() => ({ scenes: { probe: (_, words) => () => seen.push(words[0].text) }, odds: {}, busy: [] }));
+  const lines = ["Mercury", "Venus", "Earth", "Mars", "Saturn"].map((text, i) => line(text, 1 + i * 0.2, 0.2));
+  for (const mood of ["haze", "hush", "silk", "pop", "street"]) {
+    const show = env.Show.create(board());
+    show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood, lines, duration: 3 });
+    for (const shot of show.shots) shot.scene = "probe";
+    for (const l of [...lines, lines[1]]) {
+      seen.length = 0;
+      show.paint(l.start + 0.05);
+      assert.deepEqual(seen, [l.text], mood + " should hold " + l.text);
+    }
+  }
+});
+
+test("a beat can move a cut into silence but never onto the preceding syllable", () => {
+  const env = page(), show = env.Show.create(board());
+  const lines = [line("Mercury", 1, 1.02), line("Venus", 2.1, 0.65), line("Earth", 3.2, 0.6)];
+  const beat = { at: 0, period: 0.5, ok: [[0, 5]] };
+  show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood: "pop", lines, duration: 4, beat });
+  const [, second, third] = show.shots;
+  assert.ok(second.from >= lines[0].end && second.from <= lines[1].start, "2.0 s is still occupied");
+  assert.equal(third.from, 3, "the next beat is clear");
+});
+
+test("the scene and label follow the displayed word through a very short gap", () => {
+  const env = page(), show = env.Show.create(board());
+  const lines = [line("Mercury", 1, .98), line("Venus", 2, .5)];
+  show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood: "pop", lines, duration: 3 });
+  const [a, b] = show.shots;
+  b.wipe = "iris";
+  assert.equal(show.paint(1.99), a.label);
+  assert.equal(show.now, a);
+  assert.equal(show.paint(2), b.label);
+  assert.equal(show.now, b);
+});
+
+test("ordinary performances use the shared poses, films and reduced motion skip them", () => {
+  const env = page({ films: true }), show = env.Show.create(board());
+  const lines = [line("Home", 1, .8), line("Velvet", 2, .5)];
+  const song = { title: "Studio", artists: ["Atlas"], key: "checks", mood: "pop", style: null, duration: 3, lines };
+  let poses = 0;
+  const fn = env.Effects.pose;
+  env.Effects.pose = (...args) => { poses++; return fn(...args); };
+  show.load(song);
+  show.shots[0].scene = "crowd";
+  show.paint(1.06);
+  assert.ok(poses > 0);
+  poses = 0;
+  show.setCalm(true);
+  show.paint(1.06);
+  assert.equal(poses, 0);
+  show.setCalm(false);
+  show.load({ ...song, mood: "sweetest", title: "Sweetest Pie", artists: ["Dua Lipa"] });
+  show.paint(1.06);
+  assert.equal(poses, 0);
+});

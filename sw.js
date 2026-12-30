@@ -29,6 +29,7 @@ const CORE = [
   "shape.js",
   "director.js",
   "traces.js",
+  "effects.js",
   "show.js",
   "grounds.js",
   "looks.js",
