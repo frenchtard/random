@@ -5,7 +5,7 @@ const fs = require("node:fs"), path = require("node:path"), vm = require("node:v
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 
 function board(log) {
-  const write = (s) => log.push(String(s).normalize("NFC").toLowerCase());
+  const write = (s) => log.push(String(s).normalize("NFC").toLowerCase().replaceAll("ı", "i")); // the title is set without its dots, which are pearls;
   const gradient = () => ({ addColorStop() {} });
   const image = (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h });
   const g = new Proxy({
@@ -73,15 +73,15 @@ test("Superficiel can rehearse the untimed film and the text independently", asy
   await show.dressed;
   for (const shot of show.shots) {
     const t = shot.from + 0.4;
-    assert.equal(paint(t), "superficiel");
+    assert.match(paint(t), /^(superficiel)+$/); // twice while the pearl is peeling off the tape
     const log = [], g = board(log).getContext("2d");
     shot.paint.art(g, t);
     assert.deepEqual(log, []);
     shot.paint.lyrics(g, t);
-    assert.deepEqual(log, ["superficiel"]);
-    if (shot.next) assert.equal(paint(shot.next.from - 0.01), "superficiel");
+    assert.match(log.join(""), /^(superficiel)+$/);
+    if (shot.next) assert.match(paint(shot.next.from - 0.01), /^(superficiel)+$/);
   }
-  assert.equal(paint(103.8), "", "the pullback starts after the last word");
+  assert.equal(paint(103.8), "", "the words leave the monitor");
   assert.deepEqual(artwork, []);
 });
 
@@ -98,5 +98,32 @@ test("the next cut leaves a short final word on screen for its syllable", async 
   await show.dressed;
   assert.equal(paint(0.91), "atelier");
   assert.equal(paint(0.95), "atelierbis");
-  assert.equal(paint(1), "nacre");
+  assert.match(paint(1), /^n/);
+  assert.equal(paint(1.2), "nacre");
+});
+
+test("a hook that comes back gets the same angles, so the difference shows", async () => {
+  const { show, paint } = screen(390, 844);
+  const texts = ["atelier un", "tout est superficiel", "vernis jade", "soie lilas", "ruban rose", "tout est superficiel", "fermoir zinc", "collier sable", "pince cuivre", "tissu azur"];
+  const lines = texts.map((text, i) => ({ text, start: i * 4, end: i * 4 + 2, words: text.split(" ").map((word, k, all) => ({ text: word, space: true, start: i * 4 + (k * 2) / all.length, end: i * 4 + ((k + 1) * 2) / all.length })) }));
+  show.load({ title: "Superficiel", artists: ["BLOWSOM"], mood: "superficiel", lines, duration: 46, key: "hook" });
+  await show.dressed;
+  const hooks = show.shots.filter((s) => s.words.length === 3);
+  assert.equal(hooks.map((s) => s.cue).join(), "glint,peel");
+  assert.equal(hooks[0].home, hooks[1].home);
+  // The first is pearl to the end. The second is written on the tape underneath by the time the pearl's off.
+  const marker = (shot) => { paint(shot.from + 3.5); const log = []; const g = board(log).getContext("2d"); g.strokeText = () => log.push("#"); shot.paint.lyrics(g, shot.from + 3.5); return log.includes("#"); };
+  assert.equal(marker(hooks[0]), false);
+  assert.equal(marker(hooks[1]), true);
+  assert.match(paint(5.9), /superficiel/);
+});
+
+test("a long line is cut into screenfuls, each word on the screen while it's sung and gone from the next", async () => {
+  const { show, paint } = screen(390, 844);
+  const text = "personne ne range jamais le petit salon quand les invités repartent", words = text.split(" ").map((word, k) => ({ text: word, space: true, start: 1 + k * 0.4, end: 1.4 + k * 0.4 }));
+  show.load({ title: "Superficiel", artists: ["BLOWSOM"], mood: "superficiel", lines: [{ text, start: 1, end: words.at(-1).end, words }], duration: 9, key: "long" });
+  await show.dressed;
+  for (const w of words) assert.ok(paint(w.start + 0.25).includes(w.text), w.text);
+  assert.ok(!paint(words.at(-1).start + 0.2).includes("personne"));
+  const once = paint(3.3); paint(8); assert.equal(paint(3.3), once);
 });

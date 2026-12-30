@@ -3,6 +3,9 @@
 // from a packing box. Fold the set back into the camera's one good angle.
 // The stage has no access to the lyrics. Its textures contain no type.
 // The scene painter exposes .art(g,t) and .lyrics(g,t) for separate rehearsals.
+// A line is cut into screenfuls. The camera goes to a new angle for each, and the words are part of the set, so
+// they come and go with it. The wings beat on the words that matter, and the air reaches the letters.
+// In the ad the words are pearl. Backstage they're the crew's labels, marker on torn tape.
 "use strict";
 Show.tailor((kit) => {
   const { clamp, lerp, TAU, dice, board } = kit;
@@ -343,21 +346,47 @@ Show.tailor((kit) => {
     dust(g,W,H,t,warm);
   }
 
-  // Keep the hinge and the editorial block separate in every aspect ratio.
-  function frame(W,H,kind) {
-    const wide=W>H*1.12, m=min(W,H);
-    const hero=wide ? {x:.278*W,y:.46*H,s:min(.516*W/800,.735*H/590)}
-      : {x:W*.5,y:H*.318,s:min(.935*W/800,.432*H/600)};
-    const box=wide ? {x:.763*W,y:H*.506,w:.406*W,h:.74*H}
-      : {x:W*.5,y:H*.757,w:.898*W,h:.31*H};
-    if(kind===1&&!wide) {box.y=H*.25;hero.y=H*.69;}
-    return {W,H,m,wide,hero,box};
+  /* ---------- The camera ---------- */
+
+  // Where each angle puts the butterfly (x, y, size, roll, and the point of it that's looked at), where that leaves
+  // room for the words, and how far the dark flags come in from the top, bottom, left and right behind them.
+  function angles(W, H) {
+    const wide = W > H * 1.12, S = wide ? min(0.516 * W / 800, 0.735 * H / 590) : min(0.935 * W / 800, 0.432 * H / 600);
+    const v = (x, y, s, r, fx, fy, boxes, flags) => ({ x: x * W, y: y * H, s: s * S, r, fx, fy, flags, boxes: boxes.map(([a, b, w, h]) => ({ x: a * W, y: b * H, w: w * W, h: h * H })) });
+    const T = [0.5, 0.25, 0.92, 0.41], B = [0.5, 0.765, 0.92, 0.41], L = [0.255, 0.5, 0.465, 0.86], R = [0.745, 0.5, 0.465, 0.86];
+    return wide ? {
+      low: v(0.255, 0.46, 1.08, 0, 0, 0, [R], [0, 0, 0, 0.55]), high: v(0.745, 0.46, 1.08, 0, 0, 0, [L], [0, 0, 0.55, 0]),
+      split: v(0.5, 0.47, 1, 0, 0, 0, [[0.165, 0.5, 0.3, 0.8], [0.835, 0.5, 0.3, 0.8]], [0, 0, 0.36, 0.36]),
+      wing: v(0.25, 0.56, 3.3, 0.25, 231, -134, [R], [0, 0, 0, 0.56]), tail: v(0.76, 0.42, 3, -0.2, -186, 92, [L], [0, 0, 0.56, 0]),
+      diag: v(0.235, 0.46, 1.62, -0.6, 40, -10, [R], [0, 0, 0, 0.55]), screw: { ...v(0.255, 0.46, 1, 0, 0, 0, [R], [0, 0, 0, 0.5]), screw: true },
+    } : {
+      low: v(0.5, 0.31, 1.06, 0, 0, 0, [B], [0, 0.47, 0, 0]), high: v(0.5, 0.715, 1.06, 0, 0, 0, [T], [0.5, 0, 0, 0]),
+      split: v(0.5, 0.485, 1, 0, 0, 0, [[0.5, 0.165, 0.92, 0.25], [0.5, 0.85, 0.92, 0.25]], [0.31, 0.3, 0, 0]),
+      wing: v(0.5, 0.72, 3.3, 0.25, 231, -134, [T], [0.52, 0, 0, 0]), tail: v(0.5, 0.29, 3, -0.2, -186, 92, [B], [0, 0.51, 0, 0]),
+      diag: v(0.5, 0.31, 1.62, -0.6, 40, -10, [B], [0, 0.49, 0, 0]), screw: { ...v(0.5, 0.31, 1, 0, 0, 0, [B], [0, 0.45, 0, 0]), screw: true },
+    };
+  }
+  const mix = (a, b, q) => ({ x: lerp(a.x, b.x, q), y: lerp(a.y, b.y, q), s: a.s * (b.s / a.s) ** q, r: lerp(a.r, b.r, q), fx: lerp(a.fx, b.fx, q), fy: lerp(a.fy, b.fy, q), flags: a.flags.map((f, i) => clamp(lerp(f, b.flags[i], q))), screw: b.screw });
+  /** The camera at any time, in any order. In the ad it glides. Backstage somebody shoves it. */
+  function crane(moves, rough) {
+    return (t) => {
+      let pose = moves[0].view;
+      for (const m of moves.slice(1)) {
+        const u = t - m.at;
+        if (u <= 0) break;
+        const q = m.cut || pose.screw || m.view.screw ? 1 : rough ? 1 - Math.exp(-11 * u) * (cos(12 * u) + 0.9 * sin(12 * u)) : ease(u / m.over);
+        pose = q === 1 ? m.view : mix(pose, m.view, q);
+      }
+      return pose;
+    };
   }
 
-  function workbench(g,p,u,t) {
-    const {W,H,m,wide}=p;
+  function benchAt({W,H,wide}) {
     const h=H*(wide?.565:.43), w=min(W*.86,h*(wide?1.55:1.03));
-    const x=(W-w)*.5,y=(H-h)*(wide?.32:.45);
+    return {x:(W-w)*.5,y:(H-h)*(wide?.32:.45),w,h};
+  }
+  function workbench(g,p,u,t) {
+    const {W,H,m}=p, {x,y,w,h}=benchAt(p);
     fill(g,0,0,W,H,shade(g,0,0,W*.3,H,"#230e1d","#732919","#cc6133","#561422"));
     for(let i=0;i<13;i++)line(g,0,y+h+m*.1+i*14,W,y+h+m*.1+i*14,"#2c0f113b",1);
     g.save();g.translate(W*.5,H*.42);fixture(g,W*.985,H,t,.84);g.restore();
@@ -376,77 +405,63 @@ Show.tailor((kit) => {
   }
 
   function gallery(g, p, v, t) {
-    const {W,H,hero,wide,m}=p, {mode,gear,turn}=v;
-    const back=mode===2||mode===1;
-    const x=hero.x,y=hero.y,s=hero.s;
+    const {W,H,m,S}=p, {gear,turn,pose}=v;
     if(gear>0){
-      g.save();g.translate(x,y);
-      fixture(g,min(W,wide?W*.61:W),H,t,gear);
+      // The rig is further off than the butterfly, so the camera moves it less.
+      g.save();g.translate(lerp(W*.5,pose.x,p.wide?.75:.2),lerp(H*.42,pose.y,.6));g.rotate(pose.r*.45);
+      const near=(pose.s/S)**.3;g.scale(near,near);
+      fixture(g,p.wide?W*.66:W,H,t,gear);
       g.restore();
     }
-    const lift=s*13*sin(t*.95), hover=y+lift;
-    if(!back){
-      const base=y+325*s;
-      const r=31*s;
+    const lift=13*sin(t*.95)-24*v.beat;
+    g.save();
+    g.translate(pose.x,pose.y);g.rotate(pose.r+.02*sin(t*.42));
+    if(!pose.screw) {
+      g.scale(pose.s,pose.s);g.translate(-pose.fx,-pose.fy);
       if(gear>0){
         g.save();g.globalAlpha*=gear;
-        fill(g,x-18*s,hover,36*s,base-hover,shade(g,x-18*s,0,x+18*s,0,...steel));
-        fill(g,x-26*s,base-68*s,52*s,28*s,"#f35c25");g.restore();
+        fill(g,-18,lift,36,325-lift,shade(g,-18,0,18,0,...steel));
+        fill(g,-26,257,52,28,"#f35c25");g.restore();
       }
-      turntable(g,W,H,x,base,(306+23*sin(t*.47))*s,r,t);
-    }
-    if(mode!==3) {
-      g.save();
-      g.translate(x,hover);
-      if(mode===1){
-        // A tracking macro across the eye in the right forewing.
-        g.rotate(.25+sin(t*.42)*.1);
-        const zoom=s*(3.3+sin(t*.7)*.22);
-        g.scale(zoom,zoom); g.translate(-231-18*sin(t*.64),134);
-      }else if(mode===2){
-        // The product is shot on a diagonal so the train crosses the frame.
-        g.rotate(-.64+.1*sin(t*.44));g.scale(s*1.58,s*1.58);g.translate(-40,10);
-      }else {
-        g.rotate(.038*sin(t*.75)+turn*.12);
-        g.scale(s,s);
-      }
+      turntable(g,W,H/pose.s,0,325,306+23*sin(t*.47),31,t);
+      g.translate(0,lift);g.rotate(.038*sin(t*.75)+turn*.12);
       jewel(g,t,v);
-      g.restore();
     } else {
       // Extreme close-up of one screw head held in its setting.
-      const r=hero.s*253;
-      g.save();g.translate(x,hover);
-      // A slow orbit of seed pearls gives the close-up a scale of its own.
-      g.save();g.rotate(-.42+.1*sin(t*.71));
-      for(let j=0;j<52;j++){
-        const a=TAU*j/52+t*.19, d=sin(a);
-        if(d<0)pearl(g,r*1.65*cos(a),r*.78*d,r*(.068+.02*d),0,a,t);
-      }
-      g.restore();
+      const r=pose.s*253*(1+.05*v.beat);
+      turntable(g,W,H,0,325*pose.s,(306+23*sin(t*.47))*pose.s,31*pose.s,t);
+      g.translate(0,lift*pose.s);
+      const beads=(front)=>{
+        // A slow orbit of seed pearls gives the close-up a scale of its own.
+        g.save();g.rotate(-.42+.1*sin(t*.71));
+        for(let j=0;j<52;j++){
+          const a=TAU*j/52+t*.19, d=sin(a);
+          if((d>=0)===front)pearl(g,r*1.65*cos(a),r*.78*d,r*(.068+.02*d),0,a,t);
+        }
+        g.restore();
+      };
+      beads(false);
+      g.save();
       ellipse(g,0,0,r*1.18,r*1.18,shade(g,-r,-r,r,r,...gold));
       ellipse(g,0,0,r*1.105,r*1.105,"#241225");
       for(let j=0;j<46;j++){
         g.rotate(TAU/46);
         ellipse(g,r*1.126,0,r*.035,r*.012,"#f6c98a");
       }
+      g.restore();
       pearl(g,0,0,r,v.slot,v.twist,t);
-      g.save();g.rotate(-.42+.1*sin(t*.71));
-      for(let j=0;j<52;j++){
-        const a=TAU*j/52+t*.19, d=sin(a);
-        if(d>=0)pearl(g,r*1.65*cos(a),r*.78*d,r*(.068+.02*d),0,a,t);
-      }
-      g.restore();
+      beads(true);
       glimmer(g,r*-.37,-r*.43,r*.41,.9);
-      g.restore();
     }
-    // A broad flag leaves one region dark even as the wings cross behind it.
-    if(back||wide||gear>0) {
-      const darkness=gear>.4?"#1e0a12":"#110a1b";
-      const shadow=wide ? shade(g,.445*W,0,.606*W,0,darkness+"00",darkness+"ee") :
-        mode===1 ? shade(g,0,H*.5,0,H*.34,darkness+"00",darkness+"ee") :
-        shade(g,0,H*.48,0,H*.615,darkness+"00",darkness+"f4");
-      fill(g,0,0,W,H,shadow);
-    }
+    g.restore();
+    // Black flags on stands keep the light off wherever the words are. Backstage the labels manage without.
+    const dark=gear>.4?"#1e0a12":"#110a1b", deep=Math.round(lerp(240,96,gear)).toString(16).padStart(2,"0");
+    pose.flags.forEach((f,i)=>{
+      if(f<.02)return;
+      const along=i<2?H:W, far=i%2?along*(1-f):along*f, soft=along*.15*(i%2?1:-1);
+      g.fillStyle=i<2?shade(g,0,far,0,far+soft,dark+"00",dark+deep):shade(g,far,0,far+soft,0,dark+"00",dark+deep);
+      if(i<2)g.fillRect(0,i%2?far:0,W,H*f);else g.fillRect(i%2?far:0,0,W*f,H);
+    });
     if(v.frame>0) {
       const a=.026*m, dw=(1-v.frame)*W*.08;
       for(const sign of [-1,1])for(const dir of [-1,1]){
@@ -457,35 +472,41 @@ Show.tailor((kit) => {
     }
   }
 
+  // Pulled back from the ad to the monitor it's playing on. Paints the bench, and leaves `g` inside the picture.
+  function pullback(g,p,c,t,bench) {
+    const {W,H}=p, exit=c.cue==="monitor"&&c.to-c.release>.65 ? ramp(t,c.release,min(c.to-.08,c.release+2.55)) : 0;
+    if(exit<=0)return;
+    const b=bench?workbench(g,p,exit,t):benchAt(p);
+    // Continuous pull-back from the same advertisement. Preserve aspect ratio.
+    const endScale=min(b.w/W,b.h/H),z=lerp(1,endScale,exit);
+    const left=(W-W*z)/2, top=lerp(0,b.y+(b.h-H*endScale)/2,exit);
+    if(bench)fill(g,b.x,b.y,b.w,b.h,"#080610");
+    g.translate(left,top);g.scale(z,z);g.beginPath();g.rect(0,0,W,H);g.clip();
+  }
+
   // This pass receives geometry, a cue and times only. It also works without the singer.
   function stage(g,p,c,t) {
     const {W,H}=p;
-    const {cue,known,from,to,hit,release,mode}=c;
+    const {cue,known,from,to,hit}=c;
     const q=ramp(t,from,to), action=ramp(t,hit,min(to,hit+1.23));
     const post=known && cue!=="crop" && cue!=="monitor";
     const assemble=cue==="rig" ? lerp(c.rig[0],c.rig[1],q) : 0;
     const peeling=cue==="peel", twist=ramp(t,hit,hit+.38);
-    const span=clamp(to-hit,.08,1.66);
-    const peel=peeling ? ramp(t,hit+.065*span,hit+.93*span) : post?1-assemble:0;
+    const peel=peeling ? c.peeled(t) : post?1-assemble:0;
     const gear=ramp(peel,.38,.84);
-    const shine=cue==="glint"?sin(PI*action):.17+.13*sin(t*.72);
+    // The wings beat on the words that matter. The cardboard ones do it a notch at a time.
+    const flap=c.beat(t), beat=gear>.5?Math.round(flap*4)/4:flap;
+    const shine=max(cue==="glint"?sin(PI*action):.17+.13*sin(t*.72),.5*flap);
+    const pose=c.camera(t);
     const v={
-      mode,peel,gear,shine,turn:cue==="side"?.56+.16*q:cue==="rig"?.51*(1-assemble):.11*sin(t*.73),
-      flutter:.22+.18*sin(2.7*t)+.25*sin(PI*q)+.17*shine,
+      peel,gear,shine,beat,pose,turn:cue==="side"?.56+.16*q:cue==="rig"?.51*(1-assemble):.11*sin(t*.73),
+      flutter:.22+.18*sin(2.7*t)+.25*sin(PI*q)+.17*shine+.62*beat*min(1,(1.3*p.S/pose.s)**1.5),
       slot:peeling?twist:post?1-assemble:cue==="glint"?ramp(action,.12,.58):cue==="corner"?1:0,
       twist:-.4+(post?1:twist)*PI*.5,hint:peeling?1-peel:cue==="corner"?q:c.corner&&!known?1:0,
       frame:cue==="crop"?ramp(t,from,to-.2):0
     };
     g.save();g.beginPath();g.rect(0,0,W,H);g.clip();
-    const exit=cue==="monitor"&&to-release>.65 ? ramp(t,release,min(to-.08,release+2.55)) : 0;
-    if(exit>0){
-      const b=workbench(g,p,exit,t);
-      // Continuous pull-back from the same advertisement. Preserve aspect ratio.
-      const endScale=min(b.w/W,b.h/H),z=lerp(1,endScale,exit);
-      const left=(W-W*z)/2, top=lerp(0,b.y+(b.h-H*endScale)/2,exit);
-      fill(g,b.x,b.y,b.w,b.h,"#080610");
-      g.translate(left,top);g.scale(z,z);g.beginPath();g.rect(0,0,W,H);g.clip();
-    }
+    pullback(g,p,c,t,true);
     room(g,W,H,t,post&&cue!=="rig");
     if((peeling&&gear>0) || cue==="rig"){
       g.save();g.globalAlpha*=gear;room(g,W,H,t,true);g.restore();
@@ -494,86 +515,294 @@ Show.tailor((kit) => {
     g.restore();
   }
 
-  // Measure the whole line once to keep its baselines stationary. Paint each word
-  // directly on the output canvas, only when its own timestamp has arrived.
-  let ruler;
-  function lettering(box,words,plain,release) {
-    if(!words.length)return () => {};
-    const font=plain?'160px "jost", sans-serif':'160px "instrument", serif';
-    if(!ruler)ruler=board(1,1).getContext("2d");
-    ruler.font=font;
-    const gap=ruler.measureText(" ").width;
-    let asc=0,desc=0;
-    const parts=words.map((word,i)=>{
-      const text=kit.says(word), m=ruler.measureText(text);
-      asc=max(asc,m.actualBoundingBoxAscent||0);
-      desc=max(desc,m.actualBoundingBoxDescent||0);
-      return {word,text,w:m.width,space:i&&words[i-1].space!==false?gap:0,
-        left:max(0,m.actualBoundingBoxLeft||0),right:max(0,(m.actualBoundingBoxRight||0)-m.width)};
-    });
-    asc=max(asc,98);desc=max(desc,12);
-    const lead=max(148,asc+desc+9),lean=plain?0:.095;
-    const total=parts.reduce((s,p)=>s+p.space+p.w,0);
-    let best;
-    // Try several measures. Prefer a single balanced block to a narrow orphan.
-    for(let i=0;i<=24;i++){
-      const target=total/(1+i/5),rows=[];
-      for(const p of parts){
-        let row=rows[rows.length-1];
-        if(!row||(p.space&&row.w+p.space+p.w>target+1)){
-          row={w:p.left,parts:[]};rows.push(row);
-        }
-        const x=row.w+(row.parts.length?p.space:0);
-        row.parts.push({x,p});row.w=x+p.w;row.right=p.right;
+  /* ---------- The words ---------- */
+
+  // In the ad they're engraved in pearl and lit as they're sung. Backstage they're the labels on the crates: marker on torn tape.
+  const SMALL = /^(l[eao]?s?|une?|d[eu]s?|au|aux|et|ou|où|à|en|je|j|tu|il|elle|on|nous|vous|ils|elles|ce|c|ça|cet|cette|ces|mon|ma|mes|ton|ta|tes|son|sa|ses|ne|n|pas|que|qu|qui|se|me|te|si|y|est|es|a|ai|as|dans|sur|pour|par|the|an?|of|to|in|and|is|it)$/i;
+  const small = (w) => SMALL.test(kit.says(w).replace(/[’'].*$|[^\p{L}]/gu, ""));
+  const lasts = (words, i, until) => max(0.05, min(words[i].end, words[i + 1]?.start ?? until) - words[i].start);
+  const letters = (s) => (typeof Intl !== "undefined" && Intl.Segmenter ? Array.from(new Intl.Segmenter("fr", { granularity: "grapheme" }).segment(s), (q) => q.segment) : Array.from(s));
+
+  /** Cut a line into screenfuls, where the voice or the grammar leaves room. */
+  function screenfuls(words, until, ideal) {
+    const n = words.length, best = [0], back = [0];
+    for (let j = 1; j <= n; j++) {
+      best[j] = Infinity;
+      for (let i = max(0, j - 8); i < j; i++) {
+        const some = words.slice(i, j), size = some.reduce((s, w) => s + kit.says(w).length + 1, -1), time = (words[j]?.start ?? until) - words[i].start;
+        let cost = ((size - ideal) / (size > ideal ? 7 : 11)) ** 2 + 0.35 + max(0, (0.85 - time) / 0.25) ** 2;
+        if (j < n) { const last = words[j - 1]; if (small(last)) cost += 1.1; if (words[j].start - last.end > 0.18) cost -= 0.6; if (/[,;:.!?…]$/.test(kit.says(last))) cost -= 0.6; if (last.space === false) cost += 50; }
+        if (some.length === 1 && n > 1 && !isTitle(some[0])) cost += 0.8;
+        if (best[i] + cost < best[j]) { best[j] = best[i] + cost; back[j] = i; }
       }
-      const widths=rows.map(row=>row.w+row.right),height=asc+desc+(rows.length-1)*lead;
-      const widest=max(...widths),s=min(box.w/(widest+lean*(asc+desc)+8),box.h/(height+12));
-      const score=s*(.87+.13*min(...widths)/max(1,widest));
-      if(!best||score>best.score)best={rows,s,score,height};
     }
-    const {rows,s,height}=best;
-    return (g,t)=>{
-      if(t>=release)return;
-      g.save();g.translate(box.x,box.y);g.scale(s,s);
-      g.font=font;g.textAlign="left";g.textBaseline="alphabetic";
-      rows.forEach((row,i)=>{
-        const y=asc-height*.5+lead*i;
-        const left=-(row.w+row.right+lean*(asc-desc))*.5;
-        for(const {p,x} of row.parts){
-          if(t<p.word.start)continue;
-          const age=t-p.word.start,u=ramp(age,0,.14);
-          g.save();g.translate(left+x,y+6*(1-u));g.transform(1,0,-lean,1,0,0);
-          g.fillStyle=plain&&t<p.word.end?LIME:PALE;
-          g.fillText(p.text,0,0);g.restore();
-        }
-      });
-      g.restore();
-    };
+    const cuts = []; for (let j = n; j > 0; j = back[j]) cuts.unshift([back[j], j]);
+    return cuts;
   }
+
+  let ruler;
+  const FACES = { serif: '100px "instrument", serif', tape: '100px "jost", sans-serif' };
+  /** Rows that fill the box, each as big as it can be, with every letter's place in them. Sizes are out of 100. */
+  function typeset(words, box, tape, focus, top = Infinity) {
+    ruler ??= board(1, 1).getContext("2d");
+    ruler.font = tape ? FACES.tape : FACES.serif;
+    const pad = tape ? 17 : 0, gap = tape ? 7 : ruler.measureText(" ").width * 1.35;
+    const set = words.map((word) => {
+      const text = kit.says(word), title = isTitle(word), glyphs = [];
+      if (kit.RTL?.test(text)) glyphs.push({ s: text, x: 0, w: ruler.measureText(text).width });
+      else {
+        // Only a run of letters knows how they're spaced.
+        let head = "", x = 0;
+        for (const s of letters(text.normalize("NFC"))) { head += s; const to = ruler.measureText(head).width; glyphs.push({ s: title && s === "i" ? "ı" : s, dot: title && s === "i", x, w: to - x }); x = to; }
+      }
+      const m = ruler.measureText(text), w = glyphs[glyphs.length - 1].x + glyphs[glyphs.length - 1].w;
+      return { word, text, title, glyphs, w: w + pad * 2, ink: w, up: m.actualBoundingBoxAscent || 70, down: m.actualBoundingBoxDescent || 0 };
+    });
+    const lean = tape ? 0 : 0.095, air = tape ? 9 : 15;
+    const n = set.length, most = tape ? 2.1 : 1.75; let best;
+    for (let cut = 0; cut < 1 << max(0, n - 1); cut++) {
+      const rows = [[set[0]]];
+      let whole = true;
+      for (let i = 1; i < n; i++) if (cut & (1 << (i - 1))) { if (words[i - 1].space === false) whole = false; rows.push([set[i]]); } else rows[rows.length - 1].push(set[i]);
+      if (rows.length > 5 || (!whole && n > 1)) continue;
+      const made = rows.map((r) => {
+        const up = tape ? 84 : max(...r.map((p) => p.up)), down = tape ? 34 : max(...r.map((p) => p.down));
+        return { r, up, down, w: r.reduce((s, p, i) => s + p.w + (i && words[set.indexOf(p) - 1].space !== false ? gap : 0), 0) + lean * up };
+      });
+      let k = made.map((q) => box.w / q.w); const least = min(...k); k = k.map((x) => min(x, least * most, top));
+      // An "of the" is never the biggest thing on the screen.
+      const minor = rows.map((row) => row.every((p) => small(p.word))), major = min(...k.filter((_, i) => !minor[i]));
+      if (n > 1) k = k.map((x, i) => (minor[i] ? min(x, major) : x));
+      const tall = made.reduce((s, q, i) => s + (q.up + q.down + (i ? air : 0)) * k[i], 0), fit = min(1, box.h / tall);
+      k = k.map((x) => x * fit);
+      const filled = made.reduce((s, q, i) => s + q.w * k[i] * (q.up + q.down) * k[i], 0) / (box.w * box.h), alone = made.some((q) => q.r.length === 1 && q.r[0].word === focus) ? 1.18 : 1, orphan = made.some((q) => n > 1 && q.r.every((p) => small(p.word))) ? 0.45 : 1;
+      const score = min(...k) ** 0.8 * (0.35 + filled) * alone * orphan;
+      if (!best || score > best.score) best = { made, k, score, tall: tall * fit };
+    }
+    // What's left of the height goes into the letters, up to a point.
+    const z = clamp((box.h * 0.8) / best.tall, 1, tape ? 1.3 : 1.65), out = []; let y = box.y - (best.tall * z) / 2;
+    best.made.forEach((q, i) => {
+      const k = best.k[i], spare = box.w - q.w * k, side = (i % 2 ? 1 : -1) * (best.made.length > 1 ? (tape ? 0.5 : 0.28) : 0);
+      y += ((i ? air * k : 0) + q.up * k) * z;
+      let x = box.x - (q.w * k) / 2 + spare * side + lean * q.down * k;
+      q.r.forEach((p, j) => {
+        if (j && words[set.indexOf(p) - 1].space !== false) x += gap * k;
+        out.push({ ...p, k, z, x: x + (p.w * k) / 2, y, row: i, up: q.up, down: q.down });
+        x += p.w * k;
+      });
+      y += q.down * k * z;
+    });
+    return out;
+  }
+
+  // Words with a move of their own keep it, a little politer than usual.
+  const ACTS = globalThis.Moves?.ACTS || {};
+  const TAPES = [["#f6e3b4", "#d9bd83"], ["#fff6e0", "#dccca6"], ["#f6e3b4", "#d9bd83"], ["#ff7a45", "#c94a20"], ["#fff6e0", "#dccca6"], ["#2a2230", "#120d17"]];
+
+  /** One word in pearl. `far` is how far it is from the butterfly, for when the wings stir the air. */
+  function engraved(g, p, t, { enter, lasts, gust, retake, fell }) {
+    const u = t - p.word.start;
+    if (u < 0) return;
+    const { k, ink } = p, n = p.glyphs.length, act = ACTS[p.word.act], step = p.word.over === undefined ? min(0.026, (0.3 * lasts) / n) : 0;
+    const held = lasts > 0.55 ? ramp(u, 0.2, lasts) : 0, sung = clamp(u / lasts), wind = gust(p, t);
+    g.save();
+    g.translate(p.x + wind[0] * k, p.y + wind[1] * k); g.scale(k, k * p.z); g.rotate(wind[2]); g.transform(1, 0, -0.095, 1, 0, 0);
+    g.font = FACES.serif; g.textAlign = "left"; g.textBaseline = "alphabetic";
+    // The strip light crosses each word while it's sung and leaves it pearl.
+    const lit = lerp(-ink * 0.75, ink * 0.85, sung), band = max(40, ink * 0.34);
+    g.fillStyle = sung < 1 ? shade(g, lit - band, 14, lit + band, -14, PALE, [0.28, "#ffd2ee"], [0.42, "#c9b6ff"], [0.5, "#ffffff"], [0.6, "#a9f4ee"], [0.74, "#fff0b8"], [1, PALE]) : PALE;
+    const poses = p.glyphs.map((c, i) => {
+      const v = u - (step ? step * i : kit.lag(p.word, i));
+      if (v < 0) return null;
+      const q = 1 - (1 - clamp(v / 0.3)) ** 3, off = (c.x + c.w / 2 - ink / 2) / 100;
+      let dx = off * 5 * held, dy = 0, r = 0, sx = 1, sy = 1, seen = 1, clip = false;
+      if (enter === "rise") { dy = (1 - q) * 74; clip = q < 1; }
+      else if (enter === "sink") { dy = (q - 1) * 80; clip = q < 1; }
+      else if (enter === "spin") sx = max(0.04, sin((q * PI) / 2) * (1 + 0.1 * sin(PI * q)));
+      else { sx = sy = lerp(0.35, 1, q); r = (1 - q) * 0.5 * (i % 2 ? 1 : -1); }
+      // Never quite still: a swell goes along the line, as on something floating.
+      const calm = clamp((v - 0.2) / 0.6), roll = (p.x / k + c.x) / 100 * 1.1 - t * 1.7;
+      dy += 1.7 * calm * sin(roll) - 3.2 * held * sin(PI * sung); r += 0.013 * calm * cos(roll);
+      if (act && v > 0) { const m = act(v, i, n, lasts, (i * 0.37) % 1, off); dx += m[0] * 62; dy += m[1] * 62; r += m[2] * 0.6; sx *= lerp(1, m[3], 0.7); sy *= lerp(1, m[4], 0.7); seen = max(0.65, m[5]); }
+      return [c, dx, dy, r, sx, sy, seen, clip];
+    });
+    for (const pose of poses) {
+      if (!pose) continue;
+      const [c, dx, dy, r, sx, sy, seen, clip] = pose, mid = c.x + c.w / 2 - ink / 2;
+      g.save(); g.globalAlpha *= seen;
+      if (clip) { g.beginPath(); g.rect(-ink, enter === "rise" ? -140 : -p.up - 4, ink * 2 + 40, enter === "rise" ? 140 + p.down + 3 : 400); g.clip(); }
+      g.translate(mid + dx, dy - 30); g.rotate(r); g.scale(sx, sy);
+      g.fillText(c.s, -c.w / 2, 30);
+      g.restore();
+    }
+    if (!p.title) { g.restore(); return; }
+    // The dots on its i's are pearls. The first is only a pearl.
+    let nth = 0;
+    for (const pose of poses) {
+      const last = pose && pose[0].dot ? nth++ : 0;
+      if (!pose || !pose[0].dot) continue;
+      const v = u - (step ? step * p.glyphs.indexOf(pose[0]) : kit.lag(p.word, p.glyphs.indexOf(pose[0]))), drop = 1 - clamp(v / 0.34), mid = pose[0].x + pose[0].w / 2 - ink / 2 + 1;
+      let x = mid + pose[1], y = -66 + pose[2] - 90 * drop * drop + 9 * sin(PI * clamp((v - 0.34) / 0.3)) * -1, slot = 0, turn = 0.5;
+      if (last && !retake) slot = 0.95 * sin(PI * clamp((u - 0.55) / 0.75));
+      if (last && retake) { slot = 0.8; turn = 1.35 + 0.08 * sin(t * 2); y += 2.5; x += 1.6; }
+      if (last && fell > 0) { x += 60 * fell; y += 900 * fell * fell; turn += fell * 9; }
+      g.save(); g.translate(x, y); g.scale(1, 1 / p.z); g.translate(-x, -y);
+      pearl(g, x, y, 8.2, slot, turn, t * 0.7 + nth);
+      const wink = sin(PI * clamp((u - 0.25 - 0.4 * last) / 0.55));
+      if (wink > 0) glimmer(g, x - 2, y - 3, 34, wink);
+      g.restore();
+    }
+    g.restore();
+  }
+
+  /** One word on a strip of tape, slapped on. */
+  function labelled(g, p, t, { lasts, gust, shove, coat }) {
+    const u = t - p.word.start;
+    if (u < 0) return;
+    const { k } = p, n = p.glyphs.length, roll = dice(p.seed), act = ACTS[p.word.act], step = p.word.over === undefined ? min(0.012, (0.2 * lasts) / n) : 0;
+    const q = coat ? 1 : 1 - (1 - clamp(u / 0.11)) ** 2, hit = coat ? 0 : Math.exp(-u / 0.09) * cos(u * 27), sung = u < lasts, [paper, edge] = sung ? [LIME, "#94b820"] : TAPES[p.title ? 1 : p.seed % TAPES.length];
+    const wind = gust(p, t), tilt = (roll() - 0.5) * 0.085, side = roll() < 0.5 ? -1 : 1, w = p.w, top = -p.up - 1, h = p.up + p.down - 3;
+    g.save();
+    g.translate(p.x + wind[0] * 0.4 * k, p.y + (wind[1] * 0.3 + (roll() - 0.5) * 7) * k);
+    g.scale(k, k * p.z);
+    g.translate(-w / 2, -28); g.rotate((1 - q) * side * (0.1 + 30 / w)); g.scale(lerp(1.35, 1, q), lerp(1.35, 1, q)); g.translate(w / 2, 0); g.rotate(tilt + wind[2] * 0.6 + shove); g.scale(1 + 0.07 * hit, 1 - 0.1 * hit); g.translate(0, 28);
+    // Torn, not cut. It comes off the roll as it goes down.
+    const to = lerp(-w / 2 + 14, w / 2, coat ? 1 : clamp(u / max(0.09, p.word.over ? p.word.over + 0.05 : 0.09))), teeth = 6;
+    const strip = (dx, dy, color) => {
+      const tear = dice(p.seed + 5);
+      g.beginPath(); g.moveTo(-w / 2 + tear() * 4, top + dy);
+      for (let i = 0; i <= teeth; i++) g.lineTo(to + dx - tear() * 6, top + dy + (h * i) / teeth);
+      for (let i = teeth; i >= 0; i--) g.lineTo(-w / 2 + dx + tear() * 6, top + dy + (h * i) / teeth);
+      g.closePath(); g.fillStyle = color; g.fill();
+    };
+    strip(3, 6, "#17060c70"); strip(0, 0, shade(g, 0, top, 0, top + h, edge, [0.07, paper], [0.86, paper], edge));
+    // The end that isn't stuck down lifts with every beat of the wings.
+    const lift = 8 + 9 * Math.abs(wind[2]) * 14 + 3 * sin(t * 3 + p.seed), cx = to - 3;
+    if (!sung || u > 0.2) { g.beginPath(); g.moveTo(cx, top); g.lineTo(cx - lift, top); g.lineTo(cx - 1, top + lift); g.closePath(); g.fillStyle = "#1a090f"; g.fill(); g.beginPath(); g.moveTo(cx - lift, top); g.lineTo(cx - lift * 0.86, top + lift * 0.86); g.lineTo(cx - 1, top + lift); g.closePath(); g.fillStyle = edge; g.fill(); }
+    const ink = !sung && !p.title && p.seed % TAPES.length === 5 ? PALE : "#21101f";
+    g.font = FACES.tape; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = 5.2; g.lineJoin = "round";
+    const poses = p.glyphs.map((c, i) => {
+      const v = u - (step ? step * i : kit.lag(p.word, i));
+      if (v < 0 || (to < w / 2 && c.x + c.w - p.ink / 2 > to)) return null;
+      let dx = 0, dy = 0, r = 0, s = 1;
+      if (act) { const m = act(v, i, n, lasts, (i * 0.37) % 1, (c.x + c.w / 2 - p.ink / 2) / 100); dx = m[0] * 34; dy = m[1] * 34; r = m[2] * 0.5; s = lerp(1, m[4], 0.5); }
+      else if (lasts > 0.55 && sung) { dy = 2.6 * sin(t * 21 + i * 1.9) * clamp(v / 0.3); r = 0.03 * sin(t * 17 + i); }
+      return [c, dx, dy, r, s];
+    });
+    // Outlined first, then filled: a marker is thicker than this face is.
+    for (const mark of ["strokeText", "fillText"]) for (const pose of poses) {
+      if (!pose) continue;
+      const [c, dx, dy, r, s] = pose;
+      g.save(); g.translate(c.x + c.w / 2 - p.ink / 2 + dx, dy - 28); g.rotate(r); g.scale(s, s); g[mark](c.s, -c.w / 2, 28); g.restore();
+    }
+    for (const pose of poses) if (pose && pose[0].dot) { g.save(); g.translate(pose[0].x + pose[0].w / 2 - p.ink / 2 + pose[1], pose[2] - 71); g.scale(1, 1 / p.z); pearl(g, 0, 0, 8.6, 1, 0.5 + 0.35 * sin(t * 1.3 + pose[0].x) + u * 0.6, t); g.restore(); }
+    g.restore();
+  }
+
+  const CYCLE = ["low", "wing", "high", "diag", "split", "tail", "screw"];
+  /** Which angle each screenful gets. A line that comes back gets the same ones, so you see what's different. */
+  function route(cue, n, home, wide) {
+    if (cue === "glint" || cue === "peel") return Array.from({ length: n }, (_, i) => (i === n - 1 ? (wide ? "low" : "split") : i % 2 ? "low" : "high"));
+    if (cue === "monitor") return Array.from({ length: n }, (_, i) => ((n - 1 - i) % 2 ? "high" : "low"));
+    if (cue === "close") return Array.from({ length: n }, (_, i) => CYCLE[(home + i) % CYCLE.length]);
+    if (cue === "macro") return ["screw", "low", "wing"].slice(0, n);
+    return Array.from({ length: n }, (_, i) => (i % 3 === 2 ? "split" : (i + home) % 2 ? "high" : "low"));
+  }
+  const RESTS = [["screw"], ["wing", "low"], ["diag", "high"], ["tail", "low"], ["screw"], ["wing", "diag"]];
 
   function scene({W,H},words,{shot,until,title}){
     const cue=shot.cue||(shot.scene==="bead"?"macro":"close");
-    const mode=cue==="macro"?3:cue==="close"?[1,2,3][shot.look]||1:0;
-    const from=shot.from,to=until??shot.until??shot.next?.from??from+4;
-    // Untimed showroom shots carry generic artist cards. Here the title alone
-    // models the campaign, for the full length of each shot.
-    if(shot.scene==="showroom")words=[{text:title||"Superficiel",start:from,end:from+(to-from)*.5}];
-    const focus=words.find(isTitle)||words[0];
-    const hit=focus?.start??from+.12*(to-from);
-    const last=words[words.length-1];
+    const from=shot.from,to=until??shot.until??shot.next?.from??from+4, untimed=shot.scene==="showroom";
+    // Untimed showroom shots carry generic artist cards. Here the title alone models the campaign, for the full length of each shot.
+    if(untimed){
+      const name={text:title||"Superficiel"}, half=from+(to-from)*.5;
+      words=to-from>4&&!["glint","peel","monitor"].includes(cue)?[{...name,start:from,end:half-.1},{...name,start:half,end:to}]:[{...name,start:from,end:half}];
+    }
+    const wide=W>H*1.12, p={W,H,m:min(W,H),wide,S:angles(W,H).screw.s}, views=angles(W,H);
+    const focus=words.find(isTitle)||words[0], hit=focus?.start??from+.12*(to-from), last=words[words.length-1];
     // Leave the entire last syllable intact, even on a recording with no outro.
     const release=last?min(to,last.end+.18):from+(to-from)*.55;
-    const p=frame(W,H,mode);
-    const c={cue,mode,from,to,hit,release,known:!!shot.known,corner:shot.corner,rig:shot.rig||[0,1]};
-    const plain=(c.known&&cue!=="monitor"&&cue!=="crop")||words.length>6;
-    const lyrics=lettering(p.box,words,plain,cue==="monitor"?release:to);
+    const span=clamp(to-hit,.08,1.66), known=!!shot.known, rig=shot.rig||[0,1], post=known&&cue!=="crop"&&cue!=="monitor";
+    const peeled=(t)=>ramp(t,hit+.065*span,hit+.93*span);
+
+    // Screenfuls of words, and the camera's way through them.
+    const over=(i)=>lasts(words,i,i===words.length-1&&cue==="monitor"?release:to);
+    const cuts=untimed?words.map((_,i)=>[i,i+1]):words.length?screenfuls(words,to,wide?21:18):[];
+    const names=route(cue,cuts.length,shot.home||0,wide);
+    if(untimed)names.forEach((_,i)=>{names[i]=cue==="macro"?(i?"wing":"screw"):cue==="glint"||cue==="peel"||cue==="monitor"?"low":["low","high","diag","tail"][((shot.k||0)*2+i)%4];});
+    const pages=cuts.map(([a,b],i)=>{
+      const some=words.slice(a,b), name=names[i]==="split"&&some.length<2?"low":names[i], view=views[name], times=some.map((_,j)=>over(a+j));
+      const strong=some.find(isTitle)||some.reduce((x,w,j)=>small(w)||times[j]<=times[some.indexOf(x)]&&!small(x)?x:w,some[0]);
+      let parts=[some];
+      if(view.boxes.length>1){let at=some.indexOf(strong);if(at<1)at=max(1,Math.ceil(some.length/2));while(at<some.length-1&&some[at].space!==undefined&&some[at-1].space===false)at++;parts=[some.slice(0,at),some.slice(at)];}
+      // Either side of the butterfly, the two halves are close to the same size, with the word that matters the larger.
+      const lay=(tape)=>{const halves=parts.map((ws,j)=>typeset(ws,view.boxes[j],tape,strong));if(parts.length>1){const size=halves.map((h)=>max(...h.map((q)=>q.k))),main=parts[1].includes(strong)?1:0,cap=[1.9,1.9];cap[1-main]=1.15;halves.forEach((h,j)=>{const top=size[1-j]*cap[j];if(size[j]>top)halves[j]=typeset(parts[j],view.boxes[j],tape,strong,top);});}return halves.flat().map((q,j)=>({...q,seed:(words.indexOf(q.word)+1)*7+(shot.k||0)*3+j,lasts:times[some.indexOf(q.word)]}));};
+      const start=some[0].start, end=cuts[i+1]?words[cuts[i+1][0]].start:Infinity;
+      return {name,view,start,end,strong:strong.start,last:times[times.length-1],lay,enter:["rise","spin","sink","rise","bloom"][((shot.home||0)+i)%5]};
+    });
+    // With nobody singing it has the frame to itself.
+    const still=(name)=>{const v=views[name],macro=v.s>p.S*2;return{...v,flags:[0,0,0,0],x:macro?v.x:W*.5,y:macro?v.y:H*(v.r?.5:.47),s:v.s*(macro||wide?1:1.12)};};
+    const moves=pages.length?pages.map((q,i)=>{const time=min(q.end,to)-q.start;// It sets off while the last word before is still going, and cuts are on the beat.
+      const cut=time<.6||q.name==="screw"||pages[i-1]?.name==="screw", early=min(post?.16:.28,.5*(pages[i-1]?.last||0));
+      return{at:i?q.start-(cut?0:early):from,view:q.view,over:.45,cut};})
+      :(cue==="macro"?RESTS[(shot.k||0)%RESTS.length]:cue==="side"?["diag","low"]:["low","high"]).map((name,i)=>({at:from+(to-from)*.12*i,view:still(name),over:max(1.2,(to-from)*.8)}));
+    const glide=crane(moves,post&&pages.length>0);
+    // Always pushing in, never quite level.
+    const camera=(t)=>{const v=glide(t),u=clamp((t-from)/max(1,to-from));return{...v,s:v.s*(1+.07*u),r:v.r+(post?.03*sin(t*1.1):.022*sin(t*.5))};};
+    const beats=pages.map((q)=>q.strong);
+    const beat=(t)=>{let b=0;for(const a of beats){const u=t-a;if(u>=0&&u<1.1)b=max(b,sin(PI*min(1,u/.62))*Math.exp(-u*1.2)*1.35);}return clamp(b);};
+    const c={cue,from,to,hit,release,known,corner:shot.corner,rig,peeled,camera,beat};
     const art=(g,t)=>stage(g,p,c,t);
+
+    // 0 in pearl, 1 on tape. On the hook that breaks, and on the repair, it's both, with the edge of the nacre going across.
+    const coat=(t)=>cue==="peel"?peeled(t):cue==="rig"?1-ramp(lerp(rig[0],rig[1],ramp(t,from,to)),.45,.8):post?1:0;
+    // Air from the wings reaches the nearest letters first.
+    const gust=(q,t)=>{
+      const v=camera(t), dx=(q.x-v.x)/p.m, dy=(q.y-v.y)/p.m, far=Math.hypot(dx,dy)||1; let a=0;
+      for(const b of beats){const u=t-b-.12-far*.22;if(u>0&&u<2.4&&q.word.start<b+.02)a+=Math.exp(-u*2.4)*sin(u*9);}
+      return [dx/far*a*9,dy/far*a*9+1.2*sin(t*1.3+q.row*1.4),a*.05*(dx<0?-1:1)];
+    };
+    const lyrics=(g,t)=>{
+      const leaves=min(release+1.7,max(release,to-.9)), wiped=cue==="monitor"?ramp(t,leaves,leaves+.6):0;
+      if(!pages.length||wiped>=1)return;
+      let i=pages.length-1;while(i>0&&pages[i].start>t)i--;
+      g.save();g.beginPath();g.rect(0,0,W,H);g.clip();pullback(g,p,c,t,false);
+      const show=(q)=>{
+        const k=clamp(coat(t)), paint=(tape,a,b)=>{
+          g.save();
+          // The edge comes from the top right, as it does across the wings.
+          if(a>0||b<1){const reach=W+H*.6,x0=lerp(-H*.3,reach,a),x1=lerp(-H*.3,reach,b);g.beginPath();g.moveTo(a>0?x0:-W,-9);g.lineTo(b<1?x1:W*3,-9);g.lineTo(b<1?x1-H*.6:W*3,H+9);g.lineTo(a>0?x0-H*.6:-W,H+9);g.closePath();g.clip();}
+          const set=(q[tape?"tape":"pearl"]??=q.lay(tape));
+          for(const part of set){
+            const o={enter:q.enter,lasts:part.lasts,gust,retake:cue==="crop"||cue==="monitor",fell:cue==="monitor"&&part.word===last&&c.to-release>.65?clamp((t-release)/.8):0,coat:cue==="peel"||cue==="rig"};
+            if(tape){let shove=0;for(const other of set){const u=t-other.word.start;if(other!==part&&u>0&&u<.8&&other.row===part.row&&other.word.start>part.word.start)shove+=Math.exp(-u*7)*sin(u*22)*.045;}labelled(g,part,t,{...o,shove});}
+            else engraved(g,part,t,o);
+          }
+          g.restore();
+        };
+        g.save();
+        const edge=1-k;
+        if(k<1)paint(false,0,k>0?edge:1);
+        if(k>0)paint(true,k<1?edge:0,1);
+        g.restore();
+      };
+      if(wiped>0){g.beginPath();g.rect(W*wiped,0,W,H);g.clip();}
+      // The words are part of the set, so when the camera leaves they go with it.
+      const a=pages[i].view,b=glide(t),z=b.s/a.s;
+      if(!a.screw&&!b.screw){g.translate(b.x,b.y);g.rotate(b.r-a.r);g.scale(z,z);const c=cos(a.r),d=sin(a.r),fx=(b.fx-a.fx)*a.s,fy=(b.fy-a.fy)*a.s;g.translate(-a.x-(fx*c-fy*d),-a.y-(fx*d+fy*c));}
+      const slow=1+.035*clamp((t-pages[i].start)/5);
+      g.translate(W/2,H/2);g.scale(slow,slow);g.translate(-W/2,-H/2);
+      show(pages[i]);
+      g.restore();
+    };
     return Object.assign((g,t)=>{art(g,t);lyrics(g,t);},{art,lyrics});
   }
 
   function script({ lines, duration }) {
-    const sung = lines.filter((l) => l.words.length).map((l) => ({ ...l, words: l.words.map((w) => ({ ...w, act: undefined })) })), shots = [], N = sung.length, at = (i) => sung[i].words[0].start, stop = (i) => sung[i].words[sung[i].words.length - 1].end, end = duration || (N ? stop(N - 1) + 3 : 8), gap = (i) => (i + 1 < N ? at(i + 1) : end) - stop(i);
+    const sung = lines.filter((l) => l.words.length), shots = [], N = sung.length, at = (i) => sung[i].words[0].start, stop = (i) => sung[i].words[sung[i].words.length - 1].end, end = duration || (N ? stop(N - 1) + 3 : 8), gap = (i) => (i + 1 < N ? at(i + 1) : end) - stop(i);
     if (!N) return shots;
+    // The same line gets the same angles every time.
+    const homes = new Map(), home = (l) => { const key = plainly(l.words.map((w) => w.text).join("")); if (!homes.has(key)) homes.set(key, homes.size * 2); return homes.get(key); };
     // Where it comes back: the title, or a chorus. Said twice in a row, it's one go.
     const goes = []; sung.forEach((l, i) => { const t = l.words.some(isTitle), last = goes[goes.length - 1]; if (!t && !l.opens) return; if (last && at(i) - last.t < 13 && (i - last.i < 5 || last.block === l.line)) { if (t && !last.title && i - last.i < 4) Object.assign(last, { i, title: true, t: at(i) }); return; } goes.push({ i, title: t, t: at(i) }); });
     const third = (q) => clamp(Math.round((N - 1) * q), 0, N - 1), held = (a, b) => { let k = a; for (let i = a; i <= b; i++) if (stop(i) - at(i) + gap(i) > stop(k) - at(k) + gap(k)) k = i; return k; };
@@ -588,7 +817,7 @@ Show.tailor((kit) => {
       // A cut can lead a phrase only in the silence before it.
       const lead = i ? clamp(gap(i - 1), 0, 0.16) : 0.16;
       const from = shots.length ? at(i) - lead : 0;
-      const known = peel >= 0 && i > peel, more = { words: l.words, label: l.label || l.text, chorus: l.chorus, known, corner, k: i }; let cue = null;
+      const known = peel >= 0 && i > peel, more = { words: l.words, label: l.label || l.text, chorus: l.chorus, known, corner, k: i, home: home(l) }; let cue = null;
       if (i === tail && peel >= 0) cue = "monitor"; else if (i >= crop) cue = "crop"; else if (i === glint) cue = "glint"; else if (i === peel) cue = "peel"; else if (known && i >= repair) cue = "rig"; else if (known && !seenSide && i > peel + 1) { cue = "side"; seenSide = true; } else if (i === glint + 1 && peel > i) cue = "corner";
       if (cue === "rig") more.rig = [(i - repair) / Math.max(1, crop - repair), (i + 1 - repair) / Math.max(1, crop - repair)];
       if (cue === "crop" || cue === "monitor") { more.opened = cropped; cropped = true; }
