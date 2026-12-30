@@ -47,50 +47,118 @@ body {
   font: 500 16px/1.4 "Anybody", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans", system-ui, sans-serif;
 }
 
-#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+/* The show. It steps back while the panel is open. */
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; transform-origin: 0 0; transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1); }
+body { transition: background-color 0.45s ease; }
+body.adjusting { background: var(--ink); }
+body.adjusting #stage { cursor: pointer; }
+
+#now {
+  position: fixed; left: var(--beside, 50%); right: 16px; top: 16px; height: calc(var(--above, 40vh) - 32px);
+  display: none; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; overflow: hidden; pointer-events: none; color: var(--ground);
+}
+body.adjusting.beside #now { display: flex; animation: arrive 0.45s 0.12s cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+#now-genre { font-size: clamp(30px, 9.5vw, 60px); line-height: 1.1; font-weight: 800; overflow-wrap: anywhere; }
+#now-genre.film { font-size: clamp(22px, 6.4vw, 40px); }
+#now span { font-size: 17px; line-height: 1.3; }
+#now span:empty { display: none; }
+@keyframes arrive { from { opacity: 0; transform: translateX(-24px); } }
 
 /* The strip underneath */
 #bar {
-  position: fixed; inset: auto 0 0; z-index: 1;
+  position: fixed; inset: auto 0 0; z-index: 2;
   background: var(--ground);
   transition: translate 0.35s ease;
-  display: flex; align-items: center; gap: 14px 20px;
-  padding: 14px var(--edge) max(18px, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 10px 8px;
+  padding: 12px max(var(--edge), env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
 }
-#cover { width: 52px; height: 52px; object-fit: cover; flex: none; }
-#song { min-width: 0; }
+#cover { width: 48px; height: 48px; object-fit: cover; flex: none; margin-right: 6px; }
+#song { flex: 0 1 auto; min-width: 0; max-width: 46vw; }
 #song > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#title { color: inherit; font-weight: 750; font-size: 18px; text-decoration: none; }
+#title { color: inherit; font-weight: 750; font-size: 19px; line-height: 1.3; text-decoration: none; }
 #title[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
-#artist, #status, #credits { color: var(--quiet); }
-#credits { font-size: 13px; }
-#status { flex: 1; min-width: 0; text-align: right; text-wrap: balance; }
-#controls { display: flex; align-items: center; gap: 8px; flex: none; }
-#nudge { display: flex; align-items: center; }
-#nudge output { min-width: 4.6em; text-align: center; font-variant-numeric: tabular-nums; }
+#artist, #status { color: var(--quiet); }
+#artist { font-size: 15px; }
+#status { flex: 1; min-width: 0; padding: 0 12px; text-align: right; text-wrap: balance; }
+#bar button { flex: none; background: color-mix(in oklab, var(--ink) 10%, var(--ground)); }
+#bar button.primary, #bar [aria-expanded="true"] { background: var(--ink); color: var(--ground); font-weight: 700; }
 #progress { position: absolute; inset: 0 0 auto; height: 3px; background: var(--ghost); }
 #progress i { display: block; height: 100%; background: var(--ink); transform-origin: 0 0; transform: scaleX(0); }
 
-body:not(.connected) #nudge { display: none; }
 body.idle { cursor: none; }
 body.idle #bar:not(:focus-within) { translate: 0 100%; }
 
 button {
   font: inherit; color: var(--ink); cursor: pointer; white-space: nowrap;
-  min-height: 40px; padding: 0 14px;
+  min-height: 44px; padding: 0 16px;
   background: none; border: 2px solid transparent;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-#nudge button { width: 40px; padding: 0; font-size: 28px; line-height: 1; }
-select {
-  font: inherit; color: var(--ink); background: var(--ground); cursor: pointer;
-  height: 40px; max-width: 15em; padding: 0 6px; border: 2px solid transparent; text-overflow: ellipsis;
-}
-select:hover { border-color: var(--ink); }
 button:hover { border-color: var(--ink); }
 button.primary { background: var(--ink); color: var(--ground); font-weight: 700; }
-button.primary:hover { background: var(--quiet); }
-button[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+button.primary:hover, #bar button.primary:hover { background: var(--quiet); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* Adjusting */
+#adjust {
+  --side: 1;
+  position: fixed; z-index: 1; right: 0; top: 0; bottom: var(--strip, 72px); width: min(440px, 50vw);
+  display: flex; flex-direction: column; background: var(--ground);
+  visibility: hidden; translate: 100% 0; transition: translate 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0s 0.45s;
+}
+body.adjusting #adjust { visibility: visible; translate: 0 0; transition-delay: 0s; }
+#tabs { display: flex; flex: none; padding: 10px 14px 0; }
+#tabs.lone { display: none; }
+#tabs button {
+  position: relative; flex: 1 1 auto; padding: 0 6px; min-height: 48px; border: 0; font-size: 17px; font-stretch: 75%; color: var(--quiet);
+  transition: font-stretch 0.25s ease, font-weight 0.25s ease;
+}
+#tabs button::after { content: ""; position: absolute; inset: auto 6px 4px; height: 4px; background: var(--ink); transform: scaleX(0); transition: transform 0.25s ease; }
+#tabs [aria-selected="true"] { color: var(--ink); font-weight: 850; font-stretch: 125%; }
+#tabs [aria-selected="true"]::after { transform: none; }
+#tabs button:hover::after { transform: scaleX(0.4); }
+#tabs [aria-selected="true"]:hover::after { transform: none; }
+.sheet { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 20px; display: flex; flex-direction: column; gap: 8px; }
+.sheet:focus-visible { outline-offset: -3px; }
+.sheet small { font-size: 14px; font-weight: 500; color: var(--quiet); }
+
+.pick { border: 0; padding: 0; min-width: 0; margin-bottom: 14px; }
+.pick legend, #nudge-name { padding: 0; margin-bottom: 8px; font-weight: 750; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips label { position: relative; display: flex; align-items: center; height: 44px; padding: 0 13px; cursor: pointer; background: color-mix(in oklab, var(--ink) 10%, var(--ground)); border: 2px solid transparent; font-size: 17px; -webkit-tap-highlight-color: transparent; }
+.chips label:hover { border-color: var(--ink); }
+.chips label:has(:checked) { background: var(--ink); color: var(--ground); }
+.chips label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.chips input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.chips span { line-height: 1; white-space: nowrap; }
+/* A vibe has no lettering of its own, but one typeface can put on quite a few faces. */
+#vibe span { font-weight: var(--heavy, 550); font-stretch: var(--wide, 100%); }
+#vibe :is([value="sultry"], [value="dreamy"]) + span { --heavy: 300; --wide: 140%; }
+#vibe :is([value="tender"], [value="hopeful"]) + span { --heavy: 350; --wide: 105%; }
+#vibe [value="sad"] + span { --heavy: 300; --wide: 70%; }
+#vibe [value="flirty"] + span { --heavy: 600; --wide: 75%; }
+#vibe [value="dark"] + span { --heavy: 850; --wide: 60%; }
+#vibe [value="fierce"] + span { --heavy: 900; --wide: 85%; }
+#vibe [value="party"] + span { --heavy: 850; --wide: 135%; }
+#vibe [value="sunny"] + span { --heavy: 700; --wide: 120%; }
+
+#nudge { display: grid; grid-template-columns: 1fr minmax(5.4em, auto) 1fr; align-items: center; margin-bottom: 14px; }
+#nudge-name { grid-column: 1 / -1; }
+#nudge button { background: color-mix(in oklab, var(--ink) 10%, var(--ground)); }
+#nudge output { text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
+
+.tool {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: center; flex: none; min-height: 64px; padding: 9px 13px;
+  text-align: left; white-space: normal; color: inherit; text-decoration: none; border: 2px solid transparent;
+  background: color-mix(in oklab, var(--ink) 10%, var(--ground));
+}
+.tool:hover { border-color: var(--ink); }
+.tool b { font-weight: 750; line-height: 1.3; }
+.tool span { grid-column: 1; color: var(--quiet); font-size: 15px; line-height: 1.35; }
+.tool::after { grid-area: 1 / 2 / span 2; font-weight: 750; }
+.tool.mine::after { content: "Yours"; }
+.tool[aria-pressed]::after { content: "Off"; min-width: 3.1em; padding: 5px 0; text-align: center; border: 2px solid var(--ink); }
+.tool[aria-pressed="true"]::after { content: "On"; background: var(--ink); color: var(--ground); }
 
 /* Setup */
 dialog {
@@ -103,9 +171,9 @@ dialog h1 { font-size: clamp(26px, 6vw, 34px); font-weight: 800; font-stretch: 1
 dialog ol { padding-left: 1.4em; margin: 20px 0; display: grid; gap: 18px; }
 dialog li::marker { font-weight: 800; }
 dialog a { color: inherit; text-underline-offset: 3px; }
-dialog button { color: var(--ground); }
+dialog button { color: var(--ground); background: color-mix(in oklab, var(--ground) 14%, var(--ink)); }
 dialog button:hover { border-color: var(--ground); }
-dialog button.primary { background: var(--ground); color: var(--ink); }
+dialog button.primary, dialog button.primary:hover { background: var(--ground); color: var(--ink); }
 dialog :focus-visible { outline-color: var(--ground); }
 .field { display: flex; gap: 8px; margin-top: 8px; }
 .field code, .field input {
@@ -140,6 +208,7 @@ dialog :focus-visible { outline-color: var(--ground); }
 #tap-line .due { opacity: 1; background: var(--ground); color: var(--ink); }
 #tap-next { font-size: clamp(17px, 3vw, 30px); opacity: 0.75; }
 .pads footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pads footer > .primary { margin-left: auto; }
 #tap-count { flex: 1; min-width: 9em; padding: 0 8px; font-variant-numeric: tabular-nums; }
 #tap-each { display: flex; }
 #tap-each button { border-color: var(--ground); }
@@ -155,7 +224,6 @@ dialog :focus-visible { outline-color: var(--ground); }
 #beat-map { position: relative; height: 10px; background: color-mix(in oklab, var(--ground) 22%, transparent); }
 #beat-map i { position: absolute; inset: 0 auto; background: var(--ground); }
 #beat-map b { position: absolute; inset: -5px auto; width: 3px; margin-left: -1px; background: var(--ground); }
-#beat-again { margin-right: auto; }
 
 /* Drawing the energy */
 #feel-pad { position: relative; cursor: ns-resize; }
@@ -163,21 +231,19 @@ dialog :focus-visible { outline-color: var(--ground); }
 #feel-pad .end { position: absolute; left: 0; font-size: 14px; pointer-events: none; }
 #feel-pad .end:first-of-type { top: 0; }
 #feel-pad .end:last-of-type { bottom: 0; }
-#feel-again { margin-right: auto; }
 
 /* Saving a clip */
 #clip-frame { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
 #clip-view { max-width: 100%; max-height: 100%; aspect-ratio: 9 / 16; height: 100%; object-fit: contain; }
 #clipper header { min-height: 0; }
-#clip-line { display: block; font-size: clamp(18px, 4.4vw, 24px); font-weight: 750; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clip-line { display: block; margin-bottom: 8px; font-size: clamp(18px, 4.4vw, 24px); font-weight: 750; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #clip-from { width: 100%; height: 36px; margin: 0; accent-color: var(--ground); touch-action: pan-y; }
 #clip-long { display: flex; }
 #clip-long button { border-color: var(--ground); }
 #clip-long [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
-#clip-chorus { margin-right: auto; }
 #clip-done { height: 10px; background: color-mix(in oklab, var(--ground) 22%, transparent); }
 #clip-done i { display: block; height: 100%; background: var(--ground); transform-origin: 0 0; transform: scaleX(0); }
-#clip-file { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 2px solid transparent; text-decoration: none; }
+#clip-file { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid transparent; text-decoration: none; background: color-mix(in oklab, var(--ground) 14%, var(--ink)); }
 #clip-file:hover { border-color: var(--ground); }
 #clipper [hidden] { display: none; }
 
@@ -208,31 +274,37 @@ dialog :focus-visible { outline-color: var(--ground); }
 #speller button:disabled { opacity: 0.45; cursor: default; }
 #spell-note { flex: 1; font-weight: 700; }
 
-@media (max-width: 1560px) {
+/* Upright and narrow: the panel comes up from the strip. */
+@media (max-width: 760px) and (orientation: portrait) {
+  #adjust { --side: 0; top: auto; left: 0; width: auto; height: min(50dvh, 520px); translate: 0 calc(100% + var(--strip, 72px)); }
+}
+@media (max-width: 960px) {
   #bar { flex-wrap: wrap; }
-  #song { flex: 1; }
-  #status { order: 3; flex-basis: 100%; text-align: left; }
+  #song { flex: 1; max-width: none; }
+  #status { order: 3; flex-basis: 100%; padding: 0; text-align: left; }
   #status:empty { display: none; }
-  #controls { order: 4; width: 100%; }
-  #connect, #disconnect { margin-left: auto; }
-  #controls { gap: 0; flex-wrap: wrap; }
-  #mood { max-width: 13.5em; }
-  #letters { max-width: 14.5em; }
-  #controls button { padding: 0 9px; }
-  #controls #nudge button { padding: 0; width: 36px; }
-  #nudge output { min-width: 3.6em; }
+}
+@media (max-height: 480px) {
+  #bar { padding-top: 9px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  #cover { width: 42px; height: 42px; }
+  #tabs { padding-top: 4px; }
 }
 @media (max-width: 760px) {
   #full { display: none; }
+  #bar { column-gap: 6px; }
+  #bar button { padding: 0 12px; }
+  body:not(.connected) #connect { order: 4; flex: 1 0 60%; }
+  #install-first { order: 4; }
+  body:not(.connected) #song { flex-basis: 36%; }
   #tap-count { order: -1; flex-basis: 100%; padding: 0; }
   #tap-each { flex-basis: 100%; }
   #tap-each button { flex: 1; }
-  .pads footer > button { padding: 0 9px; }
-  #tap-save { margin-left: auto; }
+  .pads footer > button { padding: 0 12px; }
+  .pads footer > .primary { flex: 1 0 auto; }
   #spell-text { flex-basis: 100%; }
   #spell-word button { flex: 1; padding: 0 8px; border-color: var(--ground); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #bar { transition: none; }
-  :root { transition: none; }
+  :root, body, #bar, #stage, #adjust, #tabs button, #tabs button::after { transition: none; }
+  body.adjusting.beside #now { animation: none; }
 }

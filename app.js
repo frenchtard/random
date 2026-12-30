@@ -38,7 +38,7 @@ function stageSong(s, img) {
   const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
-  if (s === song) { markSnap(); markLetters(); }
+  if (s === song) { markSnap(); markLetters(); markMine(s); markNow(s); }
 }
 
 let slow = 0, lastFrame = 0, painted = {}, busy = false; // busy: the last frame had something to paint
@@ -67,26 +67,28 @@ function frame(stamp) {
 
 /* ---------- Genre, from MusicBrainz ---------- */
 
-const picker = $("mood");
-for (const { id, name } of Show.moods) picker.add(new Option(name, id));
-const vibePicker = $("vibe");
-for (const { id, name } of [...Vibe.list, { id: "none", name: "Genre only" }]) vibePicker.add(new Option(name, id));
+const picker = Panel.chooser($("mood"), Show.moods);
+const vibePicker = Panel.chooser($("vibe"), [...Vibe.list, { id: "none", name: "None" }]);
 
 // How fast the letters of a word turn up: as fast as the song calls for, unless you've said otherwise.
-const letterPicker = $("letters");
-for (const { id, name } of Letters.LEVELS) letterPicker.add(new Option(name, id));
+const letterPicker = Panel.chooser($("letters"), Letters.LEVELS);
 function markLetters() {
   const ready = song && !song.demo && song.lines && song.lines.length;
   letterPicker.hidden = !ready;
+  $("no-words").hidden = !!ready;
   if (!ready) return;
-  letterPicker.options[0].textContent = `Match letter speed (${{ fast: "Fast", medium: "Medium", slow: "Slow", sung: "Slow" }[Letters.nearest(Letters.auto(song.lines)).id]})`;
+  letterPicker.match(`Match: ${{ fast: "Fast", medium: "Medium", slow: "Slow", sung: "Slow" }[Letters.nearest(Letters.auto(song.lines)).id]}`);
   letterPicker.value = store.get(`letters.${song.key}`) || "";
+}
+// Every genre's name is in its own lettering. The files only come once somebody opens the panel.
+function dressPicker() {
+  for (const [id, { label }] of picker.chips) if (id) { const { family, size } = Show.sign(id); label.style.fontFamily = family; label.style.fontSize = `${size}em`; }
+  dressPicker = () => {};
 }
 letterPicker.onchange = () => {
   if (!song) return;
   store.set(`letters.${song.key}`, letterPicker.value || null);
   stageSong(song);
-  letterPicker.blur();
 };
 
 const BRAINZ = "https://musicbrainz.org/ws/2";
@@ -266,12 +268,14 @@ function applyMood(s) {
   // An artist's tags can pull several ways. How this song feels decides between them.
   s.matched = both && !feel ? both.genre : Genre.pick(s.scores, vibe ? (m) => Vibe.pull(vibe, m) : undefined);
   const mood = chosen || (own && own.id) || s.matched || "pop";
-  picker.options[0].textContent = own ? "Made for this song" : s.matched ? `Match genre (${Show.moods.find((m) => m.id === s.matched).name})` : "Match genre";
+  const nameOf = (id) => (Show.moods.find((m) => m.id === id) || {}).name;
+  picker.match(own ? "Made for this song" : s.matched ? `Match: ${nameOf(s.matched)}` : "Match");
   picker.value = chosen;
-  vibePicker.options[0].textContent = heard ? `Match vibe (${Vibe.nameOf(heard.id)})` : "Match vibe";
+  vibePicker.match(heard ? `Match: ${Vibe.nameOf(heard.id)}` : "Match");
   vibePicker.value = feel;
   vibePicker.hidden = tailored || !!s.demo;
   $("credits").hidden = !Show.hasPhotos(mood);
+  $("mood-reach").textContent = s.demo ? "" : tailored ? "for this song" : "for this artist";
   if (mood === s.mood && vibe === (s.vibe ?? null)) return false;
   Object.assign(s, { mood, vibe });
   stageSong(s);
@@ -325,8 +329,9 @@ function remix() {
   stageSong(s);
   // Saying what it's called makes it easier to say which one you can't stand.
   if (!show.look || !song || song.demo) return;
-  const note = `Look: ${show.look}`;
-  say(note); setTimeout(() => { if ($("status").textContent === note) say(""); }, 2500);
+  // It borrows the artist's line, so the strip keeps its height and the button stays under your thumb.
+  const note = `${show.look} look`;
+  $("artist").textContent = note; setTimeout(() => { if (song && $("artist").textContent === note) $("artist").textContent = song.artists.join(", "); }, 2500);
 }
 
 function loadCover(s) {
@@ -343,7 +348,30 @@ function loadCover(s) {
   img.src = s.cover;
 }
 
-/* ---------- The strip ---------- */
+/* ---------- The strip and its panel ---------- */
+
+const panel = Panel.create({
+  panel: $("adjust"), strip: $("bar"), stage: $("stage"), title: $("title"), toggle: $("toggle"),
+  onmove: () => { if (panel.open) dressPicker(); fitShow(); stir(); },
+});
+/** The strip floats over the show once connected; before that, the show makes room for it. With the panel open the whole show steps back instead. */
+function fitShow() {
+  show.reserve(connected || panel.open ? 0 : $("bar").offsetHeight);
+}
+/** Tick what you've already made for this song. */
+function markMine(s) {
+  const has = { tap: !!s.own, beat: !!(Beat.unpack(store.get(`beat.${s.key}`)) || { rounds: [] }).rounds.length, feel: !!store.get(`energy.${s.key}`), spell: Object.keys(editsOf(s)).length > 0 };
+  for (const [id, mine] of Object.entries(has)) $(id).classList.toggle("mine", !s.demo && mine);
+}
+/** What's on, beside the small picture. */
+function markNow(s) {
+  const id = Show.isTailored(s.mood) ? null : s.mood, mood = Show.moods.find((m) => m.id === id), sign = mood && panel.open ? Show.sign(id) : null;
+  $("now-genre").textContent = mood ? mood.name : "Made for this song";
+  $("now-genre").classList.toggle("film", !mood);
+  $("now-genre").style.fontFamily = sign ? sign.family : "";
+  $("now-vibe").textContent = mood && s.vibe ? Vibe.nameOf(s.vibe) : "";
+  $("now-look").textContent = show.look ? `${show.look} look` : "";
+}
 
 const say = (text) => { if ($("status").textContent !== text) $("status").textContent = text; };
 
@@ -354,6 +382,7 @@ function setSong(s) {
   if (feeling) endFeel(true, true);
   song = s;
   $("title").textContent = s ? s.title : "";
+  panel.fitTitle();
   $("artist").textContent = s ? s.artists.join(", ") : "";
   if (s && s.url) $("title").href = s.url; else $("title").removeAttribute("href");
   document.title = s && !s.demo ? `${s.title} by ${s.artists[0] || "unknown"}` : "Big lyrics";
@@ -678,6 +707,7 @@ function connect() {
   showFlash();
   ahead.allowed = true;
   document.body.classList.add("connected");
+  $("install-first").hidden = true;
   $("connect").hidden = true;
   $("disconnect").hidden = $("report").hidden = false;
   setSong(null);
@@ -697,6 +727,7 @@ function disconnect(note = "") {
   clearTimeout(polling);
   for (const k of ["access", "refresh", "expires"]) store.set(k, null);
   $("connect").hidden = false;
+  $("install-first").hidden = $("install").hidden;
   $("disconnect").hidden = $("report").hidden = $("tap").hidden = true;
   previous = "";
   showFlash();
@@ -766,8 +797,8 @@ $("report").onclick = async () => {
   const text = timingReport();
   try {
     await navigator.clipboard.writeText(text);
-    $("report").textContent = "Copied";
-    setTimeout(() => ($("report").textContent = "Copy timing report"), 1500);
+    $("report").firstElementChild.textContent = "Copied";
+    setTimeout(() => ($("report").firstElementChild.textContent = "Copy timing report"), 1500);
   } catch {
     $("report-text").value = text;
     $("report-box").showModal();
@@ -1233,7 +1264,12 @@ $("speller").onclose = () => {
 /* ---------- Timing a song by tapping along ---------- */
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
-const offerTaps = () => { $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song); markSnap(); };
+function offerTaps() {
+  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
+  markSnap();
+  offerTabs();
+}
+function offerTabs() { panel.offer(["look", ...(connected ? ["timing", "words"] : []), ...(connected || !$("install").hidden || !$("forget").hidden ? ["more"] : [])]); }
 
 function startTaps() {
   if (!canTap(song)) return;
@@ -1394,7 +1430,6 @@ picker.onchange = () => {
   store.set(choiceKey(song), picker.value || null);
   undress(song);
   applyMood(song);
-  picker.blur();
 };
 // How a song feels is about the song, so it isn't remembered for the whole artist.
 vibePicker.onchange = () => {
@@ -1403,7 +1438,6 @@ vibePicker.onchange = () => {
   undress(song);
   if (vibePicker.value && vibePicker.value !== "none") { Mind.correct(taste, song.artistKey, song.guess, vibePicker.value); keepTaste(); }
   applyMood(song);
-  vibePicker.blur();
 };
 // It goes past what's safe for people with photosensitive epilepsy. So a stranger watching the demo never gets it unasked;
 // it's on for whoever has signed in to their own Spotify, until they turn it off.
@@ -1415,6 +1449,7 @@ $("flash").onclick = () => {
   showFlash();
   say(on ? "Choruses now flash hard. Turn it off if anyone watching is sensitive to flashing lights." : "Flashing is back to gentle.");
 };
+$("full").hidden = !document.fullscreenEnabled;
 $("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 
 /* ---------- Installing ---------- */
@@ -1422,20 +1457,22 @@ $("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen(
 const installed = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
 // iPads introduce themselves as Macs, but Macs don't have touchscreens.
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+/** Installing comes before connecting, since the installed app has its own sign-in. So until you're connected it's on the strip too. */
+function offerInstall(yes) { $("install").hidden = !yes; $("install-first").hidden = !yes || connected; offerTabs(); }
 let offer = null; // the browser's own install prompt, where there is one
-$("install").hidden = installed || !apple;
+offerInstall(!installed && apple);
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   offer = e;
-  $("install").hidden = installed;
+  offerInstall(!installed);
 });
-addEventListener("appinstalled", () => { $("install").hidden = true; });
-$("install").onclick = () => {
+addEventListener("appinstalled", () => offerInstall(false));
+$("install").onclick = $("install-first").onclick = () => {
   if (!offer) return $("install-help").showModal();
   // Each offer works once; the browser sends another if it's turned down.
   offer.prompt();
   offer = null;
-  $("install").hidden = !apple;
+  offerInstall(apple);
 };
 $("close-install").onclick = () => $("install-help").close();
 
@@ -1445,8 +1482,10 @@ if (location.protocol === "https:") navigator.serviceWorker?.register("sw.js").c
 const asking = () => document.querySelector("dialog[open]") !== null;
 
 addEventListener("keydown", (e) => {
-  if (asking() || e.target === picker || e.target === vibePicker || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (asking() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "f" || e.key === "F") $("full").click();
+  if (e.key === "a" || e.key === "A") $("toggle").click();
+  if (e.key === "Escape") panel.show(false);
   if (e.key === "r" || e.key === "R") remix();
   if (e.key === "b" || e.key === "B") startBeat();
   if (e.key === "e" || e.key === "E") startFeel();
@@ -1460,7 +1499,7 @@ let idle;
 function stir() {
   document.body.classList.remove("idle");
   clearTimeout(idle);
-  idle = setTimeout(() => { if (connected && !asking()) document.body.classList.add("idle"); }, 3000);
+  idle = setTimeout(() => { if (connected && !asking() && !panel.open) document.body.classList.add("idle"); }, 3000);
 }
 for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(type, stir);
 
@@ -1485,16 +1524,10 @@ async function start() {
   // Spotify refuses "localhost" as a redirect address, but accepts the same machine by number.
   if (location.hostname === "localhost") return location.replace(location.href.replace("//localhost", "//127.0.0.1"));
   setOffset(offset);
-  const fit = () => {
-    // The strip floats over the show once connected; before that, the show makes room for it.
-    show.reserve(document.body.classList.contains("connected") ? 0 : $("bar").offsetHeight);
-    show.resize();
-  };
-  addEventListener("resize", fit);
+  addEventListener("resize", () => { fitShow(); show.resize(); panel.place(); });
   calm.addEventListener("change", () => show.setCalm(calm.matches));
   show.setCalm(calm.matches);
   showFlash();
-  new MutationObserver(fit).observe(document.body, { attributeFilter: ["class"] });
 
   const back = new URLSearchParams(location.search);
   let note = "";
@@ -1513,7 +1546,10 @@ async function start() {
   }
   if (store.get("refresh") && !note) { connect(); stayAwake(); } else playDemo(note);
   stir();
-  fit();
+  fitShow();
+  show.resize();
+  panel.place();
+  offerTabs();
   requestAnimationFrame(frame);
 }
 start();
