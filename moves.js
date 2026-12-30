@@ -55,6 +55,43 @@
     pull(u, k, n, held, r, off) { const s = Math.exp(-u * 0.6) * Math.sin(u * 4.2) ** 2; return [off * 0.3 * s, 0, 0, 1 + 0.32 * s, 1 - 0.14 * s, 1]; },
     slow(u, k, n, held, r) { const d = inOut(wait(u, 0.12 + k * 0.14) / 1.5); return [0, 0.17 * d * (0.7 + r), (r - 0.5) * 0.3 * d, 1, 1 + 0.2 * d, 1]; },
     talk(u, k) { const m = Math.abs(Math.sin(u * 13 + k * 2.3) * Math.sin(u * 3.7 + k)) * clamp(u / 0.1); return [0, -0.05 * m, 0, 1 - 0.05 * m, 1 + 0.3 * m, 1]; },
+    // Letters that stretch keep their feet on the line: half of what they gain goes up.
+    night(u, k, n, held, r) { const p = clamp((u - 0.15 - k * 0.05) / 0.2); return [0, 0.02 * p * Math.sin(u * 1.3 + k), 0, 1, 1, 1 - p * 0.42 * (0.5 + 0.5 * Math.sin(u * 2.3 + r * TAU)) ** 1.5]; },
+    drive(u, k) { const p = clamp(u / 0.3); return [0.08 * p * Math.sin(u * 1.9), -0.05 * p * Math.abs(Math.sin(u * 8 - k * 0.5)), 0.035 * p * Math.sin(u * 8 - k * 0.5), 1 + 0.03 * p, 1, 1]; },
+    mad(u, k, n, held, r) { const f = clamp(u / 0.1) * (0.4 + 0.6 * Math.exp(-u * 0.9)), z = 1 + 0.22 * f * (0.5 + r); return [0.04 * f * Math.sin(u * 67 + k * 5), 0.04 * f * Math.sin(u * 59 + k * 9) - (z - 1) * 0.3, (k % 2 ? 0.14 : -0.14) * f, 1 + 0.06 * f, z, 1]; },
+    sing(u, k) { const step = u / 0.32 - k * 0.5, i = Math.floor(step), at = (j) => ((((j * 5) % 7) + 7) % 7) / 6 - 0.5, y = lerp(at(i), at(i + 1), out((step - i) / 0.45)); return [0, -0.34 * clamp(u / 0.2) * y, 0.1 * clamp(u / 0.2) * y, 1, 1, 1]; },
+    party(u, k) { const p = clamp(u / 0.12) * (0.55 + 0.45 * Math.exp(-u * 0.5)), a = u * 6.3 + (k % 2) * (Math.PI / 2); return [0, -0.24 * p * Math.abs(Math.sin(a)), 0.2 * p * Math.sin(a + k), 1, 1 + 0.08 * p * Math.sin(a * 2), 1]; },
+    // Reels on a slot machine, stopping one after another.
+    cash(u, k) { const p = out(u / (0.45 + k * 0.13)), a = TAU * 2.5 * (1 - p); return [0, 0.1 * Math.sin(a) * (1 - p), 0, 1, p >= 1 || u <= 0 ? 1 : Math.max(0.1, Math.abs(Math.cos(a))), 1]; },
+    smile(u, k, n) { const t = n > 1 ? (2 * k) / (n - 1) - 1 : 0, p = clamp(u / 0.35) * (1 + 0.35 * Math.exp(-u / 0.3) * Math.sin(u * 14)) * (0.92 + 0.08 * Math.sin(u * 3)); return [0, p * (0.13 - 0.36 * t * t), -0.3 * t * p, 1, 1, 1]; },
+    sad(u, k, n) { const t = n > 1 ? (2 * k) / (n - 1) - 1 : 0, p = inOut(wait(u, 0.1) / 1); return [0, p * (0.02 + 0.32 * t * t) + 0.02 * p * Math.sin(u * 1.5 + k), 0.27 * t * p, 1, 1 - 0.06 * p, 1]; },
+    hurt(u, k, n, held, r, off) { const e = Math.exp(-(u % 0.95) / 0.16) * clamp(u / 0.03) * Math.exp(-u * 0.12), f = 1 - 0.17 * e; return [off * (f - 1) + 0.025 * e * Math.sin(u * 70 + k * 3), 0.05 * e * (k % 2 ? 1 : -1), (r - 0.5) * 0.4 * e, f, 1 + 0.08 * e, 1]; },
+    // One letter after another turns out to be the other way round.
+    lie(u, k, n) { const v = (wait(u, 0.2) / 0.34 - k + n * 50) % (n + 2), p = u > 0.2 + k * 0.34 && v < 1.6 ? v / 1.6 : 0; return [0, 0, 0.06 * Math.sin(p * Math.PI), Math.cos(TAU * inOut(p)), 1, 1]; },
+    change(u, k) { const a = clamp(u / 0.12) * clamp(Math.sin(u * 4.2 + (k % 2) * Math.PI) * 2.2, -1, 1), sy = 1 - 0.24 * a; return [0, (1 - sy) * 0.36, 0, 1 + 0.17 * a, sy, 1]; },
+    wake(u, k, n) { const d = clamp(u / 0.08), up = out(wait(u, 0.18 + k * 0.09) / 0.45), lies = d * (1 - up) , over = Math.exp(-wait(u, 0.4 + k * 0.09) / 0.2) * Math.sin(wait(u, 0.4 + k * 0.09) * 18) * 0.12; return [0, 0.26 * lies, 1.25 * lies - over, 1, 1 + 0.05 * up * (1 + Math.sin(u * 2 + k)), 1]; },
+    // Says it, and says it, and says it.
+    again(u, k) { const every = 0.55, i = Math.floor(u / every), v = u - i * every, in_ = i > 0 && i < 4 ? 1 - i * 0.18 : 0, drop = v > every - 0.16 && i < 3 ? (1 - (i + 1) * 0.18) * ((v - every + 0.16) / 0.16) : 0, hit = in_ * Math.exp(-v / 0.08) * Math.cos(v * 30); return [0, -0.3 * Math.sin(drop * Math.PI * 0.5) * (1 - drop * drop) * 2, 0.05 * hit * (k % 2 ? 1 : -1), 1 + 0.16 * hit, 1 - 0.18 * hit, 1]; },
+    strong(u, k, n, held, r, off) { const v = (u % 1.1) / 1.1, e = clamp(u / 0.05) * (v < 0.55 ? out(v / 0.16) : 1 - inOut((v - 0.55) / 0.4)), f = 1 + 0.14 * e; return [off * 0.06 * e, -0.05 * e, 0, f, 1 + 0.2 * e, 1]; },
+    low(u, k, n, held, r, off) { const p = inOut(wait(u, 0.05 + k * 0.03) / (0.7 + 0.4 * held)), f = 1 - 0.2 * p; return [off * (f - 1), 0.19 * p + 0.03 * p * Math.sin(u * 1.6 - k * 0.5), 0, f, f, 1]; },
+    sweet(u, k) { const e = clamp(u / 0.05) * (0.25 + 0.75 * Math.exp(-u * 1.1)), a = 0.19 * e * Math.sin(u * 13 - k * 0.7); return [0, a * 0.3, 0.05 * e * Math.sin(u * 9 + k), 1 + a, 1 - a, 1]; },
+    magic(u, k, n, held, r) { const v = u - 0.1 - r * 0.5, gone = v > 0 && v < 0.42 ? Math.sin((v / 0.42) * Math.PI) : 0, glint = Math.max(0, Math.sin(u * 2.2 + r * TAU)) ** 6; return [0, -0.12 * gone - 0.04 * glint, 0.5 * gone * (k % 2 ? 1 : -1), 1 - 0.7 * gone + 0.12 * glint, 1 - 0.7 * gone + 0.12 * glint, 1 - 0.8 * gone]; },
+    shot(u, k, n, held, r) { const v = u % 2.1, e = v < 0.84 ? Math.exp(-(v % 0.28) / 0.07) * clamp(u / 0.015) : 0; return [-0.17 * e, -0.03 * e * r, -0.13 * e - 0.02, 1 - 0.08 * e, 1 + 0.06 * e, 1]; },
+    wicked(u, k) { const p = out(u / 0.5), tall = k % 2 ? 0.34 : 0.04, s = 1 + p * tall * (1 + 0.25 * Math.sin(u * 2.4 + k)); return [0, -(s - 1) * 0.36, p * (k % 2 ? 0.13 : -0.16) + 0.04 * p * Math.sin(u * 2.1 + k), 1, s, 1]; },
+    pray(u, k) { const p = inOut(u / 1.3), s = 1 + 0.2 * p + 0.03 * p * Math.sin(u * 1.8); return [0, -0.08 * p - (s - 1) * 0.36 + 0.025 * p * Math.sin(u * 1.4 + k * 0.4), 0, 1, s, 1]; },
+    home(u, k, n, held, r, off) { const c = clamp(u / 0.1) * (1 - out(wait(u, 0.08) / 0.5)), snug = Math.exp(-wait(u, 0.5) / 0.15) * Math.sin(wait(u, 0.5) * 24); return [off * 0.16 * c, 0, 0.16 * c * (k % 2 ? 1 : -1), 1 + 0.09 * snug, 1 - 0.09 * snug + 0.03 * Math.sin(u * 1.8), 1]; },
+    world(u, k, n) { const t = (n > 1 ? (2 * k) / (n - 1) - 1 : 0) + 0.16 * Math.sin(u * 1.1), p = out(u / 0.6); return [0, p * (0.27 * t * t - 0.11), 0.26 * t * p, 1, 1, 1]; },
+    live(u, k) { const v = wait(u, 0.06 + k * 0.07), d = clamp(u / 0.06), g = 1 - Math.exp(-v / 0.12) * Math.cos(v * 14), s = lerp(1, clamp(0.25 + 0.75 * g, 0.2, 1.3), d) + 0.04 * Math.sin(u * 2.2 + k * 0.5) * d; return [0, (1 - s) * 0.4, 0.05 * Math.sin(u * 1.7 + k) * d, 1, s, 1]; },
+    end(u, k, n, held, r, off) { const p = inOut(wait(u, 0.15) / 1.4); return [off * -0.09 * p, 0, 0, 1 - 0.1 * p, 1 - 0.1 * p, 1 - 0.15 * p]; },
+    mind(u, k) { const p = clamp(u / 0.6), a = u * 2.3 + k * 1.1; return [0.08 * p * Math.cos(a), 0.11 * p * Math.sin(a), 0.1 * p * Math.sin(a * 0.7), 1, 1, 1]; },
+    // Every letter a different height, going up floor by floor.
+    city(u, k, n, held, r) { const floors = 5, p = Math.ceil(clamp(wait(u, k * 0.03) / 0.5) * floors) / floors, s = 1 + (0.02 + 0.36 * ((r * 5.3 + k * 0.37) % 1)) * p; return [0, -(s - 1) * 0.36, 0, 1, s, 1]; },
+    reach(u, k, n) { const v = (u - 0.08 - k * 0.09) % 2.2, b = u > 0.08 + k * 0.09 && v < 0.75 ? Math.sin((v / 0.75) * Math.PI) ** 0.8 : 0; return [0, -0.17 * b, 0.05 * b * (k % 2 ? 1 : -1), 1 - 0.07 * b, 1 + 0.42 * b, 1]; },
+    // Rolled like dice, a quarter turn at a time.
+    play(u, k) { const v = wait(u, 0.1 + k * 0.06) / 0.17, i = Math.min(4, Math.floor(v)), f = i < 4 ? inOut(v - i) : 0; return [0, i < 4 ? -0.16 * Math.sin((v - i) * Math.PI) : -0.03 * Math.abs(Math.sin(u * 3 + k)), (Math.PI / 2) * (i + f), 1, 1, 1]; },
+    move(u, k, n) { const p = clamp(u / 0.2), a = u * 5.2 - k * 0.55; return [0.11 * p * Math.sin(a), 0.03 * p * Math.cos(a * 2), 0.13 * p * Math.cos(a), 1 + 0.06 * p * Math.sin(a * 2), 1, 1]; },
+    feel(u, k, n) { const x = ((u * 1.15) % 1.7) - 0.3 - (0.9 * k) / Math.max(1, n - 1), b = clamp(u / 0.1) * Math.exp(-((x / 0.17) ** 2)); return [0, -0.1 * b, 0.05 * b, 1 + 0.17 * b, 1 + 0.24 * b, 1]; },
+    recall(u, k, n, held, r) { const v = wait(u, 0.25 + r * 0.25), p = clamp(v / 0.3) * (1 - inOut((v - 0.45) / 0.9)); return [0.12 * p, -0.07 * p + 0.02 * Math.sin(u * 1.3 + k), 0.05 * p, 1 + 0.08 * p, 1 + 0.08 * p, 1 - 0.7 * p]; },
   };
 
   // A song's own move: one of these shapes, run through the letters in some order, over and over in time with the song.
@@ -104,7 +141,10 @@
     };
   }
 
-  const api = { ACTS, compose };
+  /** These turn a letter all the way round, so half a turn would leave it upside down. */
+  const WHOLE = new Set([ACTS.spin, ACTS.flip, ACTS.play]);
+
+  const api = { ACTS, WHOLE, compose };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Moves = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

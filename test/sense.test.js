@@ -66,6 +66,16 @@ test("everyday words act when they're sung like they mean it", () => {
   for (const word of ["wall", "hat", "needle", "notice", "lover", "opera", "during"]) assert.equal(actOf(word), null, word);
 });
 
+test("the words songs are full of have moves too", () => {
+  for (const [word, act] of Object.entries({ midnight: "night", "driving": "drive", hated: "mad", singing: "sing", parties: "party", "money,": "cash", smiling: "smile", sorry: "sad", hurts: "hurt", lies: "lie", lying: "lie", changes: "change",
+    morning: "wake", again: "again", strong: "strong", deeper: "low", sugar: "sweet", magic: "magic", shot: "shot", devil: "wicked", pray: "pray", home: "home", world: "world", life: "live", ending: "end", scares: "shake", called: "ring", thoughts: "mind", streets: "city",
+    hands: "reach", games: "play", body: "move", feelings: "feel", remember: "recall", noche: "night", dinero: "cash", ville: "city", monde: "world", mundo: "world", sonrisa: "smile" })) assert.equal(actOf(word), act, word);
+  for (const word of ["cares", "cared", "caring", "wines", "evening", "player", "ladder", "handsome", "single", "homie", "badge", "ended up".split(" ")[1] + "on", "liver", "singe", "headed", "playlist", "sin", "main", "he'll", "He’ll", "we'd", "sold", "hats", "rags", "card", "mars", "lasts", "seed", "amend", "news"]) assert.equal(actOf(word), null, word);
+  const act = (text, held) => castWords([{ text, start: 0, end: held }])[0].act;
+  for (const word of ["night", "feel", "life", "back", "world"]) { assert.equal(act(word, 0.3), undefined, word); assert.ok(act(word, 0.8), word); }
+  for (const word of ["party", "money", "smile", "magic"]) assert.ok(act(word, 0.3), word);
+});
+
 test("a song's own word is the one it's built around", () => {
   const song = (list) => list.map((text) => ({ words: text.split(" ").map((x, i) => ({ text: x, start: i, end: i + 0.4 })) }));
   const verses = ["walking past the harbour", "paper lanterns on the water", "take my lantern, darling", "nothing ever changes here", "Lanterns in the morning", "yeah yeah yeah", "yeah oh yeah", "yeah you know"];
@@ -83,6 +93,9 @@ test("a song's own word always gets a part, with its own move or what it means, 
   const literal = castWords(line("we burn tonight"), 1, "burn", 1)[1];
   assert.deepEqual([literal.act, literal.star, literal.level], ["burn", true, 1]);
   const quiet = castWords(line("we burn and fall tonight"), 0, "burn", 0);
-  assert.deepEqual(quiet.map((w) => w.act), [undefined, "own", undefined, undefined, undefined], "a quiet genre has only the one, and it never flickers");
+  assert.deepEqual(quiet.map((w) => w.act), [undefined, "own", undefined, undefined, undefined], "in a quiet genre nothing flickers or drops");
+  const soft = castWords(line("midnight falling slowly"), 0);
+  assert.deepEqual(soft.map((w) => w.act), ["night", undefined, "slow"], "but what can be done gently is");
+  assert.ok(soft[0].gusto > 0.5);
   assert.ok(quiet[1].gusto > 0.5);
 });
