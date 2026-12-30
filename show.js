@@ -2293,14 +2293,14 @@
   /* ---------- What the styles in songs/ and styles/ are built from ---------- */
 
   // Words stacked to fill a box, each row as tall as its share of the letters allows.
-  function stack(env, words, box, { most = 4, quickest = 0.4, enters = ["slam", "stamp", "slam"] } = {}) {
+  function stack(env, words, box, { most = 4, quickest = 0.4, enters = ["slam", "stamp", "slam"], grow = 1.25, stretch = 1.5 } = {}) {
     const { roll, cast } = env;
     const sets = beats(words, most, quickest), letters = (b) => b.reduce((n, w) => n + (w.text.match(/[\p{L}\p{N}]/gu) || []).length, 0);
     for (let i = 0; i < sets.length && sets.length > 1;) if (/^[\p{Script=Latin}\W]+$/u.test(sets[i][0].text) && letters(sets[i]) === 1) { const at = Math.min(i, sets.length - 2); sets.splice(at, 2, sets[at].concat(sets[at + 1])); } else i++; // stretched across a row, "I" is a brick
     const rows = sets.map((b, i) => ({ type: setType(b, cast.loud[(i + env.lean) % cast.loud.length], roll() < 0.85), enter: roll.pick(enters) }));
-    const natural = rows.map((r) => clamp((box.w / r.type.text.length) * 1.7, box.h * 0.12, box.h * 0.62)), total = natural.reduce((a, b) => a + b, 0), squeeze = Math.min(1.25, box.h / total);
+    const natural = rows.map((r) => clamp((box.w / r.type.text.length) * 1.7, box.h * 0.12, box.h * 0.62)), total = natural.reduce((a, b) => a + b, 0), squeeze = Math.min(grow, box.h / total);
     let y = box.y + (box.h - total * squeeze) / 2;
-    rows.forEach((r, i) => { const h = natural[i] * squeeze; r.f = fit(r.type, box.w, h * 0.9, 1.5); r.x = box.x + (box.left ? r.f.w / 2 : box.w / 2); r.y = y + h / 2; y += h; });
+    rows.forEach((r, i) => { const h = natural[i] * squeeze; r.f = fit(r.type, box.w, h * 0.9, stretch); r.x = box.x + (box.left ? r.f.w / 2 : box.w / 2); r.y = y + h / 2; y += h; });
     return rows;
   }
   function printRow(g, env, r, t, colour, slip) {

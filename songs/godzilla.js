@@ -81,7 +81,7 @@ Show.tailor((kit) => {
 
   // Red lettering that runs, and a floor that fills.
   function blood(env, words) {
-    const { W, H, roll } = env, tall = H > W, rows = stack(env, words, { x: W * 0.05, y: H * 0.05, w: W * 0.9, h: H * 0.68 }, { most: tall ? 5 : 3, enters: ["slam", "stamp"] });
+    const { W, H, roll } = env, tall = H > W, rows = stack(env, words, { x: W * 0.04, y: H * 0.04, w: W * 0.92, h: H * (tall ? 0.9 : 0.88) }, { most: tall ? 5 : 3, quickest: tall ? 0.24 : 0.4, enters: ["slam", "stamp"], grow: 2.6, stretch: tall ? 2.8 : 1.7 });
     const drips = rows.flatMap((r) => Array.from({ length: Math.round((r.f.w / W) * (tall ? 5 : 9)) + 1 }, () => {
       const u = roll(), x = u * r.f.cut.w - r.f.cut.l, part = r.f.cut.parts.filter((p) => p.x <= x).pop() || r.f.cut.parts[0]; // which word it runs from
       return { x: r.x + (0.03 + u * 0.94 - 0.5) * r.f.w, y: r.y + r.f.h * 0.3, w: Math.min(W, H) * (0.008 + 0.014 * roll()), far: H * (0.1 + 0.42 * roll() ** 1.6), at: part.t + 0.08 + roll() * 0.4, pace: 0.7 + roll() };
@@ -95,10 +95,12 @@ Show.tailor((kit) => {
         g.beginPath(); g.moveTo(d.x - d.w, d.y); g.lineTo(d.x - d.w * 0.6, d.y + l); g.arc(d.x, d.y + l, d.w * 1.05, Math.PI, 0, true); g.lineTo(d.x + d.w, d.y); g.fill();
       }
       rows.forEach((r) => printRow(g, env, r, t, BLOOD, "#e9977a"));
-      const top = H * lerp(1.02, 0.78, inOut((t - first) / len));
+      // The tide comes up over the words, and what it covers turns to paper.
+      const top = H * lerp(1.03, 0.5, inOut((t - first) / (len + 0.3)));
       g.fillStyle = BLOOD; g.beginPath(); g.moveTo(-W * 0.1, H * 1.4);
       for (let i = 0; i <= 24; i++) { const x = W * (-0.1 + (1.2 * i) / 24); g.lineTo(x, top + H * (0.016 * Math.sin(i * 0.9 + age * 3.2) + 0.012 * Math.sin(i * 0.37 - age * 2.1))); }
       g.lineTo(W * 1.1, H * 1.4); g.closePath(); g.fill();
+      g.save(); g.clip(); rows.forEach((r) => printRow(g, env, r, t, env.way.ground, "#7d0b08")); g.restore();
     };
   }
 
@@ -171,9 +173,9 @@ Show.tailor((kit) => {
     const { W, H, roll, way, cast } = env, tall = H > W * 1.1;
     const mx = W * (tall ? 0.6 : 0.68), my = H * (tall ? 0.655 : 0.42), bx = W * (tall ? 0.6 : 0.8), by = H * (tall ? 0.72 : 0.42), size = tall ? W * 1.25 : W * 0.52;
     // How far the beam has spread at x, above and below its middle.
-    const spread = (x) => H * lerp(0.44, 0.035, clamp(x / mx) ** 0.85);
+    const spread = (x) => H * lerp(0.54, 0.035, clamp(x / mx) ** 4);
     const groups = shot.groups.map((words) => {
-      const list = beats(words, tall ? 5 : 6, 0.17), lanes = tall ? Math.min(4, list.length) : list.length > 3 ? 2 : 1, lots = Array.from({ length: lanes }, () => []);
+      const list = beats(words, tall ? 5 : 6, 0.17), lanes = Math.min(tall ? 4 : 3, list.length), lots = Array.from({ length: lanes }, () => []);
       const letters = list.map((b) => b.reduce((n, w) => n + w.text.length + 1, 0)), total = letters.reduce((a, b) => a + b, 0);
       let run = 0;
       list.forEach((b, i) => { lots[Math.min(lanes - 1, Math.floor(((run + letters[i] / 2) / total) * lanes))].push(b); run += letters[i]; });
@@ -184,9 +186,8 @@ Show.tailor((kit) => {
         return lot.map((b, i) => {
           const type = setType(b, cast.loud[(i + lane) % cast.loud.length], true), a = u / all, z = (u += sizes[i]) / all;
           if (tall) { const h = (H * 0.5) / full.length, w = W * 0.93; return { type, x: W * 0.035 + w * (a + z) / 2, y: H * 0.03 + h * (lane + 0.5), f: fit(type, w * (z - a) * 0.95, h * 0.84, 1.7) }; }
-          // Nearer his mouth the beam is thin, so later words are smaller.
-          const reach = W * 0.545, x = W * 0.02 + reach * ((a + z) / 2) ** 0.92, x0 = W * 0.02 + reach * a ** 0.92, x1 = W * 0.02 + reach * z ** 0.92, room = 2 * spread((x + x1) / 2);
-          return { type, x, y: my + (full.length === 1 ? 0 : (lane - 0.5) * room * 0.47), f: fit(type, (x1 - x0) * 0.95, (room / full.length) * 0.8, 1.7) };
+          const h = (H * 0.82) / full.length, w = W * 0.51; // as far as the beam stays wide
+          return { type, x: W * 0.018 + w * (a + z) / 2, y: my + h * (lane - (full.length - 1) / 2), f: fit(type, w * (z - a) * 0.95, h * 0.86, 1.9) };
         });
       }) };
     });
