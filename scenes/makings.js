@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that build the words out of something: squares, light bulbs, thread, a turning globe.
 "use strict";
-Show.share(({ asSet, screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
+Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
   const STRIPED = new Set(["monoton"]), whole = (f) => (STRIPED.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
   const crisp = () => Math.min(2, screen.dpr);
@@ -55,12 +55,12 @@ Show.share(({ asSet, screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, s
     const bulb = (c, on) => { const p = board(cell * 2 * q, cell * 2 * q), g = p.getContext("2d"), r = p.width / 2; if (on) { const v = g.createRadialGradient(r, r, 0, r, r, r); v.addColorStop(0, "#ffffff"); v.addColorStop(0.14, blend(c, "#ffffff", 0.7)); v.addColorStop(0.34, c); v.addColorStop(0.43, blend(c, "#000000", 0.25)); v.addColorStop(0.48, `${c}48`); v.addColorStop(1, `${c}00`); g.fillStyle = v; g.fillRect(0, 0, r * 2, r * 2); } else { g.fillStyle = blend(wall, "#000000", 0.45); g.beginPath(); g.arc(r, r, r * 0.4, 0, TAU); g.fill(); g.fillStyle = blend(wall, c, 0.2); g.beginPath(); g.arc(r, r, r * 0.33, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.22)"; g.beginPath(); g.arc(r * 0.88, r * 0.86, r * 0.09, 0, TAU); g.fill(); } return p; };
     const off = bulb(warm[0], false), on = warm.map((c) => bulb(c, true));
     const dark = board(W * q, H * q), dg = dark.getContext("2d"); dg.scale(q, q); dg.fillStyle = wall; dg.fillRect(0, 0, W, H); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) dg.drawImage(off, ox + (x - 0.5) * cell, oy + (y - 0.5) * cell, cell * 2, cell * 2);
-    const items = sets.map((b, i) => { const f = face(env, i), type = setType(b, BOLD.has(f) ? f : "any", true); return { t: type.start, type, ink: (i + env.lean) % 2, how: Math.floor(roll() * 3), pic: null }; });
+    const items = sets.map((b, i) => { const f = face(env, i), type = setType(b, BOLD.has(f) ? f : "any", true); return { t: type.start, type, b, look: BOLD.has(f) ? f : "any", ink: (i + env.lean) % 2, how: Math.floor(roll() * 3), pic: null }; });
     const lit = (it) => it.pic || asSet(it.t, () => wire(it));
     function wire(it) {
-      const turn = tall && it.type.text.length > 3, f = turn ? fit(it.type, rows * 0.94, cols * 0.74, 1.7) : fit(it.type, cols * 0.96, rows * (tall ? 0.5 : 0.84), 1.6); z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, cols, rows); z.translate(cols / 2, rows / 2); if (turn) z.rotate(Math.PI / 2); z.fillStyle = "#000"; draw(z, f.cut, f.w, f.h, 1e9);
+      const turn = tall && it.type.text.length > 3, f = turn ? packed(it.b, it.look, true, rows * 0.94, cols * 0.86, 1.7) : packed(it.b, it.look, true, cols * 0.96, rows * (tall ? 0.5 : 0.9), 1.6); z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, cols, rows); z.translate(cols / 2, rows / 2); if (turn) z.rotate(Math.PI / 2); z.fillStyle = "#000"; f.draw(z);
       // Shaved a little, or the holes in the letters fill up with light. Letters only a few bulbs wide can't spare any.
-      const shave = 1.2 * clamp((f.w / it.type.text.length - 6.5) / 5); z.globalCompositeOperation = "destination-out"; if (shave > 0.1) draw(z, f.cut, f.w, f.h, 1e9, "slam", { stroke: (shave * f.cut.w) / f.w }); z.globalCompositeOperation = "source-over";
+      const shave = (r) => 1.2 * clamp((r.w / r.long - 6.5) / 5); z.globalCompositeOperation = "destination-out"; f.draw(z, (r) => ({ stroke: (Math.max(0.01, shave(r)) * r.cut.w) / r.w })); z.globalCompositeOperation = "source-over";
       const d = z.getImageData(0, 0, cols, rows).data, p = board(W * q, H * q), g = p.getContext("2d"); g.scale(q, q); g.globalCompositeOperation = "lighter"; it.on = []; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (d[(y * cols + x) * 4 + 3] > 135) { g.drawImage(on[it.ink], ox + (x - 0.5) * cell, oy + (y - 0.5) * cell, cell * 2, cell * 2); it.on.push([x, y]); } return (it.pic = p);
     }
     const rim = []; { const a = cell * 1.9, w = W - a * 2, h = H - a * 2, n = Math.floor((w + h) / cell / 1.5) * 2, all = (w + h) * 2; for (let i = 0; i < n; i++) { let s = (i / n) * all; rim.push(s < w ? [a + s, a] : (s -= w) < h ? [a + w, a + s] : (s -= h) < w ? [a + w - s, a + h] : [a, a + h - (s - w)]); } }

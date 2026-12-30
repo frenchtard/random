@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that do something to the lettering itself: scatter it, mirror it, melt it, break it.
 "use strict";
-Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
+Show.share(({ asSet, packed, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
   // Thin or striped faces fall apart in here.
   const FRAIL = new Set(["monoton", "beanie", "garamond", "italiana", "gochi", "unica", "limelight", "sancreek", "smokum"]), sturdy = (f) => (FRAIL.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
@@ -14,10 +14,10 @@ Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setTy
     // They're too many to draw one by one, so they're set straight into a picture.
     const k = Math.min(crisp(), 1080 / Math.max(W, H)), w = Math.ceil(W * k), h = Math.ceil(H * k), z = board(w, h).getContext("2d", { willReadFrequently: true }), sheet = z.createImageData(w, h), px = new Uint32Array(sheet.data.buffer), M = m * k;
     const items = sets.map((b, i) => {
-      const type = setType(b, sturdy(face(env, i)), roll() < 0.75), turn = tall && type.text.length > 6 ? -Math.PI / 2 : 0, f = turn ? fit(type, H * 0.78, W * 0.7, 1.8) : fit(type, W * 0.82, H * (tall ? 0.34 : 0.6), tall ? 2.6 : 1.5), cx = W * (0.5 + (roll() - 0.5) * 0.05), cy = H * (0.5 + (roll() - 0.5) * (turn ? 0.03 : tall ? 0.16 : 0.08));
+      const look = sturdy(face(env, i)), shout = roll() < 0.75, type = setType(b, look, shout), turn = tall && type.text.length > 6 ? -Math.PI / 2 : 0, f = turn ? packed(b, look, shout, H * 0.78, W * 0.74, 1.8) : packed(b, look, shout, W * 0.84, H * (tall ? 0.34 : 0.7), tall ? 2.6 : 1.6), cx = W * (0.5 + (roll() - 0.5) * 0.05), cy = H * (0.5 + (roll() - 0.5) * (turn ? 0.03 : tall ? 0.16 : 0.08));
       return { t: type.start, f, cx, cy, turn, spin: roll.sign(), seed: Math.floor(roll() * 1e9), get at() {
         const roll = dice(this.seed); // its own, so it settles the same whenever it is first needed
-        z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, w, h); z.setTransform(k, 0, 0, k, cx * k, cy * k); z.rotate(turn); z.fillStyle = "#000"; asSet(type.start, () => draw(z, f.cut, f.w, f.h, 1e9)); z.setTransform(1, 0, 0, 1, 0, 0);
+        z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, w, h); z.setTransform(k, 0, 0, k, cx * k, cy * k); z.rotate(turn); z.fillStyle = "#000"; asSet(type.start, () => f.draw(z)); z.setTransform(1, 0, 0, 1, 0, 0);
         const d = z.getImageData(0, 0, w, h).data, spots = []; for (let x = 0; x < w; x += 2) for (let y = 0; y < h; y += 2) if (d[(y * w + x) * 4 + 3] > 110) spots.push(x, y);
         // Taken in order from left to right, so the flock crosses the frame as one and not as static.
         const at = new Float32Array(N * 2), n = spots.length / 2; for (let q = 0; q < N; q++) { const s = Math.min(n - 1, Math.floor(((q + roll()) / N) * n)) * 2; at[q * 2] = (spots[s] ?? w / 2) + roll() * 2; at[q * 2 + 1] = (spots[s + 1] ?? h / 2) + roll() * 2; }
@@ -33,7 +33,7 @@ Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setTy
       const wide = M * (calm ? 0.34 : 0.26), stir = M * 0.0035 * (calm ? 2 : 1), cx = it.cx * k, cy = it.cy * k, zoom = 1 + Math.min(0.06, Math.max(0, u) * 0.03), late = fly * 0.5, trip = fly * 0.6;
       // The word itself shows through while they hold it, and thins as they leave.
       const solid = 0.72 * clamp((u + 0.02) / 0.1);
-      if (solid > 0) { g.save(); g.globalAlpha = solid; g.translate(it.cx, it.cy); g.rotate(it.turn); g.scale(zoom, zoom); g.fillStyle = way.hero; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
+      if (solid > 0) { g.save(); g.globalAlpha = solid; g.translate(it.cx, it.cy); g.rotate(it.turn); g.scale(zoom, zoom); g.fillStyle = way.hero; it.f.draw(g); g.restore(); }
       px.fill(0); const front = (((t * 0.42 + it.spin * 0.13) % 1.6) - 0.3) * w, gust = M * (calm ? 0.09 : 0.075), swirl = it.spin * 1.2 + t * 0.8, wag = Math.sin(t * 1.3);
       for (let q = 0, e = 0; q < N; q++, e += 3) {
         const r1 = own[e], r2 = own[e + 1], r3 = own[e + 2], along = q / N, p = inOut((u + fly - (it.spin > 0 ? along : 1 - along) * late * 0.7 - r1 * late * 0.3) / trip), ax = A[q * 2], ay = A[q * 2 + 1];

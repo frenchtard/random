@@ -943,17 +943,18 @@
       hollow(g, shape, hole, turn); g.fill();
     };
   }
-  /** Words set as large as they'll go in a box: on one row, or on two or three when that fills more of it. -> { w, h, draw(g) }, drawn round the middle. */
+  /** Words set as large as they'll go in a box: on one row, or on two or three when that fills more of it. -> { w, h, rows, draw(g, more) }, drawn round the middle.
+   *  `more(f)` can give each row its own options for drawing. */
   function packed(words, look, shout, w, h, stretch) {
-    const area = (rows) => rows.reduce((a, f) => a + f.w * f.h, 0); let best = [fit(setType(words, look, shout), w, h, stretch)];
+    const area = (rows) => rows.reduce((a, f) => a + f.w * f.h, 0), row = (ws, h) => { const type = setType(ws, look, shout); return { ...fit(type, w, h, stretch), long: type.text.length }; }; let best = [row(words, h)];
     for (let n = 2; n <= Math.min(3, words.length); n++) {
       const long = words.map((x) => says(x).length + 1), all = long.reduce((a, b) => a + b, 0), rows = Array.from({ length: n }, () => []); let at = 0;
       words.forEach((x, k) => { rows[Math.min(n - 1, Math.floor(((at + long[k] / 2) / all) * n))].push({ ...x, tuck: false }); at += long[k]; });
       if (rows.some((r) => !r.length)) continue;
-      const set = rows.map((r) => fit(setType(r, look, shout), w, (h / n) * 0.93, stretch)); if (area(set) > area(best) * 1.2) best = set;
+      const set = rows.map((r) => row(r, (h / n) * 0.93)); if (area(set) > area(best) * 1.2) best = set;
     }
     const gap = best.length > 1 ? h * 0.025 : 0, high = best.reduce((a, f) => a + f.h, gap * (best.length - 1));
-    return { w: Math.max(...best.map((f) => f.w)), h: high, draw(g) { let y = -high / 2; for (const f of best) { g.save(); g.translate(0, y + f.h / 2); draw(g, f.cut, f.w, f.h, 1e9); g.restore(); y += f.h + gap; } } };
+    return { w: Math.max(...best.map((f) => f.w)), h: high, rows: best, draw(g, more) { let y = -high / 2; for (const f of best) { g.save(); g.translate(0, y + f.h / 2); draw(g, f.cut, f.w, f.h, 1e9, "slam", more ? more(f) : undefined); g.restore(); y += f.h + gap; } } };
   }
 
   // The other ways through to the next line. Each fills the frame with the next scene's paper, and the last of it lands just as the singing starts.
@@ -2367,7 +2368,7 @@
   /** A word drawn once, to be cut up and bent. */
   /** A finished drawing as a plain picture, which is far quicker to cut into strips than a live canvas. */
   const settle = (c) => { if (!window.OffscreenCanvas) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
-  const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
+  const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; if (f.rows) f.draw(z); else draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
 
   /** Words stretched to fill a box completely, however odd its shape. */
   const cover = (type, w, h) => ({ ...fit(type, w, h, 99) });

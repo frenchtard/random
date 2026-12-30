@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are made of something: ink in water, folded paper, liquid metal.
 "use strict";
-Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, brisk, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
+Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, packed, setType, draw, gather, leave, brisk, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
   const readable = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c.getContext("2d", { willReadFrequently: true }); };
   // Lettering made of parallel lines turns to noise in here.
   const whole = (f) => (f === "monoton" ? "any" : f);
@@ -21,8 +21,8 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, l
     };
     const [ax, ay] = flow(), [bx, by] = flow(), small = readable(w, h), sheet = small.createImageData(w, h), cloud = board(w, h), cg = cloud.getContext("2d");
     const items = sets.map((b, i) => {
-      const type = setType(b, whole(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.6 : 0.68), tall ? 3 : 1.45), x = W / 2 + (roll() - 0.5) * (W - f.w) * 0.35, y = H / 2 + (roll() - 0.5) * H * 0.12, ink = inks[(i + env.lean) % 3];
-      small.setTransform(1, 0, 0, 1, 0, 0); small.clearRect(0, 0, w, h); small.fillStyle = "#000"; small.setTransform(k, 0, 0, k, x * k, y * k); draw(small, f.cut, f.w, f.h, 1e9); small.setTransform(1, 0, 0, 1, 0, 0);
+      const type = b[0], f = packed(b, whole(face(env, i)), roll() < 0.7, W * (tall ? 0.9 : 0.84), H * (tall ? 0.6 : 0.72), tall ? 3 : 1.6), x = W / 2 + (roll() - 0.5) * (W - f.w) * 0.35, y = H / 2 + (roll() - 0.5) * H * 0.12, ink = inks[(i + env.lean) % 3];
+      small.setTransform(1, 0, 0, 1, 0, 0); small.clearRect(0, 0, w, h); small.fillStyle = "#000"; small.setTransform(k, 0, 0, k, x * k, y * k); f.draw(small); small.setTransform(1, 0, 0, 1, 0, 0);
       const data = small.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h); for (let o = 0; o < mask.length; o++) mask[o] = data[o * 4 + 3];
       for (let go = 0; go < 2; go++) for (const step of [1, w]) for (let o = step, a = mask[0]; o < mask.length - step; o++) { const b = mask[o]; mask[o] = ((step === 1 ? a : mask[o - step]) + 2 * b + mask[o + step]) >> 2; a = b; } // soft edges, or the wisps show rings
       // It opens from a few drops, soaking outward.
@@ -142,7 +142,7 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, l
     const sky = [[0, "#0d0d15"], [0.08, blend(way.a, "#1a1c26", 0.4)], [0.17, blend(way.b, "#ffffff", 0.35)], [0.3, blend(way.b, "#ffffff", 0.8)], [0.42, blend(way.b, "#ffffff", 0.45)], [0.475, blend(way.b, "#14141f", 0.62)], [0.49, "#ffffff"], [0.6, blend(way.a, "#ffffff", 0.8)], [0.76, blend(way.a, "#ffffff", 0.42)], [0.84, blend(way.b, "#0d0d15", 0.45)], [0.9, "#0d0d15"], [1, blend(way.b, "#ffffff", 0.2)]], LUT = new Uint32Array(512);
     for (let i = 0; i < 512; i++) { const p = i / 511; let j = 0; while (j < sky.length - 2 && p > sky[j + 1][0]) j++; const [r, g, b] = rgb(blend(sky[j][1], sky[j + 1][1], clamp((p - sky[j][0]) / (sky[j + 1][0] - sky[j][0])))); LUT[i] = (b << 16) | (g << 8) | r; }
     const measure = (paint) => { draft.setTransform(1, 0, 0, 1, 0, 0); draft.clearRect(0, 0, w, h); draft.fillStyle = "#000"; paint(draft); draft.setTransform(1, 0, 0, 1, 0, 0); const d = draft.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h); for (let o = 0; o < mask.length; o++) mask[o] = d[o * 4 + 3]; return depths(mask, w, h); };
-    const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.42 : 0.66), tall ? 3 : 2); return { t: type.start, tall: Math.min(1, (f.h * k) / h), get d() { const d = asSet(type.start, () => measure((z) => { z.setTransform(k, 0, 0, k, w / 2, h / 2); draw(z, f.cut, f.w, f.h, 1e9); })); Object.defineProperty(this, "d", { value: d }); return d; } }; });
+    const items = sets.map((b, i) => { const type = b[0], f = packed(b, sturdy(face(env, i)), roll() < 0.7, W * (tall ? 0.9 : 0.84), H * (tall ? 0.5 : 0.74), tall ? 3 : 2); return { t: type.start, tall: Math.min(1, (f.h * k) / h), get d() { const d = asSet(type.start, () => measure((z) => { z.setTransform(k, 0, 0, k, w / 2, h / 2); f.draw(z); })); Object.defineProperty(this, "d", { value: d }); return d; } }; });
     const puddle = measure((z) => { for (let i = 0; i < 6; i++) { z.beginPath(); z.ellipse(w * (0.2 + 0.12 * i), h * (0.5 + (roll() - 0.5) * 0.1), w * 0.05 * (0.5 + roll()), h * 0.035 * (0.6 + roll()), 0, 0, TAU); z.fill(); } });
     const wx = new Float32Array(w), wy = new Float32Array(h), fx = new Float32Array(w), fy = new Float32Array(h), p1 = roll() * TAU, melts = leave(sets, 0.3);
     return (g, t, age) => {
