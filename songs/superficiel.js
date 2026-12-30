@@ -268,9 +268,19 @@ Show.tailor((kit) => {
     return shots;
   }
 
-  // With nobody's timings to go by, the name goes through the whole thing on its own.
-  const ORDER = ["macro", "glint", "wide", "macro", "corner", "glint", "macro", "peel", "side", "wide", "macro", "side", "wide", "rig", "crop", "crop", "monitor"], GONE = ORDER.indexOf("peel");
-  function staging(shots) { const n = shots.length; shots.forEach((s, i) => { const at = n > 1 ? Math.round((i * (ORDER.length - 1)) / (n - 1)) : 1, known = at > GONE; Object.assign(s, { cue: ORDER[at], known, k: i, corner: at > 4 ? 1 : 0, opened: at === 15 || at === 16, ...(known && { peel: 0.9, slots: [1, 1] }), wipe: "cut" }); }); }
+  // With nobody's timings to go by, the name goes through the whole thing on its own. What only happens once gets one shot, however long the song is.
+  function telling(n) {
+    if (n < 4) return ["glint", "wide", "glint"].slice(0, n);
+    if (n < 7) return ["glint", "peel", ...(n > 4 ? ["side"] : []), "rig", ...(n > 5 ? ["crop"] : []), "monitor"];
+    const spare = n - 7, share = [0.3, 0.55, 0.92, 1].map((x) => Math.round(spare * x)), some = (k, list) => Array.from({ length: share[k] - (share[k - 1] || 0) }, (_, i) => list[i % list.length]);
+    return [...some(0, ["macro", "wide"]), "glint", "corner", ...some(1, ["macro", "wide", "glint"]), "peel", "side", ...some(2, ["wide", "macro", "side"]), "rig", "crop", ...some(3, ["crop"]), "monitor"];
+  }
+  function staging(shots, end) {
+    // Too little left at the end to pull back from anything: the one before takes it.
+    if (shots.length > 1 && end - shots[shots.length - 1].from < 3.5) { shots.pop(); Object.assign(shots[shots.length - 1], { until: end, next: undefined }); }
+    const cues = telling(shots.length), at = (c) => { const i = cues.indexOf(c); return i < 0 ? Infinity : i; }, first = at("crop"), times = {};
+    shots.forEach((s, i) => { const cue = cues[i], known = i > at("peel"); Object.assign(s, { cue, known, k: (times[cue] = (times[cue] ?? -1) + 1), corner: i > at("corner") ? 1 : 0, opened: i > first, ...(known && { peel: 0.9, slots: [1, 1] }), wipe: "cut" }); });
+  }
   const showroom = (env, words, more) => (more.shot.cue === "macro" ? macro : set)(env, [], { ...more, shot: { k: 0, ...more.shot }, title: "superficiel" });
   return {
     id: "superficiel", name: "Superficiel",

@@ -16,7 +16,7 @@
   /** Where a word comes up in a way that could carry a whole song: [{ line, word, at, chorus, nth }], a moment each. */
   function returns(lines, w) {
     const all = [];
-    lines.forEach((l, i) => { let best = -1; l.words.forEach((x, k) => { if (stem(x.text) === w && !x.back && (best < 0 || x.end - x.start > l.words[best].end - l.words[best].start)) best = k; }); if (best >= 0) all.push({ line: i, word: best, at: l.words[best].start, held: l.words[best].end - l.words[best].start, chorus: l.chorus, nth: l.nth || 0, size: l.words.length }); });
+    lines.forEach((l, i) => { let best = -1; l.words.forEach((x, k) => { if (stem(x.text) === w && !x.back && !x.part && (best < 0 || x.end - x.start > l.words[best].end - l.words[best].start)) best = k; }); if (best >= 0) all.push({ line: i, word: best, at: l.words[best].start, held: l.words[best].end - l.words[best].start, chorus: l.chorus, nth: l.nth || 0, size: l.words.length }); });
     return all;
   }
 
@@ -49,10 +49,10 @@
     silent.sort((a, b) => b.to - b.from - (a.to - a.from));
 
     let best = null;
-    const words = new Set(sung.flatMap((l) => l.words.map((w) => stem(w.text))));
+    const words = new Set(sung.flatMap((l) => l.words.filter((w) => !w.part).map((w) => stem(w.text)))); // half of a long word that a narrow screen broke in two isn't a word
     // Lines lean on their last word, so that's worth a little too.
     for (const w of words) {
-      const shown = sung.flatMap((l) => l.words).find((x) => stem(x.text) === w).text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+      const shown = sung.flatMap((l) => l.words).find((x) => !x.part && stem(x.text) === w).text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       if ([...w].length < 3 || [...w].length > 11 || Sense.isSmall(shown) || Sense.isNoise(shown) || NEVER.test(w)) continue;
       const hits = returns(sung, w), list = moments(hits, 5, end); if (list.length < 3) continue;
       const wide = (list[list.length - 1].at - list[0].at) / span; if (wide < 0.4) continue;
@@ -60,12 +60,12 @@
       if (!best || v > best.v) best = { v, w, list };
     }
     // What's left of a word that nobody finishes is a story of its own.
-    const rests = (at) => silent.slice(0, 1).map((r) => ({ ...r, v: at(r.from) }));
+    const rests = (at, since = 0) => silent.filter((r) => r.from >= since).slice(0, 1).map((r) => ({ ...r, v: at(r.from) }));
     if (!best) return silent.length && silent[0].to - silent[0].from >= 7 ? { story: "gap", word: null, moments: [], rests: rests(() => 0.3) } : null;
     const n = best.list.length, marks = best.list.map((m, k) => ({ line: sung[m.line].i, word: m.word, at: m.at, v: 0.12 + (0.88 * k) / (n - 1), last: k === n - 1 }));
     const depth = (t) => marks.reduce((v, m) => (m.at <= t ? m.v : v), 0);
     const first = sung.find((l) => l.i === marks[0].line).words[marks[0].word].text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-    return { story: "grow", word: best.w, text: first, moments: marks, rests: rests(depth), hits: returns(sung, best.w).map((m) => m.at) };
+    return { story: "grow", word: best.w, text: first, moments: marks, rests: rests(depth, marks[0].at), hits: returns(sung, best.w).map((m) => m.at) };
   }
 
   /* ---------- The same line, one word different ---------- */
@@ -84,7 +84,7 @@
     if (!m || !n || m > 2 || n > 2 || same < 2 || same < Math.max(m, n) || b.length > 9) return null;
     // "Run" and "running" are the same word with its coat on.
     const p = x.slice(i, i + m).join(""), q = y.slice(i, i + n).join(""); if (!p || !q || p.startsWith(q) || q.startsWith(p)) return null;
-    if (!b.slice(i, i + n).some((w) => telling(w.text)) || !a.slice(i, i + m).some((w) => telling(w.text)) || a.concat(b).some((w) => w.back)) return null;
+    if (!b.slice(i, i + n).some((w) => telling(w.text)) || !a.slice(i, i + m).some((w) => telling(w.text)) || a.concat(b).some((w) => w.back) || a.slice(i, i + m).concat(b.slice(i, i + n)).some((w) => w.part)) return null;
     return { i, n, was: i, m };
   }
   /** The lines that come back with something changed, the few most worth noticing: Map(line -> { i, n, old: [words] }). `taken(i)`: spoken for already. */
@@ -112,7 +112,7 @@
     lines.forEach((l, i) => {
       const next = lines[i + 1]; if (!i || !next || !l.words || !l.words.length || !next.words.length || next.start - l.end < REST || taken(i)) return;
       // The last word that means something, or whatever was held longest after it.
-      let k = -1; l.words.forEach((w, j) => { if (!w.back && telling(w.text) && !Sense.isSmall(w.text) && [...bare(w.text)].length > 2 && [...bare(w.text)].length < 12) k = j; });
+      let k = -1; l.words.forEach((w, j) => { if (!w.back && !w.part && telling(w.text) && !Sense.isSmall(w.text) && [...bare(w.text)].length > 2 && [...bare(w.text)].length < 12) k = j; });
       if (k >= 0) all.push({ line: i, word: k, long: next.start - l.end });
     });
     return new Map(all.sort((a, b) => b.long - a.long).slice(0, most).map((r) => [r.line, r.word]));

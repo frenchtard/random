@@ -342,7 +342,7 @@
   }
   const loadCast = (cast, more = []) => Promise.all([
     ...FLEX.map((w) => loadFace(`any${w}`, `any${w}`)), loadFace("signs", "signs"),
-    ...[...cast.loud, cast.voice, cast.odd, ...more].filter((f) => f !== "any").map((f) => loadFace(f, FILES[f] || f)),
+    ...[...cast.loud, cast.voice, cast.odd, ...more].filter((f) => f && f !== "any").map((f) => loadFace(f, FILES[f] || f)),
   ]);
 
   const EM = 200; // everything is measured at this size, then scaled
@@ -374,7 +374,7 @@
         if (n < 2) return w;
         const cuts = [0];
         for (let i = 1; i < n; i++) { const near = Math.round((s.length * i) / n); cuts.push([0, 1, -1, 2, -2].map((d) => near + d).find((k) => /[aeiouyäöüáéíóú]/i.test(s[k - 1]) && !/[aeiouyäöüáéíóú]/i.test(s[k])) ?? near); }
-        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, sung, over, ...own } = w; return { ...own, ...(over !== undefined && { over: (over * (e - c)) / s.length }), text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
+        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, sung, over, ...own } = w; return { ...own, part: true, ...(over !== undefined && { over: (over * (e - c)) / s.length }), text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
       });
       return words === l.words ? l : { ...l, words };
     });
@@ -1948,7 +1948,7 @@
     const altered = recalls ? T.changes(lines, (i) => !plainly(i)) : new Map(), vacant = recalls ? T.vacancies(lines, (i) => !plainly(i) || moments.has(i + 1) || altered.has(i + 1) || (story && story.rests.some((r) => r.after === i))) : new Map();
     // Two feelings at once get a set piece of their own, and it picks up where it left off. Not if you've said yourself what the song feels like.
     const both = recalls && !song.feel ? T.pair(song.fit, song.vibe) : null, paired = new Map();
-    if (both) { let was = null; for (const p of T.pairing(lines, (i) => !plainly(i) || altered.has(i) || vacant.has(i - 1))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !window.Sense.isSmall(w.text)); was = (big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
+    if (both) { let was = null; for (const p of T.pairing(lines, (i) => !plainly(i) || altered.has(i) || vacant.has(i - 1))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !w.part && !window.Sense.isSmall(w.text)); was = (big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
     // Commas and brackets are for reading, not for posters.
     if ((!mood.only || mood.world) && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
       const bare = (s) => s.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""), text = bare(w.text);
@@ -1983,14 +1983,14 @@
     const rest = (from, until, prev, after = -1) => {
       const still = story && story.rests.find((r) => r.after === after);
       if (still && until - from >= 3) {
-        const to = until - from < 10 ? until : from + Math.min(8, (until - from) * 0.5), sung = story.moments.filter((m) => m.at <= from).length, text = story.story === "gap" ? held(prev) : story.text;
+        const to = until - from < 10 ? until : from + Math.min(8, (until - from) * 0.5), sung = story.moments.filter((m) => m.at <= from).length, text = story.story === "gap" ? held(prev) : sung ? story.text : null;
         if (text) { shots.push({ from, scene: "relic", words: [], until: to, label: song.title, trace: { story, text, k: story.story === "gap" ? 0 : Math.max(0, sung - 1), of: Math.max(1, story.moments.length), fades: story.story === "gap" } }); if (to === until) return; from = to; }
       }
       if (vacant.has(after)) {
         const to = until - from < 11 ? until : from + Math.min(8, (until - from) * 0.55), w = lines[after].words[vacant.get(after)], next = lines[after + 1], text = w.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
         shots.push({ from, scene: "vacancy", words: [], until: to, label: song.title, vacant: { text, since: from } });
         // Somebody else moves in, unless it has been too long.
-        if (to === until && plainly(after + 1) && next.words.length < 9) { let i = 0; const big = (x) => (window.Sense.isSmall(x.text) ? 0.3 : 1) * (0.3 + Math.min(1, x.end - x.start)) * ([...x.text].length < 11 ? 1 : 0.5); next.words.forEach((x, k) => { if (big(x) > big(next.words[i])) i = k; }); if (next.words.length > 1) shots[shots.length - 1].vacant.shared = true; moves.set(after + 1, { text, since: from, i, shared: true }); }
+        if (to === until && plainly(after + 1) && next.words.length < 9) { let i = 0; const big = (x) => (window.Sense.isSmall(x.text) ? 0.3 : 1) * (x.part ? 0.1 : 1) * (0.3 + Math.min(1, x.end - x.start)) * ([...x.text].length < 11 ? 1 : 0.5); next.words.forEach((x, k) => { if (big(x) > big(next.words[i])) i = k; }); if (next.words.length > 1) shots[shots.length - 1].vacant.shared = true; moves.set(after + 1, { text, since: from, i, shared: true }); }
         if (to === until) return; from = to;
       }
       const span = until - from, n = Math.max(1, Math.round(span / (mood.restFor || (mood.rest ? 7.5 : 6.5)))), motifs = [held(prev), name, by].filter(Boolean);

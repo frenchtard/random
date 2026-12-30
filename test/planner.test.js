@@ -169,3 +169,32 @@ test("changed lines, empty places and pairs paint at every moment, upright and s
     assert.equal(seen.size, 7);
   }
 });
+
+const DIARY = (x) => [["Green paint", 1], ["Copper spoon", 4], [x, 14], ["Violet ink", 18], ["Open furnace", 22], [x, 26], ["Candy cane", 30], ["Station master", 34], [x, 38]];
+test("a word a narrow phone breaks in two never becomes the mark, and turning the phone doesn't change which one is", () => {
+  const marks = (w, h, x) => [...sung(page({ w, h }), "pop", DIARY(x)).shots].filter((s) => s.trace).map((s) => s.trace.text || s.trace.story.text);
+  assert.ok([...sung(page(), "pop", DIARY("misunderstanding")).shots].some((s) => s.words.some((w) => w.part)), "it is broken in two");
+  for (const x of ["misunderstanding", "lantern"]) assert.deepEqual(marks(405, 720, x), marks(720, 405, x), x);
+  assert.ok(!marks(405, 720, "misunderstanding").some((t) => "misunderstanding".includes(t.toLowerCase()))); assert.equal(marks(405, 720, "lantern").length, 3);
+});
+
+test("a silence before the word's first been sung doesn't give it away, and one after it does recall it", () => {
+  const env = page(), relics = (song) => [...sung(env, "pop", song).shots].filter((s) => s.scene === "relic");
+  assert.equal(relics(DIARY("lantern")).length, 0);
+  const later = relics([...DIARY("lantern").slice(0, 6), ["Candy cane", 36], ["Station master", 40], ["lantern", 44]]); assert.equal(later.length, 1); assert.ok(later[0].from > 26); assert.equal(later[0].trace.text, "lantern"); assert.equal(later[0].trace.k, 1);
+});
+
+test("every typeface asked for has a name", () => {
+  const env = page(), asked = []; env.FontFace = class { constructor(name, url) { asked.push(`${name} ${url}`); } async load() { return this; } };
+  sung(env, "pop", DIARY("lantern")); sung(env, "indie"); env.Traces.plan = () => null; sung(env, "pop", RETURNS, { vibe: "sad", fit: { sad: 0.45, tender: 0.3 } });
+  assert.ok(asked.length > 5); assert.deepEqual(asked.filter((a) => /undefined|null/.test(a)), []);
+});
+
+test("Superficiel without timings tells its story once, however long the song is", () => {
+  const env = page({ films: true }); env.Image = class { decode() { return Promise.resolve(); } }; env.fetch = async () => { throw new Error("offline"); };
+  for (const duration of [4, 9, 20, 27, 30, 34, 40, 92, 176.6, 180, 300]) {
+    const shots = [...sung(env, "superficiel", [["x", 1]], { lines: [], duration }).shots], cues = shots.map((s) => s.cue), once = ["corner", "peel", "rig", "monitor"].map((c) => cues.filter((x) => x === c).length);
+    assert.ok(cues.length && cues.every(Boolean), `${duration}`); assert.ok(once.every((n) => n < 2), `${duration}: ${cues}`); assert.equal(shots.at(-1).next, undefined);
+    if (duration >= 27) { assert.equal(cues.at(-1), "monitor"); const at = ["peel", "side", "rig", "monitor"].map((c) => cues.indexOf(c)); assert.ok(at.every((x, i) => x > (i ? at[i - 1] : -1)), `${duration}: ${cues}`); assert.ok(duration - shots.at(-1).from >= 3.5); }
+  }
+});
