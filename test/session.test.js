@@ -26,7 +26,7 @@ async function setup({expired = false, shared, wake = [], hold = false, locks} =
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
       textContent: '', showModal: noop, close: noop, focus: noop, children: [], options: [{}], add: noop, setAttribute: noop,
-      removeAttribute: noop, classList: {add: noop, remove: noop, contains: () => false},
+      removeAttribute: noop, classList: {add: noop, remove: noop, toggle: noop, contains: () => false},
       style: {setProperty: noop},
     });
     return nodes.get(id);
@@ -51,7 +51,10 @@ async function setup({expired = false, shared, wake = [], hold = false, locks} =
     performance: {now: () => ms}, Date: class extends Date { static now() { return 1000000 + ms; } },
     addEventListener: (type, fn) => { on[type] = fn; }, requestAnimationFrame: noop, setTimeout: (callback, delay) => ({callback, delay}), clearTimeout: noop,
     matchMedia: () => ({matches: false, addEventListener: noop}),
-    Option: class {}, MutationObserver: class {observe() {}},
+    Panel: {
+      chooser: () => ({value: '', match: noop, chips: new Map()}),
+      create: () => ({open: false, show: noop, offer: noop, place: noop, fitTitle: noop}),
+    },
     Clip: {able: async () => ({codec:'fake'}), span: require('../clip.js').span},
     devicePixelRatio: 1,
     Show: {

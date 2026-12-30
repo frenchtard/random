@@ -20,7 +20,7 @@ No song uses all of them. `director.js` gives each one a small cast of scenes fo
 
 Eight of the scenes were made for quiet songs, which have the longest lines and the fewest places to hide: words wiped into a fogged window, pressed into thick paper, laid on tracing paper, hung from threads, thrown on a wall by late sun. Nothing in them shakes.
 
-It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe, which isn't safe for people with photosensitive epilepsy. It's off in the demo and on once you've signed in to Spotify; press it to turn it off, and that's remembered.
+It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe, which isn't safe for people with photosensitive epilepsy. It's off in the demo and on once you've signed in to Spotify; switch it off under **Adjust**, **Look**, and that's remembered.
 
 ## Run it
 
@@ -48,12 +48,24 @@ The app itself is stored on the phone. It still needs the internet to ask Spotif
 | --- | --- |
 | `F` | Full screen |
 | `R` | Remix: give this song a different look |
+| `A` | Open or close **Adjust** |
 | `C` | Save part of the song as a video |
 | `[` `]` | Show lyrics later or earlier, by 0.1 s (handy for Bluetooth delay) |
 
+## Adjust
+
+The strip at the bottom only has the song, **Remix** and **Adjust**, and hides when you leave it alone. **Adjust** opens a panel, and the show shrinks to a live picture next to it so you can see what each change does. Tap the picture, press Escape or **Done** to go back.
+
+- **Look**: genre, vibe, how big each part is, harder flashing.
+- **Timing**: lyrics earlier or later, tapping words or the beat yourself, snapping to the beat.
+- **Words**: how fast letters appear, and how words are spelled.
+- **More**: saving a clip, installing, forgetting your taste, disconnecting.
+
+The panel is in `panel.js`.
+
 ## Styles
 
-Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, Country, Retro and Hyperpop. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another from the menu and it's remembered for that artist.
+Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, Country, Retro and Hyperpop. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another under **Adjust**, **Look** and it's remembered for that artist.
 
 ### Vibes
 
@@ -63,7 +75,7 @@ On 144 other songs it picks a fitting vibe about 7 times in 10 when it answers, 
 
 Genre and vibe are settled together when an artist's tags fit several genres.
 
-A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour. If it misreads a song, pick another vibe from the menu, or **Genre only** for none; that's remembered for the song. Songs with their own film have no vibe.
+A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour. If it misreads a song, pick another vibe under **Adjust**, **Look**, or **None**; that's remembered for the song. Songs with their own film have no vibe.
 
 Hopeful goes further and takes the whole song outdoors (`hopeful.js`): words stand on ridges, in clouds and long grass, in sea foam and under water, in the genre's own lettering. A day goes by over the song. Verses wait for the light, a chorus is a sunrise, a bridge is the night before the last one, and the cover tints the sky. The landscapes are in `outdoors.js`, worked out by the graphics card with no drawings or photos, and drawn with more or fewer points depending on what the device can keep up with. A song has to be about hope to get this by itself, but you can pick it for any song.
 
@@ -94,7 +106,7 @@ To change how a style behaves, edit `MOODS` in `show.js`, or its file in `styles
 
 ### Made for one song
 
-Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie with real reptiles towering over the city. "Louise" by TV Girl is photographs lit pink and blue out of black, after the band's own covers. "FEVER" by Buckshot and fakemink is shot on a thermal camera. "Under Your Spell" by Snow Strippers is shadows on a grey curtain, in the shades of the "April Mixtape 3" cover, moving on the song's own loop. "No Other Heart" by Mac DeMarco is told with foil heart balloons, his, hers and somebody else's, rendered from 3D models rather than photographed (see `balloons/README.md`). "Taking What's Not Yours" by TV Girl is everything the two of them left at each other's places, 3D models under one pink lamp and one blue one (see `things/README.md`), and in the chorus the words steal each other's letters. "mirrors demo" by overtonight throwaways is a low-resolution 3D world out of a 2000s game, in the cold greys of the "SWAT" cover, where the mirrors come down one by one and end up dumped outside. The flame that sings it lights the rooms, and words cast real shadows. "it's like i'm not even here" by mthu goes the other way: every sad line is handwritten into a sunrise, a night sky, a meadow or the edge of the Earth, all worked out live by the graphics card. It draws its own rooms and real reflections with WebGL, and shows plain lettering where that isn't available. "Virtual Insanity" by Jamiroquai rebuilds the room from the video, with the words as its furniture: solid letters that glide in, push each other up, and get squeezed by the walls, flooded, twisted and taken underground, on the song's own beat (see `room/README.md`). "Until I Drown" by Tears for Fears is one night on black water that never stops rising, ankle-deep in the first verse and over the lens by the last chorus. The water is traced ray by ray, so the words standing in it are really reflected, bent, set alight, frozen over and swallowed; without WebGL 2 it's a flat waterline instead. To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
+Files in `songs/` give a single song its own scenes, inks and shot-by-shot script. "Godzilla" by Eminem is a monster movie with real reptiles towering over the city. "Louise" by TV Girl is photographs lit pink and blue out of black, after the band's own covers. "FEVER" by Buckshot and fakemink is shot on a thermal camera. "Under Your Spell" by Snow Strippers is shadows on a grey curtain, in the shades of the "April Mixtape 3" cover, moving on the song's own loop. "No Other Heart" by Mac DeMarco is told with foil heart balloons, his, hers and somebody else's, rendered from 3D models rather than photographed (see `balloons/README.md`). "Taking What's Not Yours" by TV Girl is everything the two of them left at each other's places, 3D models under one pink lamp and one blue one (see `things/README.md`), and in the chorus the words steal each other's letters. "mirrors demo" by overtonight throwaways is a low-resolution 3D world out of a 2000s game, in the cold greys of the "SWAT" cover, where the mirrors come down one by one and end up dumped outside. The flame that sings it lights the rooms, and words cast real shadows. "it's like i'm not even here" by mthu goes the other way: every sad line is handwritten into a sunrise, a night sky, a meadow or the edge of the Earth, all worked out live by the graphics card. It draws its own rooms and real reflections with WebGL, and shows plain lettering where that isn't available. "Virtual Insanity" by Jamiroquai rebuilds the room from the video, with the words as its furniture: solid letters that glide in, push each other up, and get squeezed by the walls, flooded, twisted and taken underground, on the song's own beat (see `room/README.md`). "Until I Drown" by Tears for Fears is one night on black water that never stops rising, ankle-deep in the first verse and over the lens by the last chorus. The water is traced ray by ray, so the words standing in it are really reflected, bent, set alight, frozen over and swallowed; without WebGL 2 it's a flat waterline instead. "Sweetest Pie" by Megan Thee Stallion and Dua Lipa opens a pastry shop after midnight: words take bites out of themselves, freeze over or get sliced in two, and the raps drive round chequered corners or ride the rim of a spinning plate. Chrome letters race through the fast lines, cherry syrup hangs over the counter and a slice of lattice pie slides out when the title lands. The whole film is drawn on the canvas from the words and their timings. To add another, copy the shape of `songs/godzilla.js`, then list the file in `index.html` and `sw.js`. Picking a different style from the menu is remembered for that song only.
 
 The pictures are grey photos in `photos/`, printed in each song's colours by `plate` in `show.js`. They're all licensed CC BY 2.0 and credited in `photos/credits.html`, which the app links to while one of these styles is on. To add one, credit it there, list it in the song's `photos` and in `sw.js`, and raise the cache number.
 
@@ -126,7 +138,7 @@ The app never hears the music, so `shape.js` works out how a song goes from its 
 
 Words held for a long note are spelled the way they're sung: "run" turns into "ruuuuun", and the extra letters arrive while the note lasts. At most one word in a short line stretches, or two in a long one. Lines that only have a start time are left alone, because how long each word is held is a guess, and so are scripts other than Latin. **Spelling** lists the song's words, so you can make one longer or shorter or spell it the way you hear it ("gonna"), and switch the automatic part off. Your spellings are kept in that browser, per song, and apply everywhere the line comes back. The rules are in `trail.js`; a scene gets the spelling from `says(word)` and each letter's arrival from `lag(word, letter)`.
 
-The letters of a word keep pace with the singer too. In a quick song they land together; in a slow one each word is spelled out over about 60% of the time it's sung. The song decides, from how long its words usually last, and the menu next to Remix says which way it went ("Match letter speed (Slow)"). Pick another entry there to change it for that song, from "Letters all at once" to "Letters last the whole word". The logic is in `letters.js`. A few scenes cut or light up whole words and can't do this, so slow songs see less of them.
+The letters of a word keep pace with the singer too. In a quick song they land together; in a slow one each word is spelled out over about 60% of the time it's sung. The song decides, from how long its words usually last, and **Adjust**, **Words** says which way it went ("Match: Slow"). Pick another one there to change it for that song, from "All at once" to "As long as the word". The logic is in `letters.js`. A few scenes cut or light up whole words and can't do this, so slow songs see less of them.
 
 ## Saving a clip
 

@@ -239,6 +239,11 @@
   // More genres are in styles/, with scenes of their own. On top of the above:
   //   life    how much letters keep moving once they've landed, 1 unless given
   //   scenes  scenes only it has               own     how likely those are      needs   other typefaces they use
+  // What each genre's name is written in, and how big: some of these run small.
+  const SIGNS = {
+    haze: ["italiana", 1.12], heavy: ["fraktur", 1.15], neon: ["michroma", 0.82], street: ["sedgwick", 1.1], groove: ["shrikhand", 1.05], hush: ["beanie", 1.45],
+    indie: ["grace", 1.35], punk: ["lacquer"], silk: ["yellowtail", 1.2], jazz: ["limelight", 1.02], country: ["rye"], retro: ["audiowide", 0.95], hyper: ["bagel", 1.08],
+  };
   const MOODS = {
     pop: {
       name: "Pop", spot: [25, 1], backdrop: "dots",
@@ -2654,6 +2659,8 @@
     create: createShow,
     /** The styles anyone can pick, in the order of the menu. */
     get moods() { return Object.entries(MOODS).filter(([, m]) => !isTailored(m)).map(([id, m]) => ({ id, name: m.name })); },
+    /** The lettering a genre is known by, for writing its name: { family, size }. It loads by itself. */
+    sign(id) { const [f, size = 1] = SIGNS[id] || ["any"]; if (f !== "any") loadFace(f, FILES[f] || f); return { family: f === "any" ? FALLBACK : `"${f}", ${FALLBACK}`, size }; },
     /** Add a genre: `make` gets the drawing tools and returns the style. */
     style(make) { const m = make(kit); MOODS[m.id] = m; },
     /** Give a genre more scenes: `make` returns { scenes, own, needs }. */

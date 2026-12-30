@@ -5,11 +5,11 @@
 
   // `share`: how much of a word's singing its letters take to arrive. 0 is the quick way that suits most songs, -1 is all at once.
   const LEVELS = [
-    { id: "together", name: "Letters all at once", share: -1 },
-    { id: "fast", name: "Fast letters", share: 0 },
-    { id: "medium", name: "Medium letters", share: 0.35 },
-    { id: "slow", name: "Slow letters", share: 0.6 },
-    { id: "sung", name: "Letters last the whole word", share: 0.92 },
+    { id: "together", name: "All at once", share: -1 },
+    { id: "fast", name: "Fast", share: 0 },
+    { id: "medium", name: "Medium", share: 0.35 },
+    { id: "slow", name: "Slow", share: 0.6 },
+    { id: "sung", name: "As long as the word", share: 0.92 },
   ];
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const lengthOf = (words, i) => Math.max(0, Math.min(words[i].end, words[i + 1] ? words[i + 1].start : Infinity) - words[i].start);

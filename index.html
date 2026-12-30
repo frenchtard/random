@@ -18,39 +18,64 @@
 <body>
 <main><canvas id="stage" role="img" aria-label="Lyrics"></canvas></main>
 
+<div id="now" aria-hidden="true"><b id="now-genre"></b><span id="now-vibe"></span><span id="now-look"></span></div>
+
+<section id="adjust" aria-label="Adjust">
+  <div id="tabs" role="tablist" aria-label="What to adjust">
+    <button type="button" role="tab" id="tab-look" aria-controls="look">Look</button>
+    <button type="button" role="tab" id="tab-timing" aria-controls="timing">Timing</button>
+    <button type="button" role="tab" id="tab-words" aria-controls="words">Words</button>
+    <button type="button" role="tab" id="tab-more" aria-controls="more">More</button>
+  </div>
+
+  <div id="look" class="sheet" role="tabpanel" aria-labelledby="tab-look">
+    <fieldset id="mood" class="pick"><legend>Genre <small id="mood-reach"></small></legend><div class="chips"></div></fieldset>
+    <fieldset id="vibe" class="pick" hidden><legend>Vibe <small>for this song</small></legend><div class="chips"></div></fieldset>
+    <button id="feel" class="tool" type="button" title="E" hidden><b>Draw energy</b><span>Show how big each part of the song should look.</span></button>
+    <button id="flash" class="tool" type="button" aria-pressed="false"><b>Flash harder</b><span>Choruses strobe. Not safe for people with photosensitive epilepsy.</span></button>
+  </div>
+
+  <div id="timing" class="sheet" role="tabpanel" aria-labelledby="tab-timing" hidden>
+    <div id="nudge" role="group" aria-labelledby="nudge-name">
+      <p id="nudge-name">Lyrics <small>for every song</small></p>
+      <button id="later" type="button" title="[" aria-label="Show lyrics later">Later</button>
+      <output id="offset"></output>
+      <button id="earlier" type="button" title="]" aria-label="Show lyrics earlier">Earlier</button>
+    </div>
+    <button id="tap" class="tool" type="button" hidden><b>Tap timing</b><span>Tap each word as you hear it to time this song yourself.</span></button>
+    <button id="beat" class="tool" type="button" title="B" hidden><b>Tap beat</b><span>Tap along so the visuals hit on the beat.</span></button>
+    <button id="snap" class="tool" type="button" title="S" aria-pressed="false" hidden><b>Snap to beat</b><span>Move every word to the nearest beat.</span></button>
+    <button id="report" class="tool" type="button" hidden><b>Copy timing report</b><span>Details to share when lyrics are out of time.</span></button>
+  </div>
+
+  <div id="words" class="sheet" role="tabpanel" aria-labelledby="tab-words" hidden>
+    <fieldset id="letters" class="pick" hidden><legend>Letter speed <small>for this song</small></legend><div class="chips"></div></fieldset>
+    <button id="spell" class="tool" type="button" hidden><b>Spelling</b><span>Spell words the way they're sung.</span></button>
+    <p id="no-words">Play a song with lyrics to change its words.</p>
+  </div>
+
+  <div id="more" class="sheet" role="tabpanel" aria-labelledby="tab-more" hidden>
+    <button id="clip" class="tool" type="button" title="C" hidden><b>Save clip</b><span>Turn part of this song into a video.</span></button>
+    <button id="install" class="tool" type="button" hidden><b>Install</b><span>Put Big lyrics on your Home Screen.</span></button>
+    <a id="credits" class="tool" href="photos/credits.html" target="_blank" hidden><b>Photo credits</b><span>Who took the pictures in this look.</span></a>
+    <button id="forget" class="tool" type="button" hidden><b>Forget my taste</b><span>Wipe what your remixes, clips and vibe picks have taught it.</span></button>
+    <button id="disconnect" class="tool" type="button" hidden><b>Disconnect</b><span>Sign this browser out of Spotify.</span></button>
+  </div>
+</section>
+
 <footer id="bar">
+  <div id="progress"><i></i></div>
   <img id="cover" alt="" hidden>
   <div id="song">
     <a id="title" target="_blank" rel="noopener"></a>
     <span id="artist"></span>
-    <a id="credits" href="photos/credits.html" target="_blank" hidden>Photo credits</a>
   </div>
-  <button id="install" type="button" hidden>Install</button>
   <p id="status" role="status"></p>
-  <div id="controls">
-    <div id="nudge" role="group" aria-label="Lyric timing">
-      <button id="later" type="button" title="Show lyrics later ( [ )" aria-label="Show lyrics later">&minus;</button>
-      <output id="offset"></output>
-      <button id="earlier" type="button" title="Show lyrics earlier ( ] )" aria-label="Show lyrics earlier">+</button>
-    </div>
-    <select id="mood" aria-label="Genre" title="Genre"><option value="">Match genre</option></select>
-    <select id="vibe" aria-label="Vibe" title="Vibe" hidden><option value="">Match vibe</option></select>
-    <select id="letters" aria-label="Letter speed" title="How quickly the letters of a word appear" hidden><option value="">Match letter speed</option></select>
-    <button id="remix" type="button" title="Give this song a different look ( R )">Remix</button>
-    <button id="full" type="button" title="Full screen ( F )">Full screen</button>
-    <button id="flash" type="button" aria-pressed="false" title="Flash harder on choruses. Not safe for people with photosensitive epilepsy.">Flash harder</button>
-    <button id="tap" type="button" title="Time this song yourself by tapping along" hidden>Tap timing</button>
-    <button id="beat" type="button" title="Tap along so the visuals hit on the beat ( B )" hidden>Tap beat</button>
-    <button id="snap" type="button" aria-pressed="false" title="Move every word to the nearest beat ( S )" hidden>Snap to beat</button>
-    <button id="feel" type="button" title="Draw how big each part of the song is ( E )" hidden>Draw energy</button>
-    <button id="spell" type="button" title="Spell words the way they're sung" hidden>Spelling</button>
-    <button id="clip" type="button" title="Save part of the song as a video ( C )" hidden>Save clip</button>
-    <button id="forget" type="button" title="Forget what your remixes, clips and vibe picks have taught it" hidden>Forget my taste</button>
-    <button id="report" type="button" title="Copy details to share when lyrics are out of time" hidden>Copy timing report</button>
-    <button id="disconnect" type="button" hidden>Disconnect</button>
-    <button id="connect" class="primary" type="button">Connect Spotify</button>
-  </div>
-  <div id="progress"><i></i></div>
+  <button id="full" type="button" title="F">Full screen</button>
+  <button id="remix" type="button" title="Give this song a different look ( R )">Remix</button>
+  <button id="toggle" type="button" title="A" aria-expanded="false" aria-controls="adjust">Adjust</button>
+  <button id="install-first" type="button" hidden>Install</button>
+  <button id="connect" class="primary" type="button">Connect Spotify</button>
 </footer>
 
 <dialog id="setup" aria-labelledby="setup-title">
@@ -264,6 +289,8 @@
 <script src="songs/here.js"></script>
 <script src="songs/insanity.js"></script>
 <script src="songs/drown.js"></script>
+<script src="songs/sweetest.js"></script>
+<script src="panel.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
