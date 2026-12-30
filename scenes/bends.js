@@ -265,7 +265,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
     const last = deep[deep.length - 1], bye = end - last.t > 0.7 ? Math.max(end - 0.02, last.end + 0.25) : Infinity;
     const depth = (t) => {
       let k = 0; while (k < deep.length - 1 && t >= deep[k + 1].t) k++;
-      const from = deep[k], next = deep[k + 1], u = t - from.t, goal = next ? next.t : bye, gap = goal - from.t, lead = !k ? 0.3 : Math.min(calm ? 0.95 : 0.52, gap * 0.72), p = goal < Infinity ? land(t - goal, lead, 2.1) * (next ? 0.93 : 1) : 0, creep = k ? -0.07 * Math.exp(-Math.max(0, u) / 0.09) + 0.055 * (1 - Math.exp(-Math.max(0, u) / 1.6)) : 0.35;
+      const from = deep[k], next = deep[k + 1], u = t - from.t, goal = next ? next.t : bye, gap = goal - from.t, lead = !k ? 0.3 : Math.min(calm ? 0.95 : 0.52, gap * 0.5), p = goal < Infinity ? land(t - goal, lead, 2.1) * (next ? 0.93 : 1) : 0, creep = k ? -0.07 * Math.exp(-Math.max(0, u) / 0.09) + 0.055 * (1 - Math.exp(-Math.max(0, u) / 1.6)) : 0.35;
       return k + lerp(creep, 1, p);
     };
     return (g, t) => {

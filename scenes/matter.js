@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are made of something: ink in water, folded paper, liquid metal.
 "use strict";
-Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
+Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, brisk, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
   const readable = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c.getContext("2d", { willReadFrequently: true }); };
   // Lettering made of parallel lines turns to noise in here.
   const whole = (f) => (f === "monoton" ? "any" : f);
@@ -80,11 +80,12 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, l
       const A = it.high / it.ny, B = it.wide / it.nx / sin, c = Math.cos(a) * tan, q = Math.sqrt(1 + c * c), S = (B * c) / q, V = B / q, L = A * Math.sqrt(1 - (Math.sin(a) * sin) ** 2), Z = A * Math.sin(a) * sin;
       return (i, j) => [(i - it.nx / 2) * S, (j - it.ny / 2) * L + ((i % 2) - 0.5) * V, ((j % 2) - 0.5) * Z];
     };
+    const OUT = brisk(sets, 0.3);
     return (g, t, age) => {
-      flood(g, W, H, bed); const i = nowAt(items, t, 0.3);
+      flood(g, W, H, bed); const i = nowAt(items, t, OUT);
       for (let n = Math.max(0, i - 1); n <= i; n++) {
-        const it = items[n], u = t - it.t, v = n < i ? t - items[n + 1].t + 0.3 : -1; if (u < -0.3 || v > 0.55) continue;
-        const open = spring(u + 0.27, 12.5, 0.15), rest = 0.42 + 0.13 * Math.sin(t * 2.1 + n * 2) , shut = v > 0 ? clamp(v / 0.34) ** 1.6 : 0, a = clamp(lerp(lerp(1.5, rest, open), 1.5, shut), 0.04, 1.52);
+        const it = items[n], u = t - it.t, v = n < i ? t - items[n + 1].t + OUT : -1; if (u < -OUT || v > 0.55) continue;
+        const open = spring(u + OUT * 0.9, 12.5, 0.15), rest = 0.42 + 0.13 * Math.sin(t * 2.1 + n * 2) , shut = v > 0 ? clamp(v / (OUT * 1.13)) ** 1.6 : 0, a = clamp(lerp(lerp(1.5, rest, open), 1.5, shut), 0.04, 1.52);
         const tilt = 0.62 + 0.12 * Math.sin(age * 0.9 + n), ct = Math.cos(tilt * 0.55), st = Math.sin(tilt), at = corners(it, a), flat = corners(it, 0), size = 1.05 / Math.max(0.8, Math.cos(rest) ** 0.5) * (1 - 0.25 * shut), see = ([x, y, z]) => [x, y * ct - z * st];
         g.save(); g.translate(W / 2 + it.from * W * 0.75 * shut * shut, H / 2 + (v > 0 ? H * 0.28 * shut * shut : 0) + Math.sin(t * 1.3 + n) * m * 0.008); g.rotate(it.spin + it.from * (0.5 * (1 - clamp(open)) + 1.1 * shut)); g.scale(size, size);
         const cells = []; for (let y = 0; y < it.ny; y++) for (let x = 0; x < it.nx; x++) { const p = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]], w = p.map((q) => at(...q)); cells.push({ x, y, w, s: w.map(see) }); }

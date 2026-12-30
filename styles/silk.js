@@ -37,13 +37,13 @@ Show.style((kit) => {
 
   // One phrase at a time, drawn across the dark like a hand, and never quite still.
   function satinWords(env, words) {
-    const { W, H, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, 6, 0.9), light = blend(way.hero, "#ffffff", 0.7), sheet = drape(W, H);
-    const items = sets.map((b, i) => { const type = setType(b, face(env, i), false), side = i % 2 ? 1 : -1; return { type, side, f: fit(type, W * (tall ? 0.9 : 0.86), H * (tall ? 0.3 : 0.66), tall ? 1.6 : 1.2), y: tall ? (sets.length > 1 ? lerp(0.34, 0.66, i / (sets.length - 1)) : 0.5) : 0.5 + (sets.length > 1 ? side * 0.05 : 0) }; });
+    const { W, H, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, 6, 0.9), early = kit.leave(sets, 0.24), light = blend(way.hero, "#ffffff", 0.7), sheet = drape(W, H);
+    const items = sets.map((b, i) => { const type = setType(b, face(env, i), false), side = i % 2 ? 1 : -1; return { type, side, f: fit(type, W * (tall ? 0.9 : 0.86), H * (tall ? 0.3 : 0.66), tall ? 2.4 : 1.2), y: tall ? (sets.length > 1 ? lerp(0.34, 0.66, i / (sets.length - 1)) : 0.5) : 0.5 + (sets.length > 1 ? side * 0.05 : 0) }; });
     return (g, t) => {
       solid(g); const pulse = words.reduce((v, w) => (t > w.start ? Math.max(v * 0.6, Math.exp(-(t - w.start) / 0.55)) : v), 0);
       items.forEach((it, i) => {
         const next = items[i + 1], since = t - it.type.start; if (since < -0.12) return;
-        const gone = next ? out((t - next.type.start + 0.24) / 0.42) : 0; if (gone > 0.97) return; const long = clamp(it.type.end - it.type.start + 0.25, 0.5, 1.6), k = sheet.ink; sheet.clear();
+        const gone = next ? out((t - next.type.start + early[i + 1]) / (early[i + 1] * 1.75)) : 0; if (gone > 0.97) return; const long = clamp(it.type.end - it.type.start + 0.25, 0.5, 1.6), k = sheet.ink; sheet.clear();
         k.save(); k.translate(W / 2 + it.side * W * (0.012 * Math.min(4, since) + 0.03 * gone), H * it.y - H * 0.05 * gone); const z = 1 + Math.min(4, since) * 0.012 + gone * 0.07; k.scale(z, z);
         const p = (since + 0.12) / long, keep = (1 - gone) ** 1.5, shade = blend(way.ground, "#000000", 0.4);
         k.fillStyle = sweep(k, it.f.cut, p, shade, shade, 0.55 * keep); k.save(); k.translate(0, it.f.h * 0.045); draw(k, it.f.cut, it.f.w, it.f.h, 1e9, "slam", { held: t }); k.restore();
@@ -57,13 +57,13 @@ Show.style((kit) => {
 
   // Standing in wet black lacquer, with the reflection to prove it. Every word sends a ring across the floor.
   function lacquer(env, words) {
-    const { W, H, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, 5, 0.9), light = blend(way.hero, "#ffffff", 0.6), dark = blend(way.ground, "#000000", 0.55), line = H * (tall ? 0.54 : 0.62), sheet = drape(W, H);
+    const { W, H, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, 5, 0.9), early = kit.leave(sets, 0.24), light = blend(way.hero, "#ffffff", 0.6), dark = blend(way.ground, "#000000", 0.55), line = H * (tall ? 0.54 : 0.62), sheet = drape(W, H);
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), false); return { type, f: fit(type, W * 0.9, H * (tall ? 0.26 : 0.5), tall ? 1.7 : 1.25) }; });
     return (g, t, age) => {
       solid(g); const floor = g.createLinearGradient(0, line, 0, H); floor.addColorStop(0, thin(dark, 0.96)); floor.addColorStop(1, thin(dark, 0.72)); g.fillStyle = floor; g.fillRect(-W, line, W * 3, H * 2);
       const at = 0.5 + 0.38 * Math.sin(age * 0.9 + env.phase), shaft = g.createLinearGradient(W * (at - 0.22), 0, W * (at + 0.22), 0); shaft.addColorStop(0, thin(way.a, 0)); shaft.addColorStop(0.5, thin(way.a, 0.34)); shaft.addColorStop(1, thin(way.a, 0)); g.fillStyle = shaft; g.beginPath(); g.moveTo(W * (at - 0.05), -H * 0.1); g.lineTo(W * (at + 0.05), -H * 0.1); g.lineTo(W * (at + 0.24), line); g.lineTo(W * (at - 0.24), line); g.fill();
       const paint = (k, up) => items.forEach((it, i) => {
-        const next = items[i + 1], since = t - it.type.start; if (since < -0.12) return; const gone = next ? out((t - next.type.start + 0.24) / 0.42) : 0; if (gone > 0.97) return;
+        const next = items[i + 1], since = t - it.type.start; if (since < -0.12) return; const gone = next ? out((t - next.type.start + early[i + 1]) / (early[i + 1] * 1.75)) : 0; if (gone > 0.97) return;
         const { cut, w, h } = it.f, p = (since + 0.12) / clamp(it.type.end - it.type.start + 0.2, 0.45, 1.4), keep = 1 - gone, x = W / 2 + (i % 2 ? 1 : -1) * W * (0.05 * gone + 0.008 * Math.min(4, since)), sink = h * 0.5 * gone + h * 0.012 * Math.sin(t * 1.5 + i), tip = 0.012 * Math.sin(t * 1.1 + i * 2);
         k.save(); k.beginPath(); k.rect(-W, up ? -H : line, W * 3, up ? H + line : H * 2); k.clip(); k.translate(x, line); if (!up) k.scale(1, -0.92); k.rotate(tip); k.translate(0, -h / 2 + sink); k.fillStyle = up ? sweep(k, cut, p, way.hero, light, keep) : sweep(k, cut, p, blend(way.a, way.hero, 0.4), way.hero, 0.62 * keep); draw(k, cut, w, h, 1e9, "slam", { held: t }); k.restore();
       });

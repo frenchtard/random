@@ -55,7 +55,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
     return clamp((p.x + (cut.l || 0) + p.w * clamp((t - p.t) / Math.max(0.12, stop - p.t))) / cut.w);
   };
   /** How long before item `i` things may start to move on to it. The last word of the one before gets its moment first. */
-  const leadTo = (items, i, longest, share) => { const from = items[i - 1], last = from.type.words[from.type.words.length - 1].start; return Math.min(longest, (items[i].t - from.t) * share, Math.max(0.16, (items[i].t - last) * share)); };
+  const leadTo = (items, i, longest, share) => { const from = items[i - 1], last = from.type.words[from.type.words.length - 1].start; return Math.min(longest, (items[i].t - from.t) * share, Math.max(0.13, (items[i].t - last) * share * 0.75)); };
   /** A camera that stops at 0, 1, 2… as each item is sung, and between stops never quite stands still. */
   const dolly = (items, slow, longest = 1, share = 0.52) => {
     const lead = items.map((it, i) => (i ? leadTo(items, i, longest, share) : longest));
@@ -128,7 +128,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
       z.setTransform(1, 0, 0, 1, 0, 0); z.globalCompositeOperation = "source-atop"; const foot = z.createLinearGradient(0, 0, 0, pic.height); foot.addColorStop(0.3, veil(warm, 0)); foot.addColorStop(1, veil(day ? way.a : warm, day ? 0.5 : 0.42)); z.fillStyle = foot; z.fillRect(0, 0, pic.width, pic.height);
       return { t: type.start, end: type.end, held: type.held, type, pic, w: pic.wide, h: pic.high };
     });
-    items.forEach((it, i) => { it.gap = i ? Math.max(0.2, leadTo(items, i, 0.65, 0.44)) : 0.75; });
+    items.forEach((it, i) => { it.gap = i ? Math.max(0.14, leadTo(items, i, 0.65, 0.5)) : 0.75; });
     const sun = glow(warm), haze = glow(day ? "#ffffff" : N.a), heart = glow(lit(warm, day ? 0.9 : 0.72)), sparks = Array.from({ length: 80 }, () => [roll(), roll(), roll() * TAU, 0.5 + roll()]);
     const swell = (y, t) => { const d = (y - line) / (F - line), n = 8 / (d + 0.32); return [d, Math.sin(n * 2.6 + t * 1.7), Math.sin(n * 4.3 - t * 2.3 + 1)]; };
     return (g, t, age) => {
@@ -142,7 +142,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
       });
       items.forEach((o, i) => {
         const next = items[i + 1], u = t - o.t, come = u + o.gap; if (come <= 0) return;
-        const down = next ? clamp((t - next.t + next.gap * 1.35) / next.gap) ** 1.8 : 0; if (down >= 1) return;
+        const down = next ? clamp((t - next.t + next.gap * 1.1) / (next.gap * 0.85)) ** 1.8 : 0; if (down >= 1) return;
         // Up out of the water a little too far, then it bobs. A held word goes on growing.
         const p = clamp(come / (o.gap + 0.05)), rise = u < 0.05 ? 1.04 * (1 - (1 - p) ** 2.4) : 1 + 0.04 * Math.exp(-(u - 0.05) / 0.8) * Math.cos((u - 0.05) * 3.4), h = o.h * (1 + 0.28 * (1 - Math.exp(-Math.max(0, u) / Math.max(1.2, o.held * 1.1)))), w = o.w * (1 + 0.012 * Math.sin(t * 0.8)), up = h * (rise * (1 - down) - 0.012 * (1 + Math.sin(t * 1.3))), x = W / 2 - w / 2;
         if (up <= 1) return; const s = o.pic.height / h; g.drawImage(o.pic, 0, 0, o.pic.width, Math.min(o.pic.height, up * s), x, line - up, w, Math.min(h, up));

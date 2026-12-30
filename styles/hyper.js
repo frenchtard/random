@@ -39,7 +39,7 @@ Show.style((kit) => {
   const pan = document.createElement("canvas"), c = pan.getContext("2d");
   function jelly(env, words) {
     const { W, H, roll, way } = env, tall = H > W, L = light(way), D = dark(way), sets = gather(words, bites(words, 10), 0.4);
-    const items = sets.map((b, i) => { const type = setType(b, "bagel", false), f = fit(type, W * 0.84, H * (tall ? 0.34 : 0.6), 1.25), cut = f.cut, col = [way.a, way.b][i % 2]; let k = 0; c.font = cut.font; const ls = cut.parts.flatMap((p) => { let run = 0; const z = p.k || 1; return [...p.s].map((s) => { const w = c.measureText(s).width * z, l = { s, z, x: p.x + run + w / 2, y: p.y || 0, t: p.t, k: k++ }; run += w; return l; }); }); return { type, f, cut, ls, col, hi: blend(col, "#ffffff", 0.55), lo: blend(col, D, 0.4), turn: (roll() - 0.5) * 0.14 }; });
+    const items = sets.map((b, i) => { const type = setType(b, "bagel", false), f = fit(type, W * 0.84, H * (tall ? 0.46 : 0.6), tall ? 2.3 : 1.25), cut = f.cut, col = [way.a, way.b][i % 2]; let k = 0; c.font = cut.font; const ls = cut.parts.flatMap((p) => { let run = 0; const z = p.k || 1; return [...p.s].map((s) => { const w = c.measureText(s).width * z, l = { s, z, x: p.x + run + w / 2, y: p.y || 0, t: p.t, k: k++ }; run += w; return l; }); }); return { type, f, cut, ls, col, hi: blend(col, "#ffffff", 0.55), lo: blend(col, D, 0.4), turn: (roll() - 0.5) * 0.14 }; });
     const q = Math.min(1.5, kit.screen.dpr);
     return (g, t) => {
       let i = 0; while (i < items.length - 1 && t >= items[i + 1].type.start - 0.05) i++; const it = items[i], since = t - it.type.start; if (since < -0.06) return;

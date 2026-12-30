@@ -100,12 +100,12 @@
   /* ---------- Dreamy: exposure ---------- */
   // Too much light on too much sound. The word is its own backdrop, over and over, smeared up the wall and coming towards you,
   // and every exposure slides into register just as it's sung. Then they drift apart again.
-  Show.enrich("haze", ({ screen, setType, fit, gather, face, board, blend, vivid, glow }) => {
+  Show.enrich("haze", ({ screen, setType, fit, gather, leave, face, board, blend, vivid, glow }) => {
     function exposure(env, words) {
       const { W, H, way, phase } = env, F = screen.h, tall = H > W, S = 7, fw = Math.ceil((W * 1.12) / S), fh = Math.ceil((F * 1.12) / S), sharp = Math.min(2, screen.dpr || 1);
       const hot = vivid(way.a, 350, 0.6, 0.25), warm = vivid(way.b, 32, 0.66, 0.2), deep = blend(vivid(way.ground, 300, 0.38, 0.17), "#0e0318", 0.6), pale = blend(hot, "#fffaf2", 0.94);
       const field = board(fw, fh), z = field.getContext("2d"), lamps = [hot, warm, blend(warm, "#ffffff", 0.45)].map((c) => glow(c));
-      const items = gather(words, tall ? 10 : 7, tall ? 0.4 : 0.55).map((b, i) => {
+      const sets = gather(words, tall ? 10 : 7, tall ? 0.4 : 0.55), early = leave(sets, 0.34), items = sets.map((b, i) => {
         // Thin letters would drown in this much light, so all of them are a little over-inked.
         const type = setType(b, face(env, i), false), f = fit(type, W * (tall ? 0.84 : 0.86), H * (tall ? 0.68 : 0.7), tall ? 5 : 1.75), pad = 8 + f.h * 0.05, wide = f.w + pad * 2, high = f.h + pad * 2, pic = board(wide * sharp, high * sharp), p = pic.getContext("2d");
         p.scale(sharp, sharp); p.translate(wide / 2, high / 2); p.fillStyle = p.strokeStyle = pale; set(p, f.cut, f.w, f.h); set(p, f.cut, f.w, f.h, 5);
@@ -122,7 +122,7 @@
         const a = t * 0.12 + phase, wash = z.createLinearGradient(cx - Math.cos(a) * fw * 0.3, cy - fh * 0.62, cx + Math.cos(a) * fw * 0.3, cy + fh * 0.62); wash.addColorStop(0, deep); wash.addColorStop(0.42, blend(deep, hot, 0.5)); wash.addColorStop(0.72, blend(deep, blend(hot, warm, 0.45), 0.62)); wash.addColorStop(1, blend(deep, warm, 0.3)); z.fillStyle = wash; z.fillRect(0, 0, fw, fh);
         z.globalCompositeOperation = "screen";
         lamps.forEach((l, k) => { const big = Math.max(fw, fh) * (0.85 + 0.2 * Math.sin(t * 0.31 + k)); z.globalAlpha = (0.26 + 0.1 * Math.sin(t * 0.5 + k * 2)) * (k === 2 ? 0.5 + 0.7 * loud : 1); z.drawImage(l, cx + Math.sin(t * 0.21 + k * 2.1 + phase) * fw * 0.42 - big / 2, cy + Math.cos(t * 0.17 + k * 1.7 + phase) * fh * 0.4 - big / 2, big, big); });
-        const seen = items.map((it, i) => { const next = items[i + 1], since = t - it.start, on = ease(since, 0.34, 0.3), gone = next ? ease(t - next.start, 0.3, 0.35) : 0; return { it, since, on, gone, much: on * (1 - gone) }; }).filter((s) => s.since > -0.34 && s.gone < 0.995);
+        const seen = items.map((it, i) => { const next = items[i + 1], since = t - it.start, on = ease(since, early[i], 0.3), gone = next ? ease(t - next.start, early[i + 1] * 0.55, 0.3) : 0; return { it, since, on, gone, much: on * (1 - gone) }; }).filter((s) => s.since > -0.34 && s.gone < 0.995);
         for (const { it, on, gone, much } of seen) {
           z.save(); z.translate(cx, cy); z.transform(1, 0, bent * 1.5, 1, 0, 0);
           z.globalAlpha = 0.55 * much; const sw = it.streaks.width * (1.05 + 0.12 * Math.sin(t * 0.4)), sh = fh * (1.1 + 0.5 * on + 0.4 * held); z.drawImage(it.streaks, -sw / 2 + it.side * sw * 0.05 * Math.sin(t * 0.5), -sh / 2 - fh * 0.1 * gone, sw, sh);

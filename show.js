@@ -685,6 +685,8 @@
   // Beats for giant lettering: "the" and "of" never get a screen to themselves, but tuck in beside a word that does.
   /** How early each set of words may start to arrive: `most`, unless that would sweep away a word that's still being sung. */
   const leave = (sets, most) => sets.map((b, i) => (i ? clamp((b[0].start - sets[i - 1][sets[i - 1].length - 1].start) * 0.45, 0.08, most) : most));
+  /** The same, but one figure for a whole scene. */
+  const brisk = (sets, most) => Math.min(...leave(sets, most));
   function gather(words, limit, quickest) {
     if (words.some((w) => RTL.test(w.text))) return beats(words, limit, quickest);
     const minor = (w) => !w.act && w.end - w.start < 0.75 && window.Sense.isSmall(w.text);
@@ -2298,7 +2300,7 @@
   const print = (type, w, h, colour, pad = 0, sharp = Math.min(2, screen.dpr || 1)) => { const f = fit(type, w, h, 99), c = board((f.w + pad * 2) * sharp, (f.h + pad * 2) * sharp), z = c.getContext("2d"); z.scale(sharp, sharp); z.translate(f.w / 2 + pad, f.h / 2 + pad); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return Object.assign(c, { wide: f.w + pad * 2, high: f.h + pad * 2 }); };
   /** Prepares something late, exactly as it would have come out at time `t`. */
   const asSet = (t, make) => { const live = now; now = t; try { return make(); } finally { now = live; } };
-  const kit = { RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
+  const kit = { RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
 
   window.Show = {
     create: createShow,
