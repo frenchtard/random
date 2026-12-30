@@ -3,7 +3,7 @@
 
 const PREFIX = "big-lyrics-";
 // Raise the number when something in KEPT changes.
-const CACHE = `${PREFIX}6`;
+const CACHE = `${PREFIX}7`;
 
 // Checked for a newer version every time the app opens.
 const CORE = [
@@ -66,6 +66,7 @@ const CORE = [
   "songs/mirrors.js",
   "songs/here.js",
   "songs/insanity.js",
+  "songs/drown.js",
   "style.css",
   "photos/credits.html",
   "manifest.webmanifest",
