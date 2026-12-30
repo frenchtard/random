@@ -1683,10 +1683,11 @@
     };
     // A long stretch without words gets several shots; the last one opens on to the next line.
     const rest = (from, until, prev) => {
-      const span = until - from, n = Math.max(1, Math.round(span / (mood.restFor || (mood.rest ? 11 : 6.5)))), motifs = [held(prev), name, by].filter(Boolean);
+      const span = until - from, n = Math.max(1, Math.round(span / (mood.restFor || (mood.rest ? 7.5 : 6.5)))), motifs = [held(prev), name, by].filter(Boolean);
       for (let k = 0; k < n; k++) {
         const s = { from: from + (span * k) / n, words: [], until: from + (span * (k + 1)) / n, label: song.title, motif: motifs[(k + (mood.rest ? 1 : 0)) % motifs.length] };
-        const said = free && k % 2 && k < n - 1 && s.motif && spoken(s.motif, s.from, s.until, 0.12 * Math.sin(k));
+        // Loud genres take turns with patterns. Quiet ones would only have a blur to show for it, so there the name does all the work.
+        const said = free && (mood.rest || (k % 2 && k < n - 1)) && s.motif && spoken(s.motif, s.from, s.until, 0.12 * Math.sin(k));
         if (said) { shots.push(said); continue; }
         s.scene = mood.rest || (k === n - 1 ? "interlude" : breaks[turn++ % breaks.length]);
         shots.push(s);
