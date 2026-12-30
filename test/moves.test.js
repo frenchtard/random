@@ -55,11 +55,11 @@ test("a calm song's own move never jerks", () => {
 
 test("a word can be read while it's being sung, however long it's held", () => {
   const lost = ([dx, dy, turn, sx, sy, seen]) => seen < 0.45 || sx < 0.45 || sy < 0.45 || Math.cos(turn) < 0.7 || Math.abs(dy) > 0.7;
-  for (const [name, play] of Object.entries(Moves.ACTS)) for (const n of [4, 6, 9]) for (const held of [0.24, 0.5, 1.2]) {
+  for (const [name, play] of Object.entries(Moves.ACTS)) for (const n of [3, 4, 5, 6, 7, 8, 9, 10, 12]) for (const held of [0.24, 0.5, 0.8, 1.2, 2.4, 5]) {
     let fine = 0, all = 0, gone = 0, worst = 0;
     for (let u = 0.02; u < held; u += 0.01) {
       let bad = 0; for (let k = 0; k < n; k++) if (lost(play(u, k, n, held, (k * 0.37 + 0.13) % 1, (k - (n - 1) / 2) * 0.55, 0, 0.5))) bad++;
-      const ok = bad <= n / 4; all++; fine += ok; gone = ok ? 0 : gone + 0.01; worst = Math.max(worst, gone);
+      const ok = bad <= Math.max(1, n / 4); all++; fine += ok; gone = ok ? 0 : gone + 0.01; worst = Math.max(worst, gone);
     }
     assert.ok(fine >= all * 0.72 && worst < 0.2, `${name}, ${n} letters held ${held} s: readable ${Math.round((100 * fine) / all)}% of the time, lost for ${worst.toFixed(2)} s`);
   }

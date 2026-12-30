@@ -64,7 +64,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
       for (let k = side; k >= 0; k--) for (const s of k ? [-1, 1] : [1]) {
         let y = 0; for (let q = 0; q < k; q++) y += lens[q] * (q ? 1 : 0.5); y = H / 2 + s * (k ? y + lens[k] / 2 : 0) * h;
         const v = voice(u - k * late), T = t - k * late, swing = Math.sin(u * 2.1 - k * 0.75) * W * (0.012 + 0.03 * v) * (k ? 1 : 0.3), z = 1 + 0.06 * k * v;
-        g.save(); g.translate(W / 2 + swing, y); g.transform(1, 0, 0.1 * Math.sin(u * 1.7 - k * 0.6) * (k ? 1 : 0.35), 1, 0, 0); g.fillStyle = inks[k]; draw(g, cut, W * 0.87 * z, lens[k] * h * 0.9, T > star.start ? star.start + (T - star.start) * quick : T, "rise", { held: T >= star.start && !slow ? 1e8 : T }); g.restore();
+        g.save(); g.translate(W / 2 + swing, y); g.transform(1, 0, 0.1 * Math.sin(u * 1.7 - k * 0.6) * (k ? 1 : 0.35), 1, 0, 0); g.fillStyle = inks[k]; draw(g, cut, W * 0.87 * z, lens[k] * h * 0.9, T > star.start ? star.start + (T - star.start) * quick : T, "rise", { held: T >= star.start && !slow ? 1e8 : T, acting: T }); g.restore();
       }
       const rowH = H * (tall ? 0.062 : 0.115); strip(g, before, 1e8, H * 0.03, rowH, inks[0]); strip(g, after, t, H * 0.97 - rowH * after.length, rowH, inks[0]);
     };

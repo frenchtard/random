@@ -8,8 +8,8 @@
   const inOut = (x) => ((x = clamp(x)) < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2), wait = (u, s) => Math.max(0, u - s);
 
   // However wild the move, the word can be read while it's being sung: the letters take turns at being illegible, or
-  // they wait for this moment, when enough of it has been heard.
-  const said = (held) => clamp(held * 0.7, 0.16, 0.9);
+  // they wait for this moment: late in a short word, and just before the voice lets go of a long one.
+  const said = (held) => Math.max(0.16, Math.min(held * 0.7, 0.9), held - 0.2);
 
   // Letter `k` of `n`, `u` seconds after contact, in a word sung for `held`; `r` is a random number of its own,
   // `off` how far it sits from the word's middle, in ems. -> [dx, dy in ems, turn, scaleX, scaleY, opacity]
@@ -23,14 +23,14 @@
     shake(u, k) { const f = 0.35 + 0.65 * Math.exp(-u); return [0.045 * f * Math.sin(u * 63 + k * 7), 0.045 * f * Math.sin(u * 71 + k * 11), 0.09 * f * Math.sin(u * 57 + k * 5), 1, 1, 1]; },
     burn(u, k) { const p = clamp(u / 0.2), f = 1 + p * (0.1 + 0.22 * Math.abs(Math.sin(u * 7 + k * 2.1)) + 0.07 * Math.sin(u * 19 + k)); return [0.02 * p * Math.sin(u * 11 + k), -(f - 1) * 0.36, 0.07 * p * Math.sin(u * 6 + k * 1.7), 1, f, 1]; },
     wave(u, k) { const p = clamp(u / 0.25); return [0, 0.17 * p * Math.sin(u * 5 - k * 0.8), 0.16 * p * Math.cos(u * 5 - k * 0.8), 1, 1, 1]; },
-    fade(u, k, n, held, r) { const p = inOut(wait(u, 0.2 + 0.25 * held + k * 0.05) / 1.1); return [(r - 0.3) * 0.7 * p, -0.6 * r * p, (r - 0.5) * 0.7 * p, 1 + 0.2 * p, 1 + 0.2 * p, 1 - 0.8 * p]; },
+    fade(u, k, n, held, r) { const p = inOut(wait(u, 0.2 + 0.25 * held + k * 0.05) / Math.max(1.1, held * 1.25 - 0.2)); return [(r - 0.3) * 0.7 * p, -0.6 * r * p, (r - 0.5) * 0.7 * p, 1 + 0.2 * p, 1 + 0.2 * p, 1 - 0.8 * p]; },
     break(u, k, n, held, r, off) { const p = out(wait(u, 0.12) / 0.35); return [(off * 0.2 + (r - 0.5) * 0.12) * p, (((r * 7) % 1) - 0.5) * 0.62 * p + 0.05 * u * p, (r - 0.5) * 1.3 * p, 1, 1, 1]; },
     grow(u, k, n, held, r, off) { const f = 1 + 0.4 * out(u / 0.6) + 0.12 * Math.min(u, 2); return [off * (f - 1), 0, 0, f, f, 1]; },
     shrink(u, k, n, held, r, off) { const f = 1 - 0.5 * out(wait(u, 0.1) / 0.5); return [off * (f - 1), 0, 0, f, f, 1]; },
     run: (u, k) => [0.05 * Math.sin(u * 13 - k), -0.16 * Math.abs(Math.sin(u * 11 - k * 0.9)), 0.13 * clamp(u / 0.15), 1, 1, 1],
     beat(u) { const th = (u * 1.25) % 1, f = 1 + 0.15 * Math.exp(-th / 0.08) + (th > 0.24 ? 0.09 * Math.exp(-(th - 0.24) / 0.08) : 0); return [0, 0, 0, f, f, 1]; },
-    // Each one over and back again in turn. Once it's been sung they all go over, and stay there.
-    flip: (u, k, n, held) => [0, 0, 0, 1, Math.cos(TAU * inOut(wait(u, 0.06 + k * 0.12) / 0.27) + Math.PI * inOut(wait(u, Math.max(said(held), 0.06 + n * 0.12 + 0.2) + k * 0.05) / 0.4)) || 0.01, 1],
+    // Each one over and back again in turn, for as long as the note lasts. Once it's been sung they all go over, and stay there.
+    flip(u, k, n, held) { const at = 0.06 + k * 0.12, round = n * 0.12 + 0.9, i = Math.min(Math.floor(wait(u, at) / round), Math.max(0, Math.floor((said(held) - at - 0.27) / round))); return [0, 0, 0, 1, Math.cos(TAU * inOut(wait(u, at + i * round) / 0.27) + Math.PI * inOut(wait(u, Math.max(said(held), 0.06 + n * 0.12 + 0.2) + k * 0.05) / 0.4)) || 0.01, 1]; },
     shine(u, k) { const f = 1 + 0.13 * Math.sin(u * 8 + k * 2.2); return [0, 0, 0.05 * Math.sin(u * 5 + k), f, f, 1]; },
     float: (u, k) => [0, 0.13 * Math.sin(u * 1.9 + k * 0.6) * clamp(u / 0.5), 0.1 * Math.sin(u * 1.4 + k) * clamp(u / 0.5), 1, 1, 1],
     apart: (u, k, n, held, r, off) => [off * 0.4 * out(wait(u, 0.08) / 0.8), 0, 0, 1, 1, 1],
@@ -38,7 +38,7 @@
     tick(u, k) { const n = Math.floor(u / 0.5), into = u - n * 0.5, a = (n % 2 ? -1 : 1) * 0.12, was = n ? -a : 0; return [0, 0, lerp(was, a, clamp(into / 0.05)) + a * 0.5 * Math.exp(-into / 0.07) * Math.sin(into * 60), 1, 1, 1]; },
     blow(u, k, n, held, r) { const p = clamp(u / 0.3), gust = p * (0.6 + 0.4 * Math.sin(u * 3.1 - k * 0.5)); return [(0.1 + 0.14 * (k / Math.max(1, n - 1))) * gust + 0.03 * p * Math.sin(u * 17 + k * 2), -0.09 * gust * r - 0.05 * p * Math.sin(u * 4 - k), 0.26 * gust + 0.05 * p * Math.sin(u * 13 + k), 1 + 0.12 * gust, 1 - 0.06 * gust, 1]; },
     swing(u, k) { const a = 0.36 * clamp(u / 0.15) * (0.45 + 0.55 * Math.exp(-u * 0.5)) * Math.sin(u * 4.4 - k * 0.32); return [-Math.sin(a) * 0.55, (1 - Math.cos(a)) * -0.5, a, 1, 1, 1]; },
-    hide(u, k, n, held, r) { const down = inOut(wait(u, said(held) + k * 0.05) / 0.28), peek = Math.max(0, Math.sin(wait(u, said(held) + 0.7 + r * 0.9) * 2.6)) ** 4, h = 1 - 0.8 * down * (1 - 0.8 * peek); return [0, 0, 0, 1 + 0.12 * (1 - h), h, 1]; },
+    hide(u, k, n, held, r) { const down = inOut(wait(u, said(held) + k * 0.05) / 0.28), peek = Math.max(0, Math.sin(wait(u, said(held) + 0.7 + r * 0.9) * 2.6)) ** 4, duck = 0.3 * clamp(u / 0.4) * (1 - down) * Math.max(0, Math.sin(u * 2.6 - k * 0.3)) ** 4, h = 1 - duck - 0.8 * down * (1 - 0.8 * peek); return [0, 0, 0, 1 + 0.12 * (1 - h), h, 1]; },
     cut(u, k) { const p = out(wait(u, 0.09) / 0.12), s = k % 2 ? 1 : -1; return [0.05 * p * s, s * (0.17 * p + 0.03 * p * Math.sin(u * 2.2)), 0.03 * p * s, 1, 1, 1]; },
     cold(u, k, n, held, r, off) { const p = clamp(u / 0.4), f = 0.5 + 0.5 * Math.max(0, Math.sin(u * 3)); return [off * -0.09 * p + 0.022 * p * f * Math.sin(u * 83 + k * 9), 0.018 * p * f * Math.sin(u * 91 + k * 5), 0.03 * p * f * Math.sin(u * 77 + k * 3), 1 - 0.07 * p, 1, 1]; },
     jump: (u, k) => [0, -0.42 * Math.abs(Math.sin(u * 5.5 - k * 0.3)) * Math.exp(-u * 0.6) * clamp(u / 0.1), 0, 1, 1, 1],
@@ -80,7 +80,7 @@
     strong(u, k, n, held, r, off) { const v = (u % 1.1) / 1.1, e = clamp(u / 0.05) * (v < 0.55 ? out(v / 0.16) : 1 - inOut((v - 0.55) / 0.4)), f = 1 + 0.14 * e; return [off * 0.06 * e, -0.05 * e, 0, f, 1 + 0.2 * e, 1]; },
     low(u, k, n, held, r, off) { const p = inOut(wait(u, 0.05 + k * 0.03) / (0.7 + 0.4 * held)), f = 1 - 0.2 * p; return [off * (f - 1), 0.19 * p + 0.03 * p * Math.sin(u * 1.6 - k * 0.5), 0, f, f, 1]; },
     sweet(u, k) { const e = clamp(u / 0.05) * (0.25 + 0.75 * Math.exp(-u * 1.1)), a = 0.19 * e * Math.sin(u * 13 - k * 0.7); return [0, a * 0.3, 0.05 * e * Math.sin(u * 9 + k), 1 + a, 1 - a, 1]; },
-    magic(u, k, n, held, r) { const v = u - 0.08 - ((k * 5) % n) * 0.13, gone = v > 0 && v < 0.36 ? Math.sin((v / 0.36) * Math.PI) : 0, glint = Math.max(0, Math.sin(u * 2.2 + r * TAU)) ** 6; return [0, -0.12 * gone - 0.04 * glint, 0.5 * gone * (k % 2 ? 1 : -1), 1 - 0.7 * gone + 0.12 * glint, 1 - 0.7 * gone + 0.12 * glint, 1 - 0.8 * gone]; },
+    magic(u, k, n, held, r) { const v = u - 0.08 - ((k * (n % 5 ? 5 : 7)) % n) * 0.15, gone = v > 0 && v < 0.36 ? Math.sin((v / 0.36) * Math.PI) : 0, glint = Math.max(0, Math.sin(u * 2.2 + r * TAU)) ** 6; return [0, -0.12 * gone - 0.04 * glint, 0.5 * gone * (k % 2 ? 1 : -1), 1 - 0.7 * gone + 0.12 * glint, 1 - 0.7 * gone + 0.12 * glint, 1 - 0.8 * gone]; },
     shot(u, k, n, held, r) { const v = u % 2.1, e = v < 0.84 ? Math.exp(-(v % 0.28) / 0.07) * clamp(u / 0.015) : 0; return [-0.17 * e, -0.03 * e * r, -0.13 * e - 0.02, 1 - 0.08 * e, 1 + 0.06 * e, 1]; },
     wicked(u, k) { const p = out(u / 0.5), tall = k % 2 ? 0.34 : 0.04, s = 1 + p * tall * (1 + 0.25 * Math.sin(u * 2.4 + k)); return [0, -(s - 1) * 0.36, p * (k % 2 ? 0.13 : -0.16) + 0.04 * p * Math.sin(u * 2.1 + k), 1, s, 1]; },
     pray(u, k) { const p = inOut(u / 1.3), s = 1 + 0.2 * p + 0.03 * p * Math.sin(u * 1.8); return [0, -0.08 * p - (s - 1) * 0.36 + 0.025 * p * Math.sin(u * 1.4 + k * 0.4), 0, 1, s, 1]; },

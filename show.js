@@ -542,7 +542,8 @@
   // Draw a cut so its ink is centred on 0,0 and measures w by h.
   // `landed` leaves out words still in the air. Scenes that move a finished row themselves draw it at the end of
   // time (1e9) and pass the real one as `held`, so the extra letters of a long note still come as they're sung.
-  function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false, held = t, still = false } = {}) {
+  // Scenes that hurry the letters along pass the real time as `acting`, so what the word does keeps the singer's pace.
+  function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false, held = t, still = false, acting = t } = {}) {
     if (cut.slow && Math.min(t, held) >= 1e8) {
       if (baking) spellOn(g, cut, w, h);
       else if (g.canvas === surface) held = now; // finished lettering that's drawn afresh each frame can simply wait for its letters
@@ -579,7 +580,7 @@
           g.rotate(turn);
           g.scale(sx * (1 + give), sy * (1 - give));
           if (act) {
-            const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, since);
+            const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, since + acting - t);
             g.translate(own - l.mid + ax * EM, ay * EM);
             g.rotate(at); g.scale(asx, asy);
             { const f = reachOf(l, t, 0); if (f !== 1) { g.translate(0, up); g.scale(1, f); g.translate(0, -up); } }
@@ -624,16 +625,16 @@
 
   // Two passes, slightly out of register, like a cheap print. Words fly in as the under-colour
   // and only take their full ink on contact, which also keeps big pale words from flashing the screen.
-  function overprint(g, env, cut, w, h, t, enter, colour, jolt = 0, slipInk) {
+  function overprint(g, env, cut, w, h, t, enter, colour, jolt = 0, slipInk, acting = t) {
     const slip = Math.min(w, h) * (0.025 + 0.09 * jolt);
     g.fillStyle = slipInk || env.way.a;
-    g.save(); g.translate(slip, slip * 0.7); draw(g, cut, w, h, t - 0.012, enter); g.restore();
+    g.save(); g.translate(slip, slip * 0.7); draw(g, cut, w, h, t - 0.012, enter, { acting: acting - 0.012 }); g.restore();
     if (env.mood.split) {
       g.fillStyle = env.way.b;
-      g.save(); g.translate(-slip * 1.3, -slip * 0.3); draw(g, cut, w, h, t, enter, { landed: true }); g.restore();
+      g.save(); g.translate(-slip * 1.3, -slip * 0.3); draw(g, cut, w, h, t, enter, { landed: true, acting }); g.restore();
     }
     g.fillStyle = colour || env.way.hero;
-    draw(g, cut, w, h, t, enter, { landed: true });
+    draw(g, cut, w, h, t, enter, { landed: true, acting });
   }
 
   // How hard the most recent word just landed.
@@ -896,7 +897,7 @@
           for (let k = -2, x; (x = W / 2 + k * step + roam - Math.ceil(W / step / 2) * step) < W * 1.3 + w; k++) {
             if (x < -W * 0.3 - w) continue;
             g.save(); g.translate(x, y + h / 2);
-            overprint(g, env, cut, w * hit, Math.min(ink, ((w * cut.h) / cut.w) * 2.1) * hit, cut.slow ? t : t + 0.9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
+            overprint(g, env, cut, w * hit, Math.min(ink, ((w * cut.h) / cut.w) * 2.1) * hit, cut.slow ? t : t + 0.9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a, t);
             g.restore();
           }
         }
