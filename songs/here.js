@@ -70,7 +70,7 @@ Show.tailor((kit) => {
   // Falling short: always one step under the top, and look how high that is.
   const climb = view((e, words) => {
     const rows = rowsOf(words, e.tall ? 5 : 4), gap = e.tall ? 0.44 : 0.4, b = rows.map((r, i) => block([r], e.ex * (e.tall ? 1.6 : 1.05), { most: 0.4 }).map((q) => ({ ...q, row: i })));
-    return (t, age, u) => { let up = 0; rows.forEach((r, i) => { if (i) up += ease((t - r[0].start + 0.12) / 0.3); }); const v = rows.length > 1 ? up / (rows.length - 1) : 1; return ["land", { hour: HOUR.noon, sun: [0.55, 0.45 + 0.15 * v, 0.07, 1], hz: lerp(-0.35, -1.15, v), cover: 0.6, A: [0.75, 0.9, 1, 1], B: [e.tall ? 0 : 0.35, lerp(1.9, 1.55, v) + (e.tall ? 0.35 : 0), e.tall ? 1 : 1.5], cam: [0, 0], zoom: 1.04 - 0.05 * u, write: (c, _, p) => b.forEach((r, i) => { const below = up - i; hold(c, r, t, { x: (e.tall ? 0 : -0.62) + (i % 2 ? 0.1 : -0.1), y: 0.05 + below * gap, p, depth: NEAR, alpha: clamp(1.9 - below * 0.55) }); }) }]; };
+    return (t, age, u) => { let up = 0; rows.forEach((r, i) => { if (i) up += ease((t - r[0].start + 0.12) / 0.3); }); const v = rows.length > 1 ? up / (rows.length - 1) : 1; return ["land", { hour: HOUR.noon, sun: [0.55, 0.45 + 0.15 * v, 0.07, 1], hz: lerp(-0.35, -1.15, v), cover: 0.6, A: [0.75, 0.9, 1, 1], B: [e.tall ? 0 : 0.35, lerp(1.9, 1.55, v) + (e.tall ? 0.35 : 0), e.tall ? 1.7 : 1.5], cam: [0, 0], zoom: 1.04 - 0.05 * u, write: (c, _, p) => b.forEach((r, i) => { const below = up - i; hold(c, r, t, { x: (e.tall ? 0 : -0.62) + (i % 2 ? 0.1 : -0.1), y: 0.05 + below * gap, p, depth: NEAR, alpha: clamp(1.9 - below * 0.55) }); }) }]; };
   });
 
   // Gifted: the words are stars, and it turns out they join up.
