@@ -1686,8 +1686,9 @@
       let n = 0;
       const big = window.Lyrics.splitWords(name).map((w) => w.text.replace(/[^\p{L}\p{N}'’-]/gu, "")).filter((w) => w.length > 2 && !window.Sense.isSmall(w)).sort((a, b) => b.length - a.length)[0] || name;
       for (let t = from; t < until - 0.5; t += 5.5, n++) {
+        // If nobody has timed the words, the lines it keeps coming back to take turns with its name.
         // The whole name, a pattern of it, one word of it, and who made it, swelling and falling back as it goes.
-        if (free && n % 4 !== 1) { const said = spoken([name, "", big, by || name][n % 4], t, t + 5.5, 0.22 * Math.sin(n * 0.8)); if (said) { shots.push(said); continue; } }
+        if (free && n % 4 !== 1) { const said = spoken(n && n % 2 === 0 && song.hooks && song.hooks.length ? song.hooks[(n / 2 - 1) % song.hooks.length] : [name, "", big, by || name][n % 4], t, t + 5.5, 0.22 * Math.sin(n * 0.8)); if (said) { shots.push(said); continue; } }
         if (n % 2 && !mood.only) { shots.push({ from: t, scene: breaks[turn++ % breaks.length], words: [], until: t + 5.5, label: song.title, motif: n % 4 === 1 && by ? by : name }); continue; }
         let at = t + 0.15;
         const words = window.Lyrics.splitWords(song.title).concat(n % (mood.only ? 2 : 4) && song.artists[0] ? window.Lyrics.splitWords(song.artists[0]) : [])

@@ -223,3 +223,11 @@ test("a line stays put when the song's own repeat of it has the same rhythm", ()
   // Out in both choruses is a mistake the machine made twice.
   assert.deepEqual(twice(machine, [late([1, 5]), late([1, 5]), late([1, 5]), late([1, 5])]).about.shifted.map((x) => x.line), [2, 6]);
 });
+
+test("a song nobody has timed gives up its hooks: what it repeats, or what has its title in it", () => {
+  const text = "[Chorus]\nTurn the paper moon around\nTurn the paper moon around, \nSomething that only comes once in here\n\nLet it go (oh)\nLet it go\nLet it go\nPaper Moon\nPaper Moon\nhey\nhey\nhey";
+  const lines = L.roughly(text, 100);
+  assert.equal(lines[0].text, "Turn the paper moon around"); assert.ok(lines.at(-1).end <= 100 && lines.every((l) => l.end > l.start));
+  assert.deepEqual(L.hooks(lines, "Paper Moon (Live)"), ["Turn the paper moon around", "Let it go"], "not the title itself, not one word, not what's said once");
+  assert.deepEqual(L.hooks([], "x"), []); assert.deepEqual(L.hooks(L.roughly("愛\n愛", 9), "x"), []); assert.deepEqual(L.roughly("", 5), []);
+});

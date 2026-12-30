@@ -30,7 +30,7 @@ function stageSong(s, img) {
   if (img !== undefined) stagedCover = img;
   if (clipping) return; // the stage is taken; whatever is playing by then goes up when the clip is done
   const beat = s.demo ? null : beatOf(s);
-  const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
+  const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
   if (s === song) markSnap();
@@ -228,7 +228,9 @@ function applyMood(s) {
   const own = Show.tailored(L.cleanTitle(s.title), s.artists), tailored = chosen ? Show.isTailored(chosen) : !!own;
   const lean = Mind.leanFor(taste, s.artistKey), called = L.cleanTitle(s.title), plain = s.demo || tailored;
   // Genre and vibe are worked out together, unless you've settled one of them.
-  const both = plain || chosen ? null : Vibe.settle(s.lines, s.facts, called, s.scores, lean), known = [s.lines, s.facts, called, chosen || (both && both.genre)];
+  // A song nobody has timed can still be read.
+  const words = s.lines && s.lines.length ? s.lines : s.plain ? L.roughly(s.plain, s.duration) : s.lines;
+  const both = plain || chosen ? null : Vibe.settle(words, s.facts, called, s.scores, lean), known = [words, s.facts, called, chosen || (both && both.genre)];
   const heard = plain ? null : both ? both.heard : Vibe.read(...known, lean), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
   // Few songs are all one thing, so the whole mix counts, not only the winner. Your word counts for most of it.
   s.guess = heard && heard.id;
@@ -407,7 +409,7 @@ async function fetchLyrics(s, tries = 0) {
     const { lines, note, about, plain } = await lyricsFor(s);
     if (song !== s) return;
     Object.assign(s, { lines, about, plain, own: false });
-    if (!applyMood(s) && lines.length) stageSong(s);
+    if (!applyMood(s) && (lines.length || plain)) stageSong(s);
     offerTaps();
     say(note);
   } catch {
