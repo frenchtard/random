@@ -81,7 +81,7 @@ test("titles lose their marketing suffixes, but not their words", () => {
 
 test("matching prefers word sync, rejects wrong length, artist or title", () => {
   const track = { title: "Song - Remastered", artists: ["Björk"], album: "A", duration: 200 };
-  const r = (o) => ({ trackName: "Song", artistName: "Bjork", albumName: "A", duration: 200, syncedLyrics: "x", ...o });
+  const r = (o) => ({ trackName: "Song", artistName: "Bjork", albumName: "A", duration: 200, syncedLyrics: "[00:01]x", ...o });
   assert.equal(L.pickBest([r({ id: 1 }), r({ id: 2, hasWordSync: true })], track).id, 2);
   assert.equal(L.pickBest([r({ id: 1 }), r({ id: 2, hasWordSync: true, duration: 202 })], track).id, 1);
   assert.equal(L.pickBest([r({ duration: 240 })], track), null);

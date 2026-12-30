@@ -218,10 +218,29 @@
     return t - when(b, Math.round(countAt(b, t) * parts) / parts);
   }
 
+  /**
+   * Move each line with `move(line, i, last, sung)`, unless that would put words sung one after the other on top of each
+   * other or the wrong way round. Such a line stays where it was. `last` is where the last word before it went, and
+   * `sung` where that was sung. Voices that overlapped to begin with are free to go on doing so.
+   */
+  function inTurn(lines, move) {
+    const starts = (l) => l.words.map((w) => w.start), next = [];
+    for (let i = lines.length - 1, to = Infinity; i >= 0; i--) { next[i] = to; to = lines[i].words.length ? lines[i].words[0].start : to; }
+    let last = -Infinity, sung = -Infinity;
+    return lines.map((l, i) => {
+      if (!l.words.length) return l;
+      let to = move(l, i, last, sung);
+      const old = [sung, ...starts(l), next[i]], now = [last, ...starts(to), next[i]];
+      if (old.some((t, k) => k && t > old[k - 1] && now[k] <= now[k - 1])) to = l;
+      last = to.words[to.words.length - 1].start; sung = old[old.length - 2];
+      return to;
+    });
+  }
+
   // Words that were all but on the beat land exactly on it. The rest are the singer's business.
   function tighten(lines, b) {
     const near = Math.min(0.06, b.period * 0.11);
-    return lines.map((l, i) => {
+    return inTurn(lines, (l, i) => {
       if (!sure(b, l.start) || !sure(b, l.end)) return l;
       let before = i ? lines[i - 1].start : -1, moved = false;
       const words = l.words.map((w) => {
@@ -286,16 +305,15 @@
       const cost = put.reduce((s, p, i) => s + (p ? p.cost : lines[i].words.length * 3), 0) + (lag / 0.06) ** 2;
       if (!best || cost < best.cost) best = { cost, put };
     }
-    let last = -Infinity, sung = -Infinity; // the last word of the line before: where it went, and where it was sung
-    return lines.map((l, i) => {
-      const p = best.put[i], at = p ? [...p.at] : l.words.map((w) => w.start);
+    return inTurn(lines, (l, i, last, sung) => {
+      const p = best.put[i];
+      if (!p) return l;
+      const at = [...p.at];
       // Two lines can want the same spot. If one was sung after the other, it stays after it, between the beats.
-      if (p && l.words[0].start > sung) for (let k = 0; k < at.length && at[k] < last + 0.03; k++) {
+      if (l.words[0].start > sung) for (let k = 0; k < at.length && at[k] < last + 0.03; k++) {
         const next = at[k + 1] > last + 0.06 ? at[k + 1] : last + 0.12, own = l.words[k].start;
         last = at[k] = own > last + 0.03 && own < next - 0.03 ? own : (last + next) / 2;
       }
-      if (at.length) { last = at[at.length - 1]; sung = l.words[l.words.length - 1].start; }
-      if (!p) return l;
       const words = l.words.map((w, k) => {
         const start = at[k], next = at[k + 1] ?? Infinity;
         return { ...w, start, end: Math.max(start + 0.05, Math.min(next, w.end + start - w.start)) };

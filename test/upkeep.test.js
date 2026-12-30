@@ -94,3 +94,18 @@ test('Sharp export keeps stable internal water and text resolutions under load',
   for(let i=1;i<151;i++) end=frame();
   assert.deepEqual(end, first);
 });
+
+test('Songs fetched for training belong to the title and artist in the list, whatever row they are on', t => {
+  try { execFileSync('python3', ['--version']); } catch { return t.skip('no python3 here'); }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'big-lyrics-test-'));
+  t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
+  const list = path.join(dir,'list.txt'), out = path.join(dir,'songs');
+  fs.mkdirSync(out);
+  const put = (file, title) => fs.writeFileSync(path.join(out,file), JSON.stringify({title,artist:'Someone',mood:'pop',want:['sunny'],lrc:'x'}));
+  put('000.json','Gone'); put('001.json','Kept');
+  fs.writeFileSync(list,'Kept|Someone|rock|dark dreamy\n');
+  execFileSync('python3',[path.join(root,'training/fetch.py'),list,out]);
+  assert.deepEqual(fs.readdirSync(out).sort(),['001.json','unlisted']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out,'001.json'))),{title:'Kept',artist:'Someone',mood:'rock',want:['dark','dreamy'],lrc:'x'});
+  assert.deepEqual(fs.readdirSync(path.join(out,'unlisted')),['000.json']);
+});

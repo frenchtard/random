@@ -27,6 +27,8 @@
   function create(lines) {
     const taps = lines.map(() => []); // per line, per word: { at, end }
     const order = []; // [line, word] of every tap, for going back
+    const before = new Map(); // the taps a line had until the one in `order` that started it again
+    const made = new WeakMap(); // which tap a finger is holding, even if the line has been started again since
     let i = 0, j = 0, last = -9, clock = null;
     let place = { run: null, zero: 0 }; // how the song's clock stood last time we looked
 
@@ -40,8 +42,6 @@
     // Too far into a line to start tapping it from its first word.
     const gone = (k, t) => t > due(k) + Math.min(2, 0.6 * (due(k + 1) - due(k)));
     const go = (line, word = 0) => { i = line; j = word; };
-    // Tapping a line again replaces it, so there's no going back to the taps it had.
-    const redo = (k) => { taps[k] = []; for (let n = order.length - 1; n >= 0; n--) if (order[n][0] === k) order.splice(n, 1); };
 
     return {
       each: "word",
@@ -59,7 +59,7 @@
       settle(run, zero) {
         const by = run === place.run ? zero - place.zero : 0;
         if (Math.abs(by) > 1e-4) {
-          for (const line of taps) for (const tap of line) if (tap && tap.run === run) { tap.at += by; if (tap.end !== null) tap.end += by; }
+          for (const line of [...taps, ...before.values()]) for (const tap of line) if (tap && tap.run === run) { tap.at += by; if (tap.end !== null) tap.end += by; }
           last += by;
         }
         if (by || run !== place.run) place = { run, zero };
@@ -97,9 +97,10 @@
         if (next < 0.4 && next + 0.15 < mine) go(i + 1);
         // One stray tap long before a line, and now the line itself: start it again.
         else if (j === 1 && taps[i].length === 1 && lines[i].start - taps[i][0].at > 0.8 && Math.abs(t - lines[i].start) < 0.4) j = 0;
-        if (j === 0) redo(i);
         const spot = [i, j];
-        taps[i][j] = { at: t, end: null, run: place.run };
+        // Tapping a line again replaces it, until that's taken back.
+        if (j === 0 && taps[i].length) { before.set(spot, taps[i]); taps[i] = []; }
+        made.set(spot, (taps[i][j] = { at: t, end: null, run: place.run }));
         order.push(spot);
         last = t;
         if (this.each === "line" || j === lines[i].words.length - 1) go(i + 1); else j++;
@@ -108,14 +109,14 @@
 
       /** The finger that tapped `spot` came up at `t`. */
       release(spot, t) {
-        const tap = spot && taps[spot[0]][spot[1]];
+        const tap = spot && made.get(spot);
         if (tap && t - tap.at >= HELD) tap.end = t;
       },
 
       back() {
         const spot = order.pop();
         if (!spot) return;
-        taps[spot[0]].length = Math.min(taps[spot[0]].length, spot[1]);
+        if (before.has(spot)) { taps[spot[0]] = before.get(spot); before.delete(spot); } else taps[spot[0]].length = Math.min(taps[spot[0]].length, spot[1]);
         go(...spot);
         last = clock ?? -9;
       },

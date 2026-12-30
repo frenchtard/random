@@ -18,9 +18,10 @@ const track = (name, pos) => Response.json({
 });
 const throttle = () => new Response(null, {status: 429, headers: {'Retry-After':'60'}});
 
-async function setup({expired = false} = {}) {
+// `shared`: another tab's storage. `wake`: collects the holds that keep the screen on. `hold`: leave questions about the queue open.
+async function setup({expired = false, shared, wake = [], hold = false, locks} = {}) {
   let ms = 0;
-  const nodes = new Map(), data = new Map(), handlers = {}, polls = [], tokens = [];
+  const nodes = new Map(), data = shared ?? new Map(), handlers = {}, polls = [], tokens = [], queues = [], loads = [], on = {};
   const noop = () => {};
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
@@ -38,26 +39,30 @@ async function setup({expired = false} = {}) {
     getItem: key => data.get(key) ?? null,
     setItem: (key, value) => data.set(key, String(value)), removeItem: key => data.delete(key),
   };
-  localStorage.setItem('biglyrics.refresh', 'dummy-initial');
-  localStorage.setItem('biglyrics.expires', expired ? 0 : 4600000);
+  if (!shared) {
+    localStorage.setItem('biglyrics.refresh', 'dummy-initial');
+    localStorage.setItem('biglyrics.access', 'dummy-original');
+    localStorage.setItem('biglyrics.expires', expired ? 0 : 4600000);
+  }
+  const wakeLock = { async request() { const ticket = {released:false, async release() { this.released = true; }}; wake.push(ticket); return ticket; } };
   const scope = {
     console, URLSearchParams, AbortController, AbortSignal, localStorage,
-    document: doc, location: new URL('http://127.0.0.1/'), navigator: {userAgent: 'test'},
+    document: doc, location: new URL('http://127.0.0.1/'), navigator: {userAgent: 'test', wakeLock, locks},
     performance: {now: () => ms}, Date: class extends Date { static now() { return 1000000 + ms; } },
-    addEventListener: noop, requestAnimationFrame: noop, setTimeout: noop, clearTimeout: noop,
+    addEventListener: (type, fn) => { on[type] = fn; }, requestAnimationFrame: noop, setTimeout: (callback, delay) => ({callback, delay}), clearTimeout: noop,
     matchMedia: () => ({matches: false, addEventListener: noop}),
     Option: class {}, MutationObserver: class {observe() {}},
     Clip: {able: async () => ({codec:'fake'}), span: require('../clip.js').span},
     devicePixelRatio: 1,
     Show: {
       moods: [], tailored: () => null, isTailored: () => false, hasPhotos: () => false,
-      create: () => ({load: () => ({}), wearing: {free: false}, film: noop, shots: [],
+      create: () => ({load: s => { loads.push(s.key); return {}; }, wearing: {free: false}, film: noop, shots: [],
         setBold: noop, reserve: noop, resize: noop, setCalm: noop}),
     },
     async fetch(url, opts = {}) {
       const path = new URL(url).pathname;
-      if (path.endsWith('/currently-playing') || path.endsWith('/api/token')) {
-        const queue = path.endsWith('/api/token') ? tokens : polls;
+      if (path.endsWith('/currently-playing') || path.endsWith('/api/token') || (hold && path.endsWith('/queue'))) {
+        const queue = path.endsWith('/api/token') ? tokens : path.endsWith('/queue') ? queues : polls;
         return new Promise((resolve, reject) => {
           queue.push(async (response, elapsed = 0) => { ms += elapsed; resolve(response); await flush(); });
           const abort = () => reject(new DOMException('Aborted', 'AbortError'));
@@ -75,7 +80,7 @@ async function setup({expired = false} = {}) {
   await flush();
   const read = expr => vm.runInContext(expr, ctx);
   return {
-    node, read, polls, tokens, localStorage,
+    node, read, polls, tokens, localStorage, data, queues, loads, on,
     next: async (delay = 0) => { ms += delay; read('void poll()'); await flush(); },
     foreground: async () => {
       doc.hidden = true; handlers.visibilitychange();
@@ -217,4 +222,181 @@ test('Signing out forgets a playback answer that is still on its way', async () 
   app.node('disconnect').onclick();
   await app.polls[0](track('A', 2000));
   assert.notEqual(app.read('song && song.title'), 'A');
+});
+
+test('Disconnect in one tab also invalidates a late refresh in another tab', async () => {
+  const a = await setup({expired:true});
+  const b = await setup({shared:a.data});
+  b.node('disconnect').onclick();
+  await a.tokens[0](rotated());
+  assert.equal(a.localStorage.getItem('biglyrics.refresh'), null);
+});
+
+test('A stale refresh failure in a second tab cannot erase a newly rotated token', async () => {
+  const a = await setup({expired:true});
+  const b = await setup({shared:a.data});
+  await a.tokens[0](rotated());
+  if (b.tokens.length) await b.tokens[0](new Response(null,{status:400}));
+  assert.equal(a.localStorage.getItem('biglyrics.refresh'),'dummy-rotated');
+});
+
+test('A queue throttle applies to an in-flight playback 401 retry too', async () => {
+  const a = await setup({hold:true});
+  await a.polls[0](track('A',10000));
+  assert.equal(a.queues.length,1);
+  await a.next(1200);
+  await a.polls[1](new Response(null,{status:401}));
+  await a.queues[0](throttle());
+  assert.equal(a.read('quiet - Date.now()'),60000);
+  await a.tokens[0](rotated(),100);
+  assert.equal(a.polls.length,2,'Unexpected player retry 100 ms into 60 s cooldown');
+});
+
+test('Long podcast playback should not poll like a song ending in under a second', async () => {
+  const a = await setup();
+  const episode = Response.json({
+    currently_playing_type:'episode', is_playing:true, progress_ms:2000,
+    item:{name:'Talk',type:'episode',duration_ms:3600000}
+  });
+  await a.polls[0](episode);
+  const delay = a.read('polling.delay');
+  assert.ok(delay>=3000, 'Next podcast poll in '+delay+' ms');
+});
+
+test('Unchanged idle state does not rebuild the stage for every HTTP 204', async () => {
+  const a = await setup();
+  await a.polls[0](new Response(null,{status:204}));
+  assert.equal(a.read('song'), null);
+  const before = a.loads.length;
+  for(let i=1;i<=5;i++){
+    await a.next(5000);
+    await a.polls[i](new Response(null,{status:204}));
+  }
+  assert.equal(a.loads.length-before,0);
+});
+
+test('Disconnect releases the screen wake lock in a visible tab', async () => {
+  const wake = [];
+  const a = await setup({wake});
+  assert.equal(wake.length,1);
+  a.node('disconnect').onclick();
+  await flush();
+  assert.equal(wake.filter(x => !x.released).length,0);
+});
+
+test('The hint for adding sound preserves the actual cut within one video frame', async()=>{
+  const a = await setup();
+  await a.polls[0](track('A', 5000));
+  const from = a.read(`song.lines = Lyrics.buildTimeline([{text:'start',start:16.125},{text:'more',start:30}],100);
+    show.shots=[{from:15.875,words:song.lines[0].words}];
+    startClip(); clipping.file = {}; clipButtons(); clipping.from`);
+  assert.equal(from,15.875);
+  const hint = a.node('clip-hint').textContent;
+  const stamp = hint.match(/(\d+):(\d+(?:\.\d+)?)/);
+  assert.ok(stamp,hint);
+  assert.ok(Math.abs(from - (Number(stamp[1])*60 + Number(stamp[2]))) <= 1/30,
+    'Cut at '+from+' s. '+hint);
+});
+
+test('A drawing the browser has no room for lasts until the page closes',async()=>{
+  const a = await setup();
+  await a.polls[0](track('A', 5000));
+  a.localStorage.setItem = () => { throw new DOMException('Full','QuotaExceededError'); };
+  const drawing = a.read(`
+    let lastLoad;
+    show.load = input => { lastLoad = input; return {}; };
+    const sketch = Shape.sketch();
+    sketch.draw(5, 0.9);
+    feeling = {song, drawing: sketch, touched:true};
+    endFeel(true);
+    lastLoad.drawing`);
+  assert.ok(drawing,'freshly edited envelope lost as soon as the editor closed');
+});
+
+test('Editing one word avoids rebuilding all 480 word buttons each time', async()=>{
+  const a = await setup();
+  await a.polls[0](track('A', 5000));
+  const result = a.read(`
+    let buttons = 0, firstButton;
+    document.createElement = type => {
+      if(type==='button') buttons++;
+      const element = {dataset:{}, classList:{toggle(){}}, append(){}, setAttribute(){}, scrollIntoView(){}};
+      if (type==='button' && !firstButton) firstButton=element;
+      return element;
+    };
+    let rows=[];
+    $('spell-lines').replaceChildren = (...r) => {rows=r};
+    const labels = Array.from({length:60},(_,i)=>({text:'sample flat stone view rain home bird number'+i, start:i*3}));
+    song.lines=Lyrics.buildTimeline(labels,180);
+    spelling={song, edits:{}, picked:null, changed:false,lang:Trail.tongue(song.lines)};
+    listWords();
+    const before = buttons;
+    const k=Trail.keyOf(song.lines[0],0);
+    firstButton.onclick();
+    for (let n=1;n<=10;n++) $('spell-text').oninput({target:{value:'sample'+'e'.repeat(n)}});
+    ({before,extra:buttons-before, saved:editsOf(song)[k], displayed:spelling.picked.button.textContent})`);
+  assert.equal(result.before,480);
+  assert.equal(result.saved,'sample'+'e'.repeat(10));
+  assert.equal(result.displayed,result.saved);
+  assert.ok(result.extra < result.before,'10 inputs created '+result.extra+' buttons');
+});
+
+test('A paused song at 30 Hz does not spend the quality budget on skipped frames', async()=>{
+  const a = await setup();
+  await a.polls[0](Response.json({currently_playing_type:'track',is_playing:false,progress_ms:1500,
+    item:{name:'A',uri:'spotify:track:A',artists:[],duration_ms:100000}}));
+  const result = a.read(`
+    let paintedHere=0, softenedHere=0;
+    show.paint=()=>{paintedHere++;return 'test'};
+    show.soften=()=>{softenedHere++};
+    $('progress').firstElementChild={style:{}};
+    for(let i=1;i<=120;i++)frame(i*1000/30);
+    ({paints:paintedHere,downgrades:softenedHere})`);
+  assert.ok(result.paints < 12);
+  assert.equal(result.downgrades,0,JSON.stringify(result));
+});
+
+test('Tabs that need a new key at the same moment ask for one between them', async () => {
+  let turn = Promise.resolve();
+  const locks = {request: (_, __, job) => (turn = turn.then(job, job))};
+  const a = await setup({expired:true, locks}), b = await setup({shared:a.data, locks});
+  assert.equal(a.tokens.length + b.tokens.length, 1);
+  await a.tokens[0](rotated());
+  await flush();
+  assert.equal(b.tokens.length, 0);
+  assert.equal(b.polls.length, 1, 'the second tab carries on with the new key');
+});
+
+test('A tab hears that another one has disconnected', async () => {
+  const a = await setup(), b = await setup({shared:a.data});
+  b.node('disconnect').onclick();
+  a.on.storage({key:'biglyrics.refresh'});
+  assert.equal(a.read('connected'), false);
+  a.data.set('biglyrics.refresh', 'dummy-new');
+  const c = await setup({shared:a.data});
+  c.on.storage({key:'biglyrics.refresh'});
+  assert.equal(c.read('connected'), true, 'a new key is no reason to leave');
+});
+
+test('A screen hold that is granted after disconnecting is let go', async () => {
+  let grant;
+  const a = await setup(), ticket = {released:false, async release() { this.released = true; }};
+  a.read('awake = null');
+  a.read('navigator').wakeLock.request = () => new Promise(resolve => { grant = resolve; });
+  a.read('void stayAwake()');
+  a.node('disconnect').onclick();
+  grant(ticket);
+  await flush();
+  assert.ok(ticket.released);
+});
+
+test('An ad is watched closely, so the lyrics are back when the music is', async () => {
+  const a = await setup();
+  await a.polls[0](Response.json({currently_playing_type:'ad', is_playing:true, item:null}));
+  assert.ok(a.read('polling.delay') <= 2000);
+});
+
+test('Where a clip starts is rounded as a whole', async () => {
+  const a = await setup();
+  assert.deepEqual([15.875, 15.999, 59.996, 61.5].map(t => a.read(`exactly(${t})`)), ['0:15.88', '0:16.00', '1:00.00', '1:01.50']);
 });

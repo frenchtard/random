@@ -346,8 +346,13 @@
   const fontOf = (family) => (family === "plain" ? `800 ${EM}px ${FALLBACK}` : `${EM}px "${family}", ${FALLBACK}`);
   const JOINED = /[\u0590-\u109f\u1780-\u17ff\u200d]/; // scripts whose letters can't be pulled apart
   const RTL = /[\u0590-\u08ff\ufb1d-\ufefc]/;
-  const graphemes = (s) => (typeof Intl !== "undefined" && Intl.Segmenter
-    ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)].map((x) => x.segment) : Array.from(s));
+  // The same few words come up on every frame, so what they're made of is remembered.
+  const splitter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null, spelt = new Map();
+  function graphemes(s) {
+    let all = spelt.get(s);
+    if (!all) { if (spelt.size > 4000) spelt.clear(); spelt.set(s, (all = Object.freeze(splitter ? [...splitter.segment(s)].map((x) => x.segment) : Array.from(s)))); }
+    return all;
+  }
 
   // A word as it's sung ("ruuuun"), which can be longer than how it's written.
   const says = (w) => w.sung ?? w.text;
@@ -360,11 +365,11 @@
       let words = l.words || [];
       if (words.some(bare) && !words.every(bare)) words = words.filter((w) => !bare(w));
       if (tall) words = words.flatMap((w) => {
-        const s = graphemes(w.text), n = s.length < 14 || w.run || JOINED.test(w.text) || UPRIGHT.test(w.text) ? 1 : Math.ceil(s.length / 12);
+        const said = says(w), s = graphemes(said), n = s.length < 14 || w.run || JOINED.test(said) || UPRIGHT.test(said) ? 1 : Math.ceil(s.length / 12);
         if (n < 2) return w;
         const cuts = [0];
         for (let i = 1; i < n; i++) { const near = Math.round((s.length * i) / n); cuts.push([0, 1, -1, 2, -2].map((d) => near + d).find((k) => /[aeiouyäöüáéíóú]/i.test(s[k - 1]) && !/[aeiouyäöüáéíóú]/i.test(s[k])) ?? near); }
-        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, ...own } = w; return { ...own, text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
+        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, sung, over, ...own } = w; return { ...own, ...(over !== undefined && { over: (over * (e - c)) / s.length }), text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
       });
       return words === l.words ? l : { ...l, words };
     });
@@ -1684,7 +1689,7 @@
   // For people who'd rather things held still: the whole line, words inking in.
   function still(env, words) {
     const { W, H, way } = env;
-    const rows = beats(words, clamp(Math.round((H / W) * 5), 2, 5), 1.6).map((b) => b.map((w) => ({ w, type: setType([w], "any", false) })));
+    const rows = beats(words, clamp(Math.round((H / W) * 5), 2, 5), 1.6).map((b) => b.map((w) => ({ w, type: setType([{ ...w, over: 0, run: undefined }], "any", false) })));
     const sized = rows.map((row) => {
       const cuts = row.map((x) => ({ ...x, cut: x.type.cuts[Math.min(1, x.type.cuts.length - 1)] }));
       const width = cuts.reduce((n, x) => n + x.cut.w + EM * 0.22, -EM * 0.22);
@@ -2425,11 +2430,11 @@
       setBold(v) { bold = v; screen.bold = v; if (song) plan(); },
       /** Play on a frame of another size: { w, h, dpr }, `from` where nothing before shows, `sharp` for as sharp as it gets, however slow. null: back to the window.
        *  Whoever sees a clip never agreed to be flashed at, so it's always gentle. */
-      film(frame) {
+      film(frame, replan = true) { // without `replan`, only when load() follows
         const was = screen.film; screen.film = frame;
         // Only another moment of the same clip? Then everything's in place already.
         if (was && frame && was.w === frame.w && was.h === frame.h && was.dpr === frame.dpr && !was.sharp === !frame.sharp) return show.dressed;
-        resize(false); if (song) plan(); return show.dressed;
+        resize(false); if (song && replan) plan(); return show.dressed;
       },
       /** Goes up whenever the picture needs painting again, even if the time hasn't moved. */
       get version() { return version; },

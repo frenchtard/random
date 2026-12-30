@@ -232,9 +232,12 @@ async function inUse() {
 /** Fetch the whole app and switch to it, or leave everything as it was. */
 async function download(paths, options) {
   const files = await fetchAll(paths, options), now = await inUse(), copy = now && now.copy === COPIES[0] ? COPIES[1] : COPIES[0];
-  await putAll(copy, files);
   // Publishing stamps every file within a second or two. If the stamps are further apart, this was fetched halfway through.
   const stamps = files.map((f) => Date.parse(f.made)), whole = stamps.every(Number.isFinite) && Math.max(...stamps) - Math.min(...stamps) < 20000;
+  // Half of one version and half of the next won't work together. Whatever's here will do until the rest is out.
+  // (Unless this server never stamps files alike, in which case there's no telling.)
+  if (!whole && now && now.made) throw new Error("Still being published");
+  await putAll(copy, files);
   const next = { copy, made: whole ? files[0].made : null };
   await (await caches.open(CACHE)).put(IN_USE, new Response(JSON.stringify(next)));
   using = next;
@@ -250,17 +253,21 @@ async function update() {
   await download(CORE, options);
 }
 
-async function kept(request) {
-  const now = await inUse(), how = { ignoreSearch: true };
-  return (now && (await (await caches.open(now.copy)).match(request, how))) || (await caches.open(CACHE)).match(request, how);
+// Which copy each page came from. The rest of its files have to come from there too, even if another tab has updated since.
+const pages = new Map();
+async function kept(request, page) {
+  const now = await inUse(), how = { ignoreSearch: true }, copy = pages.get(page) || (now && now.copy);
+  return (copy && (await (await caches.open(copy)).match(request, how))) || (await caches.open(CACHE)).match(request, how);
 }
 
 let updating = null; // two tabs opening at once share one update
-async function open(request) {
+async function open(request, page) {
   updating ||= update().finally(() => { updating = null; });
   // No network, or a slow one: open what's already here.
   await updating.catch(() => {});
-  return (await kept("./")) || fetch(request);
+  const now = await inUse();
+  if (now && page) { pages.set(page, now.copy); if (pages.size > 50) pages.delete(pages.keys().next().value); }
+  return (await kept("./", page)) || fetch(request);
 }
 
 addEventListener("install", (e) => {
@@ -282,6 +289,6 @@ addEventListener("activate", (e) => {
 addEventListener("fetch", (e) => {
   const { request } = e, url = new URL(request.url), home = new URL(registration.scope);
   if (request.method !== "GET" || url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return;
-  if (request.mode === "navigate" && (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`)) e.respondWith(open(request));
-  else e.respondWith(kept(request).then((hit) => hit || fetch(request)));
+  if (request.mode === "navigate" && (url.pathname === home.pathname || url.pathname === `${home.pathname}index.html`)) e.respondWith(open(request, e.resultingClientId));
+  else e.respondWith(kept(request, e.clientId).then((hit) => hit || fetch(request)));
 });

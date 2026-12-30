@@ -2,7 +2,7 @@
 // usage: node clues.js <out.json> <training folder> <exam folder>
 const fs = require("fs"), path = require("path"), Vibe = require("../vibe.js"), Lyrics = require("../lyrics.js");
 const [, , out, ...dirs] = process.argv;
-const songs = dirs.flatMap((dir, exam) => fs.readdirSync(dir).sort().map((f) => {
+const songs = dirs.flatMap((dir, exam) => fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => {
   const s = JSON.parse(fs.readFileSync(path.join(dir, f))), m = s.facts, lines = s.lrc ? Lyrics.buildTimeline(Lyrics.parseLrc(s.lrc), s.dur) : [] /* every word timed, as when it's played */, title = Lyrics.cleanTitle(s.title);
   const facts = m && { energy: m.energy, valence: m.valence, dance: m.danceability, acoustic: m.acousticness, tempo: m.tempo, loud: m.loudness, speech: m.speechiness, played: m.instrumentalness, mode: m.mode };
   return { exam: !!exam, title: s.title, artist: s.artist, genre: s.mood, want: s.want, words: Vibe.tokens(lines), clues: Vibe.clues(lines, facts, title, s.mood), lines, facts };

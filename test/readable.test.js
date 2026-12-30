@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
 const show = fs.readFileSync(path.join(__dirname, "../show.js"), "utf8");
 const line = (name) => show.split("\n").find((l) => l.startsWith(`  const ${name} = `)), from = show.indexOf("  function readable("), body = show.slice(from, show.indexOf("\n  }\n", from) + 4);
-const { readable, UPRIGHT, LYING } = new Function(`const graphemes = (s) => [...s]; ${line("JOINED")}\n${line("UPRIGHT")}\n${body}\nreturn { readable, UPRIGHT, LYING };`)();
+const { readable, UPRIGHT, LYING } = new Function(`const graphemes = (s) => [...s]; ${line("says")}\n${line("JOINED")}\n${line("UPRIGHT")}\n${body}\nreturn { readable, UPRIGHT, LYING };`)();
 const sing = (text) => { const words = text.split(" ").map((x, i, all) => ({ text: x, start: i, end: i + 0.9, space: i < all.length - 1 })); return { start: 0, end: words.length, text, words }; };
 const texts = (l) => l.words.map((w) => w.text);
 

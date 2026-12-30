@@ -146,3 +146,39 @@ test("when the clock corrects itself, the taps it already timed move along, and 
   [line] = s.result();
   assert.deepEqual(starts(line), [10.2, 11.2, 12.4]);
 });
+
+test("taking back a line that was tapped again brings its old taps back, however often it was replaced", () => {
+  const s = Tap.create(song());
+  tapAt(s, 10, 11, 12, 14, 15, 16);
+  for (const by of [0.2, 0.4]) { s.follow(8); s.follow(9.9); tapAt(s, 10 + by, 11 + by); }
+  assert.deepEqual(starts(s.result()[0]).slice(0, 2), [10.4, 11.4]);
+  s.back(); s.back();
+  assert.deepEqual(starts(s.result()[0]).slice(0, 2), [10.2, 11.2]);
+  s.back(); s.back();
+  assert.deepEqual(starts(s.result()[0]), [10, 11, 12], "as they were the first time");
+  assert.deepEqual(starts(s.result()[1]), [14, 15, 16], "the line after never changed");
+  for (let i = 0; i < 6; i++) s.back();
+  assert.equal(s.done, 0);
+});
+
+test("taps that were set aside follow the clock's corrections too", () => {
+  const t = Tap.create(song());
+  t.settle(1, 0);
+  tapAt(t, 10, 11, 12);
+  t.follow(9);
+  tapAt(t, 10.5);
+  t.settle(1, 0.3);
+  t.back();
+  assert.deepEqual(starts(t.result()[0]), [10.3, 11.3, 12.3]);
+});
+
+test("a finger that lets go late holds the word it tapped, not the one that replaced it", () => {
+  const s = Tap.create(song());
+  s.follow(10); const old = s.press(10);
+  s.follow(8); s.follow(10); const now = s.press(10);
+  s.release(old, 13);
+  s.release(now, 10.1);
+  assert.ok(s.result()[0].words[0].end < 13);
+  s.back();
+  assert.equal(s.done, 1, "the first tap is back");
+});
