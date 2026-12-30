@@ -18,6 +18,8 @@ About ninety things you can picture (*moon*, *fire*, *rain*, *heart*) get a pict
 
 No song uses all of them. `director.js` gives each one a small cast of scenes for its verses and another for its choruses, one idea that keeps coming back (a sun, a frame, the song's own title), and a climb: verses stand back, each chorus moves in closer than the last, and the final one gets everything.
 
+Songs remember, too. `traces.js` reads the lyrics ahead and picks the word a song keeps returning to. The first time it's sung it leaves a mark: cut into paper, wiped into a misted window or burnt into the dark, whichever suits the genre and vibe. Each return goes deeper, the mark stays faintly on every scene in between, and the last one breaks through into the colour the rest of the song plays in. Heartbreak lets it fade, anger never does, and a party leaves three. If no word comes back but there's a long silence, the last word sung leaves its shape there instead. Songs that give it nothing to work with are left alone, and so are the films made for one song. The scenes are in `scenes/traces.js`.
+
 Eight of the scenes were made for quiet songs, which have the longest lines and the fewest places to hide: words wiped into a fogged window, pressed into thick paper, laid on tracing paper, hung from threads, thrown on a wall by late sun. Nothing in them shakes.
 
 It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe and brings the lightning to the Until I Drown film, which isn't safe for people with photosensitive epilepsy. It's off in the demo and on once you've signed in to Spotify; switch it off under **Adjust**, **Look**, and that's remembered.

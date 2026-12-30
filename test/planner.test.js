@@ -107,3 +107,29 @@ test("lightning goes by Flash harder, and stays out of clips", () => {
     for (const scene of ["overload", "wreck"]) { flashes.length = 0; const paint = style.scenes[scene]({ W: 405, H: 720, mood: {} }, scene === "wreck" ? [] : [{ text: "overload", start: 0.1, end: 3 }], { shot: { from: 0, until: 6, kind: "storm", debris: ["TEST"] }, until: 6, from: 0 }); for (let i = 0; i < 180; i++) paint(board().getContext("2d"), i / 30, i / 30); assert.equal(flashes.length, 180); assert.equal(flashes.some((x) => x > 0), Boolean(want), `${scene}, ${bold}, ${Boolean(film)}`); }
   }
 });
+
+test("a song's returning word gets its own scenes, and the colour behind the last one stays for the rest of the song", () => {
+  const env = page(), texts = ["Hold the lantern", "Green paint outside", "Seven buttons lost", "Counting dinner plates", "Hold the lantern", "Nobody closed drawers", "Copper kettle boiling", "Paper hats together", "Hold the lantern", "Chairs along walls", "Another spoon falling", "Yellow doors again"];
+  for (const mood of ["pop", "indie", "neon", "silk", "hush"]) {
+    const shots = plan(env, mood, texts, { gap: 4 }), marks = shots.filter((s) => s.scene === "trace"); assert.equal(marks.length, 3, mood);
+    marks.forEach((s, k) => { assert.equal(s.trace.k, k); assert.equal(s.words[s.trace.i].text, s.trace.story.text); assert.equal(s.trace.last, k === 2); });
+    const after = shots.slice(shots.indexOf(marks[2]) + 1); assert.ok(after.length); assert.equal(new Set(after.map((s) => s.way)).size, 1, `${mood} stays there`); assert.notEqual(after[0].way, marks[2].way);
+  }
+});
+
+test("films made for one song never get a mark", () => {
+  const env = page({ films: true }); env.Image = class { decode() { return Promise.resolve(); } }; env.fetch = async () => { throw new Error("offline"); }; const made = Object.entries(env.inside.MOODS).filter(([, m]) => typeof m.match === "function"); let n = 0;
+  const texts = often(4, ["Hold the lantern", "Green paint outside", "Seven buttons lost", "Counting dinner plates"]);
+  for (const [id] of made) { n++; assert.ok(plan(env, id, texts, { gap: 4 }).every((s) => !s.trace), id); }
+  assert.ok(n > 0);
+});
+
+test("every mark paints, at every age, in every way it can be made", () => {
+  const texts = often(4, ["Hold the lantern higher", "Green paint outside", "Seven buttons lost", "Counting dinner plates"]);
+  for (const made of ["paper", "glass", "light"]) for (const [w, h] of [[405, 720], [720, 405]]) {
+    const env = page({ w, h }); env.Traces.material = () => made;
+    const show = env.Show.create(board()), lines = texts.map((t, i) => line(t, 1 + i * 4)); show.load({ key: "m", look: 0, title: "Lantern", artists: ["Tester"], duration: lines.at(-1).end + 6, mood: "pop", style: null, lines });
+    const marks = show.shots.filter((s) => s.trace); assert.ok(marks.length >= 3);
+    for (const s of show.shots) for (const d of [0.05, 0.6, 1.5, 3]) show.paint(s.from + d);
+  }
+});

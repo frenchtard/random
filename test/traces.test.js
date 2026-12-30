@@ -1,0 +1,62 @@
+// What a song remembers: which word leaves the mark, when, and that nothing else is disturbed by it. All lyrics here are invented.
+const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
+const Traces = require("../traces.js"), read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const song = (texts, { gap = 5, each = 0.4, at = 5 } = {}) => texts.map((text, i) => { const words = text.split(" ").map((t, j) => ({ text: t, start: at + i * gap + j * each, end: at + i * gap + (j + 1) * each })); return { text, words, start: words[0].start, end: words.at(-1).end }; });
+const verse = ["green paint on the stairs", "seven buttons on a coat", "count the plates again", "nobody closed the drawer", "a kettle on the floor", "paper hats and string"];
+const around = (hook) => [hook, verse[0], verse[1], hook, verse[2], verse[3], hook, verse[4], verse[5], hook];
+
+test("the word that keeps coming back leaves the mark, deeper each time, and breaks through once, at the end", () => {
+  const p = Traces.plan(song(around("hold the lantern")), "Lantern", 60);
+  assert.equal(p.story, "grow"); assert.equal(p.text, "lantern"); assert.equal(p.moments.length, 4);
+  p.moments.forEach((m, i) => { assert.equal(m.last, i === 3); if (i) { assert.ok(m.v > p.moments[i - 1].v); assert.ok(m.at - p.moments[i - 1].at >= 11, "room between them"); } });
+  assert.equal(p.moments.at(-1).v, 1);
+});
+
+test("the ending waits for the last time it's sung", () => {
+  // Sung twice, close together, right at the end.
+  const lines = song([...around("hold the lantern"), "hold the lantern higher"]), p = Traces.plan(lines, "Lantern", 70);
+  assert.equal(p.moments.at(-1).line, lines.length - 1);
+});
+
+test("the title's word wins over one that's sung as often", () => {
+  const hook = "copper lantern", texts = around(hook);
+  assert.equal(Traces.plan(song(texts), "Copper", 60).text, "copper"); assert.equal(Traces.plan(song(texts), "Lantern", 60).text, "lantern");
+});
+
+test("a song with nothing to go on is left alone", () => {
+  assert.equal(Traces.plan(song(verse), "Kitchen", 40), null);
+  assert.equal(Traces.plan([], "", 0), null);
+  // Little words and noises can't carry a song.
+  assert.equal(Traces.plan(song(["oh yeah", "na na na", "oh the", "and the", "yeah yeah", "la la", "oh oh", "na na"]), "Oh", 60), null);
+});
+
+test("with no word to follow, a long silence tells its own story", () => {
+  const a = song(verse.slice(0, 4)), b = song(verse.slice(4), { at: 50 }), p = Traces.plan([...a, ...b], "Kitchen", 70);
+  assert.equal(p.story, "gap"); assert.equal(p.moments.length, 0); assert.equal(p.rests.length, 1); assert.equal(p.rests[0].after, 3);
+});
+
+test("how deep the mark is depends on the time and on nothing else", () => {
+  const p = Traces.plan(song(around("hold the lantern")), "Lantern", 60), at = p.moments.map((m) => m.at);
+  assert.equal(Traces.state(p, at[0] - 0.01).v, 0);
+  const forwards = [6, 20, 30, 49].map((t) => Traces.state(p, t)), back = [49, 30, 20, 6].map((t) => Traces.state(p, t)).reverse(); assert.deepEqual(forwards, back);
+  assert.ok(Traces.state(p, at[3]).last);
+});
+
+test("genre and vibe decide what it's left in, and what time does to it", () => {
+  const most = (genre, vibe) => { const n = {}; for (let i = 0; i < 200; i++) { let k = i / 200; const id = Traces.material(genre, vibe, () => (k = (k * 7.13 + 0.31) % 1)); n[id] = (n[id] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; };
+  assert.equal(most("country", "tender"), "paper"); assert.equal(most("haze", "sad"), "glass"); assert.equal(most("neon", "party"), "light");
+  const keep = (vibe) => Traces.keeping(vibe); assert.ok(keep("sad")(60) < 0.4, "heartbreak fades"); assert.equal(keep("fierce")(60), keep("fierce")(0), "anger never heals"); assert.ok(keep(null)(60) > keep("sad")(60));
+  // Remix can teach it otherwise.
+  assert.equal(Traces.material("country", "tender", () => 0.5, (id) => (id === "light" ? 50 : 1)), "light");
+});
+
+test("the letters it's left in are heavy enough to cut into, and exist", () => {
+  const files = Object.fromEntries([.../const FILES = \{([\s\S]*?)\n  \};/.exec(read("show.js"))[1].matchAll(/(\w+): "([^"]+)"/g)].map((m) => [m[1], m[2]])), known = { has: (f) => f === "any" || fs.existsSync(path.join(__dirname, "../vendor/fonts", `${files[f] || f}.woff2`)) };
+  for (const g of ["haze", "silk", "jazz", "hush", "country", "heavy", "punk", "retro", "indie", "neon", "pop"]) for (const r of [0, 0.5, 0.99]) for (const slim of [0, 5, 8]) assert.ok(known.has(Traces.typeface({ loud: ["garamond"], odd: null }, g, () => r, slim)), g);
+  assert.equal(Traces.typeface({ loud: ["garamond", "ultra"] }, "country", () => 0), "ultra", "the song's own, if it can be");
+});
+
+test("some words are never carved across a whole song", () => {
+  const p = Traces.plan(song(around("suicide lantern")), "", 60); assert.equal(p.text, "lantern");
+  assert.notEqual((Traces.plan(song(around("murder")), "", 60) || {}).text, "murder");
+});
