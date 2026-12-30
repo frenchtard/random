@@ -517,7 +517,7 @@ function hear(state, sent, got) {
   }
   const s = songFrom(item), fresh = !song || song.key !== s.key;
   if (fresh && song && !song.demo) { previous = describeTiming(song); farewell(song, clock.now()); }
-  clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, s.duration, fresh);
+  clock.sync(typeof state.progress_ms === "number" ? state.progress_ms / 1000 : null, sent, got, state.is_playing, s.duration, fresh);
   if (!fresh) return settle(song);
   setSong(s);
   fetchLyrics(song);
@@ -621,8 +621,8 @@ function playDemo(note) {
 const signed = (x, digits = 2) => (Number(x.toFixed(digits)) < 0 ? "-" : "+") + Math.abs(x).toFixed(digits);
 
 function describeTiming(s) {
-  const at = clock.now(), lines = s.lines || [], a = s.about, best = clock.reports.length ? clock.best() : null;
-  const line = lines.filter((l) => l.start <= at + offset).length;
+  const at = clock.now(), lines = s.lines && s.lines.length ? sungLines(s, beatOf(s)) : [], a = s.about; // the lines as they're shown
+  const line = lines.filter((l) => l.start <= at + offset + LEAD).length;
   const out = [
     `Song: ${s.title} by ${s.artists.join(", ")} (${s.key})`,
     `Length ${s.duration.toFixed(1)} s, now at ${at.toFixed(1)} s, ${clock.playing ? "playing" : "paused"}, nudge ${signed(offset, 1)} s, style ${s.mood}`,
@@ -632,9 +632,9 @@ function describeTiming(s) {
   if (a && a.people) {
     out.push(`Compared: ${a.people} people's timings, ${a.files} word files, whole song moved ${signed(a.whole)} s, lines moved: ${a.shifted.map((x) => `${x.line} by ${signed(x.by)}`).join(", ") || "none"}`);
   } else if (a) out.push(`Compared: no, too few matching versions (${a.versions} found)`);
-  // "Stale" is against the clock's own best guess, so it only means much since the last fresh start (*).
+  // "Stale" is against the clock's best guess for that stretch of playing, which begins at a fresh start (*).
   out.push(`Spotify's readings, as position: seconds stale / reply time in ms / clock moved by (* started over):`);
-  out.push(clock.log.map((r) => `${r.reset ? "* " : ""}${r.pos.toFixed(1)}: ${best === null ? "?" : signed(r.start - best)}/${Math.round(r.slack * 1000)}/${signed(r.moved)}`).join("; ") || "none");
+  out.push(clock.log.map((r) => `${r.reset ? "* " : ""}${r.pos.toFixed(1)}: ${signed(r.start - r.best)}/${Math.round(r.slack * 1000)}/${signed(r.moved)}`).join("; ") || "none");
   return out.join("\n");
 }
 
