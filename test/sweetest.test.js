@@ -88,3 +88,48 @@ test("the title still opens the pie when it straddles a line break", () => {
     assert.equal(hit.hit, 0.9);
   }
 });
+
+test("a quick line of rap gets a set to itself, and never the same one twice running", () => {
+  const lines = Array.from({ length: 12 }, (_, i) => line(i, 1 + i * 2.2, "copper kettles rattle under seven silver spoons again", 0.22));
+  for (const tall of [true, false]) {
+    const names = check(lines, 30, tall).map((s) => s.scene), sets = names.filter((n) => ["road", "punch", "shove", "plate"].includes(n));
+    assert.deepEqual([...new Set(sets)].sort(), ["plate", "punch", "road", "shove"]);
+    names.forEach((n, i) => assert.ok(!i || !sets.includes(n) || n !== names[i - 1], n + " twice"));
+  }
+});
+
+// A canvas that only takes notes: what's written on it, and whether every number it's given is one.
+function paper() {
+  const wrote = [], sound = { ok: true }, stop = { addColorStop: () => {} };
+  const say = (args) => { for (const a of args) if (typeof a === "number" && !Number.isFinite(a)) sound.ok = false; };
+  const g = new Proxy({ globalAlpha: 1 }, {
+    get: (o, k) => {
+      if (k in o) return o[k];
+      if (k === "measureText") return (s) => ({ width: s.length * 52, actualBoundingBoxLeft: 1, actualBoundingBoxRight: s.length * 52, actualBoundingBoxAscent: 74, actualBoundingBoxDescent: 3 });
+      if (k === "canvas") return { width: 390, height: 844 };
+      return (...args) => { say(args); if (k === "fillText") wrote.push(args[0]); if (/^create/.test(k)) return stop; };
+    },
+    set: (o, k, v) => { say([v]); o[k] = v; return true; },
+  });
+  return { g, wrote, sound };
+}
+
+test("no word is on the screen before it's sung, and every one is there once it has been", () => {
+  const made = ctx.document.createElement; ctx.document.createElement = () => ({ width: 0, height: 0, getContext: () => paper().g });
+  try {
+    const said = ["velvet", "kettles", "wander", "under", "copper", "lanterns", "humming"];
+    const words = said.map((text, i) => ({ text, start: 1 + i * 0.4, end: 1.36 + i * 0.4, space: true }));
+    for (const scene of Object.keys(style.scenes)) if (scene !== "still" && scene !== "shopsign") for (const [W, H] of [[390, 844], [844, 390]]) for (const slow of [false, true]) {
+      const cast = words.map((w) => ({ ...w, ...(slow && { over: 0.3 }) })), shot = { from: 0.8, until: 5, scene, words: cast, hero: 5, hit: cast[5].start, side: 1, round: 0, entry: 0, seed: 1 };
+      const paint = style.scenes[scene]({ W, H }, cast, { shot });
+      const at = (t) => { const p = paper(); paint(p.g, t, t - shot.from); assert.ok(p.sound.ok, `${scene} at ${t}: a number that isn't one`); return p.wrote.map((s) => s.toLowerCase()); };
+      for (const w of cast) {
+        const early = at(w.start - 0.31), there = at(w.start + 0.33), whole = (list) => list.includes(w.text) || [...w.text].every((c) => list.includes(c));
+        assert.ok(!early.includes(w.text), `${scene}: ${w.text} is early`);
+        assert.ok(whole(there), `${scene}: ${w.text} is missing`);
+      }
+      // Seeking back shows the same thing again.
+      assert.deepEqual(at(1.7), (at(4), at(1.7)));
+    }
+  } finally { ctx.document.createElement = made; }
+});
