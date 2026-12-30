@@ -53,7 +53,7 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, bl
     const depth = {
       folds: (s, t) => 0.62 * Math.sin(s * TAU * (tall ? 2.6 : 4.2) + p1 + 0.35 * Math.sin(t * 0.8)) + 0.3 * Math.sin(s * TAU * (tall ? 5.7 : 9.7) + p2 - t * 0.5),
       corner: (s) => 1 - Math.abs(s - 0.46) * 4.2,
-      stairs: (s) => { const q = s * (tall ? 9 : 7), f = q - Math.floor(q); return f < 0.55 ? 1 - f / 0.55 * 2 : ((f - 0.55) / 0.45) * 2 - 1; },
+      stairs: (s) => { const q = s * (tall ? 6 : 4.4), f = q - Math.floor(q); return f < 0.55 ? 1 - f / 0.55 * 2 : ((f - 0.55) / 0.45) * 2 - 1; },
     };
     const motes = Array.from({ length: 46 }, () => [roll(), roll(), 0.4 + roll(), roll() * TAU]);
     // Drawn on a sheet of its own, where slices meet on whole pixels, or the camera's moves would show every seam.
@@ -62,7 +62,7 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, bl
       const g = v; v.setTransform(1, 0, 0, 1, 0, 0); v.fillStyle = room; v.fillRect(0, 0, view.width, view.height); let i = 0; while (i < slides.length - 1 && t >= slides[i + 1].t - 0.05) i++;
       const it = slides[i], u = t - it.t, z = depth[it.kind], down = it.kind === "stairs", across = down ? H * 1.16 : W * 1.16;
       // Where you stand isn't where the projector stands, and that's what bends the picture.
-      const kick = 0.5 * Math.exp(-Math.max(0, u) / 0.22) * Math.cos(Math.max(0, u) * 13), step = 0.55 * Math.sin(age * 0.85 + p1) + (i % 2 ? 0.75 : -0.75) + kick, bend = step * m * (down ? 0.075 : it.kind === "corner" ? 0.1 : 0.055);
+      const kick = 0.5 * Math.exp(-Math.max(0, u) / 0.22) * Math.cos(Math.max(0, u) * 13), step = 0.55 * Math.sin(age * 0.85 + p1) + (i % 2 ? 0.75 : -0.75) + kick, bend = step * m * (down ? 0.022 : it.kind === "corner" ? 0.1 : 0.055);
       const slip = (1 - spring(u + 0.05, 19, 0.09)) * (down ? SW : SH) * 0.55, on = u < -0.05 ? 0 : clamp((u + 0.05) / 0.05) * (u < 0.09 && u > 0.045 ? 0.55 : 1) * (0.97 + 0.03 * Math.sin(t * 31)), size = 1 + Math.min(0.06, Math.max(0, u) * 0.03);
       v.scale(q, q);
       const pic = it.pic, deep = (s) => z(s, t);

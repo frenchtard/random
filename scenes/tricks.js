@@ -24,17 +24,19 @@ Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setTy
         Object.defineProperty(this, "at", { value: at }); return at;
       } };
     });
+    // They set off in time to land, but never before the last word has been read.
+    items.forEach((it, i) => { it.fly = i ? Math.min(FLY, (it.t - items[i - 1].t) * 0.42) : FLY; });
     const own = Float32Array.from({ length: N * 3 }, () => roll()), start = new Float32Array(N * 2); for (let q = 0; q < N; q++) { const a = (q / N) * TAU * 3, r = Math.max(w, h) * (0.25 + 0.35 * own[q * 3 + 1]); start[q * 2] = w / 2 + Math.cos(a) * r; start[q * 2 + 1] = h / 2 + Math.sin(a) * r; }
     const pack = (c) => { const [r, g, b] = rgb(c); return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; }, inks = [...Array(8).fill(way.hero), loud(way, way.a), loud(way, way.b)].map(pack), dye = Uint32Array.from({ length: N }, () => inks[Math.floor(roll() * inks.length)]);
     return (g, t) => {
-      over(g); const i = nowAt(items, t, FLY), it = items[i], B = it.at, A = i ? items[i - 1].at : start, u = t - it.t, hit = u > 0 ? Math.exp(-u / 0.2) : 0; if (u > 0.05 && items[i + 1]) items[i + 1].at;
-      const wide = M * (calm ? 0.34 : 0.26), stir = M * 0.0035 * (calm ? 2 : 1), cx = it.cx * k, cy = it.cy * k, zoom = 1 + Math.min(0.06, Math.max(0, u) * 0.03), late = FLY * 0.5, trip = FLY * 0.6;
+      over(g); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - items[i + 1].fly) i++; const it = items[i], fly = it.fly, B = it.at, A = i ? items[i - 1].at : start, u = t - it.t, hit = u > 0 ? Math.exp(-u / 0.2) : 0; if (u > 0.05 && items[i + 1]) items[i + 1].at;
+      const wide = M * (calm ? 0.34 : 0.26), stir = M * 0.0035 * (calm ? 2 : 1), cx = it.cx * k, cy = it.cy * k, zoom = 1 + Math.min(0.06, Math.max(0, u) * 0.03), late = fly * 0.5, trip = fly * 0.6;
       // The word itself shows through while they hold it, and thins as they leave.
       const solid = 0.72 * clamp((u + 0.02) / 0.1);
       if (solid > 0) { g.save(); g.globalAlpha = solid; g.translate(it.cx, it.cy); g.rotate(it.turn); g.scale(zoom, zoom); g.fillStyle = way.hero; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
       px.fill(0); const front = (((t * 0.42 + it.spin * 0.13) % 1.6) - 0.3) * w, gust = M * (calm ? 0.09 : 0.075), swirl = it.spin * 1.2 + t * 0.8, wag = Math.sin(t * 1.3);
       for (let q = 0, e = 0; q < N; q++, e += 3) {
-        const r1 = own[e], r2 = own[e + 1], r3 = own[e + 2], along = q / N, p = inOut((u + FLY - (it.spin > 0 ? along : 1 - along) * late * 0.7 - r1 * late * 0.3) / trip), ax = A[q * 2], ay = A[q * 2 + 1];
+        const r1 = own[e], r2 = own[e + 1], r3 = own[e + 2], along = q / N, p = inOut((u + fly - (it.spin > 0 ? along : 1 - along) * late * 0.7 - r1 * late * 0.3) / trip), ax = A[q * 2], ay = A[q * 2 + 1];
         let x = ax + (B[q * 2] - ax) * p, y = ay + (B[q * 2 + 1] - ay) * p;
         if (p < 1) { const arc = 4 * p * (1 - p) * wide * (0.3 + r2), a = swirl + (x + y * it.spin) / M * 2.4 + r3 * 1.6; x += arc * Math.cos(a); y += arc * Math.sin(a) * 0.9; }
         // Landing knocks them outward, and then they never quite hold still.
