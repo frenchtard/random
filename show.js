@@ -495,7 +495,7 @@
   let ownMove = null, pulse = 0.5; // the one made for this song, and how long its beat is
   const perform = ({ play, k, n, held, gusto, late, r, off, level }, since) => {
     const p = (play || ownMove || ACTS.jump)(Math.max(0, since + late), k, n, held, r, off, level, beat ? beat.period : pulse);
-    return gusto === 1 ? p : p.map((v, i) => (i < 3 ? v * (play === ACTS.spin || play === ACTS.flip ? 1 : gusto) : v));
+    return gusto === 1 ? p : p.map((v, i) => (i < 3 ? v * (window.Moves.WHOLE.has(play) ? 1 : gusto) : v));
   };
 
   // Nothing goes from moving to parked. A word's letters touch down one after another, each springs back in its own
@@ -1226,7 +1226,120 @@
       for (let i = 0; i < 44; i++) { const a = (i / 44) * TAU + phase + 0.12 * Math.sin(u * 0.8), z = 1 - ((i * 0.618 + u * 0.4) % 1), near = far * z, long = far * 0.42 * z; g.strokeStyle = i % 2 ? way.a : way.b; g.lineWidth = Math.min(W, H) * 0.045 * (0.25 + z) * clamp(u / 0.3); g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * near, H / 2 + Math.sin(a) * near); g.lineTo(W / 2 + Math.cos(a) * (near + long), H / 2 + Math.sin(a) * (near + long)); g.stroke(); }
     },
   });
+  Object.assign(SCENERY, {
+    // Points of light that come out one by one and twinkle.
+    stars(g, { W, H, way, phase }, u) {
+      const S = Math.min(W, H);
+      for (let i = 0; i < 70; i++) { const r = (Math.sin(i * 77.7 + phase) + 1) / 2, on = clamp((u - r * 0.5) / 0.2), z = S * (0.014 + 0.075 * r ** 3) * on * (0.6 + 0.4 * Math.sin(u * (2 + 3 * r) + i)); if (z <= 0) continue; const x = W * ((i * 0.618) % 1), y = H * ((i * 0.382 + r * 0.1) % 1); g.fillStyle = i % 3 ? way.b : way.a; g.beginPath(); for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU, f = k % 2 ? z * 0.32 : z; g.lineTo(x + Math.cos(a) * f, y + Math.sin(a) * f); } g.fill(); }
+    },
+    // A road to the horizon, coming at us.
+    road(g, { W, H, way }, u) {
+      const p = out(u / 0.4), top = H * 0.42, x = W / 2 + Math.sin(u * 0.9) * W * 0.08, wide = W * 0.62 * p;
+      g.fillStyle = way.a; g.beginPath(); g.moveTo(x - W * 0.012, top); g.lineTo(x + W * 0.012, top); g.lineTo(W / 2 + wide, H); g.lineTo(W / 2 - wide, H); g.fill();
+      g.fillStyle = way.b;
+      for (let i = 0; i < 9; i++) { const z = ((i / 9 + u * 0.75) % 1) ** 2.6, z2 = Math.min(1, z * 1.32 + 0.004), at = (v) => [lerp(x, W / 2, v), top + (H - top) * v, W * 0.028 * v]; const [ax, ay, aw] = at(z), [bx, by, bw] = at(z2); g.beginPath(); g.moveTo(ax - aw, ay); g.lineTo(ax + aw, ay); g.lineTo(bx + bw, by); g.lineTo(bx - bw, by); g.fill(); }
+      g.fillRect(0, top, W * p, H * 0.008);
+    },
+    // An explosion that hasn't finished being angry.
+    jag(g, { W, H, way, phase }, u, jolt) {
+      const S = Math.hypot(W, H) * 0.5, p = out(u / 0.18);
+      [1, 0.66].forEach((z, j) => { g.fillStyle = j ? way.b : way.a; g.beginPath(); const n = 26; for (let i = 0; i <= n * 2; i++) { const a = (i / (n * 2)) * TAU + j * 0.1 + Math.floor(u * 9) * 0.37 * (j ? -1 : 1), f = S * z * p * (i % 2 ? 0.55 : 0.8 + 0.3 * Math.sin((i % (n * 2)) * 5.1 + phase + Math.floor(u * 9))) * (1 + 0.1 * jolt); g.lineTo(W / 2 + Math.cos(a) * f, H / 2 + Math.sin(a) * f * 0.8); } g.fill(); });
+    },
+    // Five lines being played.
+    staff(g, { W, H, way }, u) {
+      const p = clamp(u / 0.25), S = Math.min(W, H); g.lineWidth = S * 0.022;
+      for (let i = 0; i < 5; i++) { g.strokeStyle = i % 2 ? way.a : way.b; g.beginPath(); for (let x = -10; x <= W + 10; x += 14) g.lineTo(x, H * (0.5 + (i - 2) * 0.17) + Math.sin((x / W) * (9 + i) - u * 7 + i) * Math.sin((x / W) * Math.PI) * H * 0.065 * p * (0.6 + 0.4 * Math.sin(u * 4.1 + i * 1.7))); g.stroke(); }
+    },
+    confetti(g, { W, H, way, phase }, u) {
+      const S = Math.min(W, H);
+      for (let i = 0; i < 70; i++) { const r = (Math.sin(i * 41.3 + phase) + 1) / 2, a = -Math.PI / 2 + (((i * 0.618) % 1) - 0.5) * 2.6, v = 0.55 + 0.75 * r, t = (u + r * 0.12) % 3.2, x = W / 2 + Math.cos(a) * W * 0.62 * v * out(t / 1.3) + Math.sin(t * 3 + i) * S * 0.03, y = H * 0.75 + Math.sin(a) * H * 0.95 * v * out(t / 0.9) + H * 0.24 * t * t, z = S * (0.022 + 0.03 * r); if (y > H * 1.1) continue; g.fillStyle = i % 2 ? way.a : way.b; g.save(); g.translate(x, y); g.rotate(t * (3 + 4 * r) + i); g.scale(1, Math.cos(t * (5 + 4 * r) + i)); if (i % 3) g.fillRect(-z, -z * 0.55, z * 2, z * 1.1); else { g.beginPath(); g.arc(0, 0, z * 0.8, 0, TAU); g.fill(); } g.restore(); }
+    },
+    // Paper slips raining down, turning over as they go.
+    slips(g, { W, H, way, phase }, u) {
+      const S = Math.min(W, H);
+      for (let i = 0; i < 30; i++) { const r = (Math.sin(i * 63.1 + phase) + 1) / 2, y = (((i * 0.382 + u * (0.28 + 0.3 * r)) % 1) * 1.4 - 0.2) * H, x = W * ((i * 0.618) % 1) + Math.sin(u * 1.8 + i) * S * 0.07, z = S * (0.06 + 0.05 * r) * clamp(u / 0.25); g.save(); g.translate(x, y); g.rotate(Math.sin(u * 1.6 + i) * 0.6); g.scale(1, Math.cos(u * (2 + 2 * r) + i)); g.fillStyle = i % 2 ? way.a : way.b; g.fillRect(-z, -z * 0.45, z * 2, z * 0.9); g.fillStyle = i % 2 ? way.b : way.a; g.beginPath(); g.arc(0, 0, z * 0.25, 0, TAU); g.fill(); g.restore(); }
+    },
+    // Wide arcs, curving up like the corners of a grin.
+    arcs(g, { W, H, way }, u) {
+      const S = Math.hypot(W, H) * 0.62; g.lineCap = "round";
+      for (let i = 0; i < 6; i++) { const p = out(wait(u, i * 0.05) / 0.45); if (!p) continue; g.strokeStyle = i % 2 ? way.a : way.b; g.lineWidth = S * 0.07; const a = 0.95 * p + 0.03 * Math.sin(u * 2.4 + i); g.beginPath(); g.arc(W / 2, H * 0.1 - S * 0.12, S * (0.35 + i * 0.17) * (1 + 0.012 * Math.sin(u * 3 - i)), Math.PI / 2 - a, Math.PI / 2 + a); g.stroke(); }
+    },
+    // Rain, straight down, in no hurry.
+    rain(g, { W, H, way, phase }, u) {
+      const S = Math.min(W, H), p = clamp(u / 0.6); g.lineCap = "round";
+      for (let i = 0; i < 44; i++) { const r = (Math.sin(i * 29.9 + phase) + 1) / 2, y = (((i * 0.382 + u * (0.35 + 0.35 * r)) % 1) * 1.4 - 0.3) * H, x = (W * (i + 0.5)) / 44; g.strokeStyle = i % 2 ? way.a : way.b; g.lineWidth = S * (0.007 + 0.012 * r) * p; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + H * (0.09 + 0.16 * r)); g.stroke(); }
+    },
+    // The frame cut in two along a slant, the halves trading places.
+    halves(g, { W, H, way }, u) {
+      const a = clamp(Math.sin(wait(u, 0.05) * 2.6) * 2.4, -1, 1) * clamp(u / 0.1), x = W / 2, lean = W * 0.16 * a;
+      g.fillStyle = way.a; g.beginPath(); g.moveTo(-5, -5); g.lineTo(x + lean, -5); g.lineTo(x - lean, H + 5); g.lineTo(-5, H + 5); g.fill();
+      g.fillStyle = way.b; g.beginPath(); g.moveTo(W + 5, -5); g.lineTo(x + lean, -5); g.lineTo(x - lean, H + 5); g.lineTo(W + 5, H + 5); g.fill();
+    },
+    // A sun coming up from under the frame.
+    dawn(g, { W, H, way }, u) {
+      const S = Math.min(W, H), p = out(u / 1.1), y = H * (1.25 - 0.42 * p), far = Math.hypot(W, H), n = 11;
+      g.fillStyle = way.a;
+      for (let i = 0; i < n; i++) { const a = Math.PI + ((i + 0.5) / n) * Math.PI + Math.sin(u * 0.6) * 0.06, w = (Math.PI / n) * 0.27 * p; g.beginPath(); g.moveTo(W / 2, y); g.lineTo(W / 2 + Math.cos(a - w) * far, y + Math.sin(a - w) * far); g.lineTo(W / 2 + Math.cos(a + w) * far, y + Math.sin(a + w) * far); g.fill(); }
+      g.fillStyle = way.b; g.beginPath(); g.arc(W / 2, y, S * 0.42 * (1 + 0.02 * Math.sin(u * 2)), 0, TAU); g.fill();
+    },
+    // A shaft going down and down.
+    pit(g, { W, H, way }, u) {
+      const p = clamp(u / 0.35);
+      for (let i = 0; i < 7; i++) { const z = 1.2 * (1 - ((i / 7 + u * 0.09) % 1)) ** 1.4; g.globalAlpha = p; g.strokeStyle = i % 2 ? way.a : way.b; g.lineWidth = Math.min(W, H) * 0.09 * z; const w = W * z, h = H * z; g.strokeRect(W / 2 - w / 2, H * 0.62 - h * 0.62, w, h); }
+      g.globalAlpha = 1;
+    },
+    // Fat round shapes that wobble.
+    blobs(g, { W, H, way, phase }, u) {
+      const S = Math.min(W, H);
+      for (let i = 0; i < 12; i++) { const r = (Math.sin(i * 51.7 + phase) + 1) / 2, v = wait(u, i * 0.035), z = S * (0.09 + 0.17 * r) * (v ? 1 - Math.exp(-v / 0.13) * Math.cos(v * 15) : 0), wob = 0.08 * Math.sin(u * 4 + i); g.fillStyle = i % 2 ? way.a : way.b; g.beginPath(); g.ellipse(W * ((i * 0.618 + 0.1) % 1), H * ((i * 0.382 + 0.1 * r) % 1) + Math.sin(u * 1.6 + i) * S * 0.02, z * (1 + wob), z * (1 - wob), 0, 0, TAU); g.fill(); }
+    },
+    // Teeth, from above and below.
+    teeth(g, { W, H, way }, u) {
+      const n = W > H ? 11 : 6, p = out(u / 0.28) * (1 + 0.05 * Math.sin(u * 2.4));
+      [0, 1].forEach((k) => { g.fillStyle = k ? way.a : way.b; for (let i = -1; i <= n; i++) { const x = (W * (i + k * 0.5)) / n, h = H * (0.2 + 0.13 * Math.abs(Math.sin(i * 2.7 + k))) * p; g.beginPath(); g.moveTo(x, k ? H : 0); g.lineTo(x + W / n, k ? H : 0); g.lineTo(x + W / n / 2, k ? H - h : h); g.fill(); } });
+    },
+    // Light falling in from high up.
+    beams(g, { W, H, way }, u) {
+      const p = out(u / 1);
+      for (let i = 0; i < 6; i++) { const a = (i - 2.5) * 0.2 + 0.05 * Math.sin(u * 0.7 + i), x = W * 0.5 + Math.tan(a) * H * 0.4, w = Math.min(W, H) * (0.05 + 0.03 * (i % 3)); g.globalAlpha = 0.62 * p; g.fillStyle = i % 2 ? way.a : way.b; g.beginPath(); g.moveTo(x - w * 0.3, 0); g.lineTo(x + w * 0.3, 0); g.lineTo(x + Math.tan(a) * H * 1.5 + w * 1.5, H); g.lineTo(x + Math.tan(a) * H * 1.5 - w * 1.5, H); g.fill(); }
+      g.globalAlpha = 1;
+    },
+    // Windows at night, lighting up.
+    windows(g, { W, H, way, phase }, u) {
+      const across = W > H ? 9 : 5, down = W > H ? 5 : 9, w = W / across, h = H / down;
+      for (let i = 0; i < across * down; i++) { const r = (Math.sin(i * 97.3 + phase) + 1) / 2, on = clamp((u - r * 0.9) / 0.08), dark = r > 0.82 && Math.sin(u * 1.3 + i * 5) > 0.6; if (!on || dark) continue; g.fillStyle = r > 0.45 ? way.a : way.b; g.fillRect(((i % across) + 0.17) * w, (Math.floor(i / across) + 0.17) * h, w * 0.66, h * 0.66); }
+    },
+    // A globe, turning.
+    globe(g, { W, H, way }, u) {
+      const R = Math.min(W, H) * 0.62 * out(u / 0.5), x = W / 2, y = H * 0.56;
+      g.fillStyle = way.a; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill(); g.strokeStyle = way.b; g.lineWidth = R * 0.03;
+      for (let i = 0; i < 6; i++) { const f = Math.cos((((i / 6 + u * 0.09) % 1)) * Math.PI); g.beginPath(); g.ellipse(x, y, Math.abs(f) * R, R, 0, f < 0 ? Math.PI / 2 : -Math.PI / 2, f < 0 ? Math.PI * 1.5 : Math.PI / 2); g.stroke(); }
+      for (const f of [-0.6, -0.2, 0.2, 0.6]) { const w = Math.sqrt(1 - f * f) * R; g.beginPath(); g.ellipse(x, y + f * R, w, w * 0.12, 0, 0, Math.PI); g.stroke(); }
+    },
+    // A thought going round and round.
+    spiral(g, { W, H, way }, u) {
+      const S = Math.hypot(W, H) * 0.6; g.lineCap = "round";
+      for (const k of [0, 1]) { g.strokeStyle = k ? way.a : way.b; g.lineWidth = Math.min(W, H) * 0.05; g.beginPath(); for (let i = 0; i <= 150 * out(u / 0.8); i++) { const f = i / 150, a = f * TAU * 2.6 + k * Math.PI - u * 0.9; g.lineTo(W / 2 + Math.cos(a) * S * f, H / 2 + Math.sin(a) * S * f); } g.stroke(); }
+    },
+    // A board of squares that turn over in waves.
+    checker(g, { W, H, way }, u) {
+      const n = W > H ? 10 : 6, z = W / n, rows = Math.ceil(H / z);
+      for (let y = 0; y < rows; y++) for (let x = 0; x < n; x++) { const v = wait(u, (x + y) * 0.025), f = clamp(v / 0.18) * Math.abs(Math.cos(Math.max(0, Math.sin(u * 1.5 - (x + y) * 0.32)) ** 6 * Math.PI)); if ((x + y) % 2 || !f) continue; g.fillStyle = (x + y) % 4 ? way.a : way.b; g.fillRect((x + 0.5) * z - (z * f) / 2, y * z, z * f, z); }
+    },
+    // The last shot of an old film: the picture closing to a circle.
+    iris(g, { W, H, way }, u) {
+      const far = Math.hypot(W, H) * 0.52, R = lerp(far, W > H ? W * 0.46 : H * 0.46, out(wait(u, 0.1) / 1.2)) * (1 + 0.012 * Math.sin(u * 2));
+      for (const [k, c] of [[1.05, way.b], [1, way.a]]) { g.fillStyle = c; g.beginPath(); g.rect(0, 0, W, H); g.ellipse(W / 2, H / 2, R / k * (W > H ? 1 : 0.62), R / k * (W > H ? 0.62 : 1), 0, 0, TAU, true); g.fill(); }
+    },
+    // Towers of every height, going up.
+    skyline(g, { W, H, way, phase }, u) {
+      for (const k of [0, 1]) { const n = (W > H ? 13 : 7) + k * 2; g.fillStyle = k ? way.a : way.b; for (let i = 0; i < n; i++) { const r = (Math.sin(i * 38.7 + phase + k * 9) + 1) / 2, h = H * (0.62 - k * 0.26 + 0.3 * r) * out(wait(u, i * 0.03 + k * 0.08) / 0.4) * (1 + 0.008 * Math.sin(u * 2 + i)); g.fillRect((W * i) / n, H - h, W / n + 1, h); } }
+    },
+  });
   const SETS = {
+    night: SCENERY.stars, drive: SCENERY.road, mad: SCENERY.jag, sing: SCENERY.staff, party: SCENERY.confetti, cash: SCENERY.slips, smile: SCENERY.arcs, sad: SCENERY.rain, hurt: SCENERY.jag, lie: SCENERY.halves, change: SCENERY.halves,
+    wake: SCENERY.dawn, again: SCENERY.frames, strong: SCENERY.rays, low: SCENERY.pit, sweet: SCENERY.blobs, magic: SCENERY.stars, shot: SCENERY.shards, wicked: SCENERY.teeth, pray: SCENERY.beams, home: SCENERY.windows, world: SCENERY.globe,
+    live: SCENERY.blobs, end: SCENERY.iris, mind: SCENERY.spiral, city: SCENERY.skyline, reach: SCENERY.streaks(0, 1), play: SCENERY.checker, move: SCENERY.bands, feel: SCENERY.rings, recall: SCENERY.spot,
     yearn: SCENERY.drawnIn, alone: SCENERY.spot, stop: SCENERY.bars, look: SCENERY.spot, no: SCENERY.cross, yes: SCENERY.rays, hit: SCENERY.shards, die: SCENERY.curtain, ring: SCENERY.rings,
     walk: SCENERY.streaks(-1, 0), open: SCENERY.doors, drunk: SCENERY.bands, endless: SCENERY.frames, heavy: SCENERY.slab, pull: SCENERY.drawnIn, slow: SCENERY.curtain, talk: SCENERY.meter,
     fall: SCENERY.streaks(0, -1), rise: SCENERY.streaks(0, 1), run: SCENERY.streaks(-1, 0), jump: SCENERY.streaks(0, 1), burn: SCENERY.flames,
@@ -1241,8 +1354,8 @@
     const word = words[peak], star = setType([word], face(env, 0), roll() < Math.max(0.35, env.mood.shout));
     const turned = H > W * 1.2 && star.text.length > 6 && word.act !== "fall" && word.act !== "rise";
     // Words that spread need the room to.
-    const room = { endless: 0.86, alone: 0.84, open: 0.88, heavy: 0.92, stop: 0.92, pull: 0.88, own: 0.88 }[word.act] || 1;
-    const f = fit(star, (turned ? H * 0.74 : W * 0.8) * room, (turned ? W * 0.62 : H * 0.44) * (word.act === "own" ? 0.88 : 1), 1.7), enter = roll.pick(env.mood.hits);
+    const room = { endless: 0.86, alone: 0.84, open: 0.88, heavy: 0.92, stop: 0.92, pull: 0.88, own: 0.88, city: 0.94, wake: 0.92, drive: 0.92 }[word.act] || 1;
+    const f = fit(star, (turned ? H * 0.74 : W * 0.8) * room, (turned ? W * 0.62 : H * 0.44) * (word.act === "own" || word.act === "city" ? 0.88 : 1), 1.7), enter = roll.pick(env.mood.hits);
     // The rest of the line: big while it's all there is, then a caption.
     const aside = (list) => (list.length ? gather(list, H > W ? 4 : 3, H > W ? 0.25 : 0.45).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.voice : face(env, i + 1), false), enter: roll.pick(env.mood.hits) })) : []);
     const before = aside(words.slice(0, peak)), after = aside(words.slice(peak + 1));
@@ -1677,8 +1790,8 @@
   const HOLDS = ["echo", "taffy", "elastic", "accordion", "melt", "levels", "lens"]; // what a long note can stretch, pull or bend
   const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill"]; // scenes made for quiet songs, a rare breather in loud ones
   const factsOf = ({ words, text, start, end, line = 0 }) => ({ line, n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), rhymes: words.filter((w) => w.rhyme >= 0).length, back: words.filter((w) => w.back).length, letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
-  /** Whether a word in there is worth the whole screen by itself. Words like "love" act too, but they're in half of all lines. */
-  const tells = (words) => words.some((w) => w.act && w.act !== "own" && !window.Sense.EVERYDAY.has(w.act));
+  /** Whether a word in there is worth the whole screen by itself. Words like "love" act too, but they're in half of all lines, so those have to be held. */
+  const tells = (words) => words.some((w) => w.act && w.act !== "own" && (!window.Sense.EVERYDAY.has(w.act) || w.end - w.start > 1));
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
   function suits(line, mood, tall) {
     if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...(!mood.world && line.words.some((w) => w.back) && line.words.some((w) => !w.back) && { reply: 30 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
@@ -1756,7 +1869,7 @@
     const roll = dice(seed);
     const shots = [];
     const sung = rhymed(voiced(readable(song.lines || [], tall))), isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
-    // The word this song is built around gets a move nobody else's has, a little bigger with every chorus. Where words don't act at all, it's the only one that does.
+    // The word this song is built around gets a move nobody else's has, a little bigger with every chorus. Quiet genres only get moves that don't jolt.
     const star = calm || isTailored(mood) ? null : window.Sense.starOf(sung, song.title), round = []; { let n = 0; isChorus.forEach((c, i) => { if (c && !isChorus[i - 1]) n++; round.push(n); }); }
     // One scene per phrase: a long line gets several.
     const lines = sung.flatMap((l, i) => (calm || !l.words.length ? [l.words] : window.Lyrics.phrases(l.words)).map((words, k) => ({
@@ -1764,7 +1877,7 @@
       start: words.length ? words[0].start : l.start, end: words.length ? words[words.length - 1].end : l.end,
       ...(shape && words.length && { energy: shape.at(words[0].start + 0.15), bridge: shape.parts.some((p) => p.kind === "bridge" && words[0].start >= p.from - 0.01 && words[0].start <= p.to) }),
       text: words.map((w) => w.text + (w.space ? " " : "")).join("").trim() || l.text,
-      words: calm || (mood.gusto === 0 && !star) ? words : window.Sense.castWords(words, mood.gusto, star, round[i]),
+      words: calm || (mood.gusto === 0 && isTailored(mood)) ? words : window.Sense.castWords(words, mood.gusto, star, round[i]),
     })));
     // A thing gets drawn the first two times it comes up, and only every few lines, or it stops being a surprise.
     { const shown = new Map(); let last = -9; if (!calm) lines.forEach((l, i) => { const f = l.words.length ? window.Sense.signIn(l.words) : null; if (!f || i - last < 4 || (shown.get(f.sign) || 0) >= 2) return; shown.set(f.sign, (shown.get(f.sign) || 0) + 1); last = i; l.sign = f.sign; }); }

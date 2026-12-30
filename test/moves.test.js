@@ -17,6 +17,13 @@ test("no move breaks, flings a letter away or hides it for good", () => {
   }, level);
 });
 
+test("letters are never left hidden, sideways or back to front", () => {
+  for (const [name, play] of Object.entries(Moves.ACTS)) { if (["fade", "hide", "spin", "flip", "fall", "die", "break"].includes(name)) continue; for (let k = 0; k < letters; k++) {
+    const seen = times.map((u) => play(u + 1, k, letters, 0.8, (k * 0.37) % 1, (k - 2.5) * 0.6, 0, 0.5)), fine = seen.filter((p) => p[5] > 0.45 && p[3] > 0.45 && p[4] > 0.45 && Math.cos(p[2]) > 0.75).length;
+    assert.ok(fine > times.length * 0.7, `${name}, letter ${k}: readable ${fine} of ${times.length}`);
+  } }
+});
+
 test("a word starts its move from where it landed", () => {
   for (const [name, play] of [...Array(40)].map((_, i) => [`own ${i}`, Moves.compose(i + 1, i % 2 === 0)])) {
     const p = play(0, 2, letters, 0.8, 0.4, -0.3, 2, 0.5);
@@ -30,6 +37,13 @@ test("a song's own move is always the same one, songs get different ones, and it
   assert.ok(new Set(Array.from({ length: 50 }, (_, i) => trace(i * 104729 + 3, false))).size > 45);
   const size = (level) => { let most = 0; each(Moves.compose(42, false), (p) => { most = Math.max(most, Math.hypot(p[0], p[1], p[2], p[3] - 1, p[4] - 1)); }, level); return most; };
   assert.ok(size(3) > size(0) * 1.2);
+});
+
+test("the moves quiet genres use never jerk either", () => {
+  for (const act of Sense.GENTLE) for (let k = 0; k < letters; k++) for (let u = 0; u < 6; u += 1 / 60) {
+    const at = (v) => Moves.ACTS[act](v, k, letters, 0.8, (k * 0.37) % 1, (k - 2.5) * 0.6), a = at(u), b = at(u + 1 / 60);
+    assert.ok(a.every((x, i) => Math.abs(x - b[i]) < 0.06), `${act}, letter ${k}, at ${u.toFixed(2)}: ${a.map((x, i) => Math.abs(x - b[i]).toFixed(3))}`);
+  }
 });
 
 test("a calm song's own move never jerks", () => {
