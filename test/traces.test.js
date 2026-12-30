@@ -60,3 +60,20 @@ test("some words are never carved across a whole song", () => {
   const p = Traces.plan(song(around("suicide lantern")), "", 60); assert.equal(p.text, "lantern");
   assert.notEqual((Traces.plan(song(around("murder")), "", 60) || {}).text, "murder");
 });
+
+test("one clear change in a line that comes back is noticed, and nothing vaguer", () => {
+  const [a, b, c, d, e] = song(["I left the kettle singing", "I left the window singing", "I left the kettle singing", "you painted all the chairs", "I sold the window yesterday"]), at = (x, y) => { const r = Traces.differs(x.words, y.words); return r && [r.i, r.n, r.was, r.m]; };
+  assert.deepEqual(at(a, b), [3, 1, 3, 1]); assert.equal(at(a, c), null); assert.equal(at(a, d), null); assert.equal(at(a, e), null);
+  const all = Traces.changes(song(["I left the kettle singing", ...verse, "I left the window singing"]), () => false); assert.deepEqual([...all.keys()], [7]); assert.deepEqual(all.get(7).old, ["kettle"]);
+  assert.equal(Traces.changes(song(["I left the kettle singing", ...verse, "I left the window singing"]), () => true).size, 0);
+});
+
+test("only a real silence leaves an empty place, twice at most", () => {
+  const lines = song(verse, { gap: 14 }), v = Traces.vacancies(lines, () => false); assert.equal(v.size, 2); for (const [i, w] of v) assert.ok(lines[i].words[w]);
+  assert.equal(Traces.vacancies(song(verse, { gap: 4 }), () => false).size, 0);
+});
+
+test("two vibes make a pair only when both are really there", () => {
+  assert.equal(Traces.pair({ flirty: 0.4, party: 0.3 }, "flirty").scene, "booth"); assert.deepEqual(Traces.pair({ flirty: 0.3, party: 0.4 }, "party"), { scene: "booth", lead: "party", other: "flirty" });
+  assert.equal(Traces.pair({ flirty: 0.8, party: 0.1 }, "flirty"), null); assert.equal(Traces.pair({ sultry: 0.4, party: 0.35 }, "sultry"), null); assert.equal(Traces.pair(null, null), null);
+});

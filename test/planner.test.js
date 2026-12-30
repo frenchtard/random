@@ -120,7 +120,7 @@ test("a song's returning word gets its own scenes, and the colour behind the las
 test("films made for one song never get a mark", () => {
   const env = page({ films: true }); env.Image = class { decode() { return Promise.resolve(); } }; env.fetch = async () => { throw new Error("offline"); }; const made = Object.entries(env.inside.MOODS).filter(([, m]) => typeof m.match === "function"); let n = 0;
   const texts = often(4, ["Hold the lantern", "Green paint outside", "Seven buttons lost", "Counting dinner plates"]);
-  for (const [id] of made) { n++; assert.ok(plan(env, id, texts, { gap: 4 }).every((s) => !s.trace), id); }
+  for (const [id] of made) { n++; assert.ok(plan(env, id, texts, { gap: 4 }).every((s) => !s.trace && !s.changed && !s.vacant && !s.pair), id); }
   assert.ok(n > 0);
 });
 
@@ -131,5 +131,41 @@ test("every mark paints, at every age, in every way it can be made", () => {
     const show = env.Show.create(board()), lines = texts.map((t, i) => line(t, 1 + i * 4)); show.load({ key: "m", look: 0, title: "Lantern", artists: ["Tester"], duration: lines.at(-1).end + 6, mood: "pop", style: null, lines });
     const marks = show.shots.filter((s) => s.trace); assert.ok(marks.length >= 3);
     for (const s of show.shots) for (const d of [0.05, 0.6, 1.5, 3]) show.paint(s.from + d);
+  }
+});
+
+// A song with a line that changes, two long silences and a chorus, sung at the times given.
+const HALL = [["Paint the hallway green", 6], ["Nobody counted trains", 10], ["I left the kettle singing", 14], ["I left the window singing", 18], ["Numbers on the wall", 22], ["Somebody moved the furniture", 26], ["Yellow paper on the floor", 42], ["Take the stairs again", 46], ["Put the ladder by the station", 50], ["Open up the garden now", 64], ["Under every single light", 68]];
+function sung(env, mood, song = HALL, more = {}) { const show = env.Show.create(board()), lines = song.map(([t, at]) => line(t, at, 0.45)); show.load({ key: "hall", look: 0, title: "Hallway", artists: ["Tester"], duration: lines.at(-1).end + 8, mood, style: null, lines, ...more }); return show; }
+
+test("a line that comes back changed keeps its old word until the new one's sung", () => {
+  const env = page();
+  for (const mood of ["indie", "hush", "neon"]) {
+    const s = sung(env, mood).shots.find((s) => s.scene === "carbon"); assert.ok(s, mood);
+    assert.deepEqual([s.words[s.changed.i].text, s.changed.n, [...s.changed.old]], ["window", 1, ["kettle"]]); assert.equal(s.changed.made, { indie: "ink", hush: "foil", neon: "glow" }[mood]);
+  }
+});
+
+test("the last word before a silence leaves its place, and the next line moves in without a cut", () => {
+  const env = page(), shots = [...sung(env, "indie").shots], k = shots.findIndex((s) => s.scene === "vacancy"); assert.ok(k > 0);
+  const [gone, next] = [shots[k], shots[k + 1]]; assert.equal(gone.words.length, 0); assert.ok(shots[k - 1].words.some((w) => w.text === gone.vacant.text));
+  assert.equal(next.scene, "vacancy"); assert.equal(next.vacant.text, gone.vacant.text); assert.equal(next.wipe, "cut"); assert.equal(next.way, gone.way); assert.equal(next.vacant.face, gone.vacant.face); assert.ok(next.words[next.vacant.i]);
+});
+
+const RETURNS = often(3, ["Leave the lantern burning", "Until morning finds us", "Green paint outside", "Seven buttons lost", "Counting dinner plates"]).map((t, i) => [t, 6 + i * 5]);
+test("two vibes at once get their own set piece, unless you've said what the song feels like", () => {
+  const env = page(); env.Traces.plan = () => null;
+  const of = (more) => [...sung(env, "pop", RETURNS, more).shots].filter((s) => s.pair), both = { vibe: "sad", fit: { sad: 0.45, tender: 0.3 } };
+  const goes = of(both); assert.ok(goes.length >= 2); goes.forEach((s, k) => { assert.equal(s.scene, "bleached"); assert.equal(s.pair.k, k); assert.equal(s.pair.lead, "sad"); assert.equal(Boolean(s.pair.was), k > 0); });
+  assert.equal(of({ ...both, feel: "sad" }).length, 0); assert.equal(of({ vibe: "sad", fit: { sad: 0.8, tender: 0.1 } }).length, 0);
+});
+
+test("changed lines, empty places and pairs paint at every moment, upright and sideways", () => {
+  for (const [w, h] of [[405, 720], [720, 405]]) {
+    const env = page({ w, h });
+    for (const [sheet, gap] of [["ink", "wall"], ["foil", "cloth"], ["glow", "tube"]]) { env.Traces.sheet = () => sheet; env.Traces.gapIn = () => gap; const show = sung(env, "pop"); for (const s of show.shots) if (s.changed || s.vacant) for (const d of [0.05, 0.5, 1.2, 2.5, 6]) show.paint(s.from + d); }
+    env.Traces.plan = () => null; const seen = new Set();
+    for (const id of Object.keys(env.Traces.PAIRS)) { const [a, b] = id.split("+"); for (const [x, y] of [[a, b], [b, a]]) { const show = sung(env, "pop", RETURNS, { vibe: x, fit: { [x]: 0.45, [y]: 0.3 } }); for (const s of show.shots) if (s.pair) { seen.add(s.scene); for (const d of [0.05, 0.5, 1.2, 2.5, 4]) show.paint(s.from + d); } } }
+    assert.equal(seen.size, 7);
   }
 });

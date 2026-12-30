@@ -20,7 +20,7 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
 test("every photo a song uses exists, is stored for offline use and is credited", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity", "drown", "sweetest"]) {
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity", "drown", "sweetest", "superficiel"]) {
     const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
     for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
     for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
@@ -142,7 +142,7 @@ test("no song's own scene takes the name of a shared one", () => {
   const fs = require("node:fs"), root = require("node:path").join(__dirname, ".."), read = (f) => fs.readFileSync(`${root}/${f}`, "utf8");
   const shared = [read("show.js").match(/const SCENES = \{(.*)\};/)[1], ...fs.readdirSync(`${root}/scenes`).map((f) => read(`scenes/${f}`).match(/scenes: \{([^}]*)\}/)[1])].flatMap((s) => s.match(/\b[a-zA-Z]+\b/g));
   assert.ok(shared.includes("slam") && shared.includes("swell"));
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity", "drown", "sweetest"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(name === "still" || !shared.includes(name), `${song}: ${name}`); // "still" is for Reduce Motion, and a film may set its own
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity", "drown", "sweetest", "superficiel"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(name === "still" || !shared.includes(name), `${song}: ${name}`); // "still" is for Reduce Motion, and a film may set its own
 });
 
 test("Taking What's Not Yours is TV Girl's, with either apostrophe or none", () => {
@@ -264,4 +264,20 @@ test("Until I Drown gives every line its scene, shows each word once, and the wa
   // Open water before he sings, a wreck while nobody does, and the last line has the end of the song to itself.
   assert.equal(shots[0].scene, "shore"); assert.ok(shots.some((s) => s.scene === "wreck")); assert.ok(shots.at(-1).final && shots.at(-1).until === 160);
   shots.forEach((s, i) => { assert.ok(style.scenes[s.scene], s.scene); if (i) assert.ok(s.from > shots[i - 1].from && s.from >= shots[i - 1].until - 0.21, `${i} ${s.scene}`); });
+});
+
+test("Superficiel is recognised, and its set comes apart and back together in order", () => {
+  const style = load("../songs/superficiel.js"), { match, script } = style;
+  for (const t of ["SUPERFICIEL", "Superficiel", "superficiel"]) assert.ok(match(L.cleanTitle(t), ["BLOWSOM"]), t); assert.ok(!match("Superficiel", ["Somebody Else"])); assert.ok(!match("Superficielle attraction", ["BLOWSOM"]));
+  const verse = ["les chaises attendent", "un miroir sans reflet", "deux ficelles et du carton", "on repasse la chemise"], hook = "tout est superficiel", texts = [hook, ...verse, hook, ...verse, ...verse, hook, "le rideau dit merci", hook];
+  const tell = (list, more) => { const lines = list.map((t, i) => line(5 + i * 4, t)); return script({ lines, duration: 5 + list.length * 4 + 6, ...more }); }, cues = (shots) => shots.map((s) => s.cue).filter(Boolean), order = (list, ...want) => want.reduce((k, c) => { const at = list.indexOf(c, k); assert.ok(at >= 0, `${c} in ${list}`); return at; }, 0);
+  const shots = tell(texts), c = cues(shots); scenesExist(style, shots, []); order(c, "glint", "corner", "peel", "side", "rig", "crop", "monitor"); assert.equal(c.at(-1), "monitor"); assert.equal(c.filter((x) => x === "peel").length, 1);
+  // What's come off stays off: nothing after the peel pretends it hasn't seen the screws.
+  const peel = shots.findIndex((s) => s.cue === "peel"); assert.ok(shots.slice(0, peel + 1).every((s) => !s.known)); assert.ok(shots.slice(peel + 1).every((s) => s.known));
+  // Every word gets sung, whatever the song's like: the title missing, edited, one line, or two.
+  for (const list of [texts, texts.map((t) => t.replace("superficiel", "provisoire")), texts.map((t) => t.replace("superficiel", "Superficielle")), texts.slice(0, 1), texts.slice(0, 2), texts.slice(0, 3), texts.slice(0, 5)]) {
+    const s = tell(list); scenesExist(style, s, []); assert.equal(s.flatMap((x) => x.words).length, list.join(" ").split(" ").length);
+    for (const x of s) if (x.words.length) assert.ok(x.from <= x.words[0].start, "on time");
+  }
+  assert.deepEqual(script({ lines: [], duration: 60 }), []);
 });

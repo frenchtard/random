@@ -1,7 +1,8 @@
 // The scenes that remember. A song's word is cut into paper, wiped into glass or burnt into the dark; every return finds
 // the last one still there and goes further, and the last of all breaks through. See traces.js for which word, and when.
 "use strict";
-Show.share(({ screen, clamp, lerp, out, inOut, TAU, vivid, dice, fit, setType, draw, blend, over, flood, light, board, legible, glow, lamp, soften, says, rgb, spring }) => {
+Show.share((kit) => {
+  const { screen, clamp, lerp, out, inOut, TAU, vivid, dice, fit, setType, draw, blend, over, flood, light, board, legible, glow, lamp, soften, says, rgb, spring } = kit;
   const EVER = 1e9;
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   const nightOf = (way) => { let c = [way.a, way.b, way.hero, way.ground].reduce((x, y) => (light(y) < light(x) ? y : x)); for (let k = 0; light(c) > 0.17 && k < 9; k++) c = blend(c, "#07060c", 0.3); return c; };
@@ -209,6 +210,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, vivid, dice, fit, setType, d
     g.restore();
   }
   if (typeof window !== "undefined") window.Traces.linger = linger;
+  // For the other scenes that leave things behind.
+  kit.marks = { EVER, veil, nightOf, colourful, bold, seat, canvasOf, maskOf, dyedAs, around, put, rowsFor, speak, pulp, stage, turn };
 
   return { scenes: { trace, relic }, odds: { trace: () => 0, relic: () => 0 }, busy: ["trace", "relic"], full: true };
 });
