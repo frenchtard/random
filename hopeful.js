@@ -41,7 +41,7 @@ Show.dress((kit) => {
     let f = types.map((y) => fit(y, wide, most, give)); const total = f.reduce((a, q) => a + q.h * lead, 0);
     if (total > high) f = types.map((y, i) => fit(y, wide, (f[i].h * high) / total));
     const full = f.reduce((a, q) => a + q.h * lead, 0); let y = -full / 2;
-    const out = types.map((type, i) => { y += (f[i].h * lead) / 2; const q = { type, f: f[i], x: 0, y, fat: THIN[face], enter: env.roll.pick(env.mood.hits), tip: env.roll() * TAU }; y += (f[i].h * lead) / 2; return q; });
+    const out = types.map((type, i) => { y += (f[i].h * lead) / 2; const q = { type, f: f[i], x: 0, y, fat: THIN[face], enter: type.words.every((w) => w.tuck) ? "rise" : env.roll.pick(env.mood.hits), /* a small word on its own row comes in quietly, clear of its neighbours */ tip: env.roll() * TAU }; y += (f[i].h * lead) / 2; return q; });
     return Object.assign(out, { high: full });
   }
   // One row, never quite still. `p` means there's no graphics card, so there's nothing to stand behind.
