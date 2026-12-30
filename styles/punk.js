@@ -13,7 +13,7 @@ Show.style((kit) => {
     const cut = words.map((w) => [...says(w)].map((s, at) => {
       const up = roll() < 0.62 ? s.toUpperCase() : s.toLowerCase(), f = roll.pick(faces); marks.font = `100px "${f}", sans-serif`; const m = marks.measureText(up), wide = Math.max(18, m.actualBoundingBoxLeft + m.actualBoundingBoxRight), high = Math.max(18, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent), z = 100 / Math.max(high, 40), [bg, fg] = PAIRS[Math.floor(roll() * 5)];
       const w0 = Math.max(56, wide * z * 1 + 34), h0 = 134, j = () => (roll() - 0.5) * 15;
-      return { s: up, f, z, dx: (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, dy: (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2, w: w0, h: h0, bg, fg, turn: (roll() - 0.5) * 0.24, off: (roll() - 0.5) * 22, t: w.start + (w.run ? lag(w, at) : Math.min(at, 8) * 0.014), pts: [[-w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), h0 / 2 + j()], [-w0 / 2 + j(), h0 / 2 + j()]] };
+      return { s: up, f, z, dx: (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, dy: (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2, w: w0, h: h0, bg, fg, turn: (roll() - 0.5) * 0.24, off: (roll() - 0.5) * 22, t: w.start + (w.run || w.over ? lag(w, at) : Math.min(at, 8) * 0.014), pts: [[-w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), -h0 / 2 + j()], [w0 / 2 + j(), h0 / 2 + j()], [-w0 / 2 + j(), h0 / 2 + j()]] };
     }));
     // As many rows as fill the frame best.
     const wides = cut.map((ls) => ls.reduce((n, l) => n + l.w * 0.93, 0)), gap = 46; let best = null;

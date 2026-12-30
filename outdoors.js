@@ -274,7 +274,9 @@
       return (g, t, age = t - (shot.from ?? at0(words))) => { const l = setUp(env), u = clamp(age / len), [name, o] = make(t, age, u, l), cam = o.cam || [0, 0]; look(g, env, o.time ?? t, name, { hit: knock(words, t), ...o, cam: [cam[0], cam[1] || 0, (o.open ?? 0.42) * Math.exp(-Math.max(0, age) * 5) + (o.over || 0), cam[2] || 0] }); };
     };
     // Writing that never quite holds still.
-    const hold = (c, list, t, { x = 0, y = 0, p, drift = 1, ...o } = {}) => list.forEach((q, i) => pen(c, q.s, q.x + x + 0.008 * drift * Math.sin(t * 0.9 + i * 1.7), q.y + y + 0.012 * drift * Math.sin(t * 1.15 + i * 2.3), q.size, t - q.w.start + EARLY, { turn: 0.018 * drift * Math.sin(t * 0.8 + i * 1.9), ...o, ...q.o, plain: p }));
+    // In a slow song a word is written for as long as its letters take.
+    const slowly = (w, run = 0.16) => (w.over > run ? { run: w.over } : {});
+    const hold = (c, list, t, { x = 0, y = 0, p, drift = 1, ...o } = {}) => list.forEach((q, i) => pen(c, q.s, q.x + x + 0.008 * drift * Math.sin(t * 0.9 + i * 1.7), q.y + y + 0.012 * drift * Math.sin(t * 1.15 + i * 2.3), q.size, t - q.w.start + EARLY, { turn: 0.018 * drift * Math.sin(t * 0.8 + i * 1.9), ...o, ...q.o, ...slowly(q.w, (q.o && q.o.run) || o.run), plain: p }));
     const lay = (words, e, wide, tall, o = {}) => block(rowsOf(words, e.tall ? tall : wide), e.ex * (e.tall ? 1.72 : 1.5), { most: e.tall ? 0.62 : 0.6, high: e.tall ? 2 : 1.05, ...o });
     const seconds = (words) => { const l = words.findIndex((w) => w.second); return l < 0 ? [words, []] : [words.slice(0, l), words.slice(l)]; };
     const birds = (c, t, x, y, n, size) => { c.strokeStyle = "rgba(40,30,44,0.75)"; c.lineCap = "round"; const roll = dice(n * 31 + 7); for (let i = 0; i < n; i++) { const a = roll(), b = roll(), v = 0.6 + roll() * 0.5, px = x + (a - 0.5) * n * size * 3.4 + 0.02 * Math.sin(t * v + i), py = y + (b - 0.5) * n * size * 1.5 + 0.02 * Math.sin(t * 0.7 + i * 2), s = size * (0.6 + 0.5 * roll()), beat = Math.sin(t * (6 + 3 * v) + i * 2.2) * (Math.sin(t * 0.8 + i) > -0.3 ? 1 : 0.15), up = -s * (0.18 + 0.42 * beat); c.lineWidth = s * 0.16; c.beginPath(); c.moveTo(px - s, py + up); c.quadraticCurveTo(px - s * 0.45, py + up * 1.15 - s * 0.12, px, py); c.quadraticCurveTo(px + s * 0.45, py + up * 1.15 - s * 0.12, px + s, py + up); c.stroke(); } };
@@ -291,6 +293,6 @@
       if (s > 0.05) { c.strokeStyle = "rgba(120,44,28,0.35)"; c.lineWidth = s * 0.025; for (const k of [-0.32, 0, 0.32]) { c.beginPath(); c.moveTo(k * s * 1.02, s * 0.6); c.quadraticCurveTo(k * s * 1.75, -s * 0.2, k * s * 1.02, -s * 0.76); c.stroke(); } c.strokeStyle = "rgba(90,34,26,0.8)"; c.lineWidth = s * 0.05; c.beginPath(); c.ellipse(0, s * 0.62, s * 0.36, s * 0.07, 0, 0, TAU); c.stroke(); } c.restore();
     }
 
-    return { rgb, ease, land, mix, canvas, spell, HOUR, between, LENS, look, setUp, view, FAR, MIDDLE, NEAR, HAND, PEN, wide, pen, block, rowsOf, hold, lay, seconds, knock, EARLY, glow, at0, end0, star, birds, lantern };
+    return { rgb, ease, land, mix, canvas, spell, HOUR, between, LENS, look, setUp, view, FAR, MIDDLE, NEAR, HAND, PEN, wide, pen, slowly, block, rowsOf, hold, lay, seconds, knock, EARLY, glow, at0, end0, star, birds, lantern };
   }
 })(typeof globalThis !== "undefined" ? globalThis : this);

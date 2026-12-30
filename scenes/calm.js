@@ -1,6 +1,6 @@
 // Quiet scenes. Nothing here hits anything: the words turn up through light, paper, thread and glass.
 "use strict";
-Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, gather, bites, face, blend, spring, over, flood, light, board, inkOn, legible, glow, lamp, picture, soften, says, rgb, sway }) => {
+Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, gather, bites, face, blend, spring, over, flood, light, board, inkOn, legible, glow, lamp, picture, soften, says, rgb, sway, lag }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   const palest = (way) => [way.a, way.b, way.hero, way.ground].reduce((x, c) => (light(c) > light(x) ? c : x)), darkest = (way) => [way.a, way.b, way.hero, way.ground].reduce((x, c) => (light(c) < light(x) ? c : x));
   const paperOf = (way, white = 0.55) => { let c = blend(palest(way), "#fffdf7", white); for (let k = 0; light(c) < 0.8 && k < 9; k++) c = blend(c, "#ffffff", 0.2); return c; };
@@ -196,7 +196,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), paper = paperOf(way, 0.6), ink = legible(blend(darkest(way), "#0b0a10", 0.45), paper, "#050408", 0.62), red = legible(way.a, paper, ink, 0.34), family = document.fonts.check(`20px "elite"`) ? "elite" : env.cast.voice;
     const per = tall ? 8 : 15, lines = [[]]; let col = 0; for (const w of words) { const s = [...says(w)]; if (col && col + s.length > per) { lines.push([]); col = 0; } lines[lines.length - 1].push({ w, s, col }); col += s.length + 1; }
     const cw = (W * 0.84) / Math.max(tall ? 7 : 11, Math.min(per, Math.max(...lines.map((l) => { const e = l[l.length - 1]; return e ? e.col + e.s.length : 0; })))), lh = cw * 2.05, size = cw * 1.62, longest = words.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a), words[0]);
-    const keys = lines.flatMap((l, row) => l.flatMap(({ w, s, col }) => s.map((c, k) => ({ c, row, col: col + k, t: w.start + Math.min(0.11, Math.max(0.03, ((w.end - w.start) * 0.7) / s.length)) * k, dx: (roll() - 0.5) * cw * 0.05, dy: (roll() - 0.5) * cw * 0.07, turn: (roll() - 0.5) * 0.035, thin: 0.78 + roll() * 0.22, red: w === longest && w.end - w.start > 0.7 })))).sort((a, b) => a.t - b.t);
+    const keys = lines.flatMap((l, row) => l.flatMap(({ w, s, col }) => s.map((c, k) => ({ c, row, col: col + k, t: w.start + (w.over ? lag(w, k) : Math.min(0.11, Math.max(0.03, ((w.end - w.start) * 0.7) / s.length)) * k), dx: (roll() - 0.5) * cw * 0.05, dy: (roll() - 0.5) * cw * 0.07, turn: (roll() - 0.5) * 0.035, thin: 0.78 + roll() * 0.22, red: w === longest && w.end - w.start > 0.7 })))).sort((a, b) => a.t - b.t);
     const pulp = board(280, 280), z = pulp.getContext("2d"); for (let i = 0; i < 1500; i++) { z.fillStyle = i % 3 ? veil(ink, 0.035) : "rgba(255,255,255,.3)"; z.fillRect(roll() * 280, roll() * 280, 1 + roll() * 4, 0.9); } let grain = null;
     const strike = [W * (tall ? 0.62 : 0.6), H * (tall ? 0.76 : 0.7)], rollerY = strike[1] + lh * 0.62, steel = blend(darkest(way), "#08070c", 0.6), where = (k) => [strike[0] - (k.col + 0.5) * cw, strike[1] - k.row * lh], start = [strike[0] - cw * 0.5, strike[1] - H * 0.02];
     return (g, t, age) => {

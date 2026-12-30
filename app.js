@@ -33,10 +33,10 @@ function stageSong(s, img) {
   const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
-  if (s === song) markSnap();
+  if (s === song) { markSnap(); markLetters(); }
 }
 
-let slow = 0, lastFrame = 0;
+let slow = 0, lastFrame = 0, painted = {};
 function frame(stamp) {
   requestAnimationFrame(frame);
   const took = stamp - lastFrame;
@@ -49,7 +49,11 @@ function frame(stamp) {
   if (beating) return void followBeat();
   if (feeling) return void followFeel();
   const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
-  const label = show.paint(real + (song ? offset + LEAD : 0));
+  const at = real + (song ? offset + LEAD : 0);
+  // Paused, there's nothing new to paint. Now and then is enough, for anything that was still loading.
+  if (at === painted.at && show.version === painted.version && stamp - painted.stamp < 500) return;
+  const label = show.paint(at);
+  painted = { at, version: show.version, stamp };
   if (frame.label !== label) $("stage").setAttribute("aria-label", (frame.label = label));
   $("progress").firstElementChild.style.transform = `scaleX(${song && clock.length ? real / clock.length : 0})`;
 }
@@ -60,6 +64,23 @@ const picker = $("mood");
 for (const { id, name } of Show.moods) picker.add(new Option(name, id));
 const vibePicker = $("vibe");
 for (const { id, name } of [...Vibe.list, { id: "none", name: "Genre only" }]) vibePicker.add(new Option(name, id));
+
+// How fast the letters of a word turn up: as fast as the song calls for, unless you've said otherwise.
+const letterPicker = $("letters");
+for (const { id, name } of Letters.LEVELS) letterPicker.add(new Option(name, id));
+function markLetters() {
+  const ready = song && !song.demo && song.lines && song.lines.length;
+  letterPicker.hidden = !ready;
+  if (!ready) return;
+  letterPicker.options[0].textContent = `Match letter speed (${{ fast: "Fast", medium: "Medium", slow: "Slow", sung: "Slow" }[Letters.nearest(Letters.auto(song.lines)).id]})`;
+  letterPicker.value = store.get(`letters.${song.key}`) || "";
+}
+letterPicker.onchange = () => {
+  if (!song) return;
+  store.set(`letters.${song.key}`, letterPicker.value || null);
+  stageSong(song);
+  letterPicker.blur();
+};
 
 const BRAINZ = "https://musicbrainz.org/ws/2";
 let lastAsk = 0;
@@ -105,8 +126,7 @@ async function shopGenre(s) {
   if (!shopping.has(key)) shopping.set(key, (async () => {
     const term = `${s.artist.name} ${L.cleanTitle(s.title)}`, res = await fetch(`https://itunes.apple.com/search?${new URLSearchParams({ term, entity: "song", limit: 5 })}`, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`iTunes ${res.status}`);
-    const flat = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), who = flat(s.artist.name);
-    const found = who && ((await res.json()).results || []).find((x) => flat(x.artistName).includes(who));
+    const found = ((await res.json()).results || []).find((x) => L.sameArtist(x.artistName, s.artist.name));
     const name = (found && found.primaryGenreName) || "";
     store.set(key, name);
     return Genre.scoresFrom([{ name, count: 1 }]);
@@ -152,7 +172,7 @@ async function pulseFor(s) {
   if (kept) return kept === "-" ? null : unpackBeats(kept);
   if (!pulsing.has(s.key)) pulsing.set(s.key, (async () => {
     const facts = await factsFor(s);
-    if (!facts || !facts.isrc) return null;
+    if (!facts || !facts.isrc) { pulsing.delete(s.key); return null; } // perhaps next time
     const none = () => { store.set(`pulse.${s.key}`, "-"); return null; };
     const ids = (((await brainz(`isrc/${facts.isrc}`, {})) || {}).recordings || []).slice(0, 3).map((r) => r.id);
     if (!ids.length) return none();
@@ -271,7 +291,7 @@ function farewell(s, at) {
 }
 /** Once a song has settled in, it keeps its look for good, whatever is learned later. */
 function settle(s) {
-  if (!s || s.demo || s.kept !== undefined || staged !== s || !s.mood || !(s.lines && s.lines.length) || performance.now() - s.since < 25000) return;
+  if (!s || s.demo || clipping || s.kept !== undefined || staged !== s || !s.mood || !(s.lines && s.lines.length) || performance.now() - s.since < 25000) return;
   const w = show.wearing;
   if (!w.free) return;
   s.kept = w.look;
@@ -354,7 +374,7 @@ async function lrclib(path, params, wait) {
 }
 
 function linesFrom(record, duration) {
-  if (record.hasWordSync && record.lyricsfile) {
+  if (L.wordy(record, (text) => jsyaml.load(text))) {
     try {
       const lines = L.buildTimeline(L.parseLyricsfile(jsyaml.load(record.lyricsfile)), duration);
       if (lines.length) return lines;
@@ -366,15 +386,17 @@ function linesFrom(record, duration) {
 async function findLyrics(track) {
   const artist_name = track.artists[0] || "";
   let missed = null;
-  const [exact, found] = await Promise.all([
-    lrclib("get", { track_name: track.title, artist_name, album_name: track.album, duration: Math.round(track.duration) }),
-    // Everyone else's timing of the same song, or the song filed under a plainer title.
-    lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }).catch((e) => { missed = e; return []; }),
-  ]);
-  if (!exact && missed) throw missed;
-  const all = [exact, ...(found || [])].filter(Boolean), read = (text) => jsyaml.load(text);
+  const without = (e) => { missed = e; return null; };
+  const exactly = lrclib("get", { track_name: track.title, artist_name, album_name: track.album, duration: Math.round(track.duration) }, 25000).catch(without);
+  // Everyone else's timing of the same song, or the song filed under a plainer title.
+  const search = lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }, 25000).catch(without);
+  const exact = await exactly;
+  // With one good answer in hand, the others get a few more seconds to turn up.
+  const found = await (exact && exact.syncedLyrics ? Promise.race([search, new Promise((r) => setTimeout(r, 8000)).then(() => without(new Error("LRCLIB is slow")))]) : search);
+  if (!exact && !(found && found.length) && missed) throw missed;
+  const all = [exact, ...(found || [])].filter(Boolean), read = (text) => jsyaml.load(text), partial = !!missed;
   // A search stops at twenty, which on a popular song can leave out the ones with a time for every word. Asked another way, it finds others.
-  if (!all.some((r) => r.hasWordSync && L.sameTitle(r, track) && Math.abs(r.duration - track.duration) <= 1)) {
+  if (!all.some((r) => L.wordy(r, read) && L.sameTitle(r, track) && Math.abs(r.duration - track.duration) <= 1)) {
     const more = await lrclib("search", { q: `${L.cleanTitle(track.title)} ${artist_name}` }, 6000).catch(() => null), had = new Set(all.map((r) => r.id));
     all.push(...(more || []).filter((r) => r && !had.has(r.id)));
   }
@@ -382,21 +404,22 @@ async function findLyrics(track) {
   const agreed = L.agree(all, track, read);
   if (agreed) {
     const lines = timed(L.buildTimeline(agreed.lines, track.duration));
-    if (lines.length) return { lines, note: "", about: agreed.about };
+    if (lines.length) return { lines, note: "", about: agreed.about, partial };
   }
-  const best = L.pickBest(all, track) || exact;
-  if (!best) return { lines: [], note: "No lyrics found for this one" };
-  if (best.instrumental) return { lines: [], note: "Instrumental" };
+  const best = L.pickBest(all, track, read) || exact;
+  if (!best) return { lines: [], note: "No lyrics found for this one", partial };
+  if (best.instrumental) return { lines: [], note: "Instrumental", partial };
   const lines = timed(linesFrom(best, track.duration));
-  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet. You can, with Tap timing.", plain: lines.length ? "" : best.plainLyrics, about: { id: best.id, machine: !!best.hasWordSync, versions: all.length } };
+  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet. You can, with Tap timing.", plain: lines.length ? "" : best.plainLyrics, about: { id: best.id, machine: L.wordy(best, read), versions: all.length }, partial };
 }
 
-// One lookup per song, shared by whoever asks. Failures are forgotten so they can be retried.
+// One lookup per song, shared by whoever asks. Failures and half answers are forgotten so they can be tried again.
 function lyricsFor(s) {
   if (!shelf.has(s.key)) {
-    const job = findLyrics(s);
+    const job = findLyrics(s), forget = () => { if (shelf.get(s.key) === job) shelf.delete(s.key); };
     shelf.set(s.key, job);
-    job.catch(() => shelf.delete(s.key));
+    job.then((x) => { if (x.partial) forget(); }, forget);
+    if (shelf.size > 60) shelf.delete(shelf.keys().next().value);
   }
   return shelf.get(s.key);
 }
@@ -407,7 +430,7 @@ async function fetchLyrics(s, tries = 0) {
   if (own) {
     Object.assign(s, { lines: own.lines, plain: own.rest, own: true, about: null });
     if (!applyMood(s)) stageSong(s);
-    say("");
+    say((s.note = ""));
     return offerTaps();
   }
   say("Finding lyrics");
@@ -417,7 +440,7 @@ async function fetchLyrics(s, tries = 0) {
     Object.assign(s, { lines, about, plain, own: false });
     if (!applyMood(s) && (lines.length || plain)) stageSong(s);
     offerTaps();
-    say(note);
+    say((s.note = note));
   } catch {
     if (song !== s) return;
     say("Can't reach the lyrics library. Trying again.");
@@ -446,27 +469,55 @@ async function login(clientId) {
 }
 
 class SignedOut extends Error {}
+class Stale extends Error {} // the answer to a question nobody is asking any more
+
+let session = 0; // goes up with every connect and disconnect, so answers from before can be told apart
+let quiet = 0; // Spotify has asked not to be called before this moment
 
 async function token(params) {
+  const mine = session;
+  // Patient, because a new key that gets lost on the way back can't be asked for twice.
   const res = await fetch(`${ACCOUNTS}/api/token`, {
-    method: "POST", body: new URLSearchParams({ client_id: store.get("client"), ...params }),
+    method: "POST", body: new URLSearchParams({ client_id: store.get("client"), ...params }), signal: AbortSignal.timeout(30000),
   });
+  if (mine !== session) throw new Stale();
   if (res.status === 400 || res.status === 401) throw new SignedOut();
   if (!res.ok) throw new Error(`Spotify sign-in ${res.status}`);
   const t = await res.json();
+  if (mine !== session) throw new Stale();
   store.set("access", t.access_token);
   store.set("expires", Date.now() + (t.expires_in - 60) * 1000);
   if (t.refresh_token) store.set("refresh", t.refresh_token);
 }
 
-async function spotify(path, retried) {
-  if (retried || Date.now() > Number(store.get("expires"))) {
-    await token({ grant_type: "refresh_token", refresh_token: store.get("refresh") });
+// A refresh token may only be good for one use, so whoever needs a new key waits for the same one.
+let renewing = null;
+function renew() {
+  if (!renewing) {
+    const job = (renewing = token({ grant_type: "refresh_token", refresh_token: store.get("refresh") }).finally(() => { if (renewing === job) renewing = null; }));
   }
-  const res = await fetch(`https://api.spotify.com/v1/${path}`, {
-    headers: { Authorization: `Bearer ${store.get("access")}` }, cache: "no-store",
-  });
-  return res.status === 401 && !retried ? spotify(path, true) : res;
+  return renewing;
+}
+
+// -> { status, body, sent, got }: the answer, and when the question that got it was sent. Fetching a new key first doesn't count.
+async function spotify(path, signal, retried) {
+  const mine = session, key = store.get("access");
+  if (retried || Date.now() > Number(store.get("expires"))) await renew();
+  if (mine !== session || (signal && signal.aborted)) throw new Stale();
+  const stop = new AbortController(), late = setTimeout(() => stop.abort(), 12000), quit = () => stop.abort();
+  if (signal) signal.addEventListener("abort", quit, { once: true });
+  try {
+    const sent = performance.now(), res = await fetch(`https://api.spotify.com/v1/${path}`, { headers: { Authorization: `Bearer ${store.get("access")}` }, cache: "no-store", signal: stop.signal }), got = performance.now();
+    if (mine !== session) throw new Stale();
+    if (res.status === 401 && !retried) {
+      // Somebody else may have fetched a new key while we were asking with the old one.
+      return await spotify(path, signal, store.get("access") === key || !key);
+    }
+    if (res.status === 429) quiet = Math.max(quiet, Date.now() + (Number(res.headers.get("Retry-After")) || 15) * 1000);
+    const body = res.status === 200 ? await res.json() : null;
+    if (mine !== session) throw new Stale();
+    return { status: res.status, body, sent, got };
+  } finally { clearTimeout(late); if (signal) signal.removeEventListener("abort", quit); }
 }
 
 let polling, connected = false;
@@ -491,17 +542,17 @@ function songFrom(item) {
 // near the end in case the queue has changed. Nice to have, so it fails quietly.
 const ahead = { allowed: true, song: null, looks: 0, cover: null };
 async function lookAhead() {
-  if (!ahead.allowed || !song || !clock.playing) return;
+  if (!ahead.allowed || !song || !clock.playing || Date.now() < quiet) return;
   if (ahead.song !== song) Object.assign(ahead, { song, looks: 0 });
   const due = [8, clock.length - 20][ahead.looks];
   if (due === undefined || clock.now() < due) return;
   ahead.looks++;
   try {
-    const res = await spotify("me/player/queue");
+    const { status, body } = await spotify("me/player/queue");
     // Not permitted: signed in before this existed, or not on offer to this app.
-    if (res.status === 401 || res.status === 403 || res.status === 404) ahead.allowed = false;
-    if (!res.ok) return;
-    const next = ((await res.json()).queue || [])[0];
+    if (status === 401 || status === 403 || status === 404) ahead.allowed = false;
+    if (!body) return;
+    const next = (body.queue || [])[0];
     if (!next || !next.duration_ms || (next.type && next.type !== "track")) return;
     const s = songFrom(next);
     if (song && s.key === song.key) return;
@@ -512,9 +563,17 @@ async function lookAhead() {
   } catch {}
 }
 
+/** Before another song, or none, takes its place. */
+function leaveSong() {
+  if (!song || song.demo) return;
+  previous = describeTiming(song);
+  farewell(song, clock.now());
+}
+
 function hear(state, sent, got) {
   const item = state && state.item;
   if (!item || state.currently_playing_type !== "track") {
+    leaveSong();
     setSong(null);
     clock.playing = false;
     const kind = state && state.currently_playing_type;
@@ -522,7 +581,7 @@ function hear(state, sent, got) {
     return;
   }
   const s = songFrom(item), fresh = !song || song.key !== s.key;
-  if (fresh && song && !song.demo) { previous = describeTiming(song); farewell(song, clock.now()); }
+  if (fresh) leaveSong();
   clock.sync(typeof state.progress_ms === "number" ? state.progress_ms / 1000 : null, sent, got, state.is_playing, s.duration, fresh);
   if (!fresh) return settle(song);
   setSong(s);
@@ -532,41 +591,58 @@ function hear(state, sent, got) {
   matchTones(song).catch(() => {});
 }
 
+// What went wrong with Spotify, until it's right again. Then the song gets to say its own piece.
+let trouble = "";
+const warn = (text) => say((trouble = text));
+function mended() {
+  if (trouble && $("status").textContent === trouble) say((song && song.note) || "");
+  trouble = "";
+}
+const awhile = (s) => (s < 90 ? "Back shortly." : s < 5400 ? `Back in ${Math.round(s / 60)} minutes.` : `Back in ${Math.round(s / 3600)} hours.`);
+
+// One question at a time. Coming back to the page asks afresh, and whatever was still on its way no longer counts.
+let asker = null;
 async function poll() {
   clearTimeout(polling);
+  if (asker) asker.abort();
+  asker = null;
   if (!connected) return;
+  const again = (wait) => { clearTimeout(polling); if (connected && !document.hidden) polling = setTimeout(poll, Math.min(wait * 1000, 2e9)); };
+  const hush = (quiet - Date.now()) / 1000;
+  if (hush > 0) return again(hush);
+  const me = (asker = new AbortController());
   let wait = 5;
   try {
-    const sent = performance.now();
-    const res = await spotify("me/player/currently-playing");
-    const got = performance.now();
-    if (!connected) return;
-    if (res.status === 200) {
-      const state = await res.json();
-      if (!connected) return; // disconnected while the answer was arriving
+    const { status, body: state, sent, got } = await spotify("me/player/currently-playing", me.signal);
+    if (asker !== me) return; // another question was asked while the answer was arriving
+    if (status === 200) {
+      mended();
       hear(state, sent, got);
       // Check in quickly at the start of a song to pin the timing down, then settle.
       if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 8 || clock.unsure ? 1.2 : 3);
       lookAhead();
-    } else if (res.status === 204) {
+    } else if (status === 204) {
+      mended();
       hear(null);
-    } else if (res.status === 429) {
-      wait = Number(res.headers.get("Retry-After")) || 15;
-      say("Spotify asked us to slow down. Back shortly.");
-    } else if (res.status === 403) {
+    } else if (status === 429) {
+      wait = (quiet - Date.now()) / 1000;
+      warn(`Spotify asked us to slow down. ${awhile(wait)}`);
+    } else if (status === 403) {
       wait = 30;
-      say("Spotify refused. Check that the app's owner has Premium and that this account is on the app's user list.");
-    } else throw new Error(`Spotify ${res.status}`);
+      warn("Spotify refused. Check that the app's owner has Premium and that this account is on the app's user list.");
+    } else throw new Error(`Spotify ${status}`);
   } catch (e) {
+    if (asker !== me) return;
     if (e instanceof SignedOut) return disconnect("Spotify signed you out. Connect again to carry on.");
-    say("Can't reach Spotify. Trying again.");
+    warn("Can't reach Spotify. Trying again.");
   }
-  clearTimeout(polling);
-  if (connected && !document.hidden) polling = setTimeout(poll, wait * 1000);
+  asker = null;
+  again(wait);
 }
 
 function connect() {
   connected = true;
+  session++;
   showFlash();
   ahead.allowed = true;
   document.body.classList.add("connected");
@@ -579,6 +655,11 @@ function connect() {
 
 function disconnect(note = "") {
   connected = false;
+  session++;
+  renewing = null;
+  trouble = "";
+  if (asker) asker.abort();
+  asker = null;
   document.body.classList.remove("connected", "idle");
   clearTimeout(polling);
   for (const k of ["access", "refresh", "expires"]) store.set(k, null);
@@ -668,9 +749,13 @@ let beating = null; // while tapping: { song, saved, rounds, found, nudge, finge
 const canBeat = (s) => connected && s && !s.demo && s.duration > 0;
 const muted = (s) => store.get(`beat.${s.key}`) === "off";
 // Taps win over what was looked up, but borrow from it.
+let beatKnown = {}; // the last one worked out, since several places ask about the same song in a row
 function beatOf(s) {
-  const saved = Beat.unpack(store.get(`beat.${s.key}`));
-  return saved ? Beat.join(saved.rounds, saved.bpm, s.heard) : muted(s) ? null : s.heard || null;
+  const text = store.get(`beat.${s.key}`);
+  if (beatKnown.key === s.key && beatKnown.text === text && beatKnown.heard === s.heard) return beatKnown.beat;
+  const saved = Beat.unpack(text), beat = saved ? Beat.join(saved.rounds, saved.bpm, s.heard) : muted(s) ? null : s.heard || null;
+  beatKnown = { key: s.key, text, heard: s.heard, beat };
+  return beat;
 }
 const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const tempo = (b) => (60 / b.period).toFixed(1).replace(/\.0$/, "");
@@ -1023,7 +1108,7 @@ function editsOf(s) {
   try { return JSON.parse(store.get(`spell.${s.key}`)) || {}; } catch { return {}; }
 }
 function sungLines(s, beat) {
-  try { return Trail.sing(!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : Beat.tighten(s.lines, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }); } catch { return s.lines; }
+  try { return Letters.pace(Trail.sing(!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : Beat.tighten(s.lines, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }), s.demo ? "" : store.get(`letters.${s.key}`)); } catch { return s.lines; }
 }
 
 function startSpelling() {
@@ -1182,11 +1267,15 @@ function endTaps(keep) {
   tapping = null;
   $("tapper").close();
   if (!keep || !taps.done) return;
-  const lines = taps.result(), text = Tap.pack(lines, taps.rest());
+  let lines = [];
+  try { lines = taps.result(); } catch {}
+  // Never put something broken over a timing that worked.
+  if (!lines.length || !lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)))) return tell(s, "Those taps couldn't be saved. What you had before is untouched.");
+  const text = Tap.pack(lines, taps.rest());
   Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true });
   store.set(`taps.${s.key}`, text);
   const note = store.get(`taps.${s.key}`) === text ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
-  if (song === s) stageSong(s);
+  if (song === s) { stageSong(s); offerTaps(); }
   tell(s, note);
 }
 

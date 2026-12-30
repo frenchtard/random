@@ -159,11 +159,12 @@ Show.tailor((kit) => {
   // Balloons wait here until something else is about to be drawn over them, and then go up together.
   let waiting = [], now = 0, kick = 0, ring = 0;
   let budget = 1.8e6, last = 0, slow = 0; // if the frames come too slowly for a while, it draws fewer pixels
-  function pace() { const n = performance.now(), d = n - last; last = n; if (d > 150 || d < 4) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 60); if (slow >= 60 && budget > 5e5) { budget *= 0.66; slow = 0; } }
+  const sharp = () => Boolean(kit.screen.film && kit.screen.film.sharp), pixels = () => (sharp() ? 2.1e6 : budget); // but not in a clip, which can take as long as it likes
+  function pace() { const n = performance.now(), d = n - last; last = n; if (d > 150 || d < 4 || sharp()) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 60); if (slow >= 60 && budget > 5e5) { budget *= 0.66; slow = 0; } }
   function flush(g) {
     if (!waiting.length) return; const list = waiting; waiting = [];
     if (!models || !card() || G.gl.isContextLost()) { for (const b of list) simple(g, b); return; }
-    const { c, gl, foil, dark, blur, lay } = G, W = g.canvas.width, H = g.canvas.height, k = Math.min(1, Math.sqrt(budget / (W * H))), w = Math.round(W * k), h = Math.round(H * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const { c, gl, foil, dark, blur, lay } = G, W = g.canvas.width, H = g.canvas.height, k = Math.min(1, Math.sqrt(pixels() / (W * H))), w = Math.round(W * k), h = Math.round(H * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     const put = (b, { u, p }, off, set) => {
       gl.useProgram(p); gl.uniform2f(u.view, W, H); gl.uniform4f(u.at, b.x + off * 0.7, b.y + off, b.s, 0); gl.uniform2f(u.size, b.sx, b.sy); gl.uniform3f(u.lo, ...set.lo); gl.uniform3f(u.span, ...set.span); gl.uniform3f(u.mid, ...set.mid); gl.uniform3f(u.turn, b.yaw, b.nod, -b.tilt); gl.uniform4f(u.bend, b.lean, b.droop, b.flap, b.foot); gl.uniform3f(u.wob, b.jig, b.beat, b.deep); gl.uniform1f(u.thick, b.thick); gl.uniform1f(u.more, b.more);

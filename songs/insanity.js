@@ -217,9 +217,11 @@ Show.tailor((kit) => {
   // Room for the picture: enough for a sharp edge, not so much that a phone gets warm.
   // If the frames come too slowly for a while, it draws fewer pixels.
   let budget = 1.15e6, last = 0, slow = 0;
-  function pace() { const now = performance.now(), d = now - last; last = now; if (d > 150 || d < 4) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 60); if (slow >= 60 && budget > 4e5) { budget *= 0.66; slow = 0; } }
+  // A clip can take as long as it likes, so it always gets the same.
+  const sharp = () => Boolean(kit.screen.film && kit.screen.film.sharp), pixels = () => (sharp() ? 1.5e6 : budget);
+  function pace() { const now = performance.now(), d = now - last; last = now; if (d > 150 || d < 4 || sharp()) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 60); if (slow >= 60 && budget > 4e5) { budget *= 0.66; slow = 0; } }
   function draw(env, t, { cam, wide = 1, deep = 0, light = 1, glow = 1, wire = 0, hue = [1, 1, 1], pool = null, area, fov } = {}) {
-    const { l } = G, s = setUp(env), r = Math.min(1.6, Math.sqrt(budget / (env.W * s.high))), w = Math.round(env.W * r), h = Math.round(s.high * r); if (G.c.width !== w || G.c.height !== h) { G.c.width = w; G.c.height = h; }
+    const { l } = G, s = setUp(env), r = Math.min(sharp() ? 2.2 : 1.6, Math.sqrt(pixels() / (env.W * s.high))), w = Math.round(env.W * r), h = Math.round(s.high * r); if (G.c.width !== w || G.c.height !== h) { G.c.width = w; G.c.height = h; }
     const P = lens(cam.fov || fov || (s.tall ? 0.86 : 0.94), w / h, -s.lift), V = eyeOf(cam), VP = mul(P, V), y0 = pool ? pool.y : 0, [ax, az, ar] = area || [clamp(cam.to[0], -1, 1), -0.6, 4.6];
     l.disable(l.CULL_FACE); l.enable(l.DEPTH_TEST); l.depthFunc(l.LEQUAL); l.disable(l.BLEND); l.depthMask(true);
     const attr = (i, n, kind, stride, off) => { l.enableVertexAttribArray(i); l.vertexAttribPointer(i, n, kind, false, stride, off); };
@@ -268,12 +270,14 @@ Show.tailor((kit) => {
   // The first row stands on the floor. Each one after it slides in underneath, and pushes the rest up.
   const came = (r, t) => glide((t - r.items[0].w.start + 0.2) / 0.4), grown = (rows, t) => rows.reduce((a, r) => a + (r.size + 0.07) * came(r, t), 0);
   let sag = 0; // how far the pile still has to grow; the camera waits a little lower
+  // In a slow song only a word's first letter slides in. The others grow out of the floor of its row when they're sung.
+  const spelt = (w, t, each) => (w.over > 0.08 ? (i, n, x) => { const u = i ? land((since(w, t) - kit.lag(w, i) + 0.14) / 0.24) : 1; if (u <= 0.01) return false; const e = each && each(i, n, x); return e === false ? e : { ...e, k: u * ((e && e.k) ?? 1) }; } : each);
   // Say it. Each row slides in from its own side; `more(item, row)` can add to where a word is and what it's made of.
   function say(rows, t, { x = 0, y = 0, z = 0, skin = "black", from = 6.5, flip = 1, more = null, deep = 0.26, lead = 0.2, over = 0.46, still = false, ...rest } = {}) {
     let below = rows.length ? grown(rows, t) : 0; if (!still && rows.length > 1) sag = Math.max(sag, rows.high + 0.07 - below);
     for (const r of rows) { below -= (r.size + 0.07) * came(r, t); const ry = still ? r.y : below; for (const q of r.items) {
       if (t < q.w.start - lead) continue; const u = there(q.w, t, lead, over), hit = Math.exp(-Math.max(0, since(q.w, t)) * 8), e = (more && more(q, r, u, hit)) || {}; if (e.off) continue;
-      put(q.s, x + q.x + (1 - u) * r.dir * flip * from + (e.dx || 0), y + ry + (e.dy || 0), z + 0.18 * hit + (e.dz || 0), r.size * (e.k ?? 1), { fit: q.fit * stretch(q.w, t) * lerp(0.45, 1, clamp(u, 0, 1.12)) * (e.k ?? 1), skin: e.skin || (typeof skin === "function" ? skin(q, r) : skin), deep, ...rest, ...e.o });
+      put(q.s, x + q.x + (1 - u) * r.dir * flip * from + (e.dx || 0), y + ry + (e.dy || 0), z + 0.18 * hit + (e.dz || 0), r.size * (e.k ?? 1), { fit: q.fit * stretch(q.w, t) * lerp(0.45, 1, clamp(u, 0, 1.12)) * (e.k ?? 1), skin: e.skin || (typeof skin === "function" ? skin(q, r) : skin), deep, ...rest, ...e.o, each: spelt(q.w, t, (e.o && e.o.each) || rest.each) });
     } }
   }
   // When the line is over, the floor takes it away.
@@ -295,7 +299,7 @@ Show.tailor((kit) => {
     const W = s.tall ? 2.5 : s.W * 0.84, names = words.map(spell), size = names.map((n) => Math.min(s.tall ? 1.9 : 1.75, W / (long(n, 0) * thinnest))), side = shot.n % 2 ? -1 : 1, step = s.tall ? 1.55 : 1.7;
     return (t) => {
       let turn = 0; words.forEach((w, i) => { if (i) turn += glide((t - w.start + 0.16) / 0.42); });
-      words.forEach((w, i) => { if (t < w.start - 0.2) return; const u = there(w, t), back = Math.max(0, turn - i), fit = Math.min(W, size[i] * long(names[i], 1) * 1.15); if (back > 6.2) return; put(names[i], side * (i % 2 ? 1 : -1) * ((1 - u) * 6.5 + Math.min(1, back) * (s.tall ? 0.12 : 0.55)) + 0.12 * dance(t + i * 0.2, [1, -1]), back * (s.tall ? 0.34 : 0.1), -back * step, size[i], { fit: fit * stretch(w, t) * lerp(0.5, 1, clamp(u, 0, 1.1)), skin: ["black", "navy", "black", "red"][(i + shot.n) % 4], ry: side * 0.05 * Math.sin(t * 1.3 + i) }); });
+      words.forEach((w, i) => { if (t < w.start - 0.2) return; const u = there(w, t), back = Math.max(0, turn - i), fit = Math.min(W, size[i] * long(names[i], 1) * 1.15); if (back > 6.2) return; put(names[i], side * (i % 2 ? 1 : -1) * ((1 - u) * 6.5 + Math.min(1, back) * (s.tall ? 0.12 : 0.55)) + 0.12 * dance(t + i * 0.2, [1, -1]), back * (s.tall ? 0.34 : 0.1), -back * step, size[i], { fit: fit * stretch(w, t) * lerp(0.5, 1, clamp(u, 0, 1.1)), each: spelt(w, t), skin: ["black", "navy", "black", "red"][(i + shot.n) % 4], ry: side * 0.05 * Math.sin(t * 1.3 + i) }); });
       return { cam: { at: [0.4 * drift(t), s.tall ? 3.3 : 2.7, s.tall ? 2.85 : 2.75], to: [0, s.tall ? 0.95 : 0.65, -0.7], roll: 0.012 * dance(t, [1, -1], 2) } };
     };
   }
@@ -373,7 +377,7 @@ Show.tailor((kit) => {
     return (t) => {
       const b = beatAt(t), go = away(t, words, until), wave = (i, r) => ({ dz: 0.22 * Math.max(0, Math.sin(b * Math.PI - i * 0.55 + r * 1.2)), dy: 0.07 * Math.max(0, Math.sin(b * Math.PI - i * 0.55 + r)), ry: 0.22 * Math.sin((b * Math.PI) / 2 - i * 0.5 + r), rz: 0.03 * Math.sin((b * Math.PI) / 2 - i * 0.4) });
       say(rowsB, t, { z: -0.35, skin: "navy", more: () => ({ dx: go * 7 }) }); const base = grown(rowsB, t) + (after.length ? 0.05 : 0), up = vs.map((w, i) => (sizes[i] + 0.12) * glide((t - w.start + 0.24) / 0.4)), roof = base + up.reduce((a, x) => a + x, 0), made = core ? ease((t - vs[0].start + 0.3) / 0.34) : 0, below = grown(full, t);
-      for (const [w, q] of big) { if (t < w.start - 0.2) continue; const p = little.get(w), u = there(w, t), y = below - full.slice(0, full.indexOf(q.r) + 1).reduce((a, r) => a + (r.size + 0.07) * came(r, t), 0), d = q.r.dir, live = clamp(since(w, t) * 3) * (1 - made); put(q.s, lerp(q.x, p.x, made) + (1 - u) * d * 6.5 + 0.14 * d * dance(t, [1, -1]) - go * 7, lerp(y, roof + p.r.y, made), lerp(-0.6, -0.75, made), lerp(q.r.size, p.r.size, made), { fit: lerp(q.fit, p.fit, made) * stretch(w, t) * lerp(0.45, 1, clamp(u, 0, 1.1)), skin: "navy", each: (i) => ({ dy: 0.05 * live * Math.max(0, Math.sin(b * Math.PI - i * 0.6)), ry: 0.12 * live * Math.sin((b * Math.PI) / 2 - i * 0.5) }) }); }
+      for (const [w, q] of big) { if (t < w.start - 0.2) continue; const p = little.get(w), u = there(w, t), y = below - full.slice(0, full.indexOf(q.r) + 1).reduce((a, r) => a + (r.size + 0.07) * came(r, t), 0), d = q.r.dir, live = clamp(since(w, t) * 3) * (1 - made); put(q.s, lerp(q.x, p.x, made) + (1 - u) * d * 6.5 + 0.14 * d * dance(t, [1, -1]) - go * 7, lerp(y, roof + p.r.y, made), lerp(-0.6, -0.75, made), lerp(q.r.size, p.r.size, made), { fit: lerp(q.fit, p.fit, made) * stretch(w, t) * lerp(0.45, 1, clamp(u, 0, 1.1)), skin: "navy", each: spelt(w, t, (i) => ({ dy: 0.05 * live * Math.max(0, Math.sin(b * Math.PI - i * 0.6)), ry: 0.12 * live * Math.sin((b * Math.PI) / 2 - i * 0.5) })) }); }
       vs.forEach((w, i) => { if (t < w.start - 0.24) return; const u = there(w, t, 0.24, 0.5), r = vs.length - 1 - i, y = base + up.slice(i + 1).reduce((a, x) => a + x, 0), d = i % 2 ? 1 : -1, q = spell(w), live = clamp(since(w, t) * 3), fit = Math.min(W, sizes[i] * long(q, 1) * 1.2); put(q, d * (1 - u) * 7 + 0.2 * d * dance(t, [1, -1, 1, -1]) * live + d * go * 7, y, -0.6, sizes[i], { fit: fit * stretch(w, t) * lerp(0.4, 1, clamp(u, 0, 1.1)) * (1 - 0.05 * live * thump(t)), deep: 0.34, skin: looks[i % 2], wave: (j) => 0.42 * live * Math.sin((b * Math.PI) / 2 - j * 0.9 + i * 2), each: (j) => { const m = wave(j, i); return { dz: m.dz * live, dy: m.dy * live, ry: m.ry * live, rz: m.rz * live }; } }); });
       if (!tall) { sofa(t, n, -3.6); sofa(t + 9, n + 1, -4.6); } const c = facing(s, W, (rowsB.high || 0) + (rowsA.high || 0) + sizes.reduce((a, x) => a + x + 0.13, 0), -0.3, { pad: 1.17 }); c.at[0] += 0.8 * drift(t); c.at[1] = lerp(c.at[1], 1.2, 0.3); return { cam: { ...c, roll: 0.02 * dance(t, [1, -1], 2) }, level: true, glow: 1 + 0.25 * thump(t) };
     };

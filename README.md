@@ -126,6 +126,8 @@ The app never hears the music, so `shape.js` works out how a song goes from its 
 
 Words held for a long note are spelled the way they're sung: "run" turns into "ruuuuun", and the extra letters arrive while the note lasts. At most one word in a short line stretches, or two in a long one. Lines that only have a start time are left alone, because how long each word is held is a guess, and so are scripts other than Latin. **Spelling** lists the song's words, so you can make one longer or shorter or spell it the way you hear it ("gonna"), and switch the automatic part off. Your spellings are kept in that browser, per song, and apply everywhere the line comes back. The rules are in `trail.js`; a scene gets the spelling from `says(word)` and each letter's arrival from `lag(word, letter)`.
 
+The letters of a word keep pace with the singer too. In a quick song they land together; in a slow one each word is spelled out over about 60% of the time it's sung. The song decides, from how long its words usually last, and the menu next to Remix says which way it went ("Match letter speed (Slow)"). Pick another entry there to change it for that song, from "Letters all at once" to "Letters last the whole word". The logic is in `letters.js`. A few scenes cut or light up whole words and can't do this, so slow songs see less of them.
+
 ## Saving a clip
 
 **Save clip** (`C`) turns 10, 15 or 30 seconds of a song into an upright 1080 × 1920 video, ready to post. Slide to the line it starts on or jump to a chorus, watch it go round, and make it. It ends at a cut near the length you picked, so no word gets chopped.

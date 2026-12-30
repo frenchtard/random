@@ -3,7 +3,10 @@
 
 const PREFIX = "big-lyrics-";
 // Raise the number when something in KEPT changes.
-const CACHE = `${PREFIX}7`;
+const CACHE = `${PREFIX}9`;
+// The app itself is kept twice, and one entry in CACHE says which copy is in use. An update is written to the other
+// copy, which only takes over once every last file is in: old files never get mixed with new ones.
+const COPIES = [`${CACHE}-a`, `${CACHE}-b`], IN_USE = "copy-in-use";
 
 // Checked for a newer version every time the app opens.
 const CORE = [
@@ -20,6 +23,7 @@ const CORE = [
   "tones.js",
   "tap.js",
   "trail.js",
+  "letters.js",
   "beat.js",
   "shape.js",
   "director.js",
@@ -208,34 +212,69 @@ const KEPT = [
   "vendor/fonts/yellowtail.woff2",
 ];
 
-// All or nothing: a half-finished update must never mix old files with new ones.
-async function download(paths, options) {
-  const files = await Promise.all(paths.map(async (path) => {
+async function fetchAll(paths, options) {
+  return Promise.all(paths.map(async (path) => {
     const res = await fetch(path, options);
     if (!res.ok) throw new Error(`${path}: ${res.status}`);
-    return [path, new Response(await res.blob(), { headers: { "content-type": res.headers.get("content-type") || "" } })];
+    return { path, made: res.headers.get("last-modified"), res: new Response(await res.blob(), { headers: { "content-type": res.headers.get("content-type") || "" } }) };
   }));
-  const cache = await caches.open(CACHE);
-  await Promise.all(files.map(([path, res]) => cache.put(path, res)));
+}
+const putAll = async (name, files) => { const cache = await caches.open(name); await Promise.all(files.map(({ path, res }) => cache.put(path, res))); };
+
+// -> { copy, made }: which copy is in use, and when it was published if that's certain.
+let using = null;
+async function inUse() {
+  if (using) return using;
+  const note = await (await caches.open(CACHE)).match(IN_USE);
+  return (using = note ? JSON.parse(await note.text()) : null);
 }
 
-const kept = async (request) => (await caches.open(CACHE)).match(request, { ignoreSearch: true });
+/** Fetch the whole app and switch to it, or leave everything as it was. */
+async function download(paths, options) {
+  const files = await fetchAll(paths, options), now = await inUse(), copy = now && now.copy === COPIES[0] ? COPIES[1] : COPIES[0];
+  await putAll(copy, files);
+  // Publishing stamps every file within a second or two. If the stamps are further apart, this was fetched halfway through.
+  const stamps = files.map((f) => Date.parse(f.made)), whole = stamps.every(Number.isFinite) && Math.max(...stamps) - Math.min(...stamps) < 20000;
+  const next = { copy, made: whole ? files[0].made : null };
+  await (await caches.open(CACHE)).put(IN_USE, new Response(JSON.stringify(next)));
+  using = next;
+}
 
+async function update() {
+  const options = { cache: "no-cache", signal: AbortSignal.timeout(3000) }, now = await inUse();
+  // Every publishing gives every file a new date, so one look at the page says whether there's anything to fetch.
+  if (now && now.made) {
+    const res = await fetch(CORE[0], options);
+    if (res.ok && res.headers.get("last-modified") === now.made) return;
+  }
+  await download(CORE, options);
+}
+
+async function kept(request) {
+  const now = await inUse(), how = { ignoreSearch: true };
+  return (now && (await (await caches.open(now.copy)).match(request, how))) || (await caches.open(CACHE)).match(request, how);
+}
+
+let updating = null; // two tabs opening at once share one update
 async function open(request) {
+  updating ||= update().finally(() => { updating = null; });
   // No network, or a slow one: open what's already here.
-  await download(CORE, { cache: "no-cache", signal: AbortSignal.timeout(3000) }).catch(() => {});
+  await updating.catch(() => {});
   return (await kept("./")) || fetch(request);
 }
 
 addEventListener("install", (e) => {
   skipWaiting();
-  e.waitUntil(download([...CORE, ...KEPT], { cache: "reload" }));
+  e.waitUntil((async () => {
+    await putAll(CACHE, await fetchAll(KEPT, { cache: "reload" }));
+    await download(CORE, { cache: "reload" });
+  })());
 });
 
 addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     // Other sites can share this address, so only clear out our own.
-    for (const name of await caches.keys()) if (name.startsWith(PREFIX) && name !== CACHE) await caches.delete(name);
+    for (const name of await caches.keys()) if (name.startsWith(PREFIX) && name !== CACHE && !COPIES.includes(name)) await caches.delete(name);
     await clients.claim();
   })());
 });
