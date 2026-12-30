@@ -231,3 +231,14 @@ test("a song nobody has timed gives up its hooks: what it repeats, or what has i
   assert.deepEqual(L.hooks(lines, "Paper Moon (Live)"), ["Turn the paper moon around", "Let it go"], "not the title itself, not one word, not what's said once");
   assert.deepEqual(L.hooks([], "x"), []); assert.deepEqual(L.hooks(L.roughly("愛\n愛", 9), "x"), []); assert.deepEqual(L.roughly("", 5), []);
 });
+
+test("lines crammed into a gap they can't fit in are left out, but fast singing stays", () => {
+  const at = (s) => `[${String(Math.floor(s / 60)).padStart(2, "0")}:${(s % 60).toFixed(2).padStart(5, "0")}]`, song = (gap, words) => Array.from({ length: 14 }, (_, i) => `${at(i * gap)}line ${"la ".repeat(words - 2)}n${i}`);
+  const text = (l) => l.map((x) => x.text.split(" ").pop());
+  const slow = song(4, 7), crammed = [0.3, 0.7, 1.1, 1.4].map((d, i) => `${at(56 + d)}these were sung in another version x${i}`), rest = [`${at(60)}and on it goes`, `${at(64)}`];
+  assert.deepEqual(text(L.buildTimeline(L.parseLrc([...slow, ...crammed, ...rest].join("\n")), 70)), [...Array.from({ length: 14 }, (_, i) => `n${i}`), "x3", "goes"]); // the last one has room, so nothing gives it away
+  // One line too close to the next is only a slip.
+  assert.equal(L.buildTimeline(L.parseLrc([...slow, crammed[0], `${at(56.7)}okay then`, ...rest].join("\n")), 70).length, 17);
+  // Eight words a second all the way through is a rapper.
+  assert.equal(L.buildTimeline(L.parseLrc([...song(1.25, 10), ...rest].join("\n")), 70).length, 15);
+});

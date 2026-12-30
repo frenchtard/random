@@ -138,9 +138,22 @@
     return span < gaps.length * 0.12 && limit - words[0].start > span * 2.5;
   }
 
+  // A short version of a song leaves verses out, and some people who time one squeeze the missing lines into a second or
+  // two. Nobody sings that fast, so they go. "That fast" depends on the song: a rapper's normal is a ballad's impossible.
+  function uncrush(raw) {
+    const rate = raw.map((l, i) => { const n = l.text ? splitWords(l.text).length : 0; return n && raw[i + 1] ? n / Math.max(0.01, raw[i + 1].start - l.start) : 0; });
+    const sung = rate.filter(Boolean).sort((a, b) => a - b); if (sung.length < 12) return raw;
+    const usual = sung[sung.length >> 1], limit = Math.max(9, usual * 3.5), odd = rate.map((p) => p > limit), gone = new Set();
+    // One such line is a slip of the finger. It takes a crowd of them, close together.
+    odd.forEach((o, i) => { if (o && [-3, -2, -1, 1, 2, 3].filter((d) => odd[i + d]).length >= 2) gone.add(i); });
+    raw.forEach((l, i) => { if (!gone.has(i) && gone.has(i - 1) && gone.has(i + 1) && rate[i] > usual * 1.6) gone.add(i); });
+    return gone.size ? raw.filter((_, i) => !gone.has(i)) : raw;
+  }
+
   // Raw lines -> lines with every word timed. Breaks disappear, but still end the line before.
   function buildTimeline(raw, duration) {
     const lines = [];
+    if (!raw.some((l) => l.words)) raw = uncrush(raw);
     raw.forEach((line, i) => {
       if (!line.text) return;
       const next = raw[i + 1];
@@ -412,7 +425,7 @@
     return kept.map((k) => k.text);
   }
 
-  const api = { fold, pairUp, weight, sameTitle, roughly, hooks, parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
+  const api = { fold, pairUp, weight, sameTitle, roughly, hooks, parseLrc, parseLyricsfile, splitWords, uncrush, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
