@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that build the words out of something: squares, light bulbs, thread, a turning globe.
 "use strict";
-Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
+Show.share(({ asSet, screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
   const STRIPED = new Set(["monoton"]), whole = (f) => (STRIPED.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
   const crisp = () => Math.min(2, screen.dpr);
@@ -56,8 +56,9 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     const off = bulb(warm[0], false), on = warm.map((c) => bulb(c, true));
     const dark = board(W * q, H * q), dg = dark.getContext("2d"); dg.scale(q, q); dg.fillStyle = wall; dg.fillRect(0, 0, W, H); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) dg.drawImage(off, ox + (x - 0.5) * cell, oy + (y - 0.5) * cell, cell * 2, cell * 2);
     const items = sets.map((b, i) => { const f = face(env, i), type = setType(b, BOLD.has(f) ? f : "any", true); return { t: type.start, type, ink: (i + env.lean) % 2, how: Math.floor(roll() * 3), pic: null }; });
-    function lit(it) {
-      if (it.pic) return it.pic; const turn = tall && it.type.text.length > 3, f = turn ? fit(it.type, rows * 0.94, cols * 0.74, 1.7) : fit(it.type, cols * 0.96, rows * (tall ? 0.5 : 0.84), 1.6); z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, cols, rows); z.translate(cols / 2, rows / 2); if (turn) z.rotate(Math.PI / 2); z.fillStyle = "#000"; draw(z, f.cut, f.w, f.h, 1e9);
+    const lit = (it) => it.pic || asSet(it.t, () => wire(it));
+    function wire(it) {
+      const turn = tall && it.type.text.length > 3, f = turn ? fit(it.type, rows * 0.94, cols * 0.74, 1.7) : fit(it.type, cols * 0.96, rows * (tall ? 0.5 : 0.84), 1.6); z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, cols, rows); z.translate(cols / 2, rows / 2); if (turn) z.rotate(Math.PI / 2); z.fillStyle = "#000"; draw(z, f.cut, f.w, f.h, 1e9);
       // Shaved a little, or the holes in the letters fill up with light. Letters only a few bulbs wide can't spare any.
       const shave = 1.2 * clamp((f.w / it.type.text.length - 6.5) / 5); z.globalCompositeOperation = "destination-out"; if (shave > 0.1) draw(z, f.cut, f.w, f.h, 1e9, "slam", { stroke: (shave * f.cut.w) / f.w }); z.globalCompositeOperation = "source-over";
       const d = z.getImageData(0, 0, cols, rows).data, p = board(W * q, H * q), g = p.getContext("2d"); g.scale(q, q); g.globalCompositeOperation = "lighter"; it.on = []; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (d[(y * cols + x) * 4 + 3] > 135) { g.drawImage(on[it.ink], ox + (x - 0.5) * cell, oy + (y - 0.5) * cell, cell * 2, cell * 2); it.on.push([x, y]); } return (it.pic = p);
@@ -91,8 +92,9 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     });
     const pad = m * 0.05, felt = [blend(cloth, "#000000", dark ? 0.45 : 0.62), blend(cloth, "#ffffff", dark ? 0.86 : 0.7)];
     // Each one is a patch: satin letters on felt, held down with blanket stitch. Sewn once, then shown as it's worked.
-    function sew(it) {
-      if (it.pic) return it.pic; const { w, h, cut } = it.f, s = cut.w / w, pw = w + pad * 2, ph = h + pad * 2, sheet = () => { const p = board(pw * q, ph * q), g = p.getContext("2d"); g.setTransform(q, 0, 0, q, (pw / 2) * q, (ph / 2) * q); return [p, g]; }, [base, g] = sheet(), [top, z] = sheet();
+    const sew = (it) => it.pic || asSet(it.t, () => stitch(it));
+    function stitch(it) {
+      const { w, h, cut } = it.f, s = cut.w / w, pw = w + pad * 2, ph = h + pad * 2, sheet = () => { const p = board(pw * q, ph * q), g = p.getContext("2d"); g.setTransform(q, 0, 0, q, (pw / 2) * q, (ph / 2) * q); return [p, g]; }, [base, g] = sheet(), [top, z] = sheet();
       const under = Math.abs(light(it.c) - light(felt[0])) > Math.abs(light(it.c) - light(felt[1])) ? felt[0] : felt[1], line = (c, wide, dash = []) => { g.strokeStyle = c; g.setLineDash(dash.map((d) => d * s)); draw(g, cut, w, h, 1e9, "slam", { stroke: wide * s }); };
       g.save(); g.translate(m * 0.004, m * 0.009); g.globalAlpha = 0.3; line("#000000", m * 0.058); g.restore();
       line(it.c, m * 0.07, [m * 0.0045, m * 0.0125]); line(under, m * 0.054); g.setLineDash([]);
@@ -124,7 +126,7 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     halo ||= glow("#ffffff");
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 10), 0.35), R = tall ? W * 0.62 : H * 0.62, high = R * 0.62, tilt = roll.sign() * (0.1 + roll() * 0.12), body = blend(way.ground, way.b, 0.5), ink = inkOn(way, body), bandC = legible(way.a, ink, light(ink) > 0.5 ? "#000000" : "#ffffff", 0.42), q = crisp();
     let at = 0; const items = sets.map((b, i) => { const type = setType(b, whole(face(env, i)), roll() < 0.8), f = fit(type, R * (tall ? 1.38 : 1.75), high * 0.84, tall ? 1.9 : 1.45), wide = f.w / R, it = { t: type.start, type, f, mid: at + wide / 2, wide, pic: null }; at += wide + 0.22; return it; });
-    const pic = (it) => (it.pic ||= (() => { const c = board(it.f.w * q, it.f.h * q), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(q, q); z.fillStyle = ink; draw(z, it.f.cut, it.f.w, it.f.h, 1e9); return settle(c); })());
+    const pic = (it) => (it.pic ||= asSet(it.t, () => { const c = board(it.f.w * q, it.f.h * q), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(q, q); z.fillStyle = ink; draw(z, it.f.cut, it.f.w, it.f.h, 1e9); return settle(c); }));
     // Smaller lines north and south, going the other way.
     const small = [0.86, 1.13].flatMap((l) => [l, -l]).map((lat, i) => { const type = setType(sets[(i * 2 + 1) % sets.length], env.cast.voice === "monoton" ? "any" : env.cast.voice, true), hh = R * (Math.abs(lat) > 1 ? 0.13 : 0.19), f = fit(type, R * 1.1, hh, 1.1), c = board(f.w * q, f.h * q), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(q, q); z.fillStyle = blend(body, ink, 0.6); draw(z, f.cut, f.w, f.h, 1e9); return { lat, f, c: settle(c), dir: i % 2 ? 1 : -1 }; });
     const strip = (g, c, w, h, lon, y, r, n) => { const sw = c.width / n; for (let k = 0; k < n; k++) { const a = lon + ((k + 0.5) / n - 0.5) * (w / r); if (Math.abs(a) > 1.5) continue; const x0 = Math.sin(lon + (k / n - 0.5) * (w / r)) * r, x1 = Math.sin(lon + ((k + 1) / n - 0.5) * (w / r)) * r, cos = Math.cos(a), hh = h * (0.72 + 0.28 * cos); g.drawImage(c, k * sw, 0, sw, c.height, x0, y - hh / 2, x1 - x0 + 0.7, hh); } };

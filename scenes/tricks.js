@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that do something to the lettering itself: scatter it, mirror it, melt it, break it.
 "use strict";
-Show.share(({ RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
+Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
   // Thin or striped faces fall apart in here.
   const FRAIL = new Set(["monoton", "beanie", "garamond", "italiana", "gochi", "unica", "limelight", "sancreek", "smokum"]), sturdy = (f) => (FRAIL.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
@@ -15,8 +15,9 @@ Show.share(({ RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gat
     const k = Math.min(crisp(), 1080 / Math.max(W, H)), w = Math.ceil(W * k), h = Math.ceil(H * k), z = board(w, h).getContext("2d", { willReadFrequently: true }), sheet = z.createImageData(w, h), px = new Uint32Array(sheet.data.buffer), M = m * k;
     const items = sets.map((b, i) => {
       const type = setType(b, sturdy(face(env, i)), roll() < 0.75), turn = tall && type.text.length > 6 ? -Math.PI / 2 : 0, f = turn ? fit(type, H * 0.78, W * 0.7, 1.8) : fit(type, W * 0.82, H * (tall ? 0.34 : 0.6), tall ? 2.6 : 1.5), cx = W * (0.5 + (roll() - 0.5) * 0.05), cy = H * (0.5 + (roll() - 0.5) * (turn ? 0.03 : tall ? 0.16 : 0.08));
-      return { t: type.start, f, cx, cy, turn, spin: roll.sign(), get at() {
-        z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, w, h); z.setTransform(k, 0, 0, k, cx * k, cy * k); z.rotate(turn); z.fillStyle = "#000"; draw(z, f.cut, f.w, f.h, 1e9); z.setTransform(1, 0, 0, 1, 0, 0);
+      return { t: type.start, f, cx, cy, turn, spin: roll.sign(), seed: Math.floor(roll() * 1e9), get at() {
+        const roll = dice(this.seed); // its own, so it settles the same whenever it is first needed
+        z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, w, h); z.setTransform(k, 0, 0, k, cx * k, cy * k); z.rotate(turn); z.fillStyle = "#000"; asSet(type.start, () => draw(z, f.cut, f.w, f.h, 1e9)); z.setTransform(1, 0, 0, 1, 0, 0);
         const d = z.getImageData(0, 0, w, h).data, spots = []; for (let x = 0; x < w; x += 2) for (let y = 0; y < h; y += 2) if (d[(y * w + x) * 4 + 3] > 110) spots.push(x, y);
         // Taken in order from left to right, so the flock crosses the frame as one and not as static.
         const at = new Float32Array(N * 2), n = spots.length / 2; for (let q = 0; q < N; q++) { const s = Math.min(n - 1, Math.floor(((q + roll()) / N) * n)) * 2; at[q * 2] = (spots[s] ?? w / 2) + roll() * 2; at[q * 2 + 1] = (spots[s + 1] ?? h / 2) + roll() * 2; }
@@ -53,10 +54,10 @@ Show.share(({ RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gat
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 8), 0.45), R = Math.hypot(W, H) * 0.54, n = 12, wedge = TAU / n, bed = blend(way.ground, light(way.ground) > 0.5 ? "#ffffff" : "#000000", 0.25), inks = [way.a, way.b, way.hero];
     const soft = 0.6, wall = board(W * soft, H * soft), wg = wall.getContext("2d"), S = 420, chip = board(S, S), z = chip.getContext("2d"), bits = Array.from({ length: 16 }, () => ({ x: roll(), y: roll(), r: 0.06 + roll() * 0.13, v: (roll() - 0.5) * 2, k: Math.floor(roll() * 3), ink: inks[Math.floor(roll() * 3)] }));
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), roll() < 0.8), f = fit(type, W * (tall ? 0.84 : 0.74), H * (tall ? 0.22 : 0.42), tall ? 2.2 : 1.4); return { t: type.start, type, f, ink: inks[(i + env.lean) % 2], enter: roll.pick(env.mood.hits), pic: null }; });
-    const RIM = [[0.085, way.hero], [0.062, way.ground]], sticker = (it, e) => (it.back ||= (() => { const { w, h, cut } = it.f, c = board(w + m * 0.12, h + m * 0.12), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.lineJoin = "round"; for (const [thick, ink] of RIM) { z.strokeStyle = ink; draw(z, cut, w, h, 1e9, "slam", { stroke: m * thick * e }); } return settle(c); })());
+    const RIM = [[0.085, way.hero], [0.062, way.ground]], sticker = (it, e) => (it.back ||= asSet(it.t, () => { const { w, h, cut } = it.f, c = board(w + m * 0.12, h + m * 0.12), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.lineJoin = "round"; for (const [thick, ink] of RIM) { z.strokeStyle = ink; draw(z, cut, w, h, 1e9, "slam", { stroke: m * thick * e }); } return settle(c); }));
     return (g, t, age) => {
       flood(g, W, H, bed); const i = nowAt(items, t, 0.1), it = items[i], u = t - it.t; let turned = 0; items.forEach((x, j) => (turned += (j % 2 ? -0.7 : 1) * spring(t - x.t + 0.1, 9, 0.22)));
-      if (!it.pic) it.pic = picture(fit(it.type, S * 0.9, S * 0.34, 1.5), "#000000", 1);
+      if (!it.pic) it.pic = asSet(it.t, () => picture(fit(it.type, S * 0.9, S * 0.34, 1.5), "#000000", 1));
       // What the mirrors are pointed at: chips of colour and pieces of the word, sliding about.
       over(z); z.setTransform(1, 0, 0, 1, 0, 0); z.fillStyle = way.b; z.fillRect(0, 0, S, S); z.fillStyle = blend(way.b, way.ground, 0.5); for (let q = 0; q < 8; q++) z.fillRect(0, S * (q / 8 + ((t * 0.05) % 0.125)), S, S / 16);
       for (const b of bits) { const x = S * (0.5 + 0.5 * Math.sin(b.x * TAU + t * 0.35 * b.v + turned * 0.5)), y = S * (0.5 + 0.5 * Math.cos(b.y * TAU + t * 0.28 * b.v - turned * 0.4)), r = b.r * S; z.fillStyle = b.ink; z.save(); z.translate(x, y); z.rotate(t * b.v * 0.6 + turned); z.beginPath(); if (b.k === 0) z.arc(0, 0, r, 0, TAU); else if (b.k === 1) z.rect(-r * 2.4, -r * 0.3, r * 4.8, r * 0.6); else { z.moveTo(0, -r * 1.3); z.lineTo(r * 1.2, r); z.lineTo(-r * 1.2, r); z.closePath(); } z.fill(); z.restore(); }
@@ -80,7 +81,7 @@ Show.share(({ RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gat
     const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.85), f = fit(type, W * 0.88, H * (tall ? 0.4 : 0.54), tall ? 2.4 : 1.7), p = Array.from({ length: 5 }, () => roll() * TAU); return { t: type.start, type, f, p, y: H * (tall ? 0.44 : 0.43), pics: null }; });
     // How far each drop has run. Mostly nothing, then a few long ones: runs gather.
     const run = (p, x) => { const v = 0.5 + 0.26 * Math.sin(x * 13 + p[0]) + 0.17 * Math.sin(x * 29 + p[1]) + 0.12 * Math.sin(x * 53 + p[2]); return clamp(v) ** 3.2 * 1.25 + 0.06; };
-    const poured = (it) => (it.pics ||= coats.map((c) => picture(it.f, c, Math.min(crisp(), 1100 / it.f.w))));
+    const poured = (it) => (it.pics ||= asSet(it.t, () => coats.map((c) => picture(it.f, c, Math.min(crisp(), 1100 / it.f.w)))));
     // It runs down from above as well, behind the words.
     const above = Array.from({ length: 5 }, () => roll() * TAU), sheetInk = [0.55, 0.3].map((k) => blend(coats[0], way.ground, k)), begun = items[0].t;
     // Sliced up on a sheet of its own: slices are slow to draw once the camera leans.

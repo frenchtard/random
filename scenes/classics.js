@@ -1,6 +1,6 @@
 // The scenes every song leans on most: one word landing, a held note, a run of words, a column of them, and something said under the breath.
 "use strict";
-Show.share(({ screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType, draw, overprint, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, picture, soften, joltAt, says }) => {
+Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType, draw, overprint, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, picture, soften, joltAt, says }) => {
   const quiet = (env) => Boolean(env.mood.soft) || !(env.mood.knock > 0.3);
   const crisp = () => Math.min(2, screen.dpr || 1);
   const nowAt = (list, t, early = 0) => { let i = 0; while (i < list.length - 1 && t >= list[i + 1].t - early) i++; return i; };
@@ -23,7 +23,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType, draw, 
       return { type, t: type.start, f, turned, side, tint, ink, slab: SLABS[(first + i * hop) % SLABS.length], lean: (roll() - 0.5) * 0.16, enter: roll.pick(env.mood.hits), at: roll() * TAU, dx: (roll() - 0.5) * 0.04, dy: (roll() - 0.5) * 0.05, wedges: [roll() < 0.5 ? 0 : 1, roll()], big: null };
     });
     const m = Math.min(W, H), wide = (it) => (it.turned ? [it.f.h, it.f.w] : [it.f.w, it.f.h]);
-    const huge = (it) => (it.big ||= picture(it.f, blend(it.tint, way.ground, 0.42), Math.min(1, 700 / it.f.w)));
+    const huge = (it) => (it.big ||= asSet(it.t, () => picture(it.f, blend(it.tint, way.ground, 0.42), Math.min(1, 700 / it.f.w))));
     const stand = (it) => (it.turned ? (it.side * Math.PI) / 2 : 0);
     return (g, t, age) => {
       const i = nowAt(items, t, FLIGHT), it = items[i], was = items[i - 1], u = t - it.t, hit = Math.max(0, u), jolt = joltAt(it.type.words, t);
@@ -92,7 +92,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType, draw, 
         const it = items[k], p = k === Math.max(0, i - 3) ? 1 : clamp(go(it, t) * 1.7); if (p <= 0) continue;
         g.save();
         if (k > Math.max(0, i - 3)) { const [a, b] = it.dir, span = (a ? W * 0.82 : H * 0.84), ex = it.x - (a * span) / 2 + a * span * 0.75 * (1 - p), ey = it.y - (b * span) / 2 + b * span * 0.75 * (1 - p); g.translate(ex, ey); g.rotate(Math.atan2(b, a) + it.slant); g.fillStyle = it.paint; g.beginPath(); g.rect(0, -R, R, R * 2); g.fill(); g.clip(); g.rotate(-Math.atan2(b, a) - it.slant); g.translate(-ex, -ey); } else { g.fillStyle = it.paint; g.fillRect(it.x - R, it.y - R, R * 2, R * 2); }
-        const v = t - it.t, pic = (it.big ||= picture(it.f, it.ghost, Math.min(1, 600 / it.f.w))), h = (it.turned ? W : H) * 1.3, w = Math.min(h * 4, (h * it.f.w) / it.f.h);
+        const v = t - it.t, pic = (it.big ||= asSet(it.t, () => picture(it.f, it.ghost, Math.min(1, 600 / it.f.w)))), h = (it.turned ? W : H) * 1.3, w = Math.min(h * 4, (h * it.f.w) / it.f.h);
         g.translate(it.x, it.y); g.rotate(it.turned ? (it.side * Math.PI) / 2 : 0); g.drawImage(pic, -w / 2 + it.side * w * (0.12 - 0.07 * v), -h / 2, w, h);
         const live = k === i, grow = 1 + 0.18 * clamp(it.type.held - 0.5) * out(Math.max(0, v) / Math.max(0.2, it.type.held)); g.rotate(sway(it.type.words, t) * (calm ? 0 : 0.035)); g.scale(1, grow);
         if (v > -FLIGHT * 3) overprint(g, env, it.f.cut, it.f.w, it.f.h, t, it.enter, it.ink, live ? joltAt(it.type.words, t) : 0, blend(it.paint, it.ink, 0.42));
