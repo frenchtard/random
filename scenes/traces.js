@@ -14,7 +14,7 @@ Show.share((kit) => {
   /* ---------- Where it sits ---------- */
   // Always the same place and size, so that it's the same mark whatever has been on in between.
   function seat(W, H, face, word) {
-    const tall = H > W, f = fit(setType([word], face, true), W * (tall ? 0.87 : 0.89), H * (tall ? 0.46 : 0.54), 2.4), pad = Math.min(W, H) * 0.06, K = Math.min(1.5, screen.dpr || 1, 1100 / f.w);
+    const tall = H > W, f = fit(setType([word], face, true), W * (tall ? 0.87 : 0.89) * ([...word.text].length > 11 ? 0.9 : 1), H * (tall ? 0.46 : 0.54), 2.4), pad = Math.min(W, H) * 0.06, K = Math.min(1.5, screen.dpr || 1, 1100 / f.w);
     return { f, pad, K, w: f.w + pad * 2, h: f.h + pad * 2, x: W / 2, y: H / 2 };
   }
   // On a phone held upright, anything longer than four letters runs up the screen, where there's room for it to be enormous.

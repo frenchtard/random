@@ -194,7 +194,18 @@ test("Superficiel without timings tells its story once, however long the song is
   const env = page({ films: true }); env.Image = class { decode() { return Promise.resolve(); } }; env.fetch = async () => { throw new Error("offline"); };
   for (const duration of [4, 9, 20, 27, 30, 34, 40, 92, 176.6, 180, 300]) {
     const shots = [...sung(env, "superficiel", [["x", 1]], { lines: [], duration }).shots], cues = shots.map((s) => s.cue), once = ["corner", "peel", "rig", "monitor"].map((c) => cues.filter((x) => x === c).length);
-    assert.ok(cues.length && cues.every(Boolean), `${duration}`); assert.ok(once.every((n) => n < 2), `${duration}: ${cues}`); assert.equal(shots.at(-1).next, undefined);
+    assert.ok(cues.length && cues.every(Boolean), `${duration}`); assert.ok(once.every((n) => n < 2), `${duration}: ${cues}`); assert.equal(shots.at(-1).next, undefined); assert.equal(shots.at(-1).until, duration, "ends with the song");
     if (duration >= 27) { assert.equal(cues.at(-1), "monitor"); const at = ["peel", "side", "rig", "monitor"].map((c) => cues.indexOf(c)); assert.ok(at.every((x, i) => x > (i ? at[i - 1] : -1)), `${duration}: ${cues}`); assert.ok(duration - shots.at(-1).from >= 3.5); }
   }
+});
+
+test("what a silence or a pair looks back on is always a whole word, whichever way the phone's held", () => {
+  const X = "misunderstanding", early = DIARY(X).map(([t, at], i) => [t, i === 2 ? 7 : at]), pairs = (first) => [[first, 6], ...["green paint", "copper spoon", "violet ink", "open furnace", "candy cane", "station master", "yellow door", "paper hats"].map((t, i) => [t, 10 + i * 4])], places = [];
+  for (const [w, h] of [[405, 720], [720, 405]]) {
+    const env = page({ w, h }), shots = [...sung(env, "pop", early).shots], relic = shots.find((s) => s.scene === "relic"); assert.equal(relic.trace.text, X);
+    for (const s of shots) if (s.motif) assert.ok(!X.includes(s.motif) || s.motif === X, s.motif);
+    env.Traces.plan = () => null; const goes = (first) => [...sung(env, "pop", pairs(first), { vibe: "dark", fit: { dark: 0.45, fierce: 0.3 } }).shots].filter((s) => s.pair), gone = goes(`the ${X}`); assert.ok(gone.length > 1); assert.equal(gone[1].pair.was, X);
+    places.push(goes(X).map((s) => `${s.pair.line} ${s.pair.was}`)); // on its own it's one word, too few for a pair to share
+  }
+  assert.ok(places[0].length > 1); assert.deepEqual(places[0], places[1]);
 });

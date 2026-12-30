@@ -277,7 +277,8 @@ Show.tailor((kit) => {
   }
   function staging(shots, end) {
     // Too little left at the end to pull back from anything: the one before takes it.
-    if (shots.length > 1 && end - shots[shots.length - 1].from < 3.5) { shots.pop(); Object.assign(shots[shots.length - 1], { until: end, next: undefined }); }
+    if (shots.length > 1 && end - shots[shots.length - 1].from < 3.5) { shots.pop(); shots[shots.length - 1].next = undefined; }
+    if (shots.length) shots[shots.length - 1].until = end;
     const cues = telling(shots.length), at = (c) => { const i = cues.indexOf(c); return i < 0 ? Infinity : i; }, first = at("crop"), times = {};
     shots.forEach((s, i) => { const cue = cues[i], known = i > at("peel"); Object.assign(s, { cue, known, k: (times[cue] = (times[cue] ?? -1) + 1), corner: i > at("corner") ? 1 : 0, opened: i > first, ...(known && { peel: 0.9, slots: [1, 1] }), wipe: "cut" }); });
   }

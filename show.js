@@ -364,6 +364,7 @@
   // Characters that stand upright when a line of them runs down the page, and the marks among them that lie down with it.
   const UPRIGHT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々〜、。！？!?…・「」『』（）\s]+$/u, LYING = /^[ー〜…「」『』（）、。]$/u;
   /** What the show makes of the lines: a dash on its own isn't a word, and on a phone a very long word comes in pieces, broken after a vowel where it can be. */
+  const whole = (w) => w.part || w.text; // the word as it was, before a narrow screen broke it in two
   function readable(lines, tall) {
     const bare = (w) => !/[\p{L}\p{N}\p{S}\p{Extended_Pictographic}&@#%*♪]/u.test(w.text);
     return lines.map((l) => {
@@ -374,7 +375,7 @@
         if (n < 2) return w;
         const cuts = [0];
         for (let i = 1; i < n; i++) { const near = Math.round((s.length * i) / n); cuts.push([0, 1, -1, 2, -2].map((d) => near + d).find((k) => /[aeiouyäöüáéíóú]/i.test(s[k - 1]) && !/[aeiouyäöüáéíóú]/i.test(s[k])) ?? near); }
-        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, sung, over, ...own } = w; return { ...own, part: true, ...(over !== undefined && { over: (over * (e - c)) / s.length }), text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
+        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, sung, over, ...own } = w; return { ...own, part: said, ...(over !== undefined && { over: (over * (e - c)) / s.length }), text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
       });
       return words === l.words ? l : { ...l, words };
     });
@@ -1948,7 +1949,7 @@
     const altered = recalls ? T.changes(lines, (i) => !plainly(i)) : new Map(), vacant = recalls ? T.vacancies(lines, (i) => !plainly(i) || moments.has(i + 1) || altered.has(i + 1) || (story && story.rests.some((r) => r.after === i))) : new Map();
     // Two feelings at once get a set piece of their own, and it picks up where it left off. Not if you've said yourself what the song feels like.
     const both = recalls && !song.feel ? T.pair(song.fit, song.vibe) : null, paired = new Map();
-    if (both) { let was = null; for (const p of T.pairing(lines, (i) => !plainly(i) || altered.has(i) || vacant.has(i - 1))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !w.part && !window.Sense.isSmall(w.text)); was = (big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
+    if (both) { let was = null; for (const p of T.pairing(lines, (i) => !plainly(i) || altered.has(i) || vacant.has(i - 1))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !window.Sense.isSmall(whole(w))); was = whole((big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
     // Commas and brackets are for reading, not for posters.
     if ((!mood.only || mood.world) && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
       const bare = (s) => s.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""), text = bare(w.text);
@@ -1961,7 +1962,7 @@
     // What to spell out while nobody sings: the title, the artist, or the word that was just held longest.
     const short = (s) => { const kept = (s || "").replace(/\s*[([].*$|\s+-\s.*$/, "").trim() || s || ""; return kept.length <= 22 ? kept : kept.split(/\s+/).reduce((a, w) => (a.length + w.length < 20 ? `${a} ${w}`.trim() : a), "") || kept.slice(0, 18); };
     const name = short(song.title), by = short(song.artists && song.artists[0]);
-    const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
+    const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? whole(big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
     const breaks = ["macro", "orbit", "swell", "slats"].map((x) => [roll(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     let turn = 0, alone = 0, opened = 0;
     // While nobody sings, the name of the song or the band can take any scene a line of the lyrics could.
@@ -1990,7 +1991,7 @@
         const to = until - from < 11 ? until : from + Math.min(8, (until - from) * 0.55), w = lines[after].words[vacant.get(after)], next = lines[after + 1], text = w.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
         shots.push({ from, scene: "vacancy", words: [], until: to, label: song.title, vacant: { text, since: from } });
         // Somebody else moves in, unless it has been too long.
-        if (to === until && plainly(after + 1) && next.words.length < 9) { let i = 0; const big = (x) => (window.Sense.isSmall(x.text) ? 0.3 : 1) * (x.part ? 0.1 : 1) * (0.3 + Math.min(1, x.end - x.start)) * ([...x.text].length < 11 ? 1 : 0.5); next.words.forEach((x, k) => { if (big(x) > big(next.words[i])) i = k; }); if (next.words.length > 1) shots[shots.length - 1].vacant.shared = true; moves.set(after + 1, { text, since: from, i, shared: true }); }
+        if (to === until && plainly(after + 1) && next.words.length < 9 && next.words.some((x) => !x.part)) { let i = 0; const big = (x) => (window.Sense.isSmall(x.text) ? 0.3 : 1) * (x.part ? 0.1 : 1) * (0.3 + Math.min(1, x.end - x.start)) * ([...x.text].length < 11 ? 1 : 0.5); next.words.forEach((x, k) => { if (big(x) > big(next.words[i])) i = k; }); if (next.words.length > 1) shots[shots.length - 1].vacant.shared = true; moves.set(after + 1, { text, since: from, i, shared: true }); }
         if (to === until) return; from = to;
       }
       const span = until - from, n = Math.max(1, Math.round(span / (mood.restFor || (mood.rest ? 7.5 : 6.5)))), motifs = [held(prev), name, by].filter(Boolean);

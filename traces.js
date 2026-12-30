@@ -134,7 +134,8 @@
   }
   /** Where they do it: [{ line, k, of }], up to three goes. The choruses first, then lines that come back, a good way apart. */
   function pairing(lines, taken = () => false, most = 3) {
-    const good = (l) => l.words && l.words.length > 1 && l.words.length < 8 && !l.words.every((w) => w.back), seen = new Map(), all = [];
+    const said = (l) => l.words.filter((w, i, all) => !(w.part && i && all[i - 1].part === w.part && !all[i - 1].space)).length; // broken in two for a narrow screen or not, it's one word
+    const good = (l) => l.words && said(l) > 1 && said(l) < 8 && !l.words.every((w) => w.back), seen = new Map(), all = [];
     lines.forEach((l, i) => { if (!l.words || !l.words.length) return; const key = fold(l), again = seen.has(key); seen.set(key, true); if (good(l) && !taken(i)) all.push({ line: i, at: l.words[0].start, v: (l.chorus ? 2 : again ? 1 : 0) + (l.opens ? -0.4 : 0) + Math.min(0.5, (l.words[l.words.length - 1].end - l.words[0].start) / 8) }); });
     const few = all.filter((m) => m.v >= 1), from = few.length > 1 ? few : all; if (from.length < 2) return [];
     const first = from[0].at, last = from[from.length - 1].at, out = [];
