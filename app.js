@@ -290,6 +290,7 @@ function judge(w, { look = 0, cast = 0, scene = 0 }) {
   if (!w || !w.free) return;
   if (look) Mind.learn(taste, `look:${w.look || "own"}`, w.at, look);
   if (cast) Mind.learn(taste, `cast:${w.cast}`, w.at, cast);
+  if (cast && w.mark) Mind.learn(taste, `mark:${w.mark}`, w.at, cast * 0.7);
   if (scene) for (const id of [].concat(w.scene || [])) Mind.learn(taste, `scene:${id}`, w.at, scene);
   keepTaste();
 }

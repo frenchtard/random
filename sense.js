@@ -234,7 +234,7 @@
   /** Moves for words so common that one alone shouldn't get the whole screen. */
   const EVERYDAY = new Set("mark toss find mend stand sit bite mess work silly smooth shut count crown write trip flap weak drip come go try tied beg strut crowd bass pop cheer solid lean yearn alone stop look no yes hit die ring walk open drunk endless heavy pull slow talk night sing change wake again strong low sweet wicked pray home world live end mind city reach play move feel recall".split(" "));
 
-  const api = { actOf, starOf, marksOf, EVERYDAY, GENTLE, colourIn, castWords, isSmall, signIn, acts: Object.keys(ACTS) };
+  const api = { actOf, starOf, marksOf, EVERYDAY, GENTLE, colourIn, castWords, isSmall, isNoise: (w) => NOISE.has(name(w)), signIn, acts: Object.keys(ACTS) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sense = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

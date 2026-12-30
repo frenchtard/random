@@ -342,7 +342,7 @@
   }
   const loadCast = (cast, more = []) => Promise.all([
     ...FLEX.map((w) => loadFace(`any${w}`, `any${w}`)), loadFace("signs", "signs"),
-    ...[...cast.loud, cast.voice, cast.odd, ...more].filter((f) => f !== "any").map((f) => loadFace(f, FILES[f] || f)),
+    ...[...cast.loud, cast.voice, cast.odd, ...more].filter((f) => f && f !== "any").map((f) => loadFace(f, FILES[f] || f)),
   ]);
 
   const EM = 200; // everything is measured at this size, then scaled
@@ -364,6 +364,7 @@
   // Characters that stand upright when a line of them runs down the page, and the marks among them that lie down with it.
   const UPRIGHT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々〜、。！？!?…・「」『』（）\s]+$/u, LYING = /^[ー〜…「」『』（）、。]$/u;
   /** What the show makes of the lines: a dash on its own isn't a word, and on a phone a very long word comes in pieces, broken after a vowel where it can be. */
+  const whole = (w) => w.part || w.text; // the word as it was, before a narrow screen broke it in two
   function readable(lines, tall) {
     const bare = (w) => !/[\p{L}\p{N}\p{S}\p{Extended_Pictographic}&@#%*♪]/u.test(w.text);
     return lines.map((l) => {
@@ -374,7 +375,7 @@
         if (n < 2) return w;
         const cuts = [0];
         for (let i = 1; i < n; i++) { const near = Math.round((s.length * i) / n); cuts.push([0, 1, -1, 2, -2].map((d) => near + d).find((k) => /[aeiouyäöüáéíóú]/i.test(s[k - 1]) && !/[aeiouyäöüáéíóú]/i.test(s[k])) ?? near); }
-        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, sung, over, ...own } = w; return { ...own, ...(over !== undefined && { over: (over * (e - c)) / s.length }), text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
+        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, sung, over, ...own } = w; return { ...own, part: said, ...(over !== undefined && { over: (over * (e - c)) / s.length }), text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
       });
       return words === l.words ? l : { ...l, words };
     });
@@ -540,7 +541,7 @@
   // Draw a cut so its ink is centred on 0,0 and measures w by h.
   // `landed` leaves out words still in the air. Scenes that move a finished row themselves draw it at the end of
   // time (1e9) and pass the real one as `held`, so the extra letters of a long note still come as they're sung.
-  function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false, held = t } = {}) {
+  function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false, held = t, still = false } = {}) {
     if (cut.slow && Math.min(t, held) >= 1e8) {
       if (baking) spellOn(g, cut, w, h);
       else if (g.canvas === surface) held = now; // finished lettering that's drawn afresh each frame can simply wait for its letters
@@ -594,7 +595,7 @@
           let dx = 0, dy = 0, turn = 0, sx = 1, sy = 1, hop = 0, tip = 0, give = 0;
           if (u < 0) { const gone = 1 + u / flight; [dx, dy, turn, sx, sy] = fx(soft ? 1 - out(gone) : 1 - gone ** 2.2); }
           else if (u < REST && !soft) { const f = Math.exp(-u / 0.13); give = 0.24 * Math.exp(-u / 0.085) * Math.cos(u * 25); hop = -0.075 * f * Math.sin(u * 21); tip = 0.075 * f * Math.sin(u * 17) * c.side; }
-          const calm = soft ? clamp((u + 0.3) / 0.9) : clamp((u - 0.05) / 0.7), roll = c.x / EM * 1.05 - rhythm(now);
+          const calm = soft ? clamp((u + 0.3) / 0.9) : clamp((u - 0.05) / 0.7), roll = c.x / EM * 1.05 - (still ? 0 : rhythm(now)); // `still`: the same pose every time, for what's cut out in layers
           hop += 0.021 * swell * calm * Math.sin(roll); tip += 0.019 * swell * calm * Math.cos(roll + 1);
           // A held word keeps growing for as long as it's sung, and lets go when the voice does.
           const reach = reachOf(l, t, c.x / EM);
@@ -1803,7 +1804,7 @@
   const FULL = new Set();
   const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "march"]);
   // Scenes that are nothing but words, so there's no edge to show when the camera stands further back.
-  const TURNS = new Set(["beam", "prism", "strings", "lasers", "chrome", "elastic", "contours", "emboss", "projector", "kaleido", "stitched", "swarm", "solo", "crowd", "shadows", "origami", "vellum", "sunpatch", "ink"]);
+  const TURNS = new Set(["beam", "prism", "strings", "lasers", "chrome", "elastic", "contours", "emboss", "projector", "kaleido", "stitched", "swarm", "solo", "crowd", "shadows", "origami", "vellum", "sunpatch", "ink", "kiss", "stops"]);
   const LOOSE = new Set(["crowd", "columns", "slam", "march", "cutout", "elastic", "magnets", "swarm", "melt", "shatter", "ink", "stitched"]);
   // How likely the scenes in scenes/ are, worked out from the line.
   const SHARED = {};
@@ -1941,6 +1942,14 @@
       cut.forEach((s, i) => { s.seed ??= Math.floor(roll() * 1e9); s.next = cut[i + 1]; });
       return cut;
     }
+    // One word runs through the whole song, and leaves its mark (see traces.js).
+    const story = calm || isTailored(mood) || mood.world || mood.choose ? null : window.Traces.plan(lines, song.title, song.duration), moments = new Map(story ? story.moments.map((m, k) => [m.line, { ...m, k }]) : []);
+    // And it notices when a line comes back different, and who spoke last.
+    const recalls = !(calm || isTailored(mood) || mood.world || mood.choose), T = window.Traces, plainly = (i) => !moments.has(i) && !lines[i].words.some((w) => w.back) && !RTL.test(lines[i].text);
+    const altered = recalls ? T.changes(lines, (i) => !plainly(i)) : new Map(), vacant = recalls ? T.vacancies(lines, (i) => !plainly(i) || moments.has(i + 1) || altered.has(i + 1) || (story && story.rests.some((r) => r.after === i))) : new Map();
+    // Two feelings at once get a set piece of their own, and it picks up where it left off. Not if you've said yourself what the song feels like.
+    const both = recalls && !song.feel ? T.pair(song.fit, song.vibe) : null, paired = new Map();
+    if (both) { let was = null; for (const p of T.pairing(lines, (i) => !plainly(i) || altered.has(i) || vacant.has(i - 1))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !window.Sense.isSmall(whole(w))); was = whole((big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
     // Commas and brackets are for reading, not for posters.
     if ((!mood.only || mood.world) && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
       const bare = (s) => s.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""), text = bare(w.text);
@@ -1953,7 +1962,7 @@
     // What to spell out while nobody sings: the title, the artist, or the word that was just held longest.
     const short = (s) => { const kept = (s || "").replace(/\s*[([].*$|\s+-\s.*$/, "").trim() || s || ""; return kept.length <= 22 ? kept : kept.split(/\s+/).reduce((a, w) => (a.length + w.length < 20 ? `${a} ${w}`.trim() : a), "") || kept.slice(0, 18); };
     const name = short(song.title), by = short(song.artists && song.artists[0]);
-    const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
+    const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? whole(big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
     const breaks = ["macro", "orbit", "swell", "slats"].map((x) => [roll(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     let turn = 0, alone = 0, opened = 0;
     // While nobody sings, the name of the song or the band can take any scene a line of the lyrics could.
@@ -1970,8 +1979,21 @@
       lately.unshift(scene); lately.length = Math.min(lately.length, 9);
       return { from, scene, words, until, label: song.title, energy };
     };
+    const moves = new Map();
     // A long stretch without words gets several shots; the last one opens on to the next line.
-    const rest = (from, until, prev) => {
+    const rest = (from, until, prev, after = -1) => {
+      const still = story && story.rests.find((r) => r.after === after);
+      if (still && until - from >= 3) {
+        const to = until - from < 10 ? until : from + Math.min(8, (until - from) * 0.5), sung = story.moments.filter((m) => m.at <= from).length, text = story.story === "gap" ? held(prev) : sung ? story.text : null;
+        if (text) { shots.push({ from, scene: "relic", words: [], until: to, label: song.title, trace: { story, text, k: story.story === "gap" ? 0 : Math.max(0, sung - 1), of: Math.max(1, story.moments.length), fades: story.story === "gap" } }); if (to === until) return; from = to; }
+      }
+      if (vacant.has(after)) {
+        const to = until - from < 11 ? until : from + Math.min(8, (until - from) * 0.55), w = lines[after].words[vacant.get(after)], next = lines[after + 1], text = w.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+        shots.push({ from, scene: "vacancy", words: [], until: to, label: song.title, vacant: { text, since: from } });
+        // Somebody else moves in, unless it has been too long.
+        if (to === until && plainly(after + 1) && next.words.length < 9 && next.words.some((x) => !x.part)) { let i = 0; const big = (x) => (window.Sense.isSmall(x.text) ? 0.3 : 1) * (x.part ? 0.1 : 1) * (0.3 + Math.min(1, x.end - x.start)) * ([...x.text].length < 11 ? 1 : 0.5); next.words.forEach((x, k) => { if (big(x) > big(next.words[i])) i = k; }); if (next.words.length > 1) shots[shots.length - 1].vacant.shared = true; moves.set(after + 1, { text, since: from, i, shared: true }); }
+        if (to === until) return; from = to;
+      }
       const span = until - from, n = Math.max(1, Math.round(span / (mood.restFor || (mood.rest ? 7.5 : 6.5)))), motifs = [held(prev), name, by].filter(Boolean);
       for (let k = 0; k < n; k++) {
         const s = { from: from + (span * k) / n, words: [], until: from + (span * (k + 1)) / n, label: song.title, motif: motifs[(k + (mood.rest ? 1 : 0)) % motifs.length] };
@@ -2013,7 +2035,21 @@
       if (line.start - free >= 3.5) {
         let from = prev ? prev.end + 0.9 : 0;
         if (!prev && line.start > 5) { title(0, 3.4); from = 3.6; }
-        rest(from, line.start - 0.12, prev);
+        rest(from, line.start - 0.12, prev, i - 1);
+      }
+      const moment = moments.get(i);
+      if (moment) {
+        shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: "trace", seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, trace: { story, i: moment.word, k: moment.k, of: story.moments.length, last: moment.last },
+          chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy, force: line.chorus ? 1.25 : 1 });
+        recent.unshift("trace"); recent.length = Math.min(recent.length, 3); wall = 0;
+        return;
+      }
+      const special = moves.has(i) ? { scene: "vacancy", vacant: moves.get(i) } : altered.has(i) ? { scene: "carbon", changed: altered.get(i) } : paired.has(i) ? { scene: both.scene, pair: paired.get(i) } : null;
+      if (special) {
+        shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, ...special,
+          chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy, force: line.chorus ? 1.25 : 1 });
+        recent.unshift(special.scene); recent.length = Math.min(recent.length, 3); wall = 0;
+        return;
       }
       // A repeated line keeps its look, so choruses come back as themselves.
       // The same words can turn up in a quiet part too, where they'd look different.
@@ -2071,6 +2107,8 @@
       s.seed ??= Math.floor(roll() * 1e9);
       s.wipe = s.drop && mood.knock && !mood.world ? "through" : roll.pick(mood.wipes);
       if (s.wall > 1) s.wipe = "cut";
+      // It's the same room, so it's the same colours and no cut.
+      if (s.vacant && s.words.length && shots[i - 1] && shots[i - 1].vacant) { s.way = way = shots[i - 1].way; s.wipe = "cut"; }
       // Stripes and bursts whipping past would strobe.
       if (s.wipe === "pan" && (mood.backdrop || (mood.lift && (s.chorus || (shots[i - 1] && shots[i - 1].chorus))))) s.wipe = "side";
       if (calm) { s.wipe = "cut"; s.scene = "still"; if (!s.words.length) s.words = [{ text: song.title, start: 1e9, end: 1e9, space: true }]; }
@@ -2079,6 +2117,12 @@
     // To the camera, everything on one wall is one shot.
     shots.forEach((s, i) => { if (s.wall !== 1) return; let k = i; while (shots[k + 1] && shots[k + 1].wall > 1) k++; const until = shots[k].next ? shots[k].next.from : shots[k].from + 4; for (let j = i; j <= k; j++) { shots[j].since = s.from; shots[j].until = until; } });
     if (mood.stage && !calm) mood.stage(shots, end || (last ? last.end : 0), roll);
+    // Once it has broken through, that's where the song is: the colour behind the last layer is the one everything else happens in.
+    if (story) {
+      const at = shots.findIndex((s) => s.trace && s.trace.last), own = at < 0 ? null : shots[at].way, others = [...new Set(mood.ways)].filter((w) => w !== own);
+      if (at >= 0 && others.length) { story.arrives = others[Math.floor(dice(seed ^ 0x3c1f)() * others.length)]; for (let i = at + 1; i < shots.length; i++) shots[i].way = story.arrives; }
+      shots.story = story;
+    }
     return shots;
   }
 
@@ -2117,7 +2161,7 @@
     let dressing = Promise.resolve();
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
     let at = null, choices = [null]; // where the song is on every scale, and the looks that suit it, best first (see mind.js)
-    let arc = null, thread = null, letter = null; // how far it has built up, and what runs through it (see director.js)
+    let story = null, arc = null, thread = null, letter = null; // how far it has built up, and what runs through it (see director.js)
     const specks = new Map(), stock = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
@@ -2153,7 +2197,7 @@
 
     // How the ink has worn, or for scenes that aren't print, a little film grain that never sits still.
     function worn(s, way, t) {
-      const glass = GROUND.clean.has(s.scene) || (mood.look && mood.look.glass) || mood.soft || mood.world, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
+      const glass = GROUND.clean.has(s.scene) || (s.trace && s.trace.story.made !== "paper") || (mood.look && mood.look.glass) || mood.soft || mood.world, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
       if (!stock.has(key)) stock.set(key, g.createPattern(glass ? GROUND.grain(way.mode === "screen" ? "#ffffff" : "#000000") : GROUND.wear(mood.wear, way.ground), "repeat"));
       // Worn somewhere else in every shot, or it looks like dirt on the screen.
       const n = glass ? (life && !calm ? Math.floor(t * 12) : 0) : s.seed % 509;
@@ -2193,6 +2237,15 @@
       // On a black and white cover the accent is kept to one colourway in four.
       const spare = !mood.inks && grey && mood.ways.includes(2) && !mood.only;
       shots = direct(song, seed, calm, { ...mood, bold: bold && !screen.film, ...(spare && { ways: [0, 1, 2, 3] }) }, tall, shape);
+      story = shots.story || null;
+      for (const s of shots) { if (s.pair) s.pair.face = window.Traces.typeface(cast, song.mood, dice(hash(s.scene))); if (s.changed) { s.changed.made = window.Traces.sheet(song.mood, song.vibe); s.changed.face = window.Traces.typeface(cast, song.mood, dice(hash(s.label || ""))); } if (s.vacant) { s.vacant.made = window.Traces.gapIn(song.mood, song.vibe); s.vacant.face = window.Traces.typeface(cast, song.mood, dice(hash(s.vacant.text)), 0); } }
+      if (story) {
+        const M = window.Mind, T = window.Traces, mine = [...new Set(mood.ways)].map((i) => ways[i]);
+        story.made = T.material(song.mood, song.vibe, dice(seed ^ 0x19d3), (id) => M.taste(song.taste, `mark:${id}`, at)); story.keeps = T.keeping(song.vibe); story.many = song.vibe === "party"; story.ready = 0;
+        story.face = T.typeface(cast, song.mood, dice(seed ^ 0x6d1), tall && story.made === "glass" ? [...(story.text || "silence")].length : 0);
+        { const w = story.arrives == null ? null : ways[story.arrives]; story.target = w && w.ground; story.voice = w && w.hero; } story.palette = [...new Set(mine.flatMap((w) => [w.ground, w.a, w.b, w.hero]))];
+        if (thread && thread.kind === "name") thread = null; // one word is enough
+      }
       if (beat && !isTailored(mood)) onBeat(shots);
       // The same shot again in the colour it names, waiting for the word.
       { const at = new Map(); ways = ways.slice(); for (const s of shots) if (s.dye) { const key = `${s.dye.name}/${s.way}`; if (!at.has(key)) { const w = dyed(s.dye.name, ways[s.way]); if (w && mood.backdrop === "wash") w.melted = melt(cover, { h1: w.hue[0], h2: w.hue[0], c: Math.min(1, w.hue[1] / 0.15) }, s.dye.name); at.set(key, w ? ways.push(w) - 1 : null); } const way = at.get(key); s.dyed = way == null ? null : { ...s, way, dyed: null, paint: null }; } }
@@ -2202,9 +2255,9 @@
       if (GROUND && !isTailored(mood)) for (const way of new Set(cut.map((s) => ways[s.way]))) (window.requestIdleCallback || setTimeout)(() => mine === ready && worn({ scene: "", seed: 0 }, way, 0));
       // Anything measured before its typeface arrived has to be set again.
       (mood.photos || []).forEach(develop);
-      const arrived = Promise.all([loadCast(cast, mood.needs), loadCast(lead)]);
+      const arrived = Promise.all([loadCast(cast, mood.needs), loadCast(lead), story && loadCast({ loud: [story.face] }), ...shots.map((s) => s.vacant || s.changed || s.pair).filter(Boolean).map((s) => loadCast({ loud: [s.face] }))]);
       dressing = Promise.all([arrived, ...(mood.photos || []).map((p) => develop(p).arrived)]).catch(() => {});
-      arrived.then(() => { if (mine === ready) scrap(cut); letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+      arrived.then(() => { if (mine === ready) { scrap(cut); if (story) story.ready = 1; } letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
     }
 
     // Cuts wait for a beat, or come early to catch one, as long as that spoils nothing that's being sung.
@@ -2425,6 +2478,7 @@
       }
       s.paint(g, t, Math.max(0, t - s.from));
       g.restore();
+      if (story && !calm && !s.trace && !s.vacant && !s.pair && !s.changed && s.scene !== "bars") { const now = window.Traces.state(story, t), heard = window.Traces.heard(story, t); window.Traces.linger(g, { W, H, way, story, state: { ...now, keep: story.keeps(now.since), heard }, t }); }
       const film = isTailored(mood) || !GROUND;
       if (!film) {
         const [tile, x, y] = worn(s, way, t);
@@ -2469,7 +2523,7 @@
       /** The complete look this song has taken on, if any. */
       get look() { return mood.look ? mood.look.name : null; },
       /** What's on: { look, choices, cast, scene, at }, looks by their id in the order they suit the song, null being the genre's own. */
-      get wearing() { const id = Object.keys(LOOKS).find((k) => LOOKS[k] === mood.look) || null, s = show.now && show.now.words.length ? show.now : null; return { look: id, choices, cast: airy ? window.Mind.castKey(cast) : null, scene: s ? s.scene : null, at, free: airy && !mood.world }; },
+      get wearing() { const id = Object.keys(LOOKS).find((k) => LOOKS[k] === mood.look) || null, s = show.now && show.now.words.length ? show.now : null; return { look: id, choices, cast: airy ? window.Mind.castKey(cast) : null, scene: s ? s.scene : null, mark: story ? story.made : null, at, free: airy && !mood.world }; },
       /** Call again whenever the song's lines, cover or look change. */
       load(next, img) {
         if (img !== undefined || !cover) { cover = img || blankCover(); plate = makePlate(cover); }
@@ -2674,7 +2728,7 @@
   const print = (type, w, h, colour, pad = 0, sharp = Math.min(2, screen.dpr || 1)) => { const f = fit(type, w, h, 99), c = board((f.w + pad * 2) * sharp, (f.h + pad * 2) * sharp), z = c.getContext("2d"); z.scale(sharp, sharp); z.translate(f.w / 2 + pad, f.h / 2 + pad); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return Object.assign(c, { wide: f.w + pad * 2, high: f.h + pad * 2 }); };
   /** Prepares something late, exactly as it would have come out at time `t`. */
   const asSet = (t, make) => { const live = now, had = living.length; now = t; baking++; try { return make(); } finally { baking--; now = live; if (!baking) for (const p of living.slice(had)) fill(p, live); } };
-  const kit = { packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
+  const kit = { packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag, lettersOf };
 
   window.Show = {
     create: createShow,

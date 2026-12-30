@@ -107,3 +107,105 @@ test("lightning goes by Flash harder, and stays out of clips", () => {
     for (const scene of ["overload", "wreck"]) { flashes.length = 0; const paint = style.scenes[scene]({ W: 405, H: 720, mood: {} }, scene === "wreck" ? [] : [{ text: "overload", start: 0.1, end: 3 }], { shot: { from: 0, until: 6, kind: "storm", debris: ["TEST"] }, until: 6, from: 0 }); for (let i = 0; i < 180; i++) paint(board().getContext("2d"), i / 30, i / 30); assert.equal(flashes.length, 180); assert.equal(flashes.some((x) => x > 0), Boolean(want), `${scene}, ${bold}, ${Boolean(film)}`); }
   }
 });
+
+test("a song's returning word gets its own scenes, and the colour behind the last one stays for the rest of the song", () => {
+  const env = page(), texts = ["Hold the lantern", "Green paint outside", "Seven buttons lost", "Counting dinner plates", "Hold the lantern", "Nobody closed drawers", "Copper kettle boiling", "Paper hats together", "Hold the lantern", "Chairs along walls", "Another spoon falling", "Yellow doors again"];
+  for (const mood of ["pop", "indie", "neon", "silk", "hush"]) {
+    const shots = plan(env, mood, texts, { gap: 4 }), marks = shots.filter((s) => s.scene === "trace"); assert.equal(marks.length, 3, mood);
+    marks.forEach((s, k) => { assert.equal(s.trace.k, k); assert.equal(s.words[s.trace.i].text, s.trace.story.text); assert.equal(s.trace.last, k === 2); });
+    const after = shots.slice(shots.indexOf(marks[2]) + 1); assert.ok(after.length); assert.equal(new Set(after.map((s) => s.way)).size, 1, `${mood} stays there`); assert.notEqual(after[0].way, marks[2].way);
+  }
+});
+
+test("films made for one song never get a mark", () => {
+  const env = page({ films: true }); env.Image = class { decode() { return Promise.resolve(); } }; env.fetch = async () => { throw new Error("offline"); }; const made = Object.entries(env.inside.MOODS).filter(([, m]) => typeof m.match === "function"); let n = 0;
+  const texts = often(4, ["Hold the lantern", "Green paint outside", "Seven buttons lost", "Counting dinner plates"]);
+  for (const [id] of made) { n++; assert.ok(plan(env, id, texts, { gap: 4 }).every((s) => !s.trace && !s.changed && !s.vacant && !s.pair), id); }
+  assert.ok(n > 0);
+});
+
+test("every mark paints, at every age, in every way it can be made", () => {
+  const texts = often(4, ["Hold the lantern higher", "Green paint outside", "Seven buttons lost", "Counting dinner plates"]);
+  for (const made of ["paper", "glass", "light"]) for (const [w, h] of [[405, 720], [720, 405]]) {
+    const env = page({ w, h }); env.Traces.material = () => made;
+    const show = env.Show.create(board()), lines = texts.map((t, i) => line(t, 1 + i * 4)); show.load({ key: "m", look: 0, title: "Lantern", artists: ["Tester"], duration: lines.at(-1).end + 6, mood: "pop", style: null, lines });
+    const marks = show.shots.filter((s) => s.trace); assert.ok(marks.length >= 3);
+    for (const s of show.shots) for (const d of [0.05, 0.6, 1.5, 3]) show.paint(s.from + d);
+  }
+});
+
+// A song with a line that changes, two long silences and a chorus, sung at the times given.
+const HALL = [["Paint the hallway green", 6], ["Nobody counted trains", 10], ["I left the kettle singing", 14], ["I left the window singing", 18], ["Numbers on the wall", 22], ["Somebody moved the furniture", 26], ["Yellow paper on the floor", 42], ["Take the stairs again", 46], ["Put the ladder by the station", 50], ["Open up the garden now", 64], ["Under every single light", 68]];
+function sung(env, mood, song = HALL, more = {}) { const show = env.Show.create(board()), lines = song.map(([t, at]) => line(t, at, 0.45)); show.load({ key: "hall", look: 0, title: "Hallway", artists: ["Tester"], duration: lines.at(-1).end + 8, mood, style: null, lines, ...more }); return show; }
+
+test("a line that comes back changed keeps its old word until the new one's sung", () => {
+  const env = page();
+  for (const mood of ["indie", "hush", "neon"]) {
+    const s = sung(env, mood).shots.find((s) => s.scene === "carbon"); assert.ok(s, mood);
+    assert.deepEqual([s.words[s.changed.i].text, s.changed.n, [...s.changed.old]], ["window", 1, ["kettle"]]); assert.equal(s.changed.made, { indie: "ink", hush: "foil", neon: "glow" }[mood]);
+  }
+});
+
+test("the last word before a silence leaves its place, and the next line moves in without a cut", () => {
+  const env = page(), shots = [...sung(env, "indie").shots], k = shots.findIndex((s) => s.scene === "vacancy"); assert.ok(k > 0);
+  const [gone, next] = [shots[k], shots[k + 1]]; assert.equal(gone.words.length, 0); assert.ok(shots[k - 1].words.some((w) => w.text === gone.vacant.text));
+  assert.equal(next.scene, "vacancy"); assert.equal(next.vacant.text, gone.vacant.text); assert.equal(next.wipe, "cut"); assert.equal(next.way, gone.way); assert.equal(next.vacant.face, gone.vacant.face); assert.ok(next.words[next.vacant.i]);
+});
+
+const RETURNS = often(3, ["Leave the lantern burning", "Until morning finds us", "Green paint outside", "Seven buttons lost", "Counting dinner plates"]).map((t, i) => [t, 6 + i * 5]);
+test("two vibes at once get their own set piece, unless you've said what the song feels like", () => {
+  const env = page(); env.Traces.plan = () => null;
+  const of = (more) => [...sung(env, "pop", RETURNS, more).shots].filter((s) => s.pair), both = { vibe: "sad", fit: { sad: 0.45, tender: 0.3 } };
+  const goes = of(both); assert.ok(goes.length >= 2); goes.forEach((s, k) => { assert.equal(s.scene, "bleached"); assert.equal(s.pair.k, k); assert.equal(s.pair.lead, "sad"); assert.equal(Boolean(s.pair.was), k > 0); });
+  assert.equal(of({ ...both, feel: "sad" }).length, 0); assert.equal(of({ vibe: "sad", fit: { sad: 0.8, tender: 0.1 } }).length, 0);
+});
+
+test("changed lines, empty places and pairs paint at every moment, upright and sideways", () => {
+  for (const [w, h] of [[405, 720], [720, 405]]) {
+    const env = page({ w, h });
+    for (const [sheet, gap] of [["ink", "wall"], ["foil", "cloth"], ["glow", "tube"]]) { env.Traces.sheet = () => sheet; env.Traces.gapIn = () => gap; const show = sung(env, "pop"); for (const s of show.shots) if (s.changed || s.vacant) for (const d of [0.05, 0.5, 1.2, 2.5, 6]) show.paint(s.from + d); }
+    env.Traces.plan = () => null; const seen = new Set();
+    for (const id of Object.keys(env.Traces.PAIRS)) { const [a, b] = id.split("+"); for (const [x, y] of [[a, b], [b, a]]) { const show = sung(env, "pop", RETURNS, { vibe: x, fit: { [x]: 0.45, [y]: 0.3 } }); for (const s of show.shots) if (s.pair) { seen.add(s.scene); for (const d of [0.05, 0.5, 1.2, 2.5, 4]) show.paint(s.from + d); } } }
+    assert.equal(seen.size, 7);
+  }
+});
+
+const DIARY = (x) => [["Green paint", 1], ["Copper spoon", 4], [x, 14], ["Violet ink", 18], ["Open furnace", 22], [x, 26], ["Candy cane", 30], ["Station master", 34], [x, 38]];
+test("a word a narrow phone breaks in two never becomes the mark, and turning the phone doesn't change which one is", () => {
+  const marks = (w, h, x) => [...sung(page({ w, h }), "pop", DIARY(x)).shots].filter((s) => s.trace).map((s) => s.trace.text || s.trace.story.text);
+  assert.ok([...sung(page(), "pop", DIARY("misunderstanding")).shots].some((s) => s.words.some((w) => w.part)), "it is broken in two");
+  for (const x of ["misunderstanding", "lantern"]) assert.deepEqual(marks(405, 720, x), marks(720, 405, x), x);
+  assert.ok(!marks(405, 720, "misunderstanding").some((t) => "misunderstanding".includes(t.toLowerCase()))); assert.equal(marks(405, 720, "lantern").length, 3);
+});
+
+test("a silence before the word's first been sung doesn't give it away, and one after it does recall it", () => {
+  const env = page(), relics = (song) => [...sung(env, "pop", song).shots].filter((s) => s.scene === "relic");
+  assert.equal(relics(DIARY("lantern")).length, 0);
+  const later = relics([...DIARY("lantern").slice(0, 6), ["Candy cane", 36], ["Station master", 40], ["lantern", 44]]); assert.equal(later.length, 1); assert.ok(later[0].from > 26); assert.equal(later[0].trace.text, "lantern"); assert.equal(later[0].trace.k, 1);
+});
+
+test("every typeface asked for has a name", () => {
+  const env = page(), asked = []; env.FontFace = class { constructor(name, url) { asked.push(`${name} ${url}`); } async load() { return this; } };
+  sung(env, "pop", DIARY("lantern")); sung(env, "indie"); env.Traces.plan = () => null; sung(env, "pop", RETURNS, { vibe: "sad", fit: { sad: 0.45, tender: 0.3 } });
+  assert.ok(asked.length > 5); assert.deepEqual(asked.filter((a) => /undefined|null/.test(a)), []);
+});
+
+test("Superficiel without timings tells its story once, however long the song is", () => {
+  const env = page({ films: true }); env.Image = class { decode() { return Promise.resolve(); } }; env.fetch = async () => { throw new Error("offline"); };
+  for (const duration of [4, 9, 20, 27, 30, 34, 40, 92, 176.6, 180, 300]) {
+    const shots = [...sung(env, "superficiel", [["x", 1]], { lines: [], duration }).shots], cues = shots.map((s) => s.cue), once = ["corner", "peel", "rig", "monitor"].map((c) => cues.filter((x) => x === c).length);
+    assert.ok(cues.length && cues.every(Boolean), `${duration}`); assert.ok(once.every((n) => n < 2), `${duration}: ${cues}`); assert.equal(shots.at(-1).next, undefined); assert.equal(shots.at(-1).until, duration, "ends with the song");
+    if (duration >= 27) { assert.equal(cues.at(-1), "monitor"); const at = ["peel", "side", "rig", "monitor"].map((c) => cues.indexOf(c)); assert.ok(at.every((x, i) => x > (i ? at[i - 1] : -1)), `${duration}: ${cues}`); assert.ok(duration - shots.at(-1).from >= 3.5); }
+  }
+});
+
+test("what a silence or a pair looks back on is always a whole word, whichever way the phone's held", () => {
+  const X = "misunderstanding", early = DIARY(X).map(([t, at], i) => [t, i === 2 ? 7 : at]), pairs = (first) => [[first, 6], ...["green paint", "copper spoon", "violet ink", "open furnace", "candy cane", "station master", "yellow door", "paper hats"].map((t, i) => [t, 10 + i * 4])], places = [];
+  for (const [w, h] of [[405, 720], [720, 405]]) {
+    const env = page({ w, h }), shots = [...sung(env, "pop", early).shots], relic = shots.find((s) => s.scene === "relic"); assert.equal(relic.trace.text, X);
+    for (const s of shots) if (s.motif) assert.ok(!X.includes(s.motif) || s.motif === X, s.motif);
+    env.Traces.plan = () => null; const goes = (first) => [...sung(env, "pop", pairs(first), { vibe: "dark", fit: { dark: 0.45, fierce: 0.3 } }).shots].filter((s) => s.pair), gone = goes(`the ${X}`); assert.ok(gone.length > 1); assert.equal(gone[1].pair.was, X);
+    places.push(goes(X).map((s) => `${s.pair.line} ${s.pair.was}`)); // on its own it's one word, too few for a pair to share
+  }
+  assert.ok(places[0].length > 1); assert.deepEqual(places[0], places[1]);
+});
