@@ -1548,13 +1548,13 @@
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
   const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.3, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0.3, wheel: -0.3, stripes: -0.3, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.8, stack: 0.6, chase: 0.5, lift: 0.5, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.7, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8,
     emblem: 0.1, flight: 0.6, tower: 0.6, reels: 0.4, cascade: 0.3, mosaic: 0.4, accordion: 0.5, helix: 0.1, levels: 0.7, lens: 0, slices: 0.4, flag: -0.1, inside: 0.6, tape: 0.8, taffy: -0.2,
-    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, bars: 0.4 };
+    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, bars: 0.4, reply: 0.1 };
 
   const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill"]; // scenes made for quiet songs, a rare breather in loud ones
-  const factsOf = ({ words, text, start, end, line = 0 }) => ({ line, n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), rhymes: words.filter((w) => w.rhyme >= 0).length, letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
+  const factsOf = ({ words, text, start, end, line = 0 }) => ({ line, n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), rhymes: words.filter((w) => w.rhyme >= 0).length, back: words.filter((w) => w.back).length, letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
   function suits(line, mood, tall) {
-    if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
+    if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...(!mood.world && line.words.some((w) => w.back) && line.words.some((w) => !w.back) && { reply: 30 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
     const { words } = line;
     const n = words.length, len = Math.max(0.2, line.end - line.start);
     const held = Math.max(...words.map((w) => w.end - w.start));
@@ -1583,7 +1583,7 @@
     if (Math.max(...words.map((w) => says(w).length)) > (tall ? 9 : 13)) for (const k of ["slices", "flag", "taffy", "forge", "photocopy", "hoarding", "lava", "boardwalk"]) if (odds[k]) odds[k] *= 0.12;
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
     if (line.energy != null) for (const k in odds) odds[k] *= 9 ** ((LEANS[k] || 0) * (line.energy - 0.5) * 2);
-    const must = [same && "march", held > 1.1 && n <= 10 && "echo", /^[(\[]/.test(line.text) && "murmur", n <= 9 && words.some((w) => w.act) && "solo", line.sign && "emblem", mood.raps && line.words.some((w) => w.rhyme >= 0) && "bars"].filter((k) => k && odds[k] > 0);
+    const must = [same && "march", held > 1.1 && n <= 10 && "echo", /^[(\[]/.test(line.text) && "murmur", n <= 9 && words.some((w) => w.act) && "solo", line.sign && "emblem", mood.raps && line.words.some((w) => w.rhyme >= 0) && "bars", line.words.some((w) => w.back) && "reply"].filter((k) => k && odds[k] > 0);
     return { odds, must };
   }
 
@@ -1606,6 +1606,15 @@
     return Object.keys(odds)[0] || "crowd";
   }
 
+  /** The lines with every word in brackets marked as somebody else's: that's how backing vocals are written down. */
+  function voiced(lines) {
+    return lines.map((l) => {
+      if (!/[(（].*[)）]/.test(l.text)) return l;
+      let deep = false; const words = l.words.map((w) => { if (/[(（]/.test(w.text)) deep = true; const back = deep; if (/[)）]/.test(w.text)) deep = false; return back ? { ...w, back } : w; });
+      return deep ? l : { ...l, words }; // never closed, so there's no telling where it ends
+    });
+  }
+
   /** The lines with every word that rhymes marked with its family's number. */
   function rhymed(lines) {
     if (!window.Rhyme || !lines.length) return lines;
@@ -1617,7 +1626,7 @@
   function direct(song, seed, calm, mood, tall, shape) {
     const roll = dice(seed);
     const shots = [];
-    const sung = rhymed(readable(song.lines || [], tall)), isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
+    const sung = rhymed(voiced(readable(song.lines || [], tall))), isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
     // One scene per phrase: a long line gets several.
     const lines = sung.flatMap((l, i) => (calm || !l.words.length ? [l.words] : window.Lyrics.phrases(l.words)).map((words, k) => ({
       line: i, label: l.text, chorus: isChorus[i], opens: !k && isChorus[i] && !isChorus[i - 1], last: i > lastChorus - 6 && i > sung.length * 0.6,
@@ -1650,6 +1659,8 @@
       const front = w.run ? w.sung.match(/^[("“”«\[{]*/)[0].length : 0;
       return { ...w, text, ...(w.sung && { sung: bare(w.sung) }), ...(w.run && { run: [w.run[0] - front, w.run[1]] }) };
     }); });
+    // Calm genres keep their commas, but half a bracket is no use to anybody.
+    else if (!calm) lines.forEach((l) => { if (l.words.some((w) => w.back) && !l.words.every((w) => w.back)) l.words = l.words.map((w) => { const bare = (x) => x.replace(/[()（）]/g, ""); return w.back && !w.run && bare(w.text) ? { ...w, text: bare(w.text), ...(w.sung && { sung: bare(w.sung) }) } : w; }); });
     // What to spell out while nobody sings: the title, the artist, or the word that was just held longest.
     const short = (s) => { const kept = (s || "").replace(/\s*[([].*$|\s+-\s.*$/, "").trim() || s || ""; return kept.length <= 22 ? kept : kept.split(/\s+/).reduce((a, w) => (a.length + w.length < 20 ? `${a} ${w}`.trim() : a), "") || kept.slice(0, 18); };
     const name = short(song.title), by = short(song.artists && song.artists[0]);
