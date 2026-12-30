@@ -34,6 +34,9 @@ Show.tailor((kit) => {
   const beatAt = (t) => ((t - loop.at) / loop.p) * 4;
   const pulse = (t) => { const b = beatAt(t); return Math.exp(-(b - Math.floor(b)) * 3.2); };
 
+  // Somebody's carrying the light about behind the curtain: across and back every eight beats.
+  const lamp = (t) => Math.sin(beatAt(t) * Math.PI / 4);
+
   /* ---------- The curtain ---------- */
 
   // How far the cloth stands out at `x`, 0 to 1 across. The words bend over the same folds.
@@ -65,7 +68,7 @@ Show.tailor((kit) => {
     if (back.width !== w || back.height !== h) { back.width = w; back.height = h; }
     const c = back.getContext("2d"); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
     for (let i = 0; i < n; i++) {
-      c.setTransform(1, 0, sway(i / n, t) * 0.035 * gust * (W < H ? 0.5 : 1), 1, i * dw, 0);
+      c.setTransform(1, 0, sway(i / n, t) * 0.06 * gust * (W < H ? 0.5 : 1), 1, i * dw, 0);
       c.drawImage(tex, i * sw, 0, Math.min(sw + 2, CW - i * sw), CH, 0, 0, dw * (1 + 2 / sw) + 1, h);
     }
     c.setTransform(k, 0, 0, k, W * L0 * k, H * T0 * k);
@@ -113,7 +116,7 @@ Show.tailor((kit) => {
     const from = far ? soft : sheet, c = sized(from, w, h); c.setTransform(k, 0, 0, k, 0, 0); c.fillStyle = HAIR; c.save(); paint(c); c.restore();
     let to = from;
     if (!far) {
-      const b = sized(bent, w, h), step = Math.max(4, Math.round(w / 150)), deep = Math.min(w, h) * 0.013; to = bent;
+      const b = sized(bent, w, h), step = Math.max(4, Math.round(w / 150)), deep = Math.min(w, h) * 0.019; to = bent;
       for (let x0 = 0; x0 < w; x0 += step) {
         const x = ((x0 + step / 2) / w + 0.08) / 1.16, at = Math.max(0, x0 - sway(x, t) * deep * 1.2 * gust), much = Math.min(step, w - x0, w - at);
         if (much > 0) b.drawImage(from, at, 0, much, h, x0, fold(x) * deep, much, h);
@@ -186,11 +189,12 @@ Show.tailor((kit) => {
     return (g, t, age) => {
       const j = joltAt(words, t), gone = leaving(words, t), z = 1 + 0.012 * pulse(t) + 0.1 * gone + 0.02 * Math.min(4, age);
       curtain(g, env, t, { light: shot.light || 1, gust: 1 + j * 0.8 });
-      const at = (dx, dy, s) => (c) => { c.translate(W / 2 + dx, H / 2 + dy); c.scale(s, s); c.translate(-W / 2, -H / 2); set(c, rows, t); };
+      const l = lamp(t), low = 1 + (tall ? 0.16 : 0.07) * (0.5 - 0.5 * Math.cos(beatAt(t) * Math.PI / 4)); // the lower the light, the longer the shadows
+      const at = (dx, dy, s, far = 1) => (c) => { c.translate(W / 2 + dx + l * far * Math.min(W, H) * 0.022, H / 2 + dy); c.transform(1, 0, l * far * 0.09, low, 0, 0); c.scale(s, s); c.translate(-W / 2, -H / 2); set(c, rows, t); };
       const m = Math.min(W, H);
       // A second and third light throw their own shadows.
-      if (echo) { const a = 0.35 * (1 - gone); cast(g, env, t, at(m * 0.045 * Math.sin(t * 0.8), m * 0.05, z * 1.07), { alpha: a, blur: 0.75 }); }
-      cast(g, env, t, at(0, m * 0.012, z * (1.03 + 0.05 * j)), { alpha: 0.45 * (1 - gone), blur: 0.6 + 0.4 * gone });
+      if (echo) { const a = 0.35 * (1 - gone); cast(g, env, t, at(-l * m * 0.12, m * 0.05, z * 1.1, -1.6), { alpha: a, blur: 0.75 }); }
+      cast(g, env, t, at(l * m * 0.045, m * 0.012, z * (1.04 + 0.05 * j), 1.7), { alpha: 0.45 * (1 - gone), blur: 0.6 + 0.4 * gone });
       cast(g, env, t, at(0, 0, z), { alpha: 0.93 * (1 - gone) ** 1.5, blur: gone * 0.9 });
       murk(g, env, t);
     };
@@ -205,11 +209,11 @@ Show.tailor((kit) => {
       glow(g, x, y - m * 0.1, m * 0.8, t, "116,89,91", 0.62);
       burn(g, x, y + m * 0.56, m * 0.98);
       const open = Math.floor(Math.max(0, beatAt(t) - beatAt(done)));
-      for (let i = 0; i < 6; i++) {
-        const R = m * (0.33 + i * 0.125 + (i ? 0.004 * p : 0)), at = i ? clamp((beatAt(t) - beatAt(done)) - i + 1) : seen;
+      for (let i = 0; i < (tall ? 9 : 6); i++) {
+        const R = m * (0.33 + i * 0.125 + 0.02 * p * Math.sin(i * 0.9 + 0.6)), at = i ? clamp((beatAt(t) - beatAt(done)) - i + 1) : seen;
         if (at <= 0) continue;
-        g.save(); g.translate(x, y); g.globalAlpha = i ? 0.95 - i * 0.1 : 1; g.fillStyle = i % 2 ? BLUSH : LIGHT;
-        around(g, text, R, m * (0.082 - i * 0.002), (i % 2 ? -1 : 1) * (t * (0.22 - i * 0.02)) + i, i ? 1 : seen);
+        g.save(); g.translate(x, y); g.globalAlpha = i ? 0.95 - i * (tall ? 0.07 : 0.1) : 1; g.fillStyle = i % 2 ? BLUSH : LIGHT;
+        around(g, text, R, m * (0.082 + (tall ? 0.004 : -0.002) * i), (i % 2 ? -1 : 1) * (t * (0.42 - i * 0.03)) + i, i ? 1 : seen);
         g.restore();
       }
       if (rows.length && open < 4) { g.save(); g.globalAlpha = 1 - clamp((beatAt(t) - beatAt(done) - 2) / 2); rows.forEach((r) => printRow(g, env, r, t, LIGHT, PLUM)); g.restore(); }
@@ -228,10 +232,10 @@ Show.tailor((kit) => {
       const u = clamp((t - shot.from) / (stop - shot.from)), h = tall ? H * 0.62 : H * 1.05, top = lerp(0, h * 0.24, u);
       glow(g, cx, (tall ? H * 0.62 : H * 0.28) + top, Math.min(W, H) * 0.85, t, "116,89,91", 0.55 * (1 - 0.5 * u));
       burn(g, cx, (tall ? H * 1.16 : H * 1.12) + top, h);
-      rows.forEach((r) => printRow(g, env, r, t, LIGHT, PLUM));
-      // Pulled out sideways, away from the candle, past the edge of the picture.
+      rows.forEach((r, i) => { g.save(); g.translate((i % 2 ? -1 : 1) * lamp(t) * W * 0.018, 0); printRow(g, env, r, t, LIGHT, PLUM); g.restore(); });
+      // Pulled out for as long as the wait is: sideways past the edge of the picture, or down the length of a phone.
       const pull = 1 + (tall ? 0.3 : 0.9) * inOut(clamp((t - last[0].start - 0.12) / (stop - last[0].start))) ** 1.4;
-      const held = tall ? 0 : -side * end.f.w * 0.5; g.save(); g.translate(end.x + held, end.y); g.scale(pull, 1 - 0.18 * (pull - 1)); g.translate(-held, 0); g.fillStyle = BLUSH; draw(g, end.f.cut, end.f.w, end.f.h, t, end.enter); g.restore();
+      const held = tall ? 0 : -side * end.f.w * 0.5, foot = end.f.h * 0.5, along = clamp((t - last[0].start - 0.12) / (stop - last[0].start)); g.save(); g.translate(end.x + held, end.y); if (tall) { g.translate(0, -foot); g.scale(1, 1 + 1.7 * inOut(along) + 0.05 * pulse(t)); g.translate(0, foot); } else g.scale(pull, 1 - 0.18 * (pull - 1)); g.translate(-held, 0); g.fillStyle = BLUSH; draw(g, end.f.cut, end.f.w, end.f.h, t, end.enter); g.restore();
       murk(g, env, t, 0.7);
     };
   }
@@ -245,7 +249,7 @@ Show.tailor((kit) => {
     return (g, t) => {
       const m = Math.min(W, H), j = joltAt(words, t), X0 = -W * 0.3, X1 = W * 1.3;
       for (let i = 0; i <= n; i++) {
-        const above = cuts[i - 1], below = cuts[i], open = out(clamp((t - hit) / 0.16)), slip = slides[i] * m * (0.05 * open + 0.012 * clamp((t - hit) / 3));
+        const above = cuts[i - 1], below = cuts[i], open = out(clamp((t - hit) / 0.16)), slip = slides[i] * m * open * (0.05 + 0.045 * Math.sin((beatAt(t) - beatAt(hit)) * Math.PI / 2) * clamp((t - hit) / 0.5));
         g.save(); g.beginPath();
         if (above) { g.moveTo(X0, edge(above, X0)); g.lineTo(X1, edge(above, X1)); } else { g.moveTo(X0, -H); g.lineTo(X1, -H); }
         if (below) { g.lineTo(X1, edge(below, X1)); g.lineTo(X0, edge(below, X0)); } else { g.lineTo(X1, H * 2); g.lineTo(X0, H * 2); }
@@ -284,6 +288,7 @@ Show.tailor((kit) => {
       curtain(g, env, t, { gust: 1 + j });
       if (small) cast(g, env, t, (c) => set(c, [small], t), { alpha: 0.9 * (1 - clamp(since(words, t) / 1.1)) });
       cast(g, env, t, (c) => stains(c, env, k, mark, t), { alpha: 0.94, gust: 0.7 });
+      if (t > mark[0].start) { const b = beatAt(t), u = b - Math.floor(b); cast(g, env, t, (c) => { c.translate(0, -H * 0.09 * out(u)); c.translate(W / 2, 0); c.scale(1 + 0.06 * u, 1); c.translate(-W / 2, 0); stains(c, env, k, mark, t); }, { alpha: 0.34 * (1 - u), blur: 0.08 + 0.2 * u }); }
       const last = since(words, t);
       for (const { w, r, dx, turn } of smoke) {
         const u = clamp((t - w.start - 0.16 - (last > 0 ? 0 : 0.1)) / 1.5), a = 1 - out(u); if (t < w.start - 0.1 || a <= 0.01) continue;
@@ -306,7 +311,7 @@ Show.tailor((kit) => {
     return (g, t, age) => {
       const p = pulse(t);
       glow(g, x, tall ? H * 0.62 : H * 0.45, s * 1.05, t * 0.15, "168,143,144", 0.6);
-      place(g, panda(shot.way), x, tall ? H * 0.82 : H * 0.98, { h: s * (1 + 0.012 * p + 0.008 * Math.min(5, age)), ay: 1, turn: Math.sin(t * 1.9) * 0.02 });
+      place(g, panda(shot.way), x, tall ? H * 0.82 : H * 0.98, { h: s * (1 + 0.012 * p + 0.008 * Math.min(5, age)), ay: 1, turn: lamp(t) * 0.085 });
       rows.forEach((r) => printRow(g, env, r, t, LIGHT, HAIR)); printRow(g, env, love, t, "#d6c3c3", HAIR);
       murk(g, env, t);
     };
@@ -321,7 +326,7 @@ Show.tailor((kit) => {
       for (let i = 7; i >= 0; i--) for (const s of i ? [-1, 1] : [1]) {
         const u = i ? i - 1 + slide : 0; if (i === 1 && slide < 0.02) continue;
         const z = SMALL ** u;
-        g.save(); g.translate(W / 2, H / 2 + at(u) * s); g.rotate(-0.05 * Math.sin(t * 0.6)); g.scale(z, z); g.translate(-W / 2, -h / 2);
+        g.save(); g.translate(W / 2, H / 2 + at(u) * s); g.rotate(-0.09 * Math.sin(t * 0.9 + i * 0.35)); g.scale(z, z); g.translate(-W / 2, -h / 2);
         g.globalAlpha = i ? clamp(1.05 - u * 0.13) : 1;
         for (const r of rows) {
           g.save(); g.translate(r.x, r.y);
@@ -371,12 +376,12 @@ Show.tailor((kit) => {
     return (g, t) => {
       const m = Math.min(W, H), gone = leaving(words, t, 2.6), j = joltAt(words, t);
       curtain(g, env, t, { light: 0.95 });
-      for (let k = 3; k > 0; k--) {
+      for (let k = 7; k > 0; k--) {
         const [fx, fy] = flight(t * (0.8 + k * 0.13), k);
-        g.save(); g.globalAlpha = 0.45 + 0.1 * k; flap(g, W * (0.5 + fx * 0.52), H * (0.5 + fy * 0.5), m * [0, 0.2, 0.28, 0.4][k], fx * 0.9 + k, 0.35 + 0.65 * Math.abs(Math.sin(t * 13 + k))); g.restore();
+        g.save(); g.globalAlpha = 0.5 + 0.06 * k; flap(g, W * (0.5 + fx * 0.6), H * (0.5 + fy * 0.6), m * [0, 0.2, 0.28, 0.4, 0.24, 0.34, 0.17, 0.46][k], fx * 0.9 + k, 0.35 + 0.65 * Math.abs(Math.sin(t * 13 + k))); g.restore();
       }
       // The big one has settled, and opens its wings on the loop.
-      flap(g, W / 2 + Math.sin(t * 0.9) * W * 0.015, H * (rows.length ? 0.36 : 0.48), tall ? W * 1.02 : Math.min(W * 0.86, H * 1.5), Math.sin(t * 0.7) * 0.05, 1 - 0.3 * pulse(t));
+      flap(g, W / 2 + Math.sin(t * 0.9) * W * 0.015, H * (rows.length ? 0.36 : 0.48), tall ? W * 1.02 : Math.min(W * 0.86, H * 1.5), lamp(t) * 0.1, 1 - 0.42 * pulse(t));
       rows.forEach((r) => { g.save(); g.globalAlpha = 1 - gone; g.translate(r.x, r.y); g.lineJoin = "round"; g.strokeStyle = HAIR; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter, { stroke: 11 + 8 * j }); g.fillStyle = "#c3c8c3"; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter); g.restore(); });
       murk(g, env, t);
     };
@@ -387,7 +392,7 @@ Show.tailor((kit) => {
     const { W, H } = env, tall = !wide(env), rows = words.length ? stack(env, words, { x: W * 0.06, y: H * (tall ? 0.58 : 0.5), w: W * 0.88, h: H * (tall ? 0.36 : 0.44) }, { most: tall ? 3 : 2, quickest: 0.4, enters: ENTERS }) : [];
     return (g, t, age) => {
       const z = 1.04 + 0.012 * age + 0.01 * pulse(t);
-      const x = W / 2 + Math.sin(t * 0.7) * W * 0.012;
+      const x = W / 2 + lamp(t) * W * 0.045;
       if (tall) { // the picture is wider than the screen, so it sits in the dark with its top and bottom faded out
         const h = W * 1.28 * z, y = H * 0.4, up = g.createLinearGradient(0, y - h * 0.5, 0, y + h * 0.5);
         place(g, someone(), x, y, { h, flip: env.lean });
@@ -395,8 +400,8 @@ Show.tailor((kit) => {
       } else place(g, someone(), x, H * 0.52, { w: W * z, h: H * 1.16 * z, flip: env.lean });
       // The daylight round the outline swells with the loop.
       glow(g, W / 2, tall ? H * 0.24 : H * 0.16, Math.min(W, H) * 0.6, t * 0.2, "164,169,165", 0.1 + 0.12 * pulse(t));
-      if (!rows.length) { const m = Math.min(W, H), size = m * 0.075; g.save(); g.translate(W / 2, H * (tall ? 0.42 : 0.5)); g.fillStyle = BLUSH; g.globalAlpha = clamp(age / 0.8); around(g, `${title} `, m * 0.41, size, t * 0.25); g.restore(); }
-      rows.forEach((r) => printRow(g, env, r, t, LIGHT, PLUM));
+      if (!rows.length) { const m = Math.min(W, H), size = m * 0.075; g.save(); g.translate(W / 2, H * (tall ? 0.42 : 0.5)); g.fillStyle = BLUSH; g.globalAlpha = clamp(age / 0.8); for (let i = 0; i < (tall ? 6 : 4); i++) { g.globalAlpha = clamp(age / 0.8 - i * 0.45) * (0.95 - i * 0.12); around(g, `${title} `, m * (0.41 + i * 0.14), size, (i % 2 ? -1 : 1) * t * 0.42 + i); } g.restore(); }
+      rows.forEach((r, i) => { g.save(); g.translate((i % 2 ? 1 : -1) * lamp(t) * W * 0.02, 0); printRow(g, env, r, t, LIGHT, PLUM); g.restore(); });
       murk(g, env, t);
     };
   }
@@ -404,11 +409,11 @@ Show.tailor((kit) => {
   // Nobody sings for forty seconds, so the title does, a word to a beat, in the dark cloth.
   function chant(env, words, { title }) {
     const { W, H } = env, tall = !wide(env), said = title.split(/\s+/).filter(Boolean).slice(0, 6), faces = ["pirata", "bodoni", "any"];
-    const big = said.map((s, i) => faces.map((f) => settle(row([{ text: s, start: -9, end: -8 }], f, W / 2, H / 2, W * 0.94, H * (tall ? 0.4 : 0.8), "slam", f === "any"))));
+    const upright = (s) => tall && s.length > 3, big = said.map((s) => faces.map((f) => settle(row([{ text: s, start: -9, end: -8 }], f, W / 2, H / 2, upright(s) ? H * 0.88 : W * 0.94, upright(s) ? W * 0.9 : H * (tall ? 0.4 : 0.8), "slam", f === "any", upright(s) ? 1.7 : 1.25))));
     return (g, t) => {
       const b = beatAt(t), i = Math.floor(b), u = b - i, n = said.length + 1, at = ((i % n) + n) % n, turn = Math.floor(i / n);
       curtain(g, env, t, { gust: 1.6 });
-      const show = (k, a, blur, z) => { if (k < said.length) cast(g, env, t, (c) => { c.translate(W / 2, H / 2); c.scale(z, z); c.translate(-W / 2, -H / 2); set(c, [big[k][(((turn + k) % 3) + 3) % 3]], t); }, { alpha: a, blur }); };
+      const show = (k, a, blur, z) => { if (k < said.length) cast(g, env, t, (c) => { c.translate(W / 2, H / 2); c.scale(z, z); if (upright(said[k])) c.rotate((turn + k) % 2 ? Math.PI / 2 : -Math.PI / 2); c.transform(1, 0, lamp(t) * 0.08, 1, 0, 0); c.translate(-W / 2, -H / 2); set(c, [big[k][(((turn + k) % 3) + 3) % 3]], t); }, { alpha: a, blur }); };
       show((at + n - 1) % n, 0.4 * (1 - u), 0.7 + 0.3 * u, 1.05 + 0.25 * u);
       show(at, 0.95, 0.5 * (1 - clamp(u * 7)), 1 + 0.5 * (1 - out(clamp(u * 5))) + 0.05 * u);
       murk(g, env, t);
