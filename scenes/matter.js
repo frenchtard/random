@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are made of something: ink in water, folded paper, liquid metal.
 "use strict";
-Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
+Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
   const readable = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c.getContext("2d", { willReadFrequently: true }); };
   // Lettering made of parallel lines turns to noise in here.
   const whole = (f) => (f === "monoton" ? "any" : f);
@@ -143,9 +143,9 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, b
     const measure = (paint) => { draft.setTransform(1, 0, 0, 1, 0, 0); draft.clearRect(0, 0, w, h); draft.fillStyle = "#000"; paint(draft); draft.setTransform(1, 0, 0, 1, 0, 0); const d = draft.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h); for (let o = 0; o < mask.length; o++) mask[o] = d[o * 4 + 3]; return depths(mask, w, h); };
     const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.42 : 0.66), tall ? 3 : 2); return { t: type.start, tall: Math.min(1, (f.h * k) / h), get d() { const d = asSet(type.start, () => measure((z) => { z.setTransform(k, 0, 0, k, w / 2, h / 2); draw(z, f.cut, f.w, f.h, 1e9); })); Object.defineProperty(this, "d", { value: d }); return d; } }; });
     const puddle = measure((z) => { for (let i = 0; i < 6; i++) { z.beginPath(); z.ellipse(w * (0.2 + 0.12 * i), h * (0.5 + (roll() - 0.5) * 0.1), w * 0.05 * (0.5 + roll()), h * 0.035 * (0.6 + roll()), 0, 0, TAU); z.fill(); } });
-    const wx = new Float32Array(w), wy = new Float32Array(h), fx = new Float32Array(w), fy = new Float32Array(h), p1 = roll() * TAU, MELT = 0.3;
+    const wx = new Float32Array(w), wy = new Float32Array(h), fx = new Float32Array(w), fy = new Float32Array(h), p1 = roll() * TAU, melts = leave(sets, 0.3);
     return (g, t, age) => {
-      flood(g, W, H, bed); const i = nowAt(items, t, MELT), it = items[i], u = t - it.t, A = i ? items[i - 1].d : puddle, B = it.d; if (u > 0.05 && items[i + 1]) items[i + 1].d;
+      flood(g, W, H, bed); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - melts[i + 1]) i++; const MELT = melts[i], it = items[i], u = t - it.t, A = i ? items[i - 1].d : puddle, B = it.d; if (u > 0.05 && items[i + 1]) items[i + 1].d;
       const p = inOut((u + MELT) / MELT) + (u > 0 ? 0.1 * Math.exp(-u / 0.13) * Math.sin(u * 24) : 0), melting = Math.sin(clamp((u + MELT) / MELT) * Math.PI), shake = Math.exp(-Math.max(0, u) / 0.3), amp = 0.5 + 0.8 * melting + (u > -0.02 ? 1.5 * shake : 0), size = Math.min(w, h);
       for (let x = 0; x < w; x++) { const s = x / size; wx[x] = amp * (Math.sin(s * 7 + t * 3.1 + p1) + 0.5 * Math.sin(s * 12 - t * 5)); fx[x] = 22 * Math.sin(s * 3.1 - t * 1.25 + p1) + 12 * Math.sin(s * 8 + t * 1.9); }
       for (let y = 0; y < h; y++) { const s = y / size; wy[y] = amp * (Math.sin(s * 8 - t * 2.7) + 0.5 * Math.sin(s * 13 + t * 4.4)); fy[y] = 14 * Math.sin(s * 4.3 + t * 0.9) + ((y / h - 0.5) / it.tall) * -330; }

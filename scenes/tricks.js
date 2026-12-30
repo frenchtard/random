@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that do something to the lettering itself: scatter it, mirror it, melt it, break it.
 "use strict";
-Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
+Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, bites, face, blend, rgb, spring, sway, over, flood, light, board, inkOn, legible, leaves, picture, settle, joltAt }) => {
   // Thin or striped faces fall apart in here.
   const FRAIL = new Set(["monoton", "beanie", "garamond", "italiana", "gochi", "unica", "limelight", "sancreek", "smokum"]), sturdy = (f) => (FRAIL.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
@@ -25,7 +25,7 @@ Show.share(({ asSet, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fit, setTy
       } };
     });
     // They set off in time to land, but never before the last word has been read.
-    items.forEach((it, i) => { it.fly = i ? Math.min(FLY, (it.t - items[i - 1].t) * 0.42) : FLY; });
+    leave(sets, FLY).forEach((v, i) => { items[i].fly = v; });
     const own = Float32Array.from({ length: N * 3 }, () => roll()), start = new Float32Array(N * 2); for (let q = 0; q < N; q++) { const a = (q / N) * TAU * 3, r = Math.max(w, h) * (0.25 + 0.35 * own[q * 3 + 1]); start[q * 2] = w / 2 + Math.cos(a) * r; start[q * 2 + 1] = h / 2 + Math.sin(a) * r; }
     const pack = (c) => { const [r, g, b] = rgb(c); return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; }, inks = [...Array(8).fill(way.hero), loud(way, way.a), loud(way, way.b)].map(pack), dye = Uint32Array.from({ length: N }, () => inks[Math.floor(roll() * inks.length)]);
     return (g, t) => {

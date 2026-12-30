@@ -44,12 +44,12 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   function strings(env, words) {
     const { W, H, way } = env, tall = H > W, sets = gather(words, bites(words, 6), 0.7), F = across(H), n = Math.round((tall ? 74 : 54) * (F / H)), cols = tall ? 110 : 210, bed = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#050409", 0.4), ink = legible(way.hero, bed, light(bed) > 0.5 ? "#000000" : "#ffffff", 0.45), dims = [blend(bed, way.a, 0.75), blend(bed, way.b, 0.75)], top = H * 0.05, step = (F - top) / n;
     const items = sets.map((b, i) => {
-      const type = setType(b, face(env, i), false), f = fit(type, W * 0.9, H * (tall ? 0.34 : 0.7), tall ? 1.8 : 1.5), c = board(cols, n), z = c.getContext("2d", { willReadFrequently: true });
-      z.scale(cols / W, n / (F - top)); z.translate(W / 2, H / 2 - top); z.fillStyle = z.strokeStyle = "#fff"; draw(z, f.cut, f.w, f.h, 1e9); draw(z, f.cut, f.w, f.h, 1e9, "drift", { stroke: 9 });
+      const type = setType(b, env.mood.soft ? face(env, i) : env.cast.voice, false), f = fit(type, W * 0.9, H * (tall ? 0.34 : 0.7), tall ? 1.8 : 1.5), c = board(cols, n), z = c.getContext("2d", { willReadFrequently: true });
+      z.scale(cols / W, n / (F - top)); z.translate(W / 2, H / 2 - top); z.fillStyle = z.strokeStyle = "#fff"; draw(z, f.cut, f.w, f.h, 1e9); if (env.mood.soft) draw(z, f.cut, f.w, f.h, 1e9, "drift", { stroke: 9 });
       const d = z.getImageData(0, 0, cols, n).data, a = new Float32Array(cols * n); for (let k = 0; k < a.length; k++) a[k] = d[k * 4 + 3] / 255;
       // Eased along each string, since a string can't turn a corner.
       const s = new Float32Array(a.length); for (let y = 0; y < n; y++) for (let x = 0; x < cols; x++) { const o = y * cols; s[o + x] = (a[o + Math.max(0, x - 1)] + 2 * a[o + x] + a[o + Math.min(cols - 1, x + 1)]) / 4; }
-      return { t: type.start, s, a, x0: (W - f.w) / 2, w: f.w };
+      return { t: type.start, s, a, f, x0: (W - f.w) / 2, w: f.w };
     });
     return (g, t, age) => {
       flood(g, W, H, bed); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - 0.22) i++;
@@ -66,6 +66,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
         }
         g.strokeStyle = dims[Math.floor(y / 3) % 2]; g.lineWidth = step * (0.13 + 0.09 * Math.sin(y * 0.31 - t * 1.4) ** 2); g.stroke(path);
       }
+      // A breath of the solid letter behind them, or the chunky typefaces fall to pieces.
+      for (const [it, a] of [[old, gone], [now, come]]) if (it && a > 0) { g.save(); g.globalAlpha = (env.mood.soft ? 0.2 : 0.4) * a; g.translate(W / 2, H / 2 - high * 0.9); g.fillStyle = ink; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
       g.strokeStyle = ink; g.lineWidth = step * 0.62; g.stroke(hot[0]); g.stroke(hot[1]);
     };
   }

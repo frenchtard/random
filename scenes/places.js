@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are somewhere: a street at night, a departure hall, a lift.
 "use strict";
-Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn, says, lag }) => {
+Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn, says, lag }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   /** Which item is on now, given when each starts. */
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
@@ -40,9 +40,10 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, b
     const lamps = Array.from({ length: 30 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (0.62 + roll() * 0.9) * W, y: -H * (roll() * 1.15 - 0.22), z: roll() * gap * 6, r: m * (0.006 + roll() * 0.014), c: gases[Math.floor(roll() * 3)], a: 0.25 + roll() * 0.55 }));
     const blocks = Array.from({ length: 12 }, (_, i) => ({ side: i % 2 ? 1 : -1, z: Math.floor(i / 2) * gap + roll() * gap * 0.2, deep: gap * 0.8, lit: Array.from({ length: 48 }, (_, k) => [0.03 + (k % 6) * 0.16, 0.12 + Math.floor(k / 6) * 0.13, gases[Math.floor(roll() * 3)], roll() < 0.3 ? 0.2 + roll() * 0.4 : 0.045]) }));
     const rain = Array.from({ length: 70 }, () => [roll() * 1.2 - 0.1, roll(), 0.6 + roll() * 0.8]);
+    const early = leave(sets, 0.24);
     const power = (it, t) => { const u = t - it.t; if (u < 0) return 0; const [, a, b, c, d] = it.stutter; let p = u < a ? 1 : u < b ? 0.2 : u < c ? 0.85 : u < d ? 0.4 : 1; if (it.tired && u > 0.6 && Math.sin(t * it.hum) > 0.975) p = 0.6; return p * (0.95 + 0.05 * Math.sin(t * 50 + it.hum)); };
     return (g, t, age) => {
-      flood(g, W, H, night); let z = -gap * 0.35, x = 0; items.forEach((it, i) => { const p = spring(t - it.t + 0.24, 8, 0.12); if (i) z += gap * p; else z += gap * 0.35 * p; x += (it.x - (i ? items[i - 1].x : 0)) * p; }); z += m * 0.1 * (1 - Math.exp(-age / 3));
+      flood(g, W, H, night); let z = -gap * 0.35, x = 0; items.forEach((it, i) => { const p = spring(t - it.t + early[i], 8, 0.12); if (i) z += gap * p; else z += gap * 0.35 * p; x += (it.x - (i ? items[i - 1].x : 0)) * p; }); z += m * 0.1 * (1 - Math.exp(-age / 3));
       const cx = W / 2 - x * 1.3 + Math.sin(age * 0.6) * W * 0.008, cy = H * (tall ? 0.4 : 0.4), wet = H * 0.27, seen = (d) => F / (F + d);
       const now = items[nowAt(items, t, 0.05)], glow = 0.35 + 0.65 * out((t - now.t) / 0.5); // the tubes stutter, the street doesn't
       const haze = g.createRadialGradient(cx + now.x, cy, 0, cx + now.x, cy, Math.max(W, H) * 0.75); haze.addColorStop(0, veil(now.gas, 0.3 * glow)); haze.addColorStop(1, veil(now.gas, 0)); g.fillStyle = haze; g.fillRect(-W, -H, W * 3, H * 3);
