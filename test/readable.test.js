@@ -1,0 +1,33 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path");
+const show = fs.readFileSync(path.join(__dirname, "../show.js"), "utf8");
+const line = (name) => show.split("\n").find((l) => l.startsWith(`  const ${name} = `)), from = show.indexOf("  function readable("), body = show.slice(from, show.indexOf("\n  }\n", from) + 4);
+const { readable, UPRIGHT, LYING } = new Function(`const graphemes = (s) => [...s]; ${line("JOINED")}\n${line("UPRIGHT")}\n${body}\nreturn { readable, UPRIGHT, LYING };`)();
+const sing = (text) => { const words = text.split(" ").map((x, i, all) => ({ text: x, start: i, end: i + 0.9, space: i < all.length - 1 })); return { start: 0, end: words.length, text, words }; };
+const texts = (l) => l.words.map((w) => w.text);
+
+test("a mark on its own isn't a word, but signs and pictures are", () => {
+  assert.deepEqual(texts(readable([sing("hey — hey ...")], false)[0]), ["hey", "hey"]);
+  assert.deepEqual(texts(readable([sing("rock & roll 24/7 @ 🔥 ♪")], false)[0]), ["rock", "&", "roll", "24/7", "@", "🔥", "♪"]);
+  assert.deepEqual(texts(readable([sing("...")], false)[0]), ["..."], "a line with nothing else keeps it");
+});
+
+test("on a phone a very long word comes in pieces that keep its letters and its time", () => {
+  const l = sing("oh antidisestablishmentarianism forever"), [wide] = readable([l], false), [tall] = readable([l], true);
+  assert.equal(wide, l, "a wide screen has the room");
+  const parts = tall.words.slice(1, -1);
+  assert.ok(parts.length === 3 && parts.every((w) => w.text.length > 5 && w.text.length < 15));
+  assert.equal(parts.map((w) => w.text).join(""), "antidisestablishmentarianism");
+  assert.equal(parts[0].start, 1);
+  assert.ok(Math.abs(parts[2].end - 1.9) < 1e-9);
+  parts.slice(1).forEach((w, i) => assert.ok(Math.abs(w.start - parts[i].end) < 1e-9));
+  assert.deepEqual(parts.map((w) => w.space), [false, false, true]);
+  assert.deepEqual(texts(readable([sing("everything beautiful")], true)[0]), ["everything", "beautiful"], "ordinary words are left alone");
+});
+
+test("only scripts that are written downwards stand up when a line is turned", () => {
+  for (const s of ["夢を見た", "사랑해", "永远", "ラララー"]) assert.ok(UPRIGHT.test(s), s);
+  for (const s of ["stay", "夢 dream", "навсегда", "حبيبي"]) assert.ok(!UPRIGHT.test(s), s);
+  assert.ok(LYING.test("ー") && !LYING.test("一"));
+});

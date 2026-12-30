@@ -30,7 +30,7 @@ function stageSong(s, img) {
   if (img !== undefined) stagedCover = img;
   if (clipping) return; // the stage is taken; whatever is playing by then goes up when the clip is done
   const beat = s.demo ? null : beatOf(s);
-  const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length && { lines: sungLines(s, beat) }) }, img);
+  const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
   if (s === song) markSnap();
@@ -228,7 +228,9 @@ function applyMood(s) {
   const own = Show.tailored(L.cleanTitle(s.title), s.artists), tailored = chosen ? Show.isTailored(chosen) : !!own;
   const lean = Mind.leanFor(taste, s.artistKey), called = L.cleanTitle(s.title), plain = s.demo || tailored;
   // Genre and vibe are worked out together, unless you've settled one of them.
-  const both = plain || chosen ? null : Vibe.settle(s.lines, s.facts, called, s.scores, lean), known = [s.lines, s.facts, called, chosen || (both && both.genre)];
+  // A song nobody has timed can still be read.
+  const words = s.lines && s.lines.length ? s.lines : s.plain ? L.roughly(s.plain, s.duration) : s.lines;
+  const both = plain || chosen ? null : Vibe.settle(words, s.facts, called, s.scores, lean), known = [words, s.facts, called, chosen || (both && both.genre)];
   const heard = plain ? null : both ? both.heard : Vibe.read(...known, lean), vibe = tailored || feel === "none" ? null : feel || (heard && heard.id) || null;
   // Few songs are all one thing, so the whole mix counts, not only the winner. Your word counts for most of it.
   s.guess = heard && heard.id;
@@ -407,7 +409,7 @@ async function fetchLyrics(s, tries = 0) {
     const { lines, note, about, plain } = await lyricsFor(s);
     if (song !== s) return;
     Object.assign(s, { lines, about, plain, own: false });
-    if (!applyMood(s) && lines.length) stageSong(s);
+    if (!applyMood(s) && (lines.length || plain)) stageSong(s);
     offerTaps();
     say(note);
   } catch {
@@ -689,10 +691,18 @@ function beatTap(e, finger) {
   e.preventDefault();
   if (!beating || !clock.playing || beating.fingers.has(finger)) return;
   beating.fingers.add(finger);
-  const at = songTime(e), { rounds, saved, song: s } = beating, run = runId(s, saved), round = rounds[rounds.length - 1], last = round && round.taps[round.taps.length - 1];
+  const at = songTime(e), { rounds, saved, song: s } = beating, run = runId(s, saved), round = rounds[rounds.length - 1], last = round && round.stamps[round.stamps.length - 1] + clock.zero();
   // A long rest, a pause or a skip starts a new round.
-  if (!round || round.run !== run || at < last || at - last > 4) rounds.push({ run, taps: [at] }); else round.taps.push(at);
+  if (!round || round.run !== run || at < last || at - last > 4) rounds.push({ run, taps: [at], stamps: [at - clock.zero()] }); else { round.taps.push(at); round.stamps.push(at - clock.zero()); }
+  settleTaps();
   weighBeat();
+}
+
+// Early in a song the clock is still finding its place, and taps that moved along with it would come out as another
+// tempo. How far apart they were is known exactly, so they're kept that far apart and moved together.
+function settleTaps() {
+  const run = runId(beating.song, beating.saved);
+  for (const round of beating.rounds) if (round.run === run) round.taps = round.stamps.map((t) => t + clock.zero());
 }
 
 const goodRounds = () => beating.rounds.filter((r) => r.taps.length >= Beat.ENOUGH).map((r) => ({ run: r.run, taps: Beat.warmed(r.taps) }));
@@ -744,6 +754,7 @@ function followBeat() {
 
 // `leaving`: the clock already belongs to another song.
 function endBeat(keep, leaving) {
+  if (keep && !leaving && clock.playing) { settleTaps(); weighBeat(); }
   const { song: s, saved, found, nudge, bpm } = beating, mine = goodRounds();
   beating = null;
   $("beater").close();
@@ -1117,7 +1128,7 @@ function tapEach(what) {
 // Runs every frame in place of the show.
 function followTaps() {
   const { taps, lines } = tapping, at = clock.now() + offset;
-  if (clock.playing) taps.follow(at);
+  if (clock.playing) { taps.settle(clock.run, clock.zero()); taps.follow(at); }
   const wait = taps.waiting(at) ? Math.ceil(taps.until(at)) : 0;
   const hint = !clock.playing ? "Paused. Press play in Spotify to carry on."
     : taps.over ? "That was the last line. Save it, or skip back in Spotify to redo a part."
@@ -1148,6 +1159,7 @@ function tapDown(e, finger) {
   e.preventDefault();
   if (!tapping || !clock.playing || tapping.fingers.has(finger)) return;
   const at = songTime(e);
+  tapping.taps.settle(clock.run, clock.zero());
   tapping.taps.follow(at);
   tapping.fingers.set(finger, tapping.taps.press(at));
 }
@@ -1159,6 +1171,7 @@ function tapUp(e, finger) {
 
 function endTaps(keep) {
   const { song: s, taps } = tapping;
+  if (song === s && clock.playing) taps.settle(clock.run, clock.zero());
   tapping = null;
   $("tapper").close();
   if (!keep || !taps.done) return;

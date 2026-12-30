@@ -133,3 +133,16 @@ test("saved timings come back the same", () => {
   assert.equal(Tap.unpack("nonsense"), null);
   assert.equal(Tap.unpack(null), null);
 });
+
+test("when the clock corrects itself, the taps it already timed move along, and older ones stay", () => {
+  const s = Tap.create(song()), tap = (t) => { s.follow(t - 0.01); return s.press(t); };
+  s.settle(4, -100); tap(10); s.release(tap(11), 11.6);
+  s.settle(4, -99.8); // we were 0.2 s behind
+  tap(12.4);
+  let [line] = s.result();
+  assert.deepEqual(starts(line), [10.2, 11.2, 12.4]);
+  assert.equal(line.words[1].end.toFixed(2), "11.80");
+  s.settle(5, -40); s.settle(5, -39.5); // a skip: another run, which says nothing about the first
+  [line] = s.result();
+  assert.deepEqual(starts(line), [10.2, 11.2, 12.4]);
+});

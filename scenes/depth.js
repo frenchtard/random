@@ -1,6 +1,6 @@
 // Scenes any genre can draw on with real depth: words as solid letters, standing in a world with a camera in it.
 "use strict";
-Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bites, face, blend, spring, sway, over, flood, light, legible, inkOn, board, glow, lamp, says, rgb, joltAt, leaves }) => {
+Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, leave, brisk, bites, face, blend, spring, sway, over, flood, light, legible, inkOn, board, glow, lamp, says, rgb, joltAt, leaves }) => {
   /* ---------- Solid letters ---------- */
   // A canvas won't say what shape a letter is, so each one is drawn once, small, and its outline followed round.
   // From then on it's a polygon: it can be turned any way in space, given thick sides, and it stays sharp.
@@ -118,8 +118,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bi
   /* ---------- Extrude ---------- */
   // Block letters on a poster, solid all the way back to a vanishing point that won't stay where it is.
   function extrude(env, words, { shot }) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = isCalm(env), FLY = calm ? 0.34 : 0.17, dark = light(way.ground) < 0.5, most = tall ? 4 : 3;
-    const sets = gather(words, bites(words, 9), 0.34), ground = way.ground, front = inkOn(way, ground), back = blend(ground, dark ? "#000000" : way.a, dark ? 0.45 : 0.3);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = isCalm(env), dark = light(way.ground) < 0.5, most = tall ? 4 : 3;
+    const sets = gather(words, bites(words, 9), 0.34), FLY = brisk(sets, calm ? 0.34 : 0.17), ground = way.ground, front = inkOn(way, ground), back = blend(ground, dark ? "#000000" : way.a, dark ? 0.45 : 0.3);
     const base = legible(legible(way.a, ground, dark ? "#ffffff" : "#000000", 0.2), front, ground, 0.3), second = legible(way.b, base, dark ? "#000000" : "#ffffff", 0.16), banded = roll() < 0.4, spin = roll.sign(), start = roll() * TAU;
     const items = sets.map((b, i) => {
       const c = block(env, i, b, roll() < 0.9, W * 0.9, H * (tall ? 0.34 : 0.55), 3); return { ...c, a: roll() * TAU, i };
@@ -247,8 +247,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bi
   /* ---------- Cube ---------- */
   // A block as big as the frame. Every word turns it onto its next face, and it comes round with some weight.
   function cube(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = isCalm(env), FLY = calm ? 0.5 : 0.26, dark = light(way.ground) < 0.5, FW = W, FH = H;
-    const sets = gather(words, bites(words, 8), 0.42), paints = [way.ground, legible(way.a, way.ground, dark ? "#ffffff" : "#000000", 0.13), way.hero, legible(way.b, way.ground, dark ? "#ffffff" : "#000000", 0.1)], room = blend(blend(way.ground, way.b, 0.3), "#000000", 0.72), halo = haze(blend(room, way.a, 0.55), room);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = isCalm(env), dark = light(way.ground) < 0.5, FW = W, FH = H;
+    const sets = gather(words, bites(words, 8), 0.42), FLY = brisk(sets, calm ? 0.5 : 0.26), paints = [way.ground, legible(way.a, way.ground, dark ? "#ffffff" : "#000000", 0.13), way.hero, legible(way.b, way.ground, dark ? "#ffffff" : "#000000", 0.1)], room = blend(blend(way.ground, way.b, 0.3), "#000000", 0.72), halo = haze(blend(room, way.a, 0.55), room);
     let last = roll() < 0.5 ? 0 : 1, was = -1; const LIT = [-0.42, -0.62, -0.66];
     const items = sets.map((b, i) => {
       // Never the same way back, and never the colour of the face it came from.
@@ -290,8 +290,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bi
   /* ---------- Canyon ---------- */
   // Flying down a street whose walls are words. The one being sung stands across it, and we go straight through.
   function canyon(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, calm = isCalm(env), dark = light(way.ground) < 0.5, K = 400, F = W * (tall ? 1.0 : 0.72), SPAN = 1.74, near = (F * SPAN) / (W * (tall ? 0.8 : 0.77)), STEP = calm ? 5 : 7, DASH = calm ? 0.62 : 0.4;
-    const sets = gather(words, bites(words, 8), 0.42), deep = blend(way.ground, "#000000", dark ? 0.55 : 0.1), mist = dark ? blend(blend(way.ground, way.a, 0.75), "#ffffff", 0.08) : blend(way.ground, "#ffffff", 0.7);
+    const { W, H, roll, way } = env, tall = H > W, calm = isCalm(env), dark = light(way.ground) < 0.5, K = 400, F = W * (tall ? 1.0 : 0.72), SPAN = 1.74, near = (F * SPAN) / (W * (tall ? 0.8 : 0.77)), STEP = calm ? 5 : 7;
+    const sets = gather(words, bites(words, 8), 0.42), DASH = brisk(sets, calm ? 0.62 : 0.4), deep = blend(way.ground, "#000000", dark ? 0.55 : 0.1), mist = dark ? blend(blend(way.ground, way.a, 0.75), "#ffffff", 0.08) : blend(way.ground, "#ffffff", 0.7);
     const front = dark ? inkOn(way, mist) : inkOn(way, way.ground), stone = dark ? blend(deep, way.b, 0.45) : blend(way.ground, way.a, 0.75), cut = legible(dark ? blend(way.a, stone, 0.25) : blend(way.a, front, 0.35), stone, front, 0.1), side = legible(blend(way.a, front, 0.12), front, way.ground, 0.24);
     const fade = (c, n = 16) => Array.from({ length: n + 1 }, (_, i) => blend(c, mist, i / n)), INK = fade(cut), HOT = fade(blend(cut, front, 0.42)), EDGE = fade(blend(cut, "#000000", 0.5)), WALL = fade(stone), ROAD = fade(blend(stone, "#000000", dark ? 0.45 : 0.16)), SIDE = Array.from({ length: 5 }, (_, i) => ramp(blend(blend(side, "#000000", 0.6), mist, i / 5), blend(side, mist, i / 5), blend(blend(side, "#ffffff", 0.3), mist, i / 5))), FRONT = fade(front), LIT = [-0.35, -0.75, -0.55];
     const FLOOR = tall ? 0.95 : 0.52, TOP = tall ? 2.6 : 1.45, HIGH = tall ? 1.75 : 0.98;
@@ -302,7 +302,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bi
       const i = nowAt(items, t, 0), it = items[i], next = items[i + 1], stand = (k) => items[k].z - near;
       if (t < items[0].t) { const p = clamp(1 + (t - items[0].t) / DASH); return stand(0) - STEP * 0.8 * (1 - p) ** 1.5 * 1; }
       const u = t - it.t, slow = near * (calm ? 0.12 : 0.16) * (1 - Math.exp(-u / 0.5)) + 0.03 * u, over = calm ? 0 : -0.09 * Math.exp(-u / 0.16) * Math.sin(u * 15); if (!next) return stand(i) + slow + over;
-      const gap = next.t - it.t, dash = Math.min(DASH, gap * 0.7), p = clamp((t - next.t + dash) / dash), at = stand(i) + slow + over; return lerp(at, stand(i + 1), p < 1 ? p ** 2.1 * (1.55 - 0.55 * p) / 1 : 1);
+      const gap = next.t - it.t, dash = DASH, p = clamp((t - next.t + dash) / dash), at = stand(i) + slow + over; return lerp(at, stand(i + 1), p < 1 ? p ** 2.1 * (1.55 - 0.55 * p) / 1 : 1);
     };
     return (g, t, age) => {
       over(g); const z = zAt(t), i = nowAt(items, t, 0.02), it = items[i], u = t - it.t, speed = clamp((zAt(t + 0.02) - zAt(t - 0.02)) / 0.04 / 22), bank = calm ? 0.3 : 1;
@@ -352,7 +352,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bi
     const sets = gather(words, bites(words, 7), 0.5), deep = blend(way.ground, "#000000", dark ? 0.55 : 0.05), mist = dark ? blend(blend(way.ground, way.a, 0.85), "#ffffff", 0.12) : blend(way.ground, "#ffffff", 0.72), sky = haze(mist, dark ? deep : blend(way.ground, way.a, 0.35), 6), front = inkOn(way, dark ? blend(deep, mist, 0.5) : way.ground), side = legible(blend(way.a, front, 0.1), front, way.ground, 0.26), earth = dark ? blend(deep, "#000000", 0.35) : blend(way.ground, way.a, 0.4);
     const dim = blend(front, dark ? way.ground : way.a, dark ? 0.2 : 0.22), glare = dark ? blend(front, "#ffffff", 0.6) : front, SIDES = ramp(blend(side, "#000000", 0.68), side, blend(side, "#ffffff", 0.3)), veil0 = veil(mist, 0);
     const items = sets.map((b, i) => ({ ...block(env, i, b, roll() < 0.92, WIDE * K, HIGH * K, tall ? 2.3 : 2), a: roll() * TAU, side: (i + env.lean) % 2 ? 1 : -1 })); for (const x of items) x.high = Math.min(HIGH, (x.h / K) * (tall ? 1.8 : 1.35));
-    const lift = (i) => Math.min(calm ? 0.6 : 0.36, i ? (items[i].t - items[i - 1].t) * 0.5 : 0.4), rays = Array.from({ length: 7 }, (_, i) => ({ a: (i / 7) * TAU + roll() * 0.5, w: 0.05 + roll() * 0.09, v: (roll() - 0.5) * 0.1 }));
+    const early = leave(sets, 0.6);
+    const lift = (i) => Math.min(calm ? 0.6 : 0.36, i ? early[i] : 0.4), rays = Array.from({ length: 7 }, (_, i) => ({ a: (i / 7) * TAU + roll() * 0.5, w: 0.05 + roll() * 0.09, v: (roll() - 0.5) * 0.1 }));
     return (g, t, age) => {
       over(g); let i = nowAt(items, t, 0); if (items[i + 1] && t > items[i + 1].t - lift(i + 1)) i++; const it = items[i], u = t - it.t, UP = lift(i), hit = u > 0 && !calm ? Math.exp(-u / 0.11) * Math.sin(u * 40) : 0;
       // The camera is always gliding, sideways and closer, and looks a little higher the longer a word is held.
@@ -391,8 +392,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bi
   /* ---------- Vortex ---------- */
   // A funnel lined with the whole line, turning and draining. Words burst out of the middle and are dragged back in.
   function vortex(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = isCalm(env), dark = light(way.ground) < 0.5, R = Math.hypot(W, H) * 0.56, dir = roll.sign(), PULL = tall ? 0.78 : 0.72, FLY = calm ? 0.42 : 0.2;
-    const sets = gather(words, bites(words, 8), 0.45), deep = blend(way.ground, "#000000", dark ? 0.62 : 0.08), hole = dark ? blend(deep, "#000000", 0.6) : blend(blend(way.a, way.hero, 0.6), "#000000", 0.2), front = inkOn(way, way.ground), band = dark ? blend(way.ground, way.b, 0.4) : blend(way.ground, way.b, 0.35), quiet = legible(blend(band, way.a, 0.55), band, front, 0.12), sung = [legible(way.a, band, front, 0.17), legible(blend(way.b, front, 0.35), band, front, 0.2)], rim = dark ? blend(way.ground, "#000000", 0.6) : blend(way.ground, "#ffffff", 0.55);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = isCalm(env), dark = light(way.ground) < 0.5, R = Math.hypot(W, H) * 0.56, dir = roll.sign(), PULL = tall ? 0.78 : 0.72;
+    const sets = gather(words, bites(words, 8), 0.45), FLY = brisk(sets, calm ? 0.42 : 0.2), deep = blend(way.ground, "#000000", dark ? 0.62 : 0.08), hole = dark ? blend(deep, "#000000", 0.6) : blend(blend(way.a, way.hero, 0.6), "#000000", 0.2), front = inkOn(way, way.ground), band = dark ? blend(way.ground, way.b, 0.4) : blend(way.ground, way.b, 0.35), quiet = legible(blend(band, way.a, 0.55), band, front, 0.12), sung = [legible(way.a, band, front, 0.17), legible(blend(way.b, front, 0.35), band, front, 0.2)], rim = dark ? blend(way.ground, "#000000", 0.6) : blend(way.ground, "#ffffff", 0.55);
     // Long straight edges have to be able to bend.
     const supple = (c, most) => { for (const l of c.letters) l.loops = l.loops.map((p) => { const q = []; for (let i = 0, n = p.length; i < n; i += 2) { const x = p[(i + 2) % n], y = p[(i + 3) % n], k = Math.min(8, Math.ceil(Math.hypot(x - p[i], y - p[i + 1]) / most)); for (let s = 0; s < k; s++) q.push(p[i] + ((x - p[i]) * s) / k, p[i + 1] + ((y - p[i + 1]) * s) / k); } return Float32Array.from(q); }); return c; };
     const items = sets.map((b, i) => ({ ...supple(block(env, i, b, roll() < 0.9, W * 0.86, H * (tall ? 0.42 : 0.68), tall ? 2.4 : 1.8), m * 0.12), a: roll() * TAU }));
@@ -442,8 +443,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, bi
   /* ---------- Stairs ---------- */
   // Every word is a slab dropped on top of the last one, set back a little. We climb as it's built.
   function stairs(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, calm = isCalm(env), dark = light(way.ground) < 0.5, K = 700, FLY = calm ? 0.42 : 0.24, DEEP = tall ? 0.3 : 0.17, BIG = tall ? 0.62 : 0.25, SMALL = tall ? 0.3 : 0.135, F = W * 1.9, FAR = 2.08, sideways = roll.sign();
-    const sets = gather(words, bites(words, 9), 0.34), to = dark ? "#ffffff" : "#000000", paints = [way.hero, legible(way.a, way.ground, to, 0.15), legible(way.b, way.ground, to, 0.13)], room = dark ? blend(way.ground, "#000000", 0.35) : way.ground, air = haze(dark ? blend(way.ground, way.a, 0.5) : blend(way.ground, "#ffffff", 0.75), room); let c = Math.floor(roll() * 3); const LIT = [-0.3 * sideways, -0.86, -0.42];
+    const { W, H, roll, way } = env, tall = H > W, calm = isCalm(env), dark = light(way.ground) < 0.5, K = 700, DEEP = tall ? 0.3 : 0.17, BIG = tall ? 0.62 : 0.25, SMALL = tall ? 0.3 : 0.135, F = W * 1.9, FAR = 2.08, sideways = roll.sign();
+    const sets = gather(words, bites(words, 9), 0.34), FLY = brisk(sets, calm ? 0.42 : 0.24), to = dark ? "#ffffff" : "#000000", paints = [way.hero, legible(way.a, way.ground, to, 0.15), legible(way.b, way.ground, to, 0.13)], room = dark ? blend(way.ground, "#000000", 0.35) : way.ground, air = haze(dark ? blend(way.ground, way.a, 0.5) : blend(way.ground, "#ffffff", 0.75), room); let c = Math.floor(roll() * 3); const LIT = [-0.3 * sideways, -0.86, -0.42];
     const slab = (i) => { c = (c + 1) % 3; const paper = paints[c], ink = inkOn(way, paper), rib = legible(blend(ink, paper, 0.4), ink, paper, 0.14); return { paper, top: ramp(blend(paper, "#000000", 0.5), blend(paper, "#ffffff", 0.24), blend(paper, "#ffffff", 0.55)), face: ramp(blend(paper, "#000000", 0.6), blend(paper, "#000000", 0.06), paper), ink, rib: ramp(blend(rib, "#000000", 0.55), rib, blend(rib, ink, 0.5)), side: blend(paper, "#000000", 0.42), a: roll() * TAU }; };
     // A few blank ones underneath, so the flight doesn't start in mid air.
     const base = tall ? 4 : 3, blanks = Array.from({ length: base }, (_, i) => ({ ...slab(), t: -1e9, blank: true, ...{ word: carve(setType([{ ...words[(i * 2 + 1) % words.length], start: 0, end: 0.1, run: undefined, act: undefined }], "any", true), 0.9 * K, SMALL * 0.8 * K, 2.6) } })), items = [...blanks, ...sets.map((b, i) => ({ ...block(env, i, b, roll() < 0.92, 0.9 * K, BIG * 0.8 * K, tall ? 2.6 : 2.2), ...slab() }))];

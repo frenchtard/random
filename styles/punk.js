@@ -22,10 +22,10 @@ Show.style((kit) => {
       wides.forEach((w, i) => { if (x && x + w * 0.6 > all && rows.length < n) { rows.push([]); x = 0; } rows[rows.length - 1].push(i); x += w + gap; });
       const long = Math.max(...rows.map((r) => r.reduce((s, i) => s + wides[i] + gap, -gap))), s = Math.min((W * 0.92) / long, (H * 0.88) / (rows.length * 158)); if (!best || s > best.s) best = { rows, s };
     }
-    const spots = [], { rows, s } = best;
+    const spots = [], { rows, s } = best, high = clamp((H * 0.8) / (rows.length * 158 * s), 1, 1.7); // an upright screen gets longer scraps
     rows.forEach((r, j) => { let x = -r.reduce((n, i) => n + wides[i] + gap, -gap) / 2 + (roll() - 0.5) * 40; for (const i of r) { for (const l of cut[i]) { spots.push({ ...l, x: x + l.w * 0.46, y: (j - (rows.length - 1) / 2) * 158 }); x += l.w * 0.93; } x += gap; } });
     return (g, t, age) => {
-      solid(g); g.translate(W / 2, H / 2); g.scale(s * (1 + age * 0.01), s * (1 + age * 0.01)); g.textAlign = "left"; g.textBaseline = "alphabetic";
+      solid(g); g.translate(W / 2, H / 2); g.scale(s * (1 + age * 0.01), s * high * (1 + age * 0.01)); g.textAlign = "left"; g.textBaseline = "alphabetic";
       const slap = sway(words, t, 0.12, 24);
       for (const [n, l] of spots.entries()) {
         const since = t - l.t; if (since < -0.07) continue;

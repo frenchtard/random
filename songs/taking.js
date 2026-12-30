@@ -149,8 +149,8 @@ Show.tailor((kit) => {
 
   /* ---------- Chorus ---------- */
   // Single letters, laid out so they can be moved one by one.
-  function spell(text, face, W, H) {
-    pen.font = `${EM}px "${face}", "any100", sans-serif`; const m = pen.measureText(text), l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent, wide = Math.max(1, l + r), high = Math.max(1, a + d); let sy = H / high, sx = Math.min(W / wide, sy * 1.5); sy = Math.min(sy, sx * 2.1); let x = -wide / 2 + l;
+  function spell(text, face, W, H, most = 2.1) {
+    pen.font = `${EM}px "${face}", "any100", sans-serif`; const m = pen.measureText(text), l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent, wide = Math.max(1, l + r), high = Math.max(1, a + d); let sy = H / high, sx = Math.min(W / wide, sy * 1.5); sy = Math.min(sy, sx * most); let x = -wide / 2 + l;
     return { font: pen.font, sx, sy, letters: [...text].map((s) => { const w = pen.measureText(s).width, o = { s, x: (x + w / 2) * sx, y: ((a - d) / 2) * sy }; x += w; return o; }) };
   }
   function letter(g, font, s, x, y, sx, sy, turn = 0, line = 0) { g.save(); g.translate(x, y); g.rotate(turn); g.scale(sx, sy); g.font = font; g.textAlign = "center"; g.textBaseline = "alphabetic"; if (line) { g.lineWidth = line / Math.min(sx, sy); g.lineJoin = "round"; g.strokeText(s, 0, 0); } else g.fillText(s, 0, 0); g.restore(); }
@@ -184,7 +184,7 @@ Show.tailor((kit) => {
   // YOURS, minus one letter, is OURS. Then not even that.
   function ours(env, words, { shot, until }) {
     const { W, H, way } = env, tall = H > W, halves = [[]]; words.forEach((w, i) => { halves[halves.length - 1].push(w); if (/^yours/i.test(w.text) && i < words.length - 1) halves.push([]); });
-    const parts = halves.map((ws, i) => { const last = ws[ws.length - 1], pre = ws.slice(0, -1), big = spell(plain(last).toUpperCase(), TALL, W * 0.89, H * (tall ? 0.46 : 0.82)); return { from: ws[0].start, t: last.start, big, head: pre.length ? gather(pre, 9, 0.3).map((q, j) => { const type = setType(q, j % 2 ? TALL : FAT, false); return { type, f: fit(type, W * 0.88, H * (tall ? 0.4 : 0.76), 1.5) }; }) : [], all: i > 0 || shot.loss > 0.4 }; });
+    const parts = halves.map((ws, i) => { const last = ws[ws.length - 1], pre = ws.slice(0, -1), big = spell(plain(last).toUpperCase(), TALL, W * 0.9, H * (tall ? 0.86 : 0.82), tall ? 4.4 : 2.1); return { from: ws[0].start, t: last.start, big, head: pre.length ? gather(pre, 9, 0.3).map((q, j) => { const type = setType(q, j % 2 ? TALL : FAT, false); return { type, f: fit(type, W * 0.9, H * (tall ? 0.8 : 0.76), tall ? 3.4 : 1.5) }; }) : [], all: i > 0 || shot.loss > 0.4 }; });
     const cy = H / 2, line = Math.min(W, H) * 0.005;
     return (g, t) => {
       let i = 0; while (i < parts.length - 1 && t >= parts[i + 1].from - 0.08) i++; const o = parts[i], next = parts[i + 1], end = next ? next.from : until, u = t - o.t; over(g);

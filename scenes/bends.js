@@ -60,8 +60,11 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
     if (shapes.has(key)) return shapes.get(key);
     const z = (pad ||= board(8, 8).getContext("2d", { willReadFrequently: true })), high = 250, k = high / (q.top + q.low), rim = 22, h = high + rim * 2, w = Math.min(700, Math.ceil(q.w * k) + rim * 2), kx = (w - rim * 2) / q.w; z.canvas.width = w; z.canvas.height = h; ready(z, font); z.setTransform(kx, 0, 0, k, rim, rim); z.fillText(q.c, q.l, q.top);
     const px = z.getImageData(0, 0, w, h).data, at = (x, y) => px[(y * w + x) * 4 + 3], next = new Map(), spot = new Map(), side = [[0, 0, 1, 0], [1, 0, 1, 1], [1, 1, 0, 1], [0, 1, 0, 0]];
-    for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
-      const v = [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)], n = (v[0] > 127) + (v[1] > 127) + (v[2] > 127) + (v[3] > 127); if (!n || n === 4) continue;
+    // Nearly every spot is all ink or all paper, so that's settled before anything else is.
+    const row = w * 4, end = w - 1;
+    for (let y = 0; y < h - 1; y++) for (let x = 0, i = y * row + 3; x < end; x++, i += 4) {
+      const a = px[i] > 127; if (a === px[i + 4] > 127 && a === px[i + row] > 127 && a === px[i + row + 4] > 127) continue;
+      const v = [px[i], px[i + 4], px[i + row + 4], px[i + row]];
       const edge = (e) => { const [ax, ay, bx, by] = side[e], p = (127.5 - v[e]) / (v[(e + 1) % 4] - v[e]), id = e === 0 ? (y * w + x) * 2 : e === 2 ? ((y + 1) * w + x) * 2 : e === 1 ? (y * w + x + 1) * 2 + 1 : (y * w + x) * 2 + 1; spot.set(id, [(x + lerp(ax, bx, p) + 0.5 - rim) / (w - rim * 2), (y + lerp(ay, by, p) + 0.5 - rim) / high]); return id; };
       // The outline comes in over one side of this little square and leaves by the next.
       for (let e = 0; e < 4; e++) if (v[e] <= 127 && v[(e + 1) % 4] > 127) for (let f = 1; f < 4; f++) { const o = (e + f) % 4; if (v[o] > 127 && v[(o + 1) % 4] <= 127) { next.set(edge(e), edge(o)); break; } }
@@ -262,7 +265,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
     const last = deep[deep.length - 1], bye = end - last.t > 0.7 ? Math.max(end - 0.02, last.end + 0.25) : Infinity;
     const depth = (t) => {
       let k = 0; while (k < deep.length - 1 && t >= deep[k + 1].t) k++;
-      const from = deep[k], next = deep[k + 1], u = t - from.t, goal = next ? next.t : bye, gap = goal - from.t, lead = !k ? 0.3 : Math.min(calm ? 0.95 : 0.52, gap * 0.72), p = goal < Infinity ? land(t - goal, lead, 2.1) * (next ? 0.93 : 1) : 0, creep = k ? -0.07 * Math.exp(-Math.max(0, u) / 0.09) + 0.055 * (1 - Math.exp(-Math.max(0, u) / 1.6)) : 0.35;
+      const from = deep[k], next = deep[k + 1], u = t - from.t, goal = next ? next.t : bye, gap = goal - from.t, lead = !k ? 0.3 : Math.min(calm ? 0.95 : 0.52, gap * 0.5), p = goal < Infinity ? land(t - goal, lead, 2.1) * (next ? 0.93 : 1) : 0, creep = k ? -0.07 * Math.exp(-Math.max(0, u) / 0.09) + 0.055 * (1 - Math.exp(-Math.max(0, u) / 1.6)) : 0.35;
       return k + lerp(creep, 1, p);
     };
     return (g, t) => {

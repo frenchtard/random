@@ -58,16 +58,25 @@
       land: `
         float broad(float x, float k) { return tex(vec2(x * (.035 + .006 * k) + k * .271, k * .173 + .07)).r; }
         float hill(float x, float k) { return broad(x, k) + .16 * (tex(vec2(x * .16 + k * .37, k * .31 + .4)).g - .5) - .5; }
-        float rise(vec2 p, float k) { float far = 1. - k / 5., x = p.x + cam.x * (.25 + k * k * .11), h = hz + .06 + A.x * (.95 * far + .16) * .55 + hill(x * (1. + far * .6), k) * A.x * (.75 + .5 * far) + cam.y * (.05 + .05 * k) - k * .045; if (k == 2.) { float q = abs(x - cam.x * .69 - B.x) / B.z; h = max(h, hz + B.y * (1. - pow(min(q, 1.), .82)) + (tex(vec2(x * .3, .6)).r - .5) * .2 * step(.001, B.y) + (tex(vec2(x * 1.3, .2)).g - .5) * .07 * step(.001, B.y)); } return h; }
+        // A mountain with shoulders, steeper on one side than the other, and broken all the way up.
+        float crag(float x) {
+          float w = B.z * (x < 0. ? .86 : 1.12), q = abs(x) / w, s1 = abs(x + w * .5) / (w * .42), s2 = abs(x - w * .42) / (w * .5), body = 1. - pow(min(q, 1.), .74);
+          body = max(body, max(.62 * (1. - pow(min(s1, 1.), .8)), .56 * (1. - pow(min(s2, 1.), .85)))); float rough = smoothstep(0., .14, q) * .8 + .2;
+          float a = abs(fract(x * 2.7 + tex(vec2(x * .1, .61)).r * 1.6) - .5), b = abs(fract(x * 7.3 + tex(vec2(x * .2, .23)).r * 2.2) - .5); return hz + B.y * body + B.y * rough * ((a - .25) * .13 + (b - .25) * .05 + (tex(vec2(x * .06, .77)).r - .5) * .1);
+        }
+        float rise(vec2 p, float k) { float far = 1. - k / 5., x = p.x + cam.x * (.25 + k * k * .11), h = hz + .06 + A.x * (.95 * far + .16) * .55 + hill(x * (1. + far * .6), k) * A.x * (.75 + .5 * far) + cam.y * (.05 + .05 * k) - k * .045; if (k == 2. && B.y > .001) h = max(h, crag(x - cam.x * .69 - B.x)); return h; }
         vec3 view(vec2 p) {
           vec3 c = clouds(p, air(p) + light(p)); vec4 w = word(p); vec3 l = lettering(p); c = mix(c, l, w.r); float e = .0035;
           for (int i = 0; i < 5; i++) {
             float k = float(i), h = rise(p, k), far = 1. - k / 4.6; float bare = h; if (A.w > 0. && k > 2.) { float x = (p.x + cam.x * (.25 + k * k * .11)) * (34. - k * 4.), tall = 0.; for (int m = 0; m < 2; m++) { float u = x * (m == 0 ? 1. : 1.37) + float(m) * .5, id = floor(u); vec4 r = tex(vec2(id * .0137 + k * .3, .33 + .2 * float(m))); float f = abs(fract(u) - .3 - .4 * r.r); tall = max(tall, (.35 + .95 * r.a * r.a) * max(0., 1. - f * 2.5)); } h += A.w * .085 * tall * (.5 + .2 * k); }
             float d = h - p.y; if (d > -.006) {
               float x = p.x + cam.x * (.25 + k * k * .11), side = clamp((sun.x - p.x) * 2.5, -1., 1.), slope = (broad(x * (1. + far * .6) + .12, k) - broad(x * (1. + far * .6) - .12, k)) * 4.; vec2 g = vec2(x * .5 + (bare - p.y) * .35 * clamp(slope * 3., -1., 1.), p.y * .34 + k * .3), o = vec2(.02 * side, .02); float n = tex(g * .5).b * .65 + tex(g * 1.3 + .3).b * .35, n2 = tex((g + o) * .5).b * .65 + tex((g + o) * 1.3 + .3).b * .35;
-              float face = clamp(.5 - slope * side * .5 + (n - n2) * 1.7, 0., 1.); vec3 m = mix(shade, mix(mid, glow, .55), face * (.46 + .24 * far) * (.35 + .65 * clamp(sun.w, 0., 1.)));
+              float face = clamp(.5 - slope * side * .5 + (n - n2) * 1.7, 0., 1.);
+              // Its ridge runs down from the top, wandering, with the light on one side of it.
+              if (k == 2. && B.y > .001) { float q = p.x - B.x, down = hz + B.y - p.y, on = smoothstep(1.1, .7, abs(q) / B.z), turn = q + (tex(vec2(down * .24, .37)).r - .5) * .9 * down + (tex(vec2(down * .9, .71)).g - .5) * .22 * down; float gully = tex(vec2(q * .55 + down * .3 * sign(turn), down * .13 + .4)).b; float lit = smoothstep(-.05, .05, turn * (sun.x > B.x ? 1. : -1.)); face = mix(face, clamp(lit * .8 + .06 + (gully - .5) * .8 + (n - n2) * 1.4, 0., 1.), on); }
+              vec3 m = mix(shade, mix(mid, glow, .55), face * (.46 + .24 * far) * (.35 + .65 * clamp(sun.w, 0., 1.)));
               float snow = A.z * smoothstep(.36, .0, bare - p.y + (n - .5) * .34) * (1. - k * .22); m = mix(m, mix(mix(top, haze, .5), vec3(1., .97, .92), .3 + .7 * face), clamp(snow, 0., 1.));
-              float mist = 1. - (1. - .74 * far * far) * (1. - .8 * smoothstep(.0, .55 + .3 * far, bare - p.y + (tex(vec2(x * .16 - t * .004, p.y * .3 + k * .2)).r - .5) * .3) * A.y); m = mix(m, mix(haze, low, .35) + glow * .22 * exp(-disc(p) * 1.8), clamp(mist, 0., 1.)); m += glow * .3 * exp(-disc(p) * 2.6) * smoothstep(.03, 0., d) * sun.w;
+              float mist = 1. - (1. - .74 * far * far) * (1. - .8 * smoothstep(.0, .55 + .3 * far + (k == 2. ? B.y * .75 : 0.), bare - p.y + (tex(vec2(x * .16 - t * .004, p.y * .3 + k * .2)).r - .5) * .3) * A.y); m = mix(m, mix(haze, low, .35) + glow * .22 * exp(-disc(p) * 1.8), clamp(mist, 0., 1.)); m += glow * .3 * exp(-disc(p) * 2.6) * smoothstep(.03, 0., d) * sun.w;
               float a = smoothstep(-.0045, .0035, d); c = mix(c, m, a); hid.r = max(hid.r, a); if (i > 1) hid.g = max(hid.g, a); if (i > 3) hid.b = max(hid.b, a);
             }
             if (i == 1) c = mix(c, mix(l, haze, .1), w.g); if (i == 3) c = mix(c, l, w.b);

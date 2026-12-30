@@ -155,3 +155,16 @@ test("snapping leaves alone what it can't place", () => {
   assert.equal(out[0], fast); assert.equal(out[1], blank); assert.equal(out[2], far);
   assert.deepEqual(Beat.snap([], b), []);
 });
+
+test("taps made while the clock is still settling keep the tempo they were tapped at", () => {
+  // The first answer was slow, so we start 0.18 s behind and glide into place over the next few reports.
+  let now = 0; const c = Clock.create(() => now), taps = [], stamps = [];
+  c.sync(4 - 0.18, 0, 0, true, 200, true);
+  for (now = 50; now <= 8050; now += 50) {
+    if (now % 1200 === 0) c.sync(4 + now / 1000, now, now, true, 200, false);
+    if (now % 500 === 250) { taps.push(c.now()); stamps.push(c.now() - c.zero()); }
+  }
+  const steady = Beat.solve([{ run: 0, taps: stamps.map((t) => t + c.zero()) }]), moved = Beat.solve([{ run: 0, taps }]);
+  near(60 / steady.period, 120, 0.01);
+  assert.ok(moved.why || Math.abs(60 / moved.period - 120) > 0.5, "without that, the tempo comes out wrong");
+});

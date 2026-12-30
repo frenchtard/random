@@ -35,7 +35,7 @@ Show.tailor((kit) => {
   }
   // The same words cut into the number of rows that fills the box best. `hand` words are written small, by hand.
   function lay(words, box, { most = 3, face = ROUND, gap = 0.9, tallest = 0.62 } = {}) {
-    if (box.h > box.w) tallest = Math.min(tallest, 0.27); // on a phone, short words would tower over the ones that matter
+    if (box.h > box.w) tallest = Math.min(tallest, 0.42); // on a phone, short words would tower over the ones that matter
     let best = null;
     for (let n = 1; n <= Math.min(most, words.length); n++) {
       const size = words.reduce((a, w) => a + w.text.length + 1, 0) / n, sets = [[]]; let have = 0;
@@ -63,7 +63,7 @@ Show.tailor((kit) => {
     g.restore();
   }
   // Like a tape that's been played too often: everything leans in and out of tune.
-  const warble = (t, much = 1) => (i, l, since) => { const k = much * clamp(since / 0.5); return [0.012 * k * Math.sin(t * 2.6 + i * 0.5), 0.05 * k * Math.sin(t * 2.2 + l.cx / 170), 0.045 * k * Math.cos(t * 2.2 + l.cx / 170), 1, 1]; };
+  const warble = (t, much = 1) => (i, l, since) => { const k = much * clamp(since / 0.5); return [0.014 * k * Math.sin(t * 2.6 + i * 0.5), 0.078 * k * Math.sin(t * 2.6 + l.cx / 170), 0.07 * k * Math.cos(t * 2.6 + l.cx / 170), 1, 1]; };
   function ink(g, env, r, t, colour, shade, move = warble(t)) {
     const d = Math.min(r.f.h * 0.05, Math.min(env.W, env.H) * 0.016) * (1 + 1.6 * joltAt(r.words, t));
     if (shade) { g.save(); g.translate(d, d * 0.8); g.fillStyle = shade; spell(g, r, t, move); g.restore(); }
@@ -195,7 +195,7 @@ Show.tailor((kit) => {
       const u = clamp((since + 0.06) / 0.11), wob = Math.exp(-Math.max(0, since - 0.05) / 0.22), z = since < 0.05 ? lerp(0.2, 1.1, u) : 1 + 0.1 * wob * Math.cos((since - 0.05) * 21), fat = since < 0.05 ? 1 : 1 - 0.05 * wob * Math.sin((since - 0.05) * 21);
       // Each hangs by itself, turning a little in the draught.
       const at = clamp(0.5 + 0.42 * Math.sin(t * 1.15 + i * 0.9) + 0.35 * wob * Math.cos(since * 13)) * 2, first = Math.min(1, Math.floor(at)), more = at - first, fw = c ? c.width / 3 : 0;
-      g.save(); g.translate(p.x, p.y + small(env) * 0.007 * Math.sin(t * 1.7 + i * 1.1)); g.rotate(0.03 * Math.sin(t * 1.3 + i * 1.7) + 0.1 * wob * Math.sin(since * 15) * (i % 2 ? 1 : -1)); g.scale(z * fat, z / fat);
+      g.save(); g.translate(p.x, p.y + small(env) * 0.016 * Math.sin(t * 2.1 + i * 0.8)); g.rotate(0.065 * Math.sin(t * 1.7 + i * 1.3) + 0.1 * wob * Math.sin(since * 15) * (i % 2 ? 1 : -1)); g.scale(z * fat, z / fat);
       // Never leave a gap in a word: a letter whose picture isn't here yet is plain.
       if (!c) { g.translate(p.x0 - p.x, p.base - p.y); g.scale(p.sx, p.sy); g.font = p.font; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = DYES[p.dye][3]; g.fillText(p.ch, 0, 0); g.restore(); return; }
       cast(g, c, 0, 0, p.w, p.h, r.f.h * 0.07, 0.5); const w = p.w * (1 - 0.039 * (at - 1) ** 2), lay = (k, a) => { if (a < 0.02) return; const ww = k === 1 ? w : w / 0.961; g.globalAlpha = a; g.drawImage(c, k * fw, 0, fw, c.height, -ww / 2, -p.h / 2, ww, p.h); };
@@ -223,7 +223,7 @@ Show.tailor((kit) => {
   const hits = (words, t) => words.reduce((n, w) => n + (t >= w.start ? 1 : 0), 0);
   const spring = (s, f = 11, d = 4) => (s <= 0 ? 0 : 1 - Math.exp(-s * d) * Math.cos(s * f)); // 0 to 1, overshooting
   // Where the heart goes and where the words go.
-  const sides = (env, flip) => (wide(env) ? { hx: env.W * (flip ? 0.26 : 0.75), hy: env.H * 0.45, size: env.H * 0.66, box: { x: env.W * (flip ? 0.49 : 0.055), y: env.H * 0.12, w: env.W * 0.46, h: env.H * 0.76 } } : { hx: env.W * 0.5, hy: env.H * 0.29, size: env.W * 0.72, box: { x: env.W * 0.08, y: env.H * 0.55, w: env.W * 0.84, h: env.H * 0.33 } });
+  const sides = (env, flip) => (wide(env) ? { hx: env.W * (flip ? 0.26 : 0.75), hy: env.H * 0.45, size: env.H * 0.66, box: { x: env.W * (flip ? 0.49 : 0.055), y: env.H * 0.12, w: env.W * 0.46, h: env.H * 0.76 } } : { hx: env.W * 0.5, hy: env.H * 0.235, size: env.W * 0.84, box: { x: env.W * 0.05, y: env.H * 0.485, w: env.W * 0.9, h: env.H * 0.475 } });
 
   /* ---------- Scenes ---------- */
 
@@ -231,9 +231,9 @@ Show.tailor((kit) => {
 
   // His heart, on its own ribbon, being pumped up while nobody sings.
   function alone(env, words, { shot }) {
-    const { W, H } = env, m = small(env), x = W / 2, y = H * (wide(env) ? 0.42 : 0.43), size = m * (wide(env) ? 0.68 : 0.8);
+    const { W, H } = env, m = small(env), x = W / 2, y = H * (wide(env) ? 0.42 : 0.43), size = m * (wide(env) ? 0.78 : 1.08);
     return (g, t, age) => {
-      const puffs = clamp(age / 0.9) + clamp((age - 1.3) / 0.8) + clamp((age - 2.6) / 0.8), air = clamp(puffs / 3), full = age > 3.4 ? 1 + 0.03 * beat(t) : 1, s = size * lerp(0.34, 1, inOut(air)) * full, yaw = 0.42 * Math.sin(t * 0.7) * clamp((air - 0.9) / 0.1), yy = lerp(H * 0.8, y, inOut(air)) + H * 0.012 * Math.sin(t * 1.4), tilt = 0.05 * Math.sin(t * 1.1);
+      const puffs = clamp(age / 0.9) + clamp((age - 1.3) / 0.8) + clamp((age - 2.6) / 0.8), air = clamp(puffs / 3), full = age > 3.4 ? 1 + 0.03 * beat(t) : 1, s = size * lerp(0.5, 1, inOut(air)) * full, yaw = 0.42 * Math.sin(t * 0.7) * clamp((air - 0.9) / 0.1), yy = lerp(H * 0.8, y, inOut(air)) + H * 0.012 * Math.sin(t * 1.4), tilt = 0.05 * Math.sin(t * 1.1);
       paper(g, env, t, shot.way); ribbon(g, env, knot(x, yy, s, tilt, air), [x + W * 0.03 * Math.sin(t * 0.8), H * 1.12], t, { slack: 0.5 }); hang(g, env, x, yy, s, HIS, { air, yaw, tilt });
     };
   }
@@ -241,7 +241,7 @@ Show.tailor((kit) => {
   // The title: two words in ink, and the one that counts in foil.
   function rise(env, words, { shot, title }) {
     const { W, H } = env, tall = !wide(env), set = words.length ? words : named(title, shot.from), at = set.findIndex(isHeart), lead = at > 0 ? set.slice(0, at) : [], rest = at < 0 ? set : set.slice(at);
-    const top = lead.length ? lay(lead, { x: W * 0.08, y: H * (tall ? 0.24 : 0.08), w: W * 0.84, h: H * (tall ? 0.2 : 0.34) }, { most: tall ? 2 : 1, tallest: 1 }) : [], big = blow(rest, HIS, W / 2, H * (tall ? 0.58 : 0.67), W * 0.88, H * (tall ? 0.26 : 0.46));
+    const top = lead.length ? lay(lead, { x: W * 0.08, y: H * (tall ? 0.08 : 0.08), w: W * 0.84, h: H * (tall ? 0.38 : 0.34) }, { most: tall ? 2 : 1, tallest: 1 }) : [], big = blow(rest, HIS, W / 2, H * (tall ? 0.68 : 0.67), W * (tall ? 0.94 : 0.88), H * (tall ? 0.42 : 0.46), { give: tall ? 1.6 : 1.12 });
     return (g, t) => { paper(g, env, t, shot.way); say(g, env, top, t, shot.way); float(g, env, big, t); };
   }
 
@@ -249,7 +249,7 @@ Show.tailor((kit) => {
   function ask(env, words, { shot }) {
     const { W, H } = env, s = sides(env, shot.n % 2), rows = lay(words, s.box, { most: wide(env) ? (words.length > 5 ? 4 : 2) : 3, tallest: 0.5 }), end = words[words.length - 1].start;
     return (g, t, age) => {
-      const u = t - end, yaw = 0.7 * spring(u, 3.2, 1.1) * (shot.n % 2 ? -1 : 1), tilt = 0.06 * Math.sin(t * 1.3) - 0.05 * joltAt(words, t), y = s.hy + H * 0.014 * Math.sin(t * 1.5);
+      const u = t - end, yaw = 0.7 * spring(u, 3.2, 1.1) * (shot.n % 2 ? -1 : 1), tilt = 0.13 * Math.sin(t * 1.9) - 0.07 * joltAt(words, t), y = s.hy + H * 0.02 * Math.sin(t * 2.3);
       paper(g, env, t, shot.way); ribbon(g, env, knot(s.hx, y, s.size, tilt), [s.hx + W * 0.04 * Math.sin(t * 0.7), H * 1.1], t, { slack: 0.5 }); hang(g, env, s.hx, y, s.size, HERS, { yaw, tilt }); say(g, env, rows, t, shot.way);
     };
   }
@@ -266,7 +266,7 @@ Show.tailor((kit) => {
 
   // Nowhere to go: it hops from word to word and can't settle on any.
   function hop(env, words, { shot }) {
-    const { W, H } = env, tall = !wide(env), rows = lay(words, { x: W * 0.07, y: H * (tall ? 0.22 : 0.27), w: W * 0.86, h: H * (tall ? 0.62 : 0.66) }, { most: tall ? 5 : 3, gap: 0.62 }), size = small(env) * (tall ? 0.24 : 0.25);
+    const { W, H } = env, tall = !wide(env), rows = lay(words, { x: W * 0.07, y: H * (tall ? 0.13 : 0.27), w: W * 0.86, h: H * (tall ? 0.84 : 0.66) }, { most: tall ? 5 : 3, gap: tall ? 0.7 : 0.62 }), size = small(env) * (tall ? 0.32 : 0.25);
     const spots = rows.flatMap((r) => r.words.map((w) => { const c = r.f.cut, own = r.glyphs.filter((l) => Math.abs(l.t - w.start) < 0.001 || (l.t > w.start && l.t < w.end)), x = own.length ? own.reduce((a, l) => a + l.cx, 0) / own.length : c.w / 2; return { t: w.start, x: r.x + ((x + c.l - c.w / 2) * r.f.w) / c.w, y: r.y - r.f.h * 0.5 - size * 0.74 }; }));
     return (g, t) => {
       let i = -1; while (i < spots.length - 1 && spots[i + 1].t <= t) i++;
@@ -291,7 +291,7 @@ Show.tailor((kit) => {
 
   // The pitch: one pump for every word, until it hardly fits in the room.
   function lover(env, words, { shot }) {
-    const { W, H } = env, tall = !wide(env), rows = lay(words, { x: W * 0.09, y: H * (tall ? 0.24 : 0.14), w: W * 0.82, h: H * (tall ? 0.5 : 0.7) }, { most: tall ? 4 : 2 }), m = small(env), second = words.some((w) => /^lover/i.test(w.text)), a = second ? 1.05 : 0.45, b = second ? 1.75 : 1.05;
+    const { W, H } = env, tall = !wide(env), rows = lay(words, { x: W * (tall ? 0.05 : 0.09), y: H * (tall ? 0.07 : 0.14), w: W * (tall ? 0.9 : 0.82), h: H * (tall ? 0.86 : 0.7) }, { most: tall ? 4 : 2 }), m = small(env), second = words.some((w) => /^lover/i.test(w.text)), a = second ? (tall ? 1.5 : 1.05) : tall ? 0.7 : 0.45, b = second ? (tall ? 2.5 : 1.75) : tall ? 1.5 : 1.05;
     return (g, t) => {
       let p = 0; words.forEach((w) => (p += spring(t - w.start, 15, 7) / words.length)); const s = m * lerp(a, b, p) * (1 + 0.02 * beat(t)), y = H * (tall ? 0.49 : 0.53), tilt = 0.06 * Math.sin(t * 1.7), sq = 0.05 * joltAt(words, t);
       paper(g, env, t, shot.way); hang(g, env, W / 2, y, s, HIS, { air: clamp(0.5 + p * 0.6 + (second ? 0.4 : 0)), tilt, sx: 1 + sq, sy: 1 - sq });
@@ -299,13 +299,13 @@ Show.tailor((kit) => {
     };
   }
 
-  // Sparkle: foil under a moving light.
-  function shine(env, words, { shot }) {
-    const { W, H, roll } = env, tall = !wide(env), key = words.findIndex((w) => /sparkle|^eyes/i.test(w.text)), at = key < 0 ? words.length - 1 : key > 0 && /^your/i.test(words[key - 1].text) ? key - 1 : key, lead = words.slice(0, at), core = words.slice(at);
-    const top = lead.length ? lay(lead, { x: W * 0.1, y: H * (tall ? 0.24 : 0.09), w: W * 0.8, h: H * (tall ? 0.18 : 0.27) }, { most: tall ? 2 : 1, tallest: 1 }) : [], big = blow(core, shot.n % 2 ? HERS : ANOTHER, W / 2, H * (tall ? 0.56 : 0.64), W * 0.92, H * (tall ? 0.24 : 0.48)), m = small(env), hit = core[0].start;
+  // Sparkle: foil under a moving light. On a phone it's laid out sideways, and runs up the screen.
+  function shine(on, words, { shot }) {
+    const up = !wide(on), env = up ? { ...on, W: on.H, H: on.W } : on, { W, H, roll } = env, tall = false, key = words.findIndex((w) => /sparkle|^eyes/i.test(w.text)), at = key < 0 ? words.length - 1 : key > 0 && /^your/i.test(words[key - 1].text) ? key - 1 : key, lead = words.slice(0, at), core = words.slice(at);
+    const top = lead.length ? lay(lead, { x: W * 0.1, y: H * (tall ? 0.24 : 0.09), w: W * 0.8, h: H * (tall ? 0.18 : 0.27) }, { most: tall ? 2 : 1, tallest: 1 }) : [], big = blow(core, shot.n % 2 ? HERS : ANOTHER, W / 2, H * 0.64, W * 0.92, H * (up ? 0.6 : 0.48), { give: up ? 1.35 : 1.12 }), m = small(env), hit = core[0].start;
     const lights = Array.from({ length: 15 }, () => ({ x: big.x + (roll() - 0.5) * big.f.w, y: big.y + (roll() - 0.5) * big.f.h * 0.9, p: roll() * TAU, v: 1.8 + roll() * 2.4, r: 0.03 + roll() * 0.06 }));
     return (g, t) => {
-      paper(g, env, t, NIGHT); say(g, env, top, t, NIGHT); float(g, env, big, t); if (t < hit) return;
+      paper(g, on, t, NIGHT); if (up) { g.translate(0, on.H); g.rotate(-Math.PI / 2); } say(g, env, top, t, NIGHT); float(g, env, big, t); if (t < hit) return;
       for (const l of lights) star(g, l.x, l.y, m * l.r * (1 + 1.2 * Math.exp(-(t - hit) * 3)), Math.max(0, Math.sin(t * l.v + l.p)) ** 7 + 0.7 * Math.exp(-(t - hit) * 4));
     };
   }
@@ -322,11 +322,11 @@ Show.tailor((kit) => {
   // Follow her string, and somebody else's heart is on the end of it.
   function another(env, words, { shot }) {
     const { W, H } = env, tall = !wide(env), find = (re, not) => { const i = words.findIndex((w) => re.test(w.text)); return i < 0 ? not : i; }, end = words.length - 1, her = find(/^her/i, 0), by = Math.min(end, find(/^belong/i, end)), lead = words.slice(0, her), hers = words.slice(her, by), link = words.slice(by, end), whose = words.slice(end), m = small(env);
-    const size = tall ? W * 0.48 : H * 0.44, y = H * (tall ? 0.31 : 0.35), A = hers.length ? row(hers, ROUND, W * (tall ? 0.5 : 0.255), H * (tall ? 0.61 : 0.82), W * (tall ? 0.76 : 0.4), H * (tall ? 0.1 : 0.22)) : null, D = link.length ? row(link, HAND, W * 0.5, H * (tall ? 0.695 : 0.7), W * 0.36, H * (tall ? 0.045 : 0.07)) : null, B = blow(whose, ANOTHER, W * (tall ? 0.5 : 0.735), H * (tall ? 0.8 : 0.82), W * (tall ? 0.9 : 0.46), H * (tall ? 0.16 : 0.27)), C = lead.length ? row(lead, HAND, W * (tall ? 0.5 : 0.5), H * (tall ? 0.09 : 0.075), W * 0.5, H * (tall ? 0.05 : 0.09)) : null;
+    const size = tall ? W * 0.62 : H * 0.44, y = H * (tall ? 0.27 : 0.35), A = hers.length ? row(hers, ROUND, W * (tall ? 0.5 : 0.255), H * (tall ? 0.585 : 0.82), W * (tall ? 0.92 : 0.4), H * (tall ? 0.15 : 0.22), tall ? 1.9 : 1.2) : null, D = link.length ? row(link, HAND, W * 0.5, H * (tall ? 0.695 : 0.7), W * (tall ? 0.66 : 0.36), H * (tall ? 0.065 : 0.07)) : null, B = blow(whose, ANOTHER, W * (tall ? 0.5 : 0.735), H * (tall ? 0.855 : 0.82), W * (tall ? 0.94 : 0.46), H * (tall ? 0.24 : 0.27), { give: tall ? 1.6 : 1.12 }), C = lead.length ? row(lead, HAND, W * (tall ? 0.5 : 0.5), H * (tall ? 0.06 : 0.075), W * (tall ? 0.8 : 0.5), H * (tall ? 0.07 : 0.09)) : null;
     const t1 = hers.length ? hers[0].start : words[0].start, t2 = link.length ? link[0].start : whose[0].start, t3 = whose[0].start;
     return (g, t) => {
-      const come = spring(t - t3 + 0.12, 7, 3.4), pull = inOut(clamp((t - t2) / Math.max(0.4, t3 - t2))), side = inOut(clamp((t - t1 + 0.5) / 0.7)), bob = H * 0.012 * Math.sin(t * 1.4), bump = Math.exp(-Math.max(0, t - t3) * 4) * Math.sin(Math.max(0, t - t3) * 16);
-      const gap = size * (tall ? 0.36 : 0.43), hx = lerp(W * 0.5, W * 0.5 - gap, Math.max(pull * 0.5, clamp(come))), gx = lerp(W * 1.35, W * 0.5 + gap, come), ht = 0.05 * Math.sin(t * 1.2) + 0.13 * clamp(come) - 0.1 * bump, gt = 0.04 * Math.sin(t * 1.3 + 1) - 0.13 * clamp(come) + 0.1 * bump;
+      const come = spring(t - t3 + 0.12, 7, 3.4), pull = inOut(clamp((t - t2) / Math.max(0.4, t3 - t2))), side = inOut(clamp((t - t1 + 0.5) / 0.7)), bob = H * 0.02 * Math.sin(t * 2.1), bump = Math.exp(-Math.max(0, t - t3) * 4) * Math.sin(Math.max(0, t - t3) * 16);
+      const gap = size * (tall ? 0.36 : 0.43), hx = lerp(W * 0.5, W * 0.5 - gap, Math.max(pull * 0.5, clamp(come))), gx = lerp(W * 1.35, W * 0.5 + gap, come), ht = 0.1 * Math.sin(t * 1.9) + 0.13 * clamp(come) - 0.1 * bump, gt = 0.1 * Math.sin(t * 1.9 + 0.7) - 0.13 * clamp(come) + 0.1 * bump;
       paper(g, env, t, shot.way);
       // His, on the way out.
       const rs = size * (tall ? 0.42 : 0.5), rx = lerp(W * (tall ? 0.14 : 0.13), -rs, inOut(clamp((t - t3 - 0.3) / 2.6))), ry = lerp(y, H * (tall ? 0.42 : 0.4), clamp(t - t3)); hang(g, env, rx, ry + bob, rs, HIS, { air: lerp(1, 0.4, clamp((t - t3) / 1.5)), tilt: -0.12 * clamp(t - t3), yaw: 0.6 });
@@ -341,7 +341,7 @@ Show.tailor((kit) => {
     const { W, H, roll } = env, tall = !wide(env), n = shot.n || 0, m = small(env), set = words.length ? words : named(title, shot.from), h = set.findIndex(isHeart), lead = h > 0 ? set.slice(0, h) : [], core = h < 0 ? set : [set[h]], rest = h < 0 ? [] : set.slice(h + 1), hit = core[0].start;
     const cols = tall ? 4 : 7, lines = tall ? 7 : 4, cw = W / (cols - 0.6), ch = H / (lines - 0.7), all = []; for (let j = 0; j < lines; j++) for (let i = 0; i < cols; i++) all.push({ x: (i + (j % 2 ? 0.15 : -0.2)) * cw + cw * 0.12 + (roll() - 0.5) * cw * 0.12, y: (j - 0.05) * ch + ch * 0.12 + (roll() - 0.5) * ch * 0.12, p: roll() * TAU, wait: roll() * 0.5, spin: (roll() - 0.5) * 3, side: roll() < 0.5 ? -1 : 1, tone: Math.floor(roll() * 3) });
     const size = Math.max(cw, ch) * 0.94, tones = CROWDS[n > 1 ? 1 : 0];
-    const top = lead.length ? row(lead, ROUND, W / 2, H * (tall ? 0.31 : 0.18), W * (tall ? 0.84 : 0.6), H * (tall ? 0.11 : 0.18)) : null, big = blow(core, HERS, W / 2, H * (tall ? 0.51 : 0.515), W * (tall ? 0.92 : 0.72), H * (tall ? 0.24 : 0.46)), foot = rest.length ? row(rest, ROUND, W / 2, H * (tall ? 0.7 : 0.865), W * (tall ? 0.7 : 0.6), H * (tall ? 0.1 : 0.17)) : null;
+    const top = lead.length ? row(lead, ROUND, W / 2, H * (tall ? 0.19 : 0.18), W * (tall ? 0.92 : 0.6), H * (tall ? 0.2 : 0.18), tall ? 2 : 1.2) : null, big = blow(core, HERS, W / 2, H * (tall ? 0.5 : 0.515), W * (tall ? 0.96 : 0.72), H * (tall ? 0.34 : 0.46), { give: tall ? 1.7 : 1.12 }), foot = rest.length ? row(rest, ROUND, W / 2, H * (tall ? 0.82 : 0.865), W * (tall ? 0.9 : 0.6), H * (tall ? 0.22 : 0.17), tall ? 1.7 : 1.2) : null;
     return (g, t, age) => {
       const way = shot.way, s = t - hit; paper(g, env, t, way);
       for (const o of all) {
@@ -373,8 +373,8 @@ Show.tailor((kit) => {
 
   // Stubborn: every word shoves it, and it comes straight back.
   function stubborn(env, words, { shot }) {
-    const { W, H } = env, tall = !wide(env), a = Math.max(0, words.findIndex((w) => /stubborn/i.test(w.text))), z = Math.max(a, words.findIndex(isHeart)) + 1, lead = words.slice(0, a), core = words.slice(a, z), rest = words.slice(z), size = small(env) * (tall ? 0.95 : 0.84), y = H * (tall ? 0.48 : 0.55);
-    const rows = lay(core, { x: W * (tall ? 0.08 : 0.2), y: H * (tall ? 0.38 : 0.24), w: W * (tall ? 0.84 : 0.6), h: H * (tall ? 0.2 : 0.46) }, { most: 2 }), L = lead.length ? row(lead, HAND, W / 2, H * (tall ? 0.16 : 0.075), W * 0.8, H * (tall ? 0.055 : 0.1)) : null, E = rest.length ? row(rest, HAND, W * (tall ? 0.5 : 0.74), H * (tall ? 0.84 : 0.86), W * (tall ? 0.5 : 0.36), H * (tall ? 0.055 : 0.1)) : null;
+    const { W, H } = env, tall = !wide(env), a = Math.max(0, words.findIndex((w) => /stubborn/i.test(w.text))), z = Math.max(a, words.findIndex(isHeart)) + 1, lead = words.slice(0, a), core = words.slice(a, z), rest = words.slice(z), size = small(env) * (tall ? 1.3 : 0.84), y = H * (tall ? 0.45 : 0.55);
+    const rows = lay(core, { x: W * (tall ? 0.08 : 0.2), y: H * (tall ? 0.27 : 0.24), w: W * (tall ? 0.84 : 0.6), h: H * (tall ? 0.38 : 0.46) }, { most: 2 }), L = lead.length ? row(lead, HAND, W / 2, H * (tall ? 0.08 : 0.075), W * (tall ? 0.92 : 0.8), H * (tall ? 0.08 : 0.1), tall ? 1.5 : 1.2) : null, E = rest.length ? row(rest, HAND, W * (tall ? 0.5 : 0.74), H * (tall ? 0.88 : 0.86), W * (tall ? 0.8 : 0.36), H * (tall ? 0.1 : 0.1)) : null;
     return (g, t) => {
       let dx = 0, turn = 0; words.forEach((w, i) => { const s = t - w.start; if (s <= 0) return; const k = (i % 2 ? 1 : -1) * Math.exp(-s * 5) * Math.sin(s * 17); dx += k * W * 0.045; turn += k * 0.13; });
       paper(g, env, t, shot.way); hang(g, env, W / 2 + dx, y, size, HIS, { tilt: turn, sx: 1 - 0.05 * joltAt(words, t), sy: 1 + 0.03 * joltAt(words, t) }); say(g, env, [L, E].filter(Boolean), t, shot.way); g.save(); g.translate(dx * 0.6, 0); rows.forEach((r) => ink(g, env, r, t, PALE, "#2a0f0b", warble(t, 0.5))); g.restore();
@@ -383,7 +383,7 @@ Show.tailor((kit) => {
 
   // Rambling away: somebody lets go of the neck.
   function ramble(env, words, { shot, until }) {
-    const { W, H } = env, tall = !wide(env), m = small(env), rows = lay(words, { x: W * 0.07, y: H * (tall ? 0.36 : 0.3), w: W * 0.86, h: H * (tall ? 0.28 : 0.42) }, { most: tall ? 2 : 1, tallest: 1 }), off = words[Math.min(1, words.length - 1)].start + 0.3, size = m * 0.5, over = Math.max(1.6, until - off - 0.5);
+    const { W, H } = env, tall = !wide(env), m = small(env), rows = lay(words, { x: W * 0.07, y: H * (tall ? 0.24 : 0.3), w: W * 0.86, h: H * (tall ? 0.52 : 0.42) }, { most: tall ? 2 : 1, tallest: 1 }), off = words[Math.min(1, words.length - 1)].start + 0.3, size = m * (tall ? 0.62 : 0.5), over = Math.max(1.6, until - off - 0.5);
     const path = (u) => [W * (0.5 + 0.43 * Math.sin(u * 8.6 + 0.4) * (1 - 0.15 * u) + 0.07 * Math.sin(u * 23)) + W * 0.9 * clamp((u - 0.82) / 0.18) ** 2, H * (0.5 + 0.38 * Math.cos(u * 11.7 + 2.4) - 0.05 * Math.sin(u * 29))], P0 = path(0), all = []; let k = 0;
     rows.forEach((r) => { const c = r.f.cut, sx = r.f.w / c.w, sy = r.f.h / c.h; r.glyphs.forEach((l) => all.push({ l, c, sx, sy, i: k++, x: r.x + (l.cx + c.l - c.w / 2) * sx, y: r.y + (c.a - c.h / 2) * sy })); });
     return (g, t) => {

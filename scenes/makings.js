@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that build the words out of something: squares, light bulbs, thread, a turning globe.
 "use strict";
-Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
+Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
   const STRIPED = new Set(["monoton"]), whole = (f) => (STRIPED.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
   const crisp = () => Math.min(2, screen.dpr);
@@ -14,7 +14,7 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     const fits = (s, x, y, d) => { let shared = 0; const [dx, dy] = d ? [0, 1] : [1, 0]; if (taken.has(key(x - dx, y - dy)) || taken.has(key(x + dx * s.length, y + dy * s.length))) return -1; for (let k = 0; k < s.length; k++) { const cx = x + dx * k, cy = y + dy * k, c = taken.get(key(cx, cy)); if (c) { if (c.c !== s[k] || c.d === d) return -1; shared++; } else if (taken.has(key(cx + dy, cy + dx)) || taken.has(key(cx - dy, cy - dx))) return -1; } return shared; };
     list.forEach(({ w, s }, i) => {
       let best = null; const last = laid[i - 1], mid = last ? [last.x + (last.d ? 0 : last.s.length / 2), last.y + (last.d ? last.s.length / 2 : 0)] : [0, 0];
-      const offer = (x, y, d, cost) => { const n = fits(s, x, y, d); if (n < 0) return; const far = Math.hypot(x + (d ? 0 : s.length / 2) - mid[0], y + (d ? s.length / 2 : 0) - mid[1]); const c = cost + far - n * 5 + (Boolean(d) !== tall ? 2.6 * Math.max(0, s.length - 4) : 0); if (!best || c < best.c) best = { x, y, d, c }; };
+      const offer = (x, y, d, cost) => { const n = fits(s, x, y, d); if (n < 0) return; const far = Math.hypot(x + (d ? 0 : s.length / 2) - mid[0], y + (d ? s.length / 2 : 0) - mid[1]); const c = cost + far - n * 5 + (Boolean(d) !== tall ? (tall ? 4.6 : 2.6) * Math.max(0, s.length - 4) : 0); if (!best || c < best.c) best = { x, y, d, c }; };
       if (!last) best = { x: 0, y: 0, d: tall && s.length > 5 ? 1 : 0 };
       else {
         for (const p of laid.slice(-3)) p.s.forEach((c, a) => s.forEach((e, k) => { if (c === e) { const d = 1 - p.d; offer(p.x + (p.d ? 0 : a) - (d ? 0 : k), p.y + (p.d ? a : 0) - (d ? k : 0), d, p === last ? 0 : 3); } }));
@@ -27,7 +27,7 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     // One picture per letter and colour, since they turn over and over.
     const S = Math.round(120 * crisp()), tile = (c, ink) => { const q = c + ink; if (!sheet.has(q)) { const p = board(S, S), z = p.getContext("2d"), bg = tiles[ink]; z.scale(S / 100, S / 100); z.fillStyle = blend(bg, "#000000", 0.28); z.fillRect(2, 5, 96, 95); z.fillStyle = bg; z.fillRect(2, 2, 96, 92); z.fillStyle = "rgba(255,255,255,.16)"; z.fillRect(2, 2, 96, 3); z.font = font; z.textBaseline = "alphabetic"; const b = z.measureText(c), w = b.actualBoundingBoxLeft + b.actualBoundingBoxRight, h = b.actualBoundingBoxAscent + b.actualBoundingBoxDescent, s = Math.min(76 / w, 70 / h, 1.5); z.translate(50, 48); z.scale(s, s); z.fillStyle = inkOn(way, bg); z.fillText(c, b.actualBoundingBoxLeft - w / 2, b.actualBoundingBoxAscent - h / 2); sheet.set(q, p); } return sheet.get(q); };
     // The camera frames the word being sung and, when there's room, the one it grew from.
-    const frame = laid.map((it, i) => { const x1 = it.x + (it.d ? 1 : it.s.length), y1 = it.y + (it.d ? it.s.length : 1), p = laid[i - 1], both = p && [Math.min(it.x, p.x), Math.min(it.y, p.y), Math.max(x1, p.x + (p.d ? 1 : p.s.length)), Math.max(y1, p.y + (p.d ? p.s.length : 1))]; const b = both && Math.max((both[2] - both[0]) / W, (both[3] - both[1]) / H) * m < 7.2 ? both : [it.x, it.y, x1, y1]; return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.min((W * 0.84) / (b[2] - b[0]), (H * 0.8) / (b[3] - b[1]), m * 0.3)]; });
+    const frame = laid.map((it, i) => { const x1 = it.x + (it.d ? 1 : it.s.length), y1 = it.y + (it.d ? it.s.length : 1), p = laid[i - 1], both = p && [Math.min(it.x, p.x), Math.min(it.y, p.y), Math.max(x1, p.x + (p.d ? 1 : p.s.length)), Math.max(y1, p.y + (p.d ? p.s.length : 1))]; const b = both && Math.max((both[2] - both[0]) / W, (both[3] - both[1]) / H) * m < 5.6 ? both : [it.x, it.y, x1, y1]; return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.min((W * 0.84) / (b[2] - b[0]), (H * 0.8) / (b[3] - b[1]), m * 0.3)]; });
     const lean = (roll() - 0.5) * 0.12;
     if (!laid.length) return (g) => flood(g, W, H, bed);
     return (g, t, age) => {
@@ -55,11 +55,12 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     const bulb = (c, on) => { const p = board(cell * 2 * q, cell * 2 * q), g = p.getContext("2d"), r = p.width / 2; if (on) { const v = g.createRadialGradient(r, r, 0, r, r, r); v.addColorStop(0, "#ffffff"); v.addColorStop(0.14, blend(c, "#ffffff", 0.7)); v.addColorStop(0.34, c); v.addColorStop(0.43, blend(c, "#000000", 0.25)); v.addColorStop(0.48, `${c}48`); v.addColorStop(1, `${c}00`); g.fillStyle = v; g.fillRect(0, 0, r * 2, r * 2); } else { g.fillStyle = blend(wall, "#000000", 0.45); g.beginPath(); g.arc(r, r, r * 0.4, 0, TAU); g.fill(); g.fillStyle = blend(wall, c, 0.2); g.beginPath(); g.arc(r, r, r * 0.33, 0, TAU); g.fill(); g.fillStyle = "rgba(255,255,255,.22)"; g.beginPath(); g.arc(r * 0.88, r * 0.86, r * 0.09, 0, TAU); g.fill(); } return p; };
     const off = bulb(warm[0], false), on = warm.map((c) => bulb(c, true));
     const dark = board(W * q, H * q), dg = dark.getContext("2d"); dg.scale(q, q); dg.fillStyle = wall; dg.fillRect(0, 0, W, H); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) dg.drawImage(off, ox + (x - 0.5) * cell, oy + (y - 0.5) * cell, cell * 2, cell * 2);
-    const items = sets.map((b, i) => { const f = face(env, i), type = setType(b, BOLD.has(f) ? f : "any", true); return { t: type.start, type, ink: (i + env.lean) % 2, how: Math.floor(roll() * 3), pic: null }; });
-    function lit(it) {
-      if (it.pic) return it.pic; const turn = tall && it.type.text.length > 3, f = turn ? fit(it.type, rows * 0.94, cols * 0.74, 1.7) : fit(it.type, cols * 0.96, rows * (tall ? 0.5 : 0.84), 1.6); z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, cols, rows); z.translate(cols / 2, rows / 2); if (turn) z.rotate(Math.PI / 2); z.fillStyle = "#000"; draw(z, f.cut, f.w, f.h, 1e9);
+    const items = sets.map((b, i) => { const f = face(env, i), type = setType(b, BOLD.has(f) ? f : "any", true); return { t: type.start, type, b, look: BOLD.has(f) ? f : "any", ink: (i + env.lean) % 2, how: Math.floor(roll() * 3), pic: null }; });
+    const lit = (it) => it.pic || asSet(it.t, () => wire(it));
+    function wire(it) {
+      const turn = tall && it.type.text.length > 3, f = turn ? packed(it.b, it.look, true, rows * 0.94, cols * 0.86, 1.7) : packed(it.b, it.look, true, cols * 0.96, rows * (tall ? 0.5 : 0.9), 1.6); z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, cols, rows); z.translate(cols / 2, rows / 2); if (turn) z.rotate(Math.PI / 2); z.fillStyle = "#000"; f.draw(z);
       // Shaved a little, or the holes in the letters fill up with light. Letters only a few bulbs wide can't spare any.
-      const shave = 1.2 * clamp((f.w / it.type.text.length - 6.5) / 5); z.globalCompositeOperation = "destination-out"; if (shave > 0.1) draw(z, f.cut, f.w, f.h, 1e9, "slam", { stroke: (shave * f.cut.w) / f.w }); z.globalCompositeOperation = "source-over";
+      const shave = (r) => 1.2 * clamp((r.w / r.long - 6.5) / 5); z.globalCompositeOperation = "destination-out"; f.draw(z, (r) => ({ stroke: (Math.max(0.01, shave(r)) * r.cut.w) / r.w })); z.globalCompositeOperation = "source-over";
       const d = z.getImageData(0, 0, cols, rows).data, p = board(W * q, H * q), g = p.getContext("2d"); g.scale(q, q); g.globalCompositeOperation = "lighter"; it.on = []; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (d[(y * cols + x) * 4 + 3] > 135) { g.drawImage(on[it.ink], ox + (x - 0.5) * cell, oy + (y - 0.5) * cell, cell * 2, cell * 2); it.on.push([x, y]); } return (it.pic = p);
     }
     const rim = []; { const a = cell * 1.9, w = W - a * 2, h = H - a * 2, n = Math.floor((w + h) / cell / 1.5) * 2, all = (w + h) * 2; for (let i = 0; i < n; i++) { let s = (i / n) * all; rim.push(s < w ? [a + s, a] : (s -= w) < h ? [a + w, a + s] : (s -= h) < w ? [a + w - s, a + h] : [a, a + h - (s - w)]); } }
@@ -91,8 +92,9 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     });
     const pad = m * 0.05, felt = [blend(cloth, "#000000", dark ? 0.45 : 0.62), blend(cloth, "#ffffff", dark ? 0.86 : 0.7)];
     // Each one is a patch: satin letters on felt, held down with blanket stitch. Sewn once, then shown as it's worked.
-    function sew(it) {
-      if (it.pic) return it.pic; const { w, h, cut } = it.f, s = cut.w / w, pw = w + pad * 2, ph = h + pad * 2, sheet = () => { const p = board(pw * q, ph * q), g = p.getContext("2d"); g.setTransform(q, 0, 0, q, (pw / 2) * q, (ph / 2) * q); return [p, g]; }, [base, g] = sheet(), [top, z] = sheet();
+    const sew = (it) => it.pic || asSet(it.t, () => stitch(it));
+    function stitch(it) {
+      const { w, h, cut } = it.f, s = cut.w / w, pw = w + pad * 2, ph = h + pad * 2, sheet = () => { const p = board(pw * q, ph * q), g = p.getContext("2d"); g.setTransform(q, 0, 0, q, (pw / 2) * q, (ph / 2) * q); return [p, g]; }, [base, g] = sheet(), [top, z] = sheet();
       const under = Math.abs(light(it.c) - light(felt[0])) > Math.abs(light(it.c) - light(felt[1])) ? felt[0] : felt[1], line = (c, wide, dash = []) => { g.strokeStyle = c; g.setLineDash(dash.map((d) => d * s)); draw(g, cut, w, h, 1e9, "slam", { stroke: wide * s }); };
       g.save(); g.translate(m * 0.004, m * 0.009); g.globalAlpha = 0.3; line("#000000", m * 0.058); g.restore();
       line(it.c, m * 0.07, [m * 0.0045, m * 0.0125]); line(under, m * 0.054); g.setLineDash([]);
@@ -124,7 +126,7 @@ Show.share(({ screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType,
     halo ||= glow("#ffffff");
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 10), 0.35), R = tall ? W * 0.62 : H * 0.62, high = R * 0.62, tilt = roll.sign() * (0.1 + roll() * 0.12), body = blend(way.ground, way.b, 0.5), ink = inkOn(way, body), bandC = legible(way.a, ink, light(ink) > 0.5 ? "#000000" : "#ffffff", 0.42), q = crisp();
     let at = 0; const items = sets.map((b, i) => { const type = setType(b, whole(face(env, i)), roll() < 0.8), f = fit(type, R * (tall ? 1.38 : 1.75), high * 0.84, tall ? 1.9 : 1.45), wide = f.w / R, it = { t: type.start, type, f, mid: at + wide / 2, wide, pic: null }; at += wide + 0.22; return it; });
-    const pic = (it) => (it.pic ||= (() => { const c = board(it.f.w * q, it.f.h * q), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(q, q); z.fillStyle = ink; draw(z, it.f.cut, it.f.w, it.f.h, 1e9); return settle(c); })());
+    const pic = (it) => (it.pic ||= asSet(it.t, () => { const c = board(it.f.w * q, it.f.h * q), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(q, q); z.fillStyle = ink; draw(z, it.f.cut, it.f.w, it.f.h, 1e9); return settle(c); }));
     // Smaller lines north and south, going the other way.
     const small = [0.86, 1.13].flatMap((l) => [l, -l]).map((lat, i) => { const type = setType(sets[(i * 2 + 1) % sets.length], env.cast.voice === "monoton" ? "any" : env.cast.voice, true), hh = R * (Math.abs(lat) > 1 ? 0.13 : 0.19), f = fit(type, R * 1.1, hh, 1.1), c = board(f.w * q, f.h * q), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(q, q); z.fillStyle = blend(body, ink, 0.6); draw(z, f.cut, f.w, f.h, 1e9); return { lat, f, c: settle(c), dir: i % 2 ? 1 : -1 }; });
     const strip = (g, c, w, h, lon, y, r, n) => { const sw = c.width / n; for (let k = 0; k < n; k++) { const a = lon + ((k + 0.5) / n - 0.5) * (w / r); if (Math.abs(a) > 1.5) continue; const x0 = Math.sin(lon + (k / n - 0.5) * (w / r)) * r, x1 = Math.sin(lon + ((k + 1) / n - 0.5) * (w / r)) * r, cos = Math.cos(a), hh = h * (0.72 + 0.28 * cos); g.drawImage(c, k * sw, 0, sw, c.height, x0, y - hh / 2, x1 - x0 + 0.7, hh); } };

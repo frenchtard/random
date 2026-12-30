@@ -388,7 +388,29 @@
     return long > 0 ? n / long : 2;
   }
 
-  const api = { parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
+  /** The words of a song nobody has timed, as lines spread evenly over it: fine for reading what it's about, no good for singing along. */
+  function roughly(text, duration) {
+    const list = String(text || "").split(/\r?\n/).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => x && !/^\[.*\]$/.test(x)), each = ((duration || 200) * 0.7) / (list.length || 1);
+    return list.map((x, i) => ({ text: x, start: i * each, end: (i + 1) * each }));
+  }
+
+  /** The few short lines a song keeps coming back to, most repeated first. A line that has the title in it comes before one that hasn't. */
+  function hooks(lines, title, most = 4) {
+    const name = fold(cleanTitle(title || "").replace(/\s*[([].*$/, "")), seen = new Map();
+    for (const l of lines || []) {
+      const text = l.text.replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim(), key = fold(text), n = key ? text.split(" ").length : 0;
+      if (n < 2 || n > 7 || text.length > 40) continue;
+      const it = seen.get(key) || { text: text.replace(/[,;:.\s]+$/, ""), key, n: 0 }; it.n++; seen.set(key, it);
+    }
+    const kept = [];
+    for (const it of [...seen.values()].map((it) => ({ ...it, worth: it.n + (name && it.key.includes(name) ? 2.5 : 0) })).filter((it) => it.worth > 1.5).sort((a, b) => b.worth - a.worth)) {
+      if (it.key !== name && !kept.some((k) => k.key.includes(it.key) || it.key.includes(k.key))) kept.push(it);
+      if (kept.length === most) break;
+    }
+    return kept.map((k) => k.text);
+  }
+
+  const api = { roughly, hooks, parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

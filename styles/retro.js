@@ -16,7 +16,7 @@ Show.style((kit) => {
   // The sun, the grid, and words coming up the road.
   function drive(env, words) {
     const { W, H, roll, way } = env, tall = H > W, line = H * (tall ? 0.56 : 0.6), [top, mid, low] = skies(way), R = Math.min(W * 0.4, H * 0.34), hot = mixInk(way.a, 0.35), r = dice(Math.floor(env.phase * 999)), stars = Array.from({ length: 60 }, () => [r() * W, r() * line * 0.8, 0.6 + r() * 1.3, r() * 6]);
-    const items = gather(words, 9, 0.6).map((b, i) => { const type = setType(b, face(env, i), roll() < env.mood.shout); return { type, f: fit(type, W * 0.86, H * (tall ? 0.24 : 0.44), 1.35) }; });
+    const items = gather(words, tall ? 6 : 9, tall ? 0.35 : 0.6).map((b, i) => { const type = setType(b, face(env, i), roll() < env.mood.shout); return { type, f: fit(type, W * (tall ? 0.92 : 0.86), H * (tall ? 0.36 : 0.44), tall ? 2.8 : 1.35) }; });
     return (g, t, age) => {
       solid(g); const jolt = joltAt(words, t), sky = g.createLinearGradient(0, 0, 0, line); sky.addColorStop(0, top); sky.addColorStop(0.6, mid); sky.addColorStop(1, low); g.fillStyle = sky; g.fillRect(-W, -H, W * 3, H + line);
       g.fillStyle = "#ffffff"; for (const [x, y, s, k] of stars) { g.globalAlpha = 0.35 + 0.3 * Math.sin(t * 1.6 + k); g.fillRect(x, y, s, s); } g.globalAlpha = 1;
@@ -43,14 +43,14 @@ Show.style((kit) => {
   // Third-generation videotape, tracking slipping whenever a word lands.
   const tape = document.createElement("canvas"), v = tape.getContext("2d");
   function tracking(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, k = 0.5, sets = gather(words, tall ? 6 : 4, 0.4), rows = sets.map((b, i) => ({ type: setType(b, face(env, i), roll() < 0.6) })), high = (H * 0.72) / rows.length; rows.forEach((r, i) => { r.f = fit(r.type, W * 0.86, high * 0.9, 1.9); r.y = H * 0.46 + (i - (rows.length - 1) / 2) * high; });
+    const { W, H, roll, way } = env, tall = H > W, k = 0.5, sets = gather(words, tall ? 6 : 4, 0.4), rows = sets.map((b, i) => ({ type: setType(b, face(env, i), roll() < 0.6) })), high = (H * 0.72) / rows.length; rows.forEach((r, i) => { r.f = fit(r.type, W * 0.86, high * 0.9, tall ? 2.9 : 1.9); r.y = H * 0.46 + (i - (rows.length - 1) / 2) * high; });
     const blue = mixInk(way.b, 0.25), red = mixInk(way.a, 0.25), pad = (n) => String(Math.floor(n)).padStart(2, "0");
     const played = document.createElement("canvas"), r = played.getContext("2d"), dpr = Math.min(1.5, kit.screen.dpr); played.width = Math.ceil(W * dpr); played.height = Math.ceil(H * dpr); r.scale(dpr, dpr);
     return (g, t, age) => {
       if (tape.width !== Math.round(W * k * 2) || tape.height !== Math.round(H * k * 2)) { tape.width = Math.round(W * k * 2); tape.height = Math.round(H * k * 2); }
       const jolt = joltAt(words, t), tick = Math.floor(t * 18), roll2 = dice(tick + 5), slip = Math.min(W, H) * (0.007 + 0.03 * jolt);
-      v.setTransform(k * 2, 0, 0, k * 2, 0, 0); v.globalCompositeOperation = "source-over"; const bg = v.createLinearGradient(0, 0, W, H); bg.addColorStop(0, deep(way.ground, 0.25)); bg.addColorStop(1, blend(way.ground, way.b, 0.45)); v.fillStyle = bg; v.fillRect(0, 0, W, H);
-      v.textAlign = "left"; v.globalCompositeOperation = "screen"; for (const [c, dx] of [[red, -slip * 1.6], [blue, slip * 1.6], [way.hero, 0]]) { v.fillStyle = c; for (const r of rows) { v.save(); v.translate(W / 2 + dx, r.y); draw(v, r.f.cut, r.f.w, r.f.h, t, "punch"); v.restore(); } }
+      v.setTransform(k * 2, 0, 0, k * 2, 0, 0); v.globalCompositeOperation = "source-over"; const bg = v.createLinearGradient(0, 0, W, H); const dim = kit.light(way.ground) > 0.4 ? 0.62 : 0; bg.addColorStop(0, deep(way.ground, Math.max(0.25, dim))); bg.addColorStop(1, deep(blend(way.ground, way.b, 0.45), dim)); /* a tape only glows in the dark */ v.fillStyle = bg; v.fillRect(0, 0, W, H);
+      v.textAlign = "left"; v.globalCompositeOperation = "screen"; for (const [c, dx] of [[red, -slip * 1.6], [blue, slip * 1.6], [kit.light(way.hero) > 0.6 ? way.hero : "#fff6e6", 0]]) { v.fillStyle = c; for (const r of rows) { v.save(); v.translate(W / 2 + dx, r.y); draw(v, r.f.cut, r.f.w, r.f.h, t, "punch"); v.restore(); } }
       v.globalCompositeOperation = "source-over"; const osd = Math.min(W, H) * 0.075; v.font = `${osd}px "vt", monospace`; v.fillStyle = "#ffffff"; v.textBaseline = "alphabetic"; v.textAlign = "left"; v.globalAlpha = 0.9; v.fillText("PLAY \u25b6", osd * 0.8, osd * 1.35); v.textAlign = "right"; v.fillText(`0:${pad(t / 60)}:${pad(t % 60)}`, W - osd * 0.8, H - osd * 0.8); v.globalAlpha = 1;
       // Played back in strips: a slow wobble, one torn band, and rubbish along the bottom.
       solid(r); const n = 90, sh = tape.height / n, band = ((t * 0.17 + env.phase) % 1.25) * n; r.fillStyle = way.ground; r.fillRect(0, 0, W, H);

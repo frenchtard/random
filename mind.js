@@ -45,7 +45,7 @@
     emblem: { play: 0.4, bright: 0.2 }, flight: { play: 0.2 }, tower: { play: 0.3, grit: 0.2, close: -0.5 }, reels: { play: 0.7, era: -0.2, bright: 0.4 }, cascade: { play: 0.4, bright: 0.2 }, mosaic: { play: 0.3, era: 0.3 }, accordion: { play: 0.3, close: -0.4 }, helix: { era: 0.2, warm: -0.3 },
     levels: { era: 0.2, warm: -0.6, play: 0.2 }, lens: { play: 0.1, close: 0.3 }, slices: { era: 0.4, warm: -0.4 }, flag: { warm: 0.4, close: -0.5 }, inside: { play: 0.1 }, tape: { grit: 0.7, warm: -0.2, close: -0.6 }, taffy: { play: 0.8, warm: 0.4, bright: 0.3 },
     extrude: { era: -0.4, play: 0.4, bright: 0.3 }, cube: { era: 0.2, warm: -0.3 }, canyon: { close: -0.7, warm: -0.2 }, monolith: { bright: -0.8, play: -0.9, close: -0.4 }, vortex: { bright: -0.3, warm: -0.2 }, stairs: { play: 0.3, bright: 0.3 },
-    banners: { warm: 0.4, play: -0.6, era: -0.2 }, water: { bright: -0.1, play: -0.7, close: 0.4 }, passing: { play: -0.3, close: 0.3 }, aurora: { warm: -0.3, play: -0.4, era: 0.4 }, eclipse: { bright: -0.5, play: -0.7, warm: -0.2 }, spill: { bright: -0.4, close: 0.6, play: -0.4 }, slowturn: { play: -0.6, close: 0.4, grit: -0.4 },
+    reply: { play: 0.4, bright: 0.2 }, bars: { grit: 0.3, play: 0.3, close: -0.4 }, banners: { warm: 0.4, play: -0.6, era: -0.2 }, water: { bright: -0.1, play: -0.7, close: 0.4 }, passing: { play: -0.3, close: 0.3 }, aurora: { warm: -0.3, play: -0.4, era: 0.4 }, eclipse: { bright: -0.5, play: -0.7, warm: -0.2 }, spill: { bright: -0.4, close: 0.6, play: -0.4 }, slowturn: { play: -0.6, close: 0.4, grit: -0.4 },
   };
 
   /** Where a song is on every scale. `fit` is its mix of vibes, `facts` the measurements, `year` when it came out, `pace` words a second. Any of them may be missing. */

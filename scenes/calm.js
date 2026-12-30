@@ -20,18 +20,19 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Fogged glass ---------- */
   // Wiped into a misted window with a fingertip. What's outside shows through, and then it starts to run.
   function fogged(env, words) {
-    const { W, H, roll, way } = env, m = Math.min(W, H), rows = rowsOf(env, words, { give: 1.05 }), K = Math.min(1.5, screen.dpr, 1500 / Math.max(W, H)), F = screen.h, pane = board(W * K, F * K), z = pane.getContext("2d");
-    const night = deepOf(way, 0.45), lamps = [way.a, way.b, way.hero].map((c) => glow(blend(c, "#ffffff", 0.12))), lights = Array.from({ length: 15 }, (_, i) => [roll(), 0.15 + roll() * 0.8, 0.05 + roll() * 0.09, i % 3, roll() * TAU]);
+    const { W, H, roll, way } = env, m = Math.min(W, H), tall = H > W, rows = rowsOf(env, words, tall ? { w: 0.83, h: 1, give: 2.5, high: 0.4 } : { w: 0.82, give: 1.25 }), K = Math.min(1.5, screen.dpr, 1500 / Math.max(W, H)), F = screen.h, pane = board(W * K, F * K), z = pane.getContext("2d"), street = board(W / 4, F / 4), sg = street.getContext("2d");
+    const night = deepOf(way, 0.45), lamps = [way.a, way.b, way.hero].map((c) => glow(blend(c, "#ffffff", 0.12))), lights = Array.from({ length: 26 }, (_, i) => [roll(), 0.06 + roll() * 0.88, 0.05 + roll() ** 2 * 0.13, i % 3, roll() * TAU]), drops = lamps.map((_, i) => glow(blend([way.a, way.b, way.hero][i], "#ffffff", 0.3), true));
     const mist = blend(paperOf(way, 0.35), night, 0.12), bead = board(256, 256); { const b = bead.getContext("2d"); for (let i = 0; i < 900; i++) { b.fillStyle = i % 3 ? "rgba(255,255,255,.10)" : veil(night, 0.09); b.beginPath(); b.arc(roll() * 256, roll() * 256, 0.4 + roll() ** 4 * 2.6, 0, TAU); b.fill(); } }
     // Runs start from wherever a letter ends, and take their time.
     const runs = rows.flatMap((r) => Array.from({ length: 3 + Math.round((r.w / W) * 5) }, () => ({ x: r.x + (roll() - 0.5) * r.w * 0.9, y: r.y + r.h * (0.1 + roll() * 0.34), t: r.type.words[Math.floor(roll() * r.type.words.length)].start + 0.4 + roll() * 1.4, far: H * (0.12 + roll() * 0.4), slow: 1.4 + roll() * 2.6, wide: m * (0.004 + roll() * 0.005), wob: roll() * TAU })));
     let beads = null;
     return (g, t, age) => {
-      flood(g, W, H, night); g.globalCompositeOperation = "screen";
-      for (const [x, y, r, c, p] of lights) { const X = W * (x + 0.012 * Math.sin(t * 0.25 + p)), Y = F * (y + 0.01 * Math.cos(t * 0.2 + p)); lamp(g, lamps[c], X, Y, m * r * 5, 0.42 + 0.16 * Math.sin(t * 0.8 + p)); }
-      over(g);
-      z.setTransform(K, 0, 0, K, 0, 0); z.globalCompositeOperation = "copy"; const fog = z.createLinearGradient(0, 0, W * 0.3, F); fog.addColorStop(0, veil(mist, 0.93)); fog.addColorStop(1, veil(blend(mist, way.a, 0.22), 0.8)); z.fillStyle = fog; z.fillRect(0, 0, W, F);
-      z.globalCompositeOperation = "source-atop"; z.fillStyle = beads ||= z.createPattern(bead, "repeat"); z.fillRect(0, 0, W, F); z.globalCompositeOperation = "destination-out"; z.strokeStyle = z.fillStyle = "#000"; z.lineCap = "round";
+      // Seen clearly through the letters, but only faintly, or they'd drown them. The mist is what really catches the light.
+      const shine = (g, much) => { g.globalAlpha = much; g.drawImage(street, 0, 0, W, F); g.globalAlpha = 1; };
+      sg.setTransform(0.25, 0, 0, 0.25, 0, 0); sg.clearRect(0, 0, W, F); sg.globalCompositeOperation = "screen"; for (const [x, y, r, c, p] of lights) { const X = W * (((((x + t * (c - 1 || 0.5) * (0.012 + r * 0.16)) % 1.4) + 1.4) % 1.4) - 0.2), Y = F * (y + 0.01 * Math.cos(t * 0.4 + p)), on = 0.6 + 0.25 * Math.sin(t * 0.8 + p); lamp(sg, lamps[c], X, Y, m * r * 7, on * 0.8); lamp(sg, drops[c], X, Y, m * r * 2.4, on); }
+      flood(g, W, H, night); g.globalCompositeOperation = "screen"; shine(g, 0.34); over(g);
+      z.setTransform(K, 0, 0, K, 0, 0); z.globalCompositeOperation = "copy"; const fog = z.createLinearGradient(0, 0, W * 0.3, F); const thin = 0.03 * Math.sin(t * 0.6 + env.phase); fog.addColorStop(0, veil(mist, 0.86 + thin)); fog.addColorStop(0.55, veil(blend(mist, way.b, 0.16), 0.82 - thin)); fog.addColorStop(1, veil(blend(mist, way.a, 0.3), 0.76 + thin)); z.fillStyle = fog; z.fillRect(0, 0, W, F);
+      z.globalCompositeOperation = "source-atop"; shine(z, 0.62); z.globalAlpha = 1; z.fillStyle = beads ||= z.createPattern(bead, "repeat"); z.fillRect(0, 0, W, F); z.globalCompositeOperation = "destination-out"; z.strokeStyle = z.fillStyle = "#000"; z.lineCap = "round";
       for (const r of rows) { z.save(); z.translate(r.x, r.y); z.globalAlpha = 0.35; draw(z, r.f.cut, r.w, r.h, t, "drift", { landed: true, stroke: 26 }); z.globalAlpha = 1; draw(z, r.f.cut, r.w, r.h, t, "drift", { landed: true, stroke: 7 }); draw(z, r.f.cut, r.w, r.h, t, "drift", { landed: true }); z.restore(); }
       z.globalAlpha = 1; for (const d of runs) { const u = t - d.t; if (u <= 0) continue; const long = d.far * (1 - Math.exp(-u / d.slow)); z.lineWidth = d.wide; z.beginPath(); z.moveTo(d.x, d.y); for (let s = 0.2; s <= 1.001; s += 0.2) z.lineTo(d.x + Math.sin(d.wob + s * long * 0.03) * d.wide * 0.9, d.y + long * s); z.stroke(); z.beginPath(); z.ellipse(d.x + Math.sin(d.wob + long * 0.03) * d.wide * 0.9, d.y + long, d.wide * 1.1, d.wide * 1.7, 0, 0, TAU); z.fill(); }
       const s = 1.03 + age * 0.004; g.translate(W / 2, H / 2); g.scale(s, s); g.drawImage(pane, -W / 2, -H / 2, W, F);
@@ -43,12 +44,12 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   function strings(env, words) {
     const { W, H, way } = env, tall = H > W, sets = gather(words, bites(words, 6), 0.7), F = across(H), n = Math.round((tall ? 74 : 54) * (F / H)), cols = tall ? 110 : 210, bed = light(way.ground) > 0.5 ? way.ground : blend(way.ground, "#050409", 0.4), ink = legible(way.hero, bed, light(bed) > 0.5 ? "#000000" : "#ffffff", 0.45), dims = [blend(bed, way.a, 0.75), blend(bed, way.b, 0.75)], top = H * 0.05, step = (F - top) / n;
     const items = sets.map((b, i) => {
-      const type = setType(b, face(env, i), false), f = fit(type, W * 0.9, H * (tall ? 0.34 : 0.7), tall ? 1.8 : 1.5), c = board(cols, n), z = c.getContext("2d", { willReadFrequently: true });
-      z.scale(cols / W, n / (F - top)); z.translate(W / 2, H / 2 - top); z.fillStyle = z.strokeStyle = "#fff"; draw(z, f.cut, f.w, f.h, 1e9); draw(z, f.cut, f.w, f.h, 1e9, "drift", { stroke: 9 });
+      const type = setType(b, env.mood.soft ? face(env, i) : env.cast.voice, false), f = fit(type, W * 0.9, H * (tall ? 0.34 : 0.7), tall ? 1.8 : 1.5), c = board(cols, n), z = c.getContext("2d", { willReadFrequently: true });
+      z.scale(cols / W, n / (F - top)); z.translate(W / 2, H / 2 - top); z.fillStyle = z.strokeStyle = "#fff"; draw(z, f.cut, f.w, f.h, 1e9); if (env.mood.soft) draw(z, f.cut, f.w, f.h, 1e9, "drift", { stroke: 9 });
       const d = z.getImageData(0, 0, cols, n).data, a = new Float32Array(cols * n); for (let k = 0; k < a.length; k++) a[k] = d[k * 4 + 3] / 255;
       // Eased along each string, since a string can't turn a corner.
       const s = new Float32Array(a.length); for (let y = 0; y < n; y++) for (let x = 0; x < cols; x++) { const o = y * cols; s[o + x] = (a[o + Math.max(0, x - 1)] + 2 * a[o + x] + a[o + Math.min(cols - 1, x + 1)]) / 4; }
-      return { t: type.start, s, a, x0: (W - f.w) / 2, w: f.w };
+      return { t: type.start, s, a, f, x0: (W - f.w) / 2, w: f.w };
     });
     return (g, t, age) => {
       flood(g, W, H, bed); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - 0.22) i++;
@@ -65,6 +66,8 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
         }
         g.strokeStyle = dims[Math.floor(y / 3) % 2]; g.lineWidth = step * (0.13 + 0.09 * Math.sin(y * 0.31 - t * 1.4) ** 2); g.stroke(path);
       }
+      // A breath of the solid letter behind them, or the chunky typefaces fall to pieces.
+      for (const [it, a] of [[old, gone], [now, come]]) if (it && a > 0) { g.save(); g.globalAlpha = (env.mood.soft ? 0.2 : 0.4) * a; g.translate(W / 2, H / 2 - high * 0.9); g.fillStyle = ink; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
       g.strokeStyle = ink; g.lineWidth = step * 0.62; g.stroke(hot[0]); g.stroke(hot[1]);
     };
   }
@@ -120,7 +123,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Mobile ---------- */
   // Words hung on threads from the ceiling, turning in whatever air there is. The wall behind keeps count.
   function mobile(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), wall = light(way.ground) > 0.4 ? way.ground : blend(way.ground, way.b, 0.3), rows = rowsOf(env, words, { most: 3, w: tall ? 0.8 : 0.66, h: 0.8, quickest: 0.7, give: 1.7, high: 0.27 }), inks = [way.hero, way.a].map((c) => legible(c, wall, light(wall) > 0.5 ? "#08070d" : "#ffffff", 0.5)), shade = blend(wall, "#000000", 0.7), sun = glow(blend(wall, "#ffffff", 0.6));
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), wall = light(way.ground) > 0.4 ? way.ground : blend(way.ground, way.b, 0.3), rows = rowsOf(env, words, { most: 3, w: tall ? 0.8 : 0.76, h: 0.84, quickest: 0.7, give: 1.9, high: tall ? 0.27 : 0.33 }), inks = [way.hero, way.a].map((c) => legible(c, wall, light(wall) > 0.5 ? "#08070d" : "#ffffff", 0.5)), shade = blend(wall, "#000000", 0.7), sun = glow(blend(wall, "#ffffff", 0.6));
     const items = rows.map((r, i) => { const K = Math.min(1.4, 1000 / r.w), p = picture(r.f, shade, Math.min(1, 500 / r.w)), b = board(p.width + 60, p.height + 60); b.getContext("2d").drawImage(p, 30, 30); return { ...r, x: tall ? r.x : W / 2 + ((i + env.lean) % 2 ? 1 : -1) * Math.min(W * 0.2, (W * 0.86 - r.w) / 2) * (rows.length > 1), pic: picture(r.f, inks[(i + env.lean) % 2], K), dark: soften(b, 3)[3], dw: (b.width * r.w) / p.width, dh: (b.height * r.w) / p.width, p1: roll() * TAU, slow: 0.42 + roll() * 0.25, spin: roll.sign(), arm: 0.32 + roll() * 0.12, dot: m * (0.018 + roll() * 0.022) }; });
     // Painted leaves on wires, wherever the words leave room.
     const top = Math.min(...items.map((it) => it.y - it.h / 2)), foot = Math.max(...items.map((it) => it.y + it.h / 2)), leafs = []; for (const [a, b] of [[0, top - m * 0.08], [foot + m * 0.02, H]]) if (b - a > m * 0.16) for (let i = 0; i < 4; i++) leafs.push({ x: W * ((i + 0.2 + roll() * 0.6) / 4), y: a + (b - a) * (0.25 + roll() * 0.6), r: Math.min(m * 0.17, (b - a) * 0.42) * (0.6 + roll() * 0.5), c: blend([way.a, way.b, way.hero][(i + env.lean) % 3], wall, 0.12), turn: (roll() - 0.5) * 1.1, p: roll() * TAU, v: (0.5 + roll() * 0.5) * roll.sign() });
@@ -171,7 +174,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Sun patch ---------- */
   // Late sun through a window with the words cut out of its blind. The letters are the light itself, and they're on the move.
   function sunpatch(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), rows = rowsOf(env, words, { w: tall ? 0.72 : 0.74, h: 0.84 }), wall = blend(deepOf(way, 0.2), way.a, 0.24), warm = blend(palest(way), "#ffe9b8", 0.5), edge = blend(way.a, warm, 0.35);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), rows = rowsOf(env, words, { w: tall ? 0.84 : 0.76, h: 0.92 }), wall = blend(deepOf(way, 0.2), way.a, 0.24), warm = blend(palest(way), "#ffe9b8", 0.5), edge = blend(way.a, warm, 0.35);
     const items = rows.map((r) => { const K = Math.min(1, 800 / r.w), one = (c) => { const p = picture(r.f, c, K), b = board(p.width + 70, p.height + 70); b.getContext("2d").drawImage(p, 35, 35); return soften(b, 4); }; return { ...r, K, sun: one(warm), rim: one(edge) }; });
     const leaves = Array.from({ length: 22 }, () => [roll(), roll(), 0.2 + roll() * 0.24, roll() * TAU, roll() * Math.PI]), blot = glow(blend(wall, "#000000", 0.35)), motes = Array.from({ length: 34 }, () => [roll(), roll(), 0.4 + roll(), roll() * TAU]), haze = glow(warm), blush = glow(edge);
     return (g, t, age) => {

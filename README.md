@@ -2,11 +2,17 @@
 
 Kinetic typography for whatever you're playing on Spotify. Every line of the song becomes its own full-screen scene, and each word lands as it's sung. The colours come from the album cover, and the style follows the genre: shoegaze blooms and dissolves, metal tears the screen, folk writes itself on a page.
 
-Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
+Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats, *wind* leans. Sing a colour and the whole frame floods with it, on the word. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
 
-Sixty-one scenes are shared between the genres (they live in `scenes/`): words pile up, melt, shatter like glass, climb a flight of steps, bulge under a lens, stretch like taffy, stand as monoliths, fly past the camera, ripple on water. Each genre and each vibe has its own favourites. Every genre also has one signature scene that nobody else gets and that's in every one of its songs: fly-posters for Hip-hop, a forge for Heavy, a dragged photocopy for Punk, a lit paper cut-out for Quiet, painted planks for Country (`styles/loud.js`, `styles/warm.js`).
+Sixty-three scenes are shared between the genres (they live in `scenes/`): words pile up, melt, shatter like glass, climb a flight of steps, bulge under a lens, stretch like taffy, stand as monoliths, fly past the camera, ripple on water. Each genre and each vibe has its own favourites. Every genre also has one signature scene that nobody else gets and that's in every one of its songs: fly-posters for Hip-hop, a forge for Heavy, a dragged photocopy for Punk, a lit paper cut-out for Quiet, painted planks for Country (`styles/loud.js`, `styles/warm.js`).
 
-Lettering fills the screen. Every shot is a camera move, cuts go up and down as well as across, and a held word grows taller as well as longer. On a phone held upright, one-row scenes turn on their side, and neon signs hang letter by letter.
+Hip-hop and hyperpop also listen for rhymes (`rhyme.js`): a verse stacks up into a wall, words that rhyme share a colour, and each new rhyme makes the earlier ones jump. It works out rhymes by sound in English, French and Spanish.
+
+Words in brackets are backing vocals, so they get the other half of the screen, in another hand, and the two voices push the line between them back and forth (`scenes/voices.js`).
+
+No scene gets to hog a song: past a tenth of the time on screen, it starts to tire and the others get their turn. Each song has two ways through its breaks as well, out of five: a shape that opens, stereo columns, a sunburst, tiles that turn on the beat, or rolling waves. All of them finish as the singing starts.
+
+Lettering fills the screen. Every shot is a camera move, cuts go up and down as well as across, and a held word grows taller as well as longer. On a phone held upright, one-row scenes turn on their side, and neon signs hang letter by letter. Very long words are broken over a few rows there, and Japanese, Chinese and Korean run down the page with every character standing up.
 
 About ninety things you can picture (*moon*, *fire*, *rain*, *heart*) get a picture as big as the screen behind the line, from the bold cut of [Noto Emoji](https://github.com/googlefonts/noto-emoji). Any one picture comes up at most twice in a song, and never in "reduce motion".
 
@@ -94,7 +100,7 @@ The pictures are grey photos in `photos/`, printed in each song's colours by `pl
 
 ## Where the lyrics come from
 
-[LRCLIB](https://lrclib.net), a free community library. Some songs have a time for every word. Most only have one per line, so word timing within the line is estimated. Songs without timed lyrics show their title instead.
+[LRCLIB](https://lrclib.net), a free community library. Some songs have a time for every word. Most only have one per line, so word timing within the line is estimated. Songs without timed lyrics, and instrumentals, play with their title and the artist's name instead (and, if the words are known but not timed, the lines the song keeps coming back to), using the same scenes as any other song.
 
 When several people have timed the same recording, their versions are compared, and lines that most of them disagree with are moved (`agree` in `lyrics.js`). Word-by-word timing made by a machine doesn't count as a person, even when someone has uploaded a copy of it, and two people who agree can overrule it. Spotify's reports of where you are in the song can be stale, so `clock.js` leans on the freshest ones. If a song still drifts, **Copy timing report** gives you the readings and lyric versions behind it. Lyrics for the next song in your queue are fetched while the current one plays, if Spotify allows it.
 

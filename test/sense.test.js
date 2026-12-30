@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { actOf, castWords, isSmall, signIn } = require("../sense.js");
+const { actOf, castWords, isSmall, signIn, colourIn } = require("../sense.js");
 
 test("words, their forms and their accents find the right act", () => {
   for (const [word, act] of Object.entries({
@@ -43,4 +43,18 @@ test("a phrase that names a thing says which, and how it moves", () => {
   assert.equal(signIn(say("nothing here at all")), null);
   const held = say("fire and rain"); held[2].end += 2;
   assert.equal(signIn(held).sign, "🌧", "the one held longest");
+});
+
+test("a phrase that names a colour says which, and on what word", () => {
+  const say = (s) => s.split(" ").map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.3 }));
+  assert.deepEqual(colourIn(say("under a blue, blue sky")), { name: "blue", i: 2 });
+  assert.equal(colourIn(say("tout est noir")).name, "black");
+  assert.equal(colourIn(say("a golden morning")).name, "gold");
+  for (const s of ["pretty white girl", "brown eyes", "golden hair on the pillow", "she rose up early", "sacred words", "nothing at all"]) assert.equal(colourIn(say(s)), null, s);
+});
+
+test("time, wind and cold act too, once they mean it", () => {
+  for (const [word, act] of Object.entries({ hours: "tick", wind: "blow", swinging: "swing", secrets: "hide", knives: "cut", frozen: "cold", hiver: "cold" })) assert.equal(actOf(word), act, word);
+  assert.equal(castWords([{ text: "time", start: 0, end: 0.2 }])[0].act, undefined);
+  assert.equal(castWords([{ text: "time", start: 0, end: 0.9 }])[0].act, "tick");
 });
