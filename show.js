@@ -916,7 +916,7 @@
     if (round) { for (let i = 0; i <= 96; i++) { const a = (i / 96) * TAU, q = r * (1 - deep * (0.5 - 0.5 * Math.cos(a * points))); g.lineTo(q * Math.sin(a + turn), -q * Math.cos(a + turn)); } return g.closePath(); }
     const n = deep ? points * 2 : points; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + turn, q = deep && i % 2 ? r * (1 - deep) : r; g.lineTo(q * Math.sin(a), -q * Math.cos(a)); } g.closePath();
   }
-  function interlude(env, _words, { until, next, title }) {
+  function opening(env, { until, next, title }) {
     const { W, H, way } = env, shape = HOLES[hash(title || "") % HOLES.length], spare = shape[0] ? (shape[2] || !shape[0] ? 1 / (1 - (shape[1] || 0)) : shape[1] ? 1 / ((1 - shape[1]) * Math.cos(Math.PI / shape[0] / 2)) : 1 / Math.cos(Math.PI / shape[0])) : 1, spin = hash(`${title}!`) % 2 ? 1 : -1;
     const from = env.from;
     return (g, t, age) => {
@@ -941,6 +941,67 @@
       g.globalCompositeOperation = "source-over";
       g.fillStyle = next.ground;
       hollow(g, shape, hole, turn); g.fill();
+    };
+  }
+  // The other ways through to the next line. Each fills the frame with the next scene's paper, and the last of it lands just as the singing starts.
+  // `p` is how far along the break is, 0 to 1, and `late` stays low and then rushes. `on(k)` jumps on every beat and dies away, `n` is which beat it is.
+  const THROUGH = {
+    /** Columns climbing and falling like the lights on a stereo. */
+    climb(g, { W, H, way, next, t, p, late, on, twist, seed }) {
+      const n = H > W ? 7 : 13, wide = W / n, both = twist > 0, room = (1 - late) * (both ? 0.5 : 0.92);
+      for (let i = 0; i < n; i++) {
+        const wob = 0.5 + 0.5 * Math.sin(t * (2.1 + ((i * 37 + seed) % 5) * 0.55) + i * 2.3 + seed), hit = on(0.5 + ((i * 53 + seed) % 7) / 7), level = lerp(0.12 + 0.4 * wob + 0.55 * hit * (0.35 + 0.65 * wob), 1, p ** 3 * 0.4), top = late * (both ? 0.52 : 1.03);
+        for (const [c, more] of [[way.b, 0.52], [way.a, 0.31], [way.hero, 0.1], [next.ground, 0]]) {
+          const h = H * (top + room * Math.min(1, level * (more ? 1 : 0.86) + more * (0.6 + 0.4 * hit)) * (0.72 + 0.2 * p)), slim = c === next.ground ? lerp(0.86, 1.02, late) : 0.86;
+          g.fillStyle = c; g.fillRect((i + 0.5 - slim / 2) * wide, H - h, wide * slim, h + 2); if (both) g.fillRect((i + 0.5 - slim / 2) * wide, -2, wide * slim, h * (i % 2 ? 1 : 0.88) + late * H * 0.12 + 2);
+        }
+      }
+    },
+    /** A sun whose rays widen until there's nothing left between them. */
+    rays(g, { W, H, way, next, age, p, late, on, twist, seed }) {
+      const n = 9 + (seed % 4), low = seed % 3 ? 0.5 : 0.98, cy = H * low, far = Math.hypot(W, H) * 1.1, step = TAU / n, turn = twist * (age * 0.13 + 0.05 * on(1)), hit = on(1);
+      g.translate(W / 2, cy); g.rotate(turn);
+      const fan = (c, f, r) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < n; i++) { const a = i * step, bow = step * f * 0.5; g.moveTo(0, 0); g.arc(0, 0, r(i), a - bow, a + bow); g.closePath(); } g.fill(); };
+      const f = lerp(0.2 + 0.2 * p + 0.06 * hit, 1.03, late), out = (i) => far * lerp(0.62 + 0.13 * Math.sin(age * 1.7 + i * 2.4) + 0.16 * hit * (i % 2), 1.05, Math.min(1, late * 2.2 + p * 0.2));
+      fan(way.b, Math.min(1, f + 0.34 * (1 - late)), () => far); fan(way.a, Math.min(1, f + 0.17 * (1 - late)), (i) => out(i) * 1.12); fan(next.ground, f, out);
+      const r = Math.min(W, H) * (0.17 + 0.05 * p + 0.035 * hit) + far * (low > 0.6 ? 1.12 : 0.56) * late * late; g.beginPath(); g.arc(0, 0, r * 1.32, 0, TAU); g.fillStyle = way.hero; g.globalAlpha = 1 - late; g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = next.ground; g.fill();
+    },
+    /** Tiles with a quarter circle on each. They turn on the beat, so the pattern never stays the same. */
+    tiles(g, { W, H, way, next, t, p, on, beat, twist, seed }) {
+      const across = H > W ? 4 : 8, size = W / across, down = Math.ceil(H / size), oy = (H - down * size) / 2, wild = (x, y, k) => { const v = Math.sin(x * 127.1 + y * 311.7 + k * 74.7 + (seed % 97)) * 43758.5453; return v - Math.floor(v); };
+      const b = beat(t), whole = Math.floor(b), into = back(clamp((b - whole) / 0.45));
+      for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) {
+        const mine = wild(x, y, 1), quarter = (n) => { let q = Math.floor(wild(x, y, 2) * 4); for (let k = Math.max(0, n - 5); k < n; k++) if (wild(x, y, k + 9) < 0.42) q += twist; return q; };
+        const was = quarter(whole), now = quarter(whole + 1), a = ((was + (now - was) * into) * Math.PI) / 2, [bg, fg, dot] = [[way.a, way.hero, way.b], [way.b, way.a, way.hero], [way.ground, way.b, way.a], [way.hero, way.a, way.b]][Math.floor(wild(x, y, 3) * 4)];
+        // Each goes over to the next colour in its turn, most of them in the last stretch.
+        const go = clamp((p - (0.46 + 0.47 * (0.3 * mine + 0.7 * Math.abs((y + 0.5) / down - (twist > 0 ? 0 : 1))) ** 0.7)) / 0.065), thin = go < 0.5 ? 1 - 2 * go : 2 * go - 1;
+        g.save(); g.translate((x + 0.5) * size, oy + (y + 0.5) * size);
+        if (go > 0) { g.fillStyle = blend(way.ground, "#000000", 0.35); g.fillRect(-size / 2 - 0.5, -size / 2 - 0.5, size + 1, size + 1); g.scale(Math.max(0.02, thin), 1 + 0.06 * Math.sin(Math.PI * go)); }
+        if (go >= 0.5) { g.fillStyle = next.ground; g.fillRect(-size / 2 - 0.6, -size / 2 - 0.6, size + 1.2, size + 1.2); g.restore(); continue; }
+        g.fillStyle = bg; g.fillRect(-size / 2 - 0.6, -size / 2 - 0.6, size + 1.2, size + 1.2); g.rotate(a); g.beginPath(); g.rect(-size / 2, -size / 2, size, size); g.clip();
+        g.fillStyle = fg; g.beginPath(); g.moveTo(-size / 2, -size / 2); g.arc(-size / 2, -size / 2, size * (0.98 + 0.05 * on(mine)), 0, Math.PI / 2); g.fill(); g.fillStyle = dot; g.beginPath(); g.moveTo(-size / 2, -size / 2); g.arc(-size / 2, -size / 2, size * (0.42 + 0.14 * on(mine)), 0, Math.PI / 2); g.fill();
+        g.restore();
+      }
+    },
+    /** Long waves rolling past one another, each thicker than the last. */
+    waves(g, { W, H, way, next, age, p, late, on, twist, seed }) {
+      const n = H > W ? 7 : 5, room = H / (n - 1), sway = 1 + 0.5 * on(0.6), lean = twist * 0.16; g.translate(W / 2, H / 2); g.rotate(lean); g.translate(-W / 2, -H / 2);
+      const crest = (x, i) => room * sway * (0.34 * Math.sin(x * 3.1 + age * 1.15 * twist + i * 0.55 + seed) + 0.13 * Math.sin(x * 7.3 - age * 1.7 + i));
+      for (let i = -1; i <= n; i++) for (const [c, f] of [[way.b, 0.92], [way.a, 0.66], [way.hero, 0.4], [next.ground, 0.24]]) {
+        const own = c === next.ground, thick = (room / 2) * (own ? lerp(f + 0.18 * p + 0.1 * on(1 - (i & 1)), 1.5, late) : Math.min(1.02, f + 0.18 * p + 0.4 * late)), y = i * room + (own ? 0 : room * 0.04 * Math.sin(age + i));
+        if (!own && late > 0.96) continue; g.fillStyle = c; g.beginPath(); for (let k = 0; k <= 26; k++) { const u = (k / 26) * 1.5 - 0.25; g.lineTo(u * W, y + crest(u, i) - thick); } for (let k = 26; k >= 0; k--) { const u = (k / 26) * 1.5 - 0.25; g.lineTo(u * W, y + crest(u, i) + thick); } g.fill();
+      }
+    },
+  };
+  function interlude(env, _words, { until, next, title, shot, tempo }) {
+    // Every song has two ways through, and takes turns.
+    const own = hash(`${title}~`), kinds = ["hole", ...Object.keys(THROUGH)], kind = kinds[(own + (shot && shot.turn ? 1 + (Math.floor(own / 7) % 4) : 0)) % 5];
+    if (kind === "hole" || !next || !Number.isFinite(until)) return opening(env, { until, next, title });
+    const { W, way, roll } = env, seed = Math.floor(roll() * 997), twist = roll.sign(), from = env.from, beat = tempo.beat, on = (k) => { const b = beat(t0) + k * 0.999, n = Math.floor(b); return Math.exp(-(b - n) * 3.4); }; let t0 = 0;
+    return (g, t, age) => {
+      const p = clamp((t - from) / (until - from)), H = screen.h; t0 = t;
+      g.globalCompositeOperation = "source-over"; g.fillStyle = way.ground; g.fillRect(-W, -H, W * 3, H * 3);
+      THROUGH[kind](g, { W, H, way, next, t, age, p, late: p ** 6, on, beat, twist, seed });
     };
   }
 
@@ -1683,7 +1744,7 @@
     const name = short(song.title), by = short(song.artists && song.artists[0]);
     const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
     const breaks = ["macro", "orbit", "swell", "slats"].map((x) => [roll(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-    let turn = 0, alone = 0;
+    let turn = 0, alone = 0, opened = 0;
     // While nobody sings, the name of the song or the band can take any scene a line of the lyrics could.
     const free = !isTailored(mood) && !mood.world && !mood.choose, aside = dice(seed ^ 0x2b7d), lately = [], tempo = song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) : 0;
     let gap = tempo ? 60 / tempo : 0.36; while (gap > 0.52) gap /= 2;
@@ -1708,6 +1769,7 @@
         const said = (free || mood.world) && (mood.world ? k % 2 && k < n - 1 : mood.rest || (k % 2 && k < n - 1) || (n === 1 && span > 3 && alone++ % 2)) && s.motif && spoken(s.motif, s.from, s.until, 0.12 * Math.sin(k));
         if (said) { shots.push(said); continue; }
         s.scene = mood.rest || (k === n - 1 ? "interlude" : breaks[turn++ % breaks.length]);
+        if (s.scene === "interlude") s.turn = opened++ % 2;
         shots.push(s);
       }
     };
@@ -2089,7 +2151,7 @@
         // One row of words is a thin strip on a phone held upright, so there it often runs up or down the screen instead.
         const paint = (mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene], turn = tall && !isTailored(mood) && TURNS.has(s.scene) && s.words.length && !RTL.test(s.words.map((w) => w.text).join("")) && dice(s.seed ^ 0x77)() < 0.85 ? (s.seed % 3 ? -1 : 1) : 0;
         const stood = (e, words, more) => { const inner = paint({ ...e, W: H, H: W }, words, more); return (g, t, age) => { g.translate(W / 2, H / 2); g.rotate((turn * Math.PI) / 2); g.translate(-H / 2, -W / 2); inner(g, t, age); }; };
-        s.paint = (turn ? stood : paint)(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s });
+        s.paint = (turn ? stood : paint)(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s, tempo: { beat: (t) => rhythm(t, TAU * (song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) / 60 : 1.9)) / TAU } });
         now = t;
         // Scenes hold on to their pictures, and phones run out of room for those. Keep the neighbours, let the rest go; seeking back builds them again.
         const here = isTailored(mood) ? -1 : shots.indexOf(s);
