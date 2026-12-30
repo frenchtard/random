@@ -1,6 +1,7 @@
 // Scenes any genre can draw on, where the words have weight: they fall, snap together, topple and stretch.
 "use strict";
 Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, leaves, picture, says, lag }) => {
+  const FRAIL = new Set(["monoton", "beanie", "italiana", "gochi", "unica", "sancreek", "smokum", "limelight"]), sturdy = (f) => (FRAIL.has(f) ? "any" : f);
   /* ---------- Pile-up ---------- */
   // Solid blocks: gravity, spin, friction and stacking, worked out ahead so the scene can be played from anywhere.
   function overlap(A, B) {
@@ -69,8 +70,8 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
   /* ---------- Magnets ---------- */
   // Letters lie about until a word needs them. The same ones get used again and again.
   function magnets(env, words, { shot }) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), pick = face(env, 0), family = pick === "any" ? "any125" : pick, font = `${EM}px "${family}", "any100", sans-serif`, ruler = board(1, 1).getContext("2d"); ruler.font = font;
-    const loud = roll() < 0.75, sets = gather(words, bites(words, tall ? 9 : 13), 0.3), seen = (c) => Math.abs(light(c) - light(way.ground)), clear = (c) => { for (let k = 0; k < 1; k += 0.15) { const q = blend(c, way.hero, k); if (seen(q) > 0.34) return q; } return way.hero; }, inks = [way.hero, way.a, way.b, blend(way.a, way.hero, 0.45)].map(clear), stock = [], size = new Map(), rise = tall ? 1.5 : 1;
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), pick = sturdy(face(env, 0)), family = pick === "any" ? "any125" : pick, font = `${EM}px "${family}", "any100", sans-serif`, ruler = board(1, 1).getContext("2d"); ruler.font = font;
+    const loud = roll() < 0.75, sets = gather(words, bites(words, tall ? 9 : 13), 0.3), seen = (c) => Math.abs(light(c) - light(way.ground)), clear = (c) => { for (let k = 0; k < 1; k += 0.15) { const q = blend(c, way.hero, k); if (seen(q) > 0.42) return q; } return way.hero; }, inks = [way.hero, way.a, way.b, blend(way.a, way.hero, 0.45)].map(clear), stock = [], size = new Map(), rise = tall ? 1.5 : 1;
     const wide = (c) => { let s = size.get(c); if (!s) { const q = ruler.measureText(c); size.set(c, (s = { w: Math.max(q.width, EM * 0.2), a: q.actualBoundingBoxAscent, d: q.actualBoundingBoxDescent })); } return s; };
     const lines = sets.map((set) => { const all = set.map((w) => (loud ? says(w).toUpperCase() : says(w))), n = all.join(" ").length, rows = []; for (const [i, s] of all.entries()) {
       // The extra letters of a held word come over one by one, as it's sung.
@@ -94,7 +95,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
       over(g); g.font = font; g.textAlign = "center"; g.textBaseline = "alphabetic"; let now = -1; lines.forEach((l, i) => { if (t > l.t - 0.13) now = i; }); const pull = lines.reduce((s, l) => { const u = t - l.t + 0.05; return u > 0 && u < 1 ? s + Math.exp(-u / 0.14) * Math.sin(u * 20) : s; }, 0), buzz = sway(starts, t);
       const items = stock.map((q, i) => ({ q, i, ...at(q, t) })).sort((a, b) => (a.q.on(t) - b.q.on(t)) || a.z - b.z);
       for (const it of items) {
-        const { q, i } = it, u = t - q.keys[0].t, near = q.on(t), ink = near ? q.ink : blend(q.ink, way.ground, 0.42); let { x, y, turn } = it; const px = x, py = y;
+        const { q, i } = it, u = t - q.keys[0].t, near = q.on(t), ink = near ? q.ink : blend(q.ink, way.ground, 0.6); let { x, y, turn } = it; const px = x, py = y;
         // Loose ones feel the tug.
         if (!near) { x += (W / 2 - x) * 0.09 * pull; y += (H / 2 - y) * 0.09 * pull; turn += buzz * 0.25 * (i % 2 ? 1 : -1) + 0.05 * Math.sin(t * 1.3 + i); } else { y += Math.sin(t * 2.2 - px * 0.012) * m * 0.006; turn += 0.018 * Math.sin(t * 1.8 + i); }
         g.save(); g.translate(x, y); g.rotate(turn); g.scale(it.z, it.z * it.s); const d = EM * 0.035; g.lineJoin = "round";

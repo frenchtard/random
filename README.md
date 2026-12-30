@@ -73,6 +73,8 @@ The panel is in `panel.js`.
 
 Pop, Dreamy, Heavy, Electronic, Hip-hop, Groovy, Quiet, Indie, Punk, R&B, Jazz, Country, Retro and Hyperpop. The genre comes from the artist's tags on [MusicBrainz](https://musicbrainz.org). If it guesses wrong, pick another under **Adjust**, **Look** and it's remembered for that artist.
 
+However wild a scene gets, the word being sung can be read while it's sung. The smearing, shattering and melting happen to its edges and its neighbours, or wait until it's been heard.
+
 ### Vibes
 
 Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flirty, Tender, Heartbroken, Dark, Fierce, Party, Sunny, Hopeful or Dreamy. `vibe.js` works it out from what the words mean, how it's sung, the genre and, when [ReccoBeats](https://reccobeats.com) knows the recording, how it sounds. What counts for how much was learned from about 900 songs labelled by hand (`training/`), and the result is `learned.js`, a table of 9,000 words and their pull on every vibe. It all runs on your device.

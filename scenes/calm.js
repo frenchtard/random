@@ -30,7 +30,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
       // Seen clearly through the letters, but only faintly, or they'd drown them. The mist is what really catches the light.
       const shine = (g, much) => { g.globalAlpha = much; g.drawImage(street, 0, 0, W, F); g.globalAlpha = 1; };
       sg.setTransform(0.25, 0, 0, 0.25, 0, 0); sg.clearRect(0, 0, W, F); sg.globalCompositeOperation = "screen"; for (const [x, y, r, c, p] of lights) { const X = W * (((((x + t * (c - 1 || 0.5) * (0.012 + r * 0.16)) % 1.4) + 1.4) % 1.4) - 0.2), Y = F * (y + 0.01 * Math.cos(t * 0.4 + p)), on = 0.6 + 0.25 * Math.sin(t * 0.8 + p); lamp(sg, lamps[c], X, Y, m * r * 7, on * 0.8); lamp(sg, drops[c], X, Y, m * r * 2.4, on); }
-      flood(g, W, H, night); g.globalCompositeOperation = "screen"; shine(g, 0.34); over(g);
+      flood(g, W, H, night); g.globalCompositeOperation = "screen"; shine(g, 0.22); over(g);
       z.setTransform(K, 0, 0, K, 0, 0); z.globalCompositeOperation = "copy"; const fog = z.createLinearGradient(0, 0, W * 0.3, F); const thin = 0.03 * Math.sin(t * 0.6 + env.phase); fog.addColorStop(0, veil(mist, 0.86 + thin)); fog.addColorStop(0.55, veil(blend(mist, way.b, 0.16), 0.82 - thin)); fog.addColorStop(1, veil(blend(mist, way.a, 0.3), 0.76 + thin)); z.fillStyle = fog; z.fillRect(0, 0, W, F);
       z.globalCompositeOperation = "source-atop"; shine(z, 0.62); z.globalAlpha = 1; z.fillStyle = beads ||= z.createPattern(bead, "repeat"); z.fillRect(0, 0, W, F); z.globalCompositeOperation = "destination-out"; z.strokeStyle = z.fillStyle = "#000"; z.lineCap = "round";
       for (const r of rows) { const slim = clamp((r.f.cut.w / Math.max(1, says({ text: r.f.cut.text || "" }).length || r.f.cut.parts.length) - 100) / 50); z.save(); z.translate(r.x, r.y); z.globalAlpha = 0.35; draw(z, r.f.cut, r.w, r.h, t, "drift", { landed: true, stroke: 4 + 22 * slim }); z.globalAlpha = 1; if (slim > 0.1) draw(z, r.f.cut, r.w, r.h, t, "drift", { landed: true, stroke: 7 * slim }); // a finger that wide would close up the holes in narrow letters
@@ -68,7 +68,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
         g.strokeStyle = dims[Math.floor(y / 3) % 2]; g.lineWidth = step * (0.13 + 0.09 * Math.sin(y * 0.31 - t * 1.4) ** 2); g.stroke(path);
       }
       // A breath of the solid letter behind them, or the chunky typefaces fall to pieces.
-      for (const [it, a] of [[old, gone], [now, come]]) if (it && a > 0) { g.save(); g.globalAlpha = (env.mood.soft ? 0.2 : 0.4) * a; g.translate(W / 2, H / 2 - high * 0.9); g.fillStyle = ink; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
+      for (const [it, a] of [[old, gone], [now, come]]) if (it && a > 0) { g.save(); g.globalAlpha = (env.mood.soft ? 0.42 : 0.62) * a; g.translate(W / 2, H / 2 - high * 0.9); g.fillStyle = ink; draw(g, it.f.cut, it.f.w, it.f.h, 1e9); g.restore(); }
       g.strokeStyle = ink; g.lineWidth = step * 0.62; g.stroke(hot[0]); g.stroke(hot[1]);
     };
   }
@@ -103,7 +103,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     const items = rows.flatMap((r) => { const K = Math.min(1, 900 / r.w); return [{ ...r, K, plate: ["#ffffff", low].map((c) => { const p = picture(r.f, c, K), b = board(p.width + 60, p.height + 60); b.getContext("2d").drawImage(p, 30, 30); return soften(b, 2); }) }]; });
     const pulp = board(300, 300), z = pulp.getContext("2d"); for (let i = 0; i < 2600; i++) { z.fillStyle = i % 2 ? "rgba(255,255,255,.22)" : veil(low, 0.09); const a = roll() * TAU, x = roll() * 300, y = roll() * 300, l = 1 + roll() * 5; z.save(); z.translate(x, y); z.rotate(a); z.fillRect(0, 0, l, 0.8); z.restore(); }
     // The whole sheet is pressed with the line, over and over, too faint to read before it's sung.
-    const size = m * 0.13, font = setTypeFont(env.cast.voice, size), said = words.map((w) => w.text).join(" ") + "   "; z.font = font; const wide = Math.max(60, Math.ceil(z.measureText(said).width)), blind = board(Math.min(1600, wide), Math.ceil(size * 2.5)); { const q = blind.getContext("2d"), d = m * 0.0035; q.scale(blind.width / wide, 1); q.font = font; for (const [c, o, al] of [[low, d, 0.42], ["#ffffff", -d, 0.9]]) { q.fillStyle = c; q.globalAlpha = al; q.fillText(said, o, size + o); for (const x of [-0.5, 0.5]) q.fillText(said, wide * x + o, size * 2.25 + o); } } let press = null;
+    const size = m * 0.13, font = setTypeFont(env.cast.voice, size), said = words.map((w) => w.text).join(" ") + "   "; z.font = font; const wide = Math.max(60, Math.ceil(z.measureText(said).width)), blind = board(Math.min(1600, wide), Math.ceil(size * 2.5)); { const q = blind.getContext("2d"), d = m * 0.0035; q.scale(blind.width / wide, 1); q.font = font; for (const [c, o, al] of [[low, d, 0.28], ["#ffffff", -d, 0.62]]) { q.fillStyle = c; q.globalAlpha = al; q.fillText(said, o, size + o); for (const x of [-0.5, 0.5]) q.fillText(said, wide * x + o, size * 2.25 + o); } } let press = null;
     let cotton = null;
     return (g, t, age) => {
       const turn = -2.3 + env.phase * 0.2 + age * 0.62, lx = Math.cos(turn), ly = Math.sin(turn); flood(g, W, H, paper);
@@ -175,18 +175,18 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Sun patch ---------- */
   // Late sun through a window with the words cut out of its blind. The letters are the light itself, and they're on the move.
   function sunpatch(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), rows = rowsOf(env, words, { w: tall ? 0.84 : 0.76, h: 0.92 }), wall = blend(deepOf(way, 0.2), way.a, 0.24), warm = blend(palest(way), "#ffe9b8", 0.5), edge = blend(way.a, warm, 0.35);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), rows = rowsOf(env, words, { w: tall ? 0.84 : 0.76, h: 0.92 }), wall = blend(deepOf(way, 0.2), way.a, 0.13), warm = blend(palest(way), "#ffe9b8", 0.5), edge = blend(way.a, warm, 0.35);
     const items = rows.map((r) => { const K = Math.min(1, 800 / r.w), one = (c) => { const p = picture(r.f, c, K), b = board(p.width + 70, p.height + 70); b.getContext("2d").drawImage(p, 35, 35); return soften(b, 4); }; return { ...r, K, sun: one(warm), rim: one(edge) }; });
     const leaves = Array.from({ length: 22 }, () => [roll(), roll(), 0.2 + roll() * 0.24, roll() * TAU, roll() * Math.PI]), blot = glow(blend(wall, "#000000", 0.35)), motes = Array.from({ length: 34 }, () => [roll(), roll(), 0.4 + roll(), roll() * TAU]), haze = glow(warm), blush = glow(edge);
     return (g, t, age) => {
-      flood(g, W, H, wall); lamp(g, blush, W * 0.5, H * 0.45, Math.max(W, H) * 1.2, 0.34); g.save();
+      flood(g, W, H, wall); lamp(g, blush, W * 0.5, H * 0.45, Math.max(W, H) * 1.2, 0.2); g.save();
       const lean = -0.24 + 0.035 * Math.sin(t * 0.22 + env.phase) - 0.05 * (1 - Math.exp(-age / 5)); g.translate(W / 2 + W * 0.03 * (1 - 2 * Math.exp(-age / 4)), H / 2); g.transform(1, 0.05, lean, 1, 0, 0); g.translate(-W / 2, -H / 2); g.globalCompositeOperation = "screen";
       for (const it of items) {
         const u = t - it.t + 0.35; if (u <= 0) continue; const p = out(u / 0.7), w = it.sun[0].width / it.K, h = it.sun[0].height / it.K, flare = Math.exp(-Math.max(0, u - 0.3) / 0.7), z = 1 + 0.03 * (1 - p); g.save(); g.translate(it.x, it.y); g.scale(z, z);
-        g.globalAlpha = p * (0.7 + 0.3 * flare); g.drawImage(it.rim[4], -w * 0.53, -h * 0.55, w * 1.06, h * 1.1); g.globalAlpha = p * 0.8; g.drawImage(it.rim[2], -w / 2 + m * 0.006, -h / 2 + m * 0.005, w, h); g.globalAlpha = p; g.drawImage(it.sun[p < 0.7 ? 2 : 0], -w / 2, -h / 2, w, h); g.restore();
+        g.globalAlpha = p * (0.34 + 0.5 * flare); g.drawImage(it.rim[4], -w * 0.53, -h * 0.55, w * 1.06, h * 1.1); g.globalAlpha = p * 0.8; g.drawImage(it.rim[2], -w / 2 + m * 0.006, -h / 2 + m * 0.005, w, h); g.globalAlpha = p; g.drawImage(it.sun[p < 0.7 ? 2 : 0], -w / 2, -h / 2, w, h); g.restore();
       }
       // Something outside is moving in the wind.
-      g.globalCompositeOperation = "source-over"; for (const [x, y, r, p, a] of leaves) { const wind = Math.sin(t * 0.9 + p) + 0.4 * Math.sin(t * 2.3 + p * 2); g.save(); g.translate(W * (x * 1.2 - 0.1) + wind * m * 0.018, H * (y * 1.2 - 0.1) + wind * m * 0.006); g.rotate(a + wind * 0.05); g.scale(1, 0.62); lamp(g, blot, 0, 0, m * r * 2.6, 0.4); g.restore(); }
+      g.globalCompositeOperation = "source-over"; for (const [x, y, r, p, a] of leaves) { const wind = Math.sin(t * 0.9 + p) + 0.4 * Math.sin(t * 2.3 + p * 2); g.save(); g.translate(W * (x * 1.2 - 0.1) + wind * m * 0.018, H * (y * 1.2 - 0.1) + wind * m * 0.006); g.rotate(a + wind * 0.05); g.scale(1, 0.62); lamp(g, blot, 0, 0, m * r * 2.6, 0.3); g.restore(); }
       g.restore(); g.globalCompositeOperation = "screen"; for (const [x, y, d, p] of motes) { const X = W * (((x + t * 0.006 * d) % 1 + 1) % 1), Y = H * (((y - t * 0.01 * d) % 1 + 1) % 1); lamp(g, haze, X, Y, m * 0.022 * d, 0.4 + 0.35 * Math.sin(t * 0.9 + p)); } over(g);
     };
   }

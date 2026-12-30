@@ -3,7 +3,7 @@
 
 const PREFIX = "big-lyrics-";
 // Raise the number when something in KEPT changes.
-const CACHE = `${PREFIX}9`;
+const CACHE = `${PREFIX}10`;
 // The app itself is kept twice, and one entry in CACHE says which copy is in use. An update is written to the other
 // copy, which only takes over once every last file is in: old files never get mixed with new ones.
 const COPIES = [`${CACHE}-a`, `${CACHE}-b`], IN_USE = "copy-in-use";
