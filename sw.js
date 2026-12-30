@@ -46,6 +46,7 @@ const CORE = [
   "scenes/tricks.js",
   "scenes/makings.js",
   "scenes/calm.js",
+  "scenes/returns.js",
   "scenes/pictures.js",
   "scenes/heights.js",
   "scenes/bars.js",

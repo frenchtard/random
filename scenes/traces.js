@@ -190,7 +190,7 @@ Show.share((kit) => {
   // The scenes that follow still have the mark in them for a few seconds: a dent, a smear or an afterimage.
   const kept = new Map();
   function linger(g, { W, H, way, story, state, t, jolt }) {
-    if (!state.v || state.last || !(state.keep > 0.02 || state.heard > 0.02)) return;
+    if (!state.v || state.last || state.keep < 0.02) return;
     const env = stage({ W, H }, story.text, story.made); W = env.W; H = env.H;
     const key = `${story.made}/${story.text}/${story.face}/${W}x${H}/${env.turned}/${story.made === "light" ? way.a + way.hero : ""}/${story.ready}`; let pic = kept.get(key);
     if (!pic) {
@@ -203,10 +203,8 @@ Show.share((kit) => {
       kept.set(key, (pic = { c, s }));
     }
     // Never strong: the word being sung comes first.
-    const { c, s } = pic, a = clamp((0.2 + 0.2 * state.v) * state.keep + 0.3 * state.heard, 0, 0.6); g.save(); turn(g, env); g.globalCompositeOperation = story.made === "light" ? "screen" : "source-over"; g.globalAlpha = a;
-    const x = Math.sin(t * 0.31) * W * 0.008, y = Math.cos(t * 0.27) * H * 0.006, z = 1 + 0.02 * state.heard; put(g, c, s, x, y, z);
-    // A party shouts it back, once above and once below.
-    if (story.many && state.heard > 0.02) for (const k of [-1, 1]) { g.globalAlpha = a * 0.8 * Math.min(1, state.heard * 1.4); put(g, c, s, x * -k, y + k * (s.f.h + H * 0.03), z); }
+    const { c, s } = pic, a = clamp((0.2 + 0.2 * state.v) * state.keep, 0, 0.6); g.save(); turn(g, env); g.globalCompositeOperation = story.made === "light" ? "screen" : "source-over"; g.globalAlpha = a;
+    put(g, c, s, Math.sin(t * 0.31) * W * 0.008, Math.cos(t * 0.27) * H * 0.006);
     g.restore();
   }
   if (typeof window !== "undefined") window.Traces.linger = linger;

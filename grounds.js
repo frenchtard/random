@@ -160,6 +160,6 @@ Show.ground(({ clamp, lerp, TAU, dice, blend, light, glow, lamp, spring }) => {
   };
 
   // Scenes made of light, metal, water or a screen. Nobody printed those, so they get a little film grain and no wear.
-  const clean = new Set(["signs", "chrome", "ink", "projector", "shadows", "flaps", "lasers", "drive", "tracking", "film", "popups", "jelly", "beam", "deep", "prism", "ripple", "bloom", "tide", "lull", "lift", "lacquer", "satinWords", "spray", "sundown", "swarm", "marquee", "stitched", "kaleido", "shatter", "forge", "raster", "stickers", "arcade", "water", "aurora", "eclipse", "passing", "slowturn", "spill", "banners", "helix", "exposure", "pillars", "monolith"]);
+  const clean = new Set(["signs", "chrome", "ink", "projector", "shadows", "flaps", "lasers", "drive", "tracking", "film", "popups", "jelly", "beam", "deep", "prism", "ripple", "bloom", "tide", "lull", "lift", "lacquer", "satinWords", "spray", "sundown", "swarm", "marquee", "stitched", "kaleido", "shatter", "forge", "raster", "stickers", "arcade", "water", "aurora", "eclipse", "passing", "slowturn", "spill", "banners", "helix", "exposure", "pillars", "monolith", "downpour", "arena"]);
   return { backdrops, wear: (kind, colour) => WEAR[kind] ? WEAR[kind](colour) : WEAR.print(colour), grain: (colour) => grain(colour), clean };
 });

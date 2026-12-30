@@ -174,9 +174,6 @@
   const HEAVY = { haze: ["abril", "gloock"], silk: ["abril", "gloock"], jazz: ["abril", "gravitas"], hush: ["gloock", "abril"], country: ["slab", "ultra"], heavy: ["anton", "bowlby"], punk: ["anton", "slab"], retro: ["gravitas", "unbounded"], indie: ["dela", "abril"], neon: ["unbounded", "anton"] };
   /** The typeface it's left in: the song's own if that's heavy enough. `slim`: how many letters have to stand side by side on an upright phone. */
   const typeface = (cast, genre, roll, slim = 0) => { if (slim > 4) return slim > 6 ? "sixcaps" : "anton"; const own = [...cast.loud, cast.odd].filter((f) => FAT.has(f)), more = HEAVY[genre] || ["anton", "slab", "bowlby"]; return own.length ? own[0] : more[Math.floor(roll() * more.length)]; };
-  /** The mark answers whenever its word is sung, wherever that is: 1, dying away. */
-  function heard(plan, t) { let v = 0; for (const at of plan.hits || []) if (t >= at) v = Math.exp(-(t - at) / 0.7) * clamp((t - at) / 0.08); return v; }
-
   /** How deep the mark is at time t, and how long ago its word was last sung, there or anywhere else: { v, since, k, last }. */
   function state(plan, t) {
     let now = null, k = -1; for (const m of plan.moments) if (t >= m.at) { now = m; k++; }
@@ -185,7 +182,17 @@
     return { v: now.v, since: t - at, k, last: now.last };
   }
 
-  const api = { plan, state, material, keeping, typeface, heard, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
+  /** Tells every shot of a place that remembers how often its own line has been there (`visits`), and which two others were there last (`past`). */
+  function visits(shots, keyOf) {
+    const had = [];
+    for (const s of shots) {
+      const key = keyOf(s), others = new Map(); for (const x of had) if (x.key !== key) { others.delete(x.key); others.set(x.key, { words: x.words, seed: x.seed }); }
+      s.visits = had.filter((x) => x.key === key).length; s.past = [...others.values()].slice(-2); had.push({ key, words: s.words, seed: s.seed });
+    }
+    return shots;
+  }
+
+  const api = { plan, state, visits, material, keeping, typeface, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Traces = api;
 })(typeof window !== "undefined" ? window : globalThis);

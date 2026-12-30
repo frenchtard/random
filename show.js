@@ -254,7 +254,7 @@
     haze: {
       name: "Dreamy", spot: [265, 0.8], casts: [{ loud: ["garamond", "playfair"], voice: "italiana", odd: "jost" }, { loud: ["italiana", "bodoni"], voice: "garamond", odd: "jost" }, { loud: ["playfair", "jost"], voice: "garamond", odd: "italiana" }, { loud: ["instrument", "poiret"], voice: "pinyon", odd: "jost" }, { loud: ["sixcaps", "instrument"], voice: "italiana", odd: "poiret" }],
       hits: ["drift"], knock: 0, shout: 0, gusto: 0, ways: [1, 3], single: true, soft: 1.1, wipes: ["cut"], backdrop: "wash",
-      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6, ink: 2.4, shadows: 0.8, swarm: 2, fogged: 2, strings: 2.4, contours: 2.4, sunpatch: 0.7, vellum: 0.8, aurora: 3, passing: 2.8, water: 2.4, slowturn: 2.6, eclipse: 2.2, helix: 1.8, inside: 1.8, spill: 1.8, banners: 1.4, lens: 1.4, flight: 1.2, flag: 1, mosaic: 0.8 }, titles: ["beam", "aurora", "slowturn", "prism"], rest: "lull",
+      only: { beam: 2.6, deep: 2.6, prism: 2.2, ripple: 1.8, bloom: 1, tide: 1, signs: 1.6, ink: 2.4, shadows: 0.8, swarm: 2, fogged: 2, strings: 2.4, contours: 2.4, sunpatch: 0.7, vellum: 0.8, aurora: 3, passing: 2.8, water: 2.4, slowturn: 2.6, eclipse: 2.2, helix: 1.8, inside: 1.8, spill: 1.8, banners: 1.4, lens: 1.4, flight: 1.2, flag: 1, mosaic: 0.8, downpour: 2.6, arena: 1.2 }, titles: ["beam", "aurora", "slowturn", "prism"], rest: "lull",
     },
     heavy: {
       name: "Heavy", spot: [27, 1], casts: [{ loud: ["fraktur", "any"], voice: "pirata", odd: "mania" }, { loud: ["mania", "bowlby"], voice: "marker", odd: "any" }, { loud: ["marker", "any"], voice: "elite", odd: "pirata" }, { loud: ["newrocker", "any"], voice: "lacquer", odd: "wetpaint" }, { loud: ["sixcaps", "bowlby"], voice: "elite", odd: "newrocker" }],
@@ -279,7 +279,7 @@
     hush: {
       name: "Quiet", spot: [70, 0.35], rest: "lull", casts: [{ loud: ["garamond", "beanie"], voice: "garamond", odd: "beanie" }, { loud: ["elite", "beanie"], voice: "elite", odd: "garamond" }, { loud: ["italiana", "garamond"], voice: "beanie", odd: "italiana" }, { loud: ["instrument", "grace"], voice: "elite", odd: "pinyon" }, { loud: ["poiret", "instrument"], voice: "beanie", odd: "garamond" }],
       backdrop: "pane", hits: ["drift"], knock: 0, shout: 0, gusto: 0.6, ways: [0, 0, 2], single: true, soft: 0.6, wipes: ["cut"],
-      only: { page: 1, murmur: 0.6, stitched: 1, ink: 0.7, fogged: 1.2, vellum: 1.4, emboss: 1.5, mobile: 1.5, sunpatch: 1.4, typed: 1.2, strings: 0.7, banners: 1.9, water: 2, passing: 1.8, spill: 1.6, flag: 1.6, cascade: 1.6, slowturn: 1.4, lens: 1, eclipse: 0.9, mosaic: 1.1 }, titles: ["emboss", "banners", "water", "page"], needs: ["elite"],
+      only: { page: 1, murmur: 0.6, stitched: 1, ink: 0.7, fogged: 1.2, vellum: 1.4, emboss: 1.5, mobile: 1.5, sunpatch: 1.4, typed: 1.2, strings: 0.7, banners: 1.9, water: 2, passing: 1.8, spill: 1.6, flag: 1.6, cascade: 1.6, slowturn: 1.4, lens: 1, eclipse: 0.9, mosaic: 1.1, downpour: 1.7, arena: 0.8 }, titles: ["emboss", "banners", "water", "page"], needs: ["elite"],
     },
   };
 
@@ -1818,11 +1818,11 @@
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
   const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.3, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0.3, wheel: -0.3, stripes: -0.3, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.8, stack: 0.6, chase: 0.5, lift: 0.5, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.7, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8,
     emblem: 0.1, flight: 0.6, tower: 0.6, reels: 0.4, cascade: 0.3, mosaic: 0.4, accordion: 0.5, helix: 0.1, levels: 0.7, lens: 0, slices: 0.4, flag: -0.1, inside: 0.6, tape: 0.8, taffy: -0.2,
-    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, bars: 0.4, reply: 0.1 };
+    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, downpour: -0.6, arena: 0.6, bars: 0.4, reply: 0.1 };
 
   const HOLDS = ["echo", "taffy", "elastic", "accordion", "melt", "levels", "lens"]; // what a long note can stretch, pull or bend
-  const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill"]; // scenes made for quiet songs, a rare breather in loud ones
-  const factsOf = ({ words, text, start, end, line = 0 }) => ({ line, n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), rhymes: words.filter((w) => w.rhyme >= 0).length, back: words.filter((w) => w.back).length, letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
+  const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill", "downpour"]; // scenes made for quiet songs, a rare breather in loud ones
+  const factsOf = ({ words, text, start, end, line = 0, times = 1 }) => ({ line, times, n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), rhymes: words.filter((w) => w.rhyme >= 0).length, back: words.filter((w) => w.back).length, letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
   /** Whether a word in there is worth the whole screen by itself. Words like "love" act too, but they're in half of all lines, so those have to be held. */
   const tells = (words) => words.some((w) => w.act && w.act !== "own" && w.act !== "mark" && (!window.Sense.EVERYDAY.has(w.act) || w.end - w.start > 1));
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
@@ -1927,6 +1927,8 @@
       text: words.map((w) => w.text + (w.space ? " " : "")).join("").trim() || l.text,
       words: calm || (mood.gusto === 0 && isTailored(mood)) ? words : window.Sense.castWords(words, mood.gusto, star, round[i], marks),
     })));
+    // How often each is sung in all, for scenes that are about coming back.
+    { const all = new Map(); for (const l of lines) all.set(fold(l.text), (all.get(fold(l.text)) || 0) + 1); for (const l of lines) l.times = all.get(fold(l.text)); }
     // A thing gets drawn the first two times it comes up, and only every few lines, or it stops being a surprise.
     { const shown = new Map(); let last = -9; if (!calm) lines.forEach((l, i) => { const f = l.words.length ? window.Sense.signIn(l.words) : null; if (!f || i - last < 4 || (shown.get(f.sign) || 0) >= 2) return; shown.set(f.sign, (shown.get(f.sign) || 0) + 1); last = i; l.sign = f.sign; }); }
     // Colours turn the whole frame, so they get three goes each and some room in between. A title's own colour comes up as often as it's sung.
@@ -2118,6 +2120,8 @@
     shots.forEach((s, i) => (s.next = shots[i + 1]));
     // To the camera, everything on one wall is one shot.
     shots.forEach((s, i) => { if (s.wall !== 1) return; let k = i; while (shots[k + 1] && shots[k + 1].wall > 1) k++; const until = shots[k].next ? shots[k].next.from : shots[k].from + 4; for (let j = i; j <= k; j++) { shots[j].since = s.from; shots[j].until = until; } });
+    // Some places remember who has been there (scenes/returns.js): how often this line was, and which others were last.
+    for (const k of ["downpour", "arena"]) window.Traces.visits(shots.filter((s) => s.scene === k && s.words.length), (s) => fold(s.words.map(whole).join(" ")));
     if (mood.stage && !calm) mood.stage(shots, end || (last ? last.end : 0), roll);
     // Once it has broken through, that's where the song is: the colour behind the last layer is the one everything else happens in.
     if (story) {
@@ -2243,7 +2247,7 @@
       for (const s of shots) { if (s.pair) s.pair.face = window.Traces.typeface(cast, song.mood, dice(hash(s.scene))); if (s.changed) { s.changed.made = window.Traces.sheet(song.mood, song.vibe); s.changed.face = window.Traces.typeface(cast, song.mood, dice(hash(s.label || ""))); } if (s.vacant) { s.vacant.made = window.Traces.gapIn(song.mood, song.vibe); s.vacant.face = window.Traces.typeface(cast, song.mood, dice(hash(s.vacant.text)), 0); } }
       if (story) {
         const M = window.Mind, T = window.Traces, mine = [...new Set(mood.ways)].map((i) => ways[i]);
-        story.made = T.material(song.mood, song.vibe, dice(seed ^ 0x19d3), (id) => M.taste(song.taste, `mark:${id}`, at)); story.keeps = T.keeping(song.vibe); story.many = song.vibe === "party"; story.ready = 0;
+        story.made = T.material(song.mood, song.vibe, dice(seed ^ 0x19d3), (id) => M.taste(song.taste, `mark:${id}`, at)); story.keeps = T.keeping(song.vibe); story.ready = 0;
         story.face = T.typeface(cast, song.mood, dice(seed ^ 0x6d1), tall && story.made === "glass" ? [...(story.text || "silence")].length : 0);
         { const w = story.arrives == null ? null : ways[story.arrives]; story.target = w && w.ground; story.voice = w && w.hero; } story.palette = [...new Set(mine.flatMap((w) => [w.ground, w.a, w.b, w.hero]))];
         if (thread && thread.kind === "name") thread = null; // one word is enough
@@ -2480,7 +2484,10 @@
       }
       s.paint(g, t, Math.max(0, t - s.from));
       g.restore();
-      if (story && !calm && s.words.length && !s.trace && !s.vacant && !s.pair && !s.changed && s.scene !== "bars") { const now = window.Traces.state(story, t), heard = window.Traces.heard(story, t); window.Traces.linger(g, { W, H, way, story, state: { ...now, keep: story.keeps(now.since), heard }, t }); }
+      if (story && !calm && s.words.length && !s.trace && !s.vacant && !s.pair && !s.changed && s.scene !== "bars") {
+        // While the word itself is up it needs no ghost behind it.
+        const now = window.Traces.state(story, t); if (t - now.since < s.from - 0.1) window.Traces.linger(g, { W, H, way, story, state: { ...now, keep: story.keeps(now.since) }, t });
+      }
       const film = isTailored(mood) || !GROUND;
       if (!film) {
         const [tile, x, y] = worn(s, way, t);
