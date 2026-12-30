@@ -2480,7 +2480,7 @@
       }
       s.paint(g, t, Math.max(0, t - s.from));
       g.restore();
-      if (story && !calm && !s.trace && !s.vacant && !s.pair && !s.changed && s.scene !== "bars") { const now = window.Traces.state(story, t), heard = window.Traces.heard(story, t); window.Traces.linger(g, { W, H, way, story, state: { ...now, keep: story.keeps(now.since), heard }, t }); }
+      if (story && !calm && s.words.length && !s.trace && !s.vacant && !s.pair && !s.changed && s.scene !== "bars") { const now = window.Traces.state(story, t), heard = window.Traces.heard(story, t); window.Traces.linger(g, { W, H, way, story, state: { ...now, keep: story.keeps(now.since), heard }, t }); }
       const film = isTailored(mood) || !GROUND;
       if (!film) {
         const [tile, x, y] = worn(s, way, t);

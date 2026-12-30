@@ -162,8 +162,13 @@
   const GAP = { neon: "tube", hyper: "tube", retro: "tube", street: "tube", groove: "tube", haze: "cloth", silk: "cloth", jazz: "cloth" };
   const sheet = (genre, vibe) => (vibe === "party" && SHEET[genre] !== "foil" ? "glow" : SHEET[genre] || "ink");
   const gapIn = (genre, vibe) => (vibe === "party" || (vibe === "sultry" && genre === "pop") ? "tube" : vibe === "tender" && GAP[genre] !== "tube" ? "cloth" : GAP[genre] || "wall");
-  /** What time does to it: heartbreak fades, and anger never heals. -> how much is left, so many seconds after it was last touched. */
-  const keeping = (vibe) => (vibe === "sad" ? (u) => 0.3 + 0.8 * Math.exp(-u / 16) : vibe === "fierce" ? () => 1.35 : vibe === "dreamy" ? (u) => 0.8 + 0.25 * Math.sin(u * 0.5) : (u) => 0.75 + 0.35 * Math.exp(-u / 30));
+  // How long it stays on the scenes in between, in seconds, and how strong it starts. Heartbreak can't let go, and anger hits harder.
+  const STAYS = { sad: [9, 1.1], dreamy: [8, 1.05], tender: [7, 1], fierce: [5, 1.35], party: [3, 1.1] };
+  /**
+   * What time does to it -> how much is left, so many seconds after its word was last sung. It always clears: a faint word
+   * that's still there when nobody remembers hearing it looks like a hidden message.
+   */
+  const keeping = (vibe) => { const [long, strong] = STAYS[vibe] || [5, 1.1]; return (u) => { const left = clamp(1 - u / long); return strong * left * left * (3 - 2 * left); }; };
   // It takes a fat letter to cut anything into.
   const FAT = new Set("any anton slab chango bowlby dela unbounded climate modak gravitas shrikhand shoulders bungee bagel ultra holtwood abril gloock rubik".split(" "));
   const HEAVY = { haze: ["abril", "gloock"], silk: ["abril", "gloock"], jazz: ["abril", "gravitas"], hush: ["gloock", "abril"], country: ["slab", "ultra"], heavy: ["anton", "bowlby"], punk: ["anton", "slab"], retro: ["gravitas", "unbounded"], indie: ["dela", "abril"], neon: ["unbounded", "anton"] };
@@ -172,10 +177,12 @@
   /** The mark answers whenever its word is sung, wherever that is: 1, dying away. */
   function heard(plan, t) { let v = 0; for (const at of plan.hits || []) if (t >= at) v = Math.exp(-(t - at) / 0.7) * clamp((t - at) / 0.08); return v; }
 
-  /** How deep the mark is at time t, and when it was last touched: { v, since, k, last }. */
+  /** How deep the mark is at time t, and how long ago its word was last sung, there or anywhere else: { v, since, k, last }. */
   function state(plan, t) {
     let now = null, k = -1; for (const m of plan.moments) if (t >= m.at) { now = m; k++; }
-    return now ? { v: now.v, since: t - now.at, k, last: now.last } : { v: 0, since: 0, k: -1, last: false };
+    if (!now) return { v: 0, since: 0, k: -1, last: false };
+    let at = now.at; for (const hit of plan.hits || []) if (t >= hit && hit > at) at = hit;
+    return { v: now.v, since: t - at, k, last: now.last };
   }
 
   const api = { plan, state, material, keeping, typeface, heard, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
