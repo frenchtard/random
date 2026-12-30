@@ -162,8 +162,8 @@
       if (last && line.end > last.start && line.end < limit - 0.01) last.end = line.end;
       const guess = !words || !words.length;
       if (guess) words = estimateWords(line.text, line.start, limit);
-      // `guess`: only the line's start is known, so how long each word is held is not.
-      lines.push({ text: line.text, start: line.start, end: words[words.length - 1].end, words, ...(guess && { guess }) });
+      // `guess`: only the line's start is known, so how long each word is held is not. `room`: how long it could be.
+      lines.push({ text: line.text, start: line.start, end: words[words.length - 1].end, words, ...(guess && { guess, room: limit - line.start }) });
     });
     return lines;
   }
@@ -180,8 +180,10 @@
   const fold = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
   // Best LRCLIB record for a track. Wrong-length recordings are out of sync, so they're out.
-  function sameSong(r, track) {
-    if (!r || Math.abs((r.duration || 0) - track.duration) > 3) return false;
+  const sameSong = (r, track) => Boolean(r) && Math.abs((r.duration || 0) - track.duration) <= 3 && sameTitle(r, track);
+
+  /** The same song by the same artist, whichever edition. */
+  function sameTitle(r, track) {
     if (fold(cleanTitle(r.trackName || r.name || "")) !== fold(cleanTitle(track.title))) return false;
     const by = fold(r.artistName);
     return track.artists.map(fold).filter(Boolean).some((a) => by.includes(a) || (by && a.includes(by)));
@@ -410,7 +412,7 @@
     return kept.map((k) => k.text);
   }
 
-  const api = { roughly, hooks, parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
+  const api = { fold, pairUp, weight, sameTitle, roughly, hooks, parseLrc, parseLyricsfile, splitWords, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

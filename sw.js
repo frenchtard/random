@@ -13,6 +13,7 @@ const CORE = [
   "clock.js",
   "genre.js",
   "lyrics.js",
+  "singing.js",
   "sense.js",
   "rhyme.js",
   "tones.js",
