@@ -691,10 +691,18 @@ function beatTap(e, finger) {
   e.preventDefault();
   if (!beating || !clock.playing || beating.fingers.has(finger)) return;
   beating.fingers.add(finger);
-  const at = songTime(e), { rounds, saved, song: s } = beating, run = runId(s, saved), round = rounds[rounds.length - 1], last = round && round.taps[round.taps.length - 1];
+  const at = songTime(e), { rounds, saved, song: s } = beating, run = runId(s, saved), round = rounds[rounds.length - 1], last = round && round.stamps[round.stamps.length - 1] + clock.zero();
   // A long rest, a pause or a skip starts a new round.
-  if (!round || round.run !== run || at < last || at - last > 4) rounds.push({ run, taps: [at] }); else round.taps.push(at);
+  if (!round || round.run !== run || at < last || at - last > 4) rounds.push({ run, taps: [at], stamps: [at - clock.zero()] }); else { round.taps.push(at); round.stamps.push(at - clock.zero()); }
+  settleTaps();
   weighBeat();
+}
+
+// Early in a song the clock is still finding its place, and taps that moved along with it would come out as another
+// tempo. How far apart they were is known exactly, so they're kept that far apart and moved together.
+function settleTaps() {
+  const run = runId(beating.song, beating.saved);
+  for (const round of beating.rounds) if (round.run === run) round.taps = round.stamps.map((t) => t + clock.zero());
 }
 
 const goodRounds = () => beating.rounds.filter((r) => r.taps.length >= Beat.ENOUGH).map((r) => ({ run: r.run, taps: Beat.warmed(r.taps) }));
@@ -746,6 +754,7 @@ function followBeat() {
 
 // `leaving`: the clock already belongs to another song.
 function endBeat(keep, leaving) {
+  if (keep && !leaving && clock.playing) { settleTaps(); weighBeat(); }
   const { song: s, saved, found, nudge, bpm } = beating, mine = goodRounds();
   beating = null;
   $("beater").close();

@@ -19,6 +19,9 @@
         return this.loop ? t % this.length : clamp(t, 0, this.length || Infinity);
       },
 
+      /** What to add to a stamp in seconds to get our place in the song. Holds still but for corrections. */
+      zero() { return this.pos - this.at / 1000; },
+
       // `sent` and `got` are when we asked and when the answer came.
       sync(pos, sent, got, playing, length, fresh) {
         const now = tick(), mid = (sent + got) / 2;
