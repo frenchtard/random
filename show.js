@@ -1688,13 +1688,18 @@
     const sized = rows.map((row) => {
       const cuts = row.map((x) => ({ ...x, cut: x.type.cuts[Math.min(1, x.type.cuts.length - 1)] }));
       const width = cuts.reduce((n, x) => n + x.cut.w + EM * 0.22, -EM * 0.22);
-      return { cuts, width, s: Math.min((W * 0.92) / width, (H * 0.8) / rows.length / EM) };
+      const up = Math.max(EM * 0.6, ...cuts.map((x) => x.cut.a)), down = Math.max(0, ...cuts.map((x) => x.cut.h - x.cut.a));
+      return { cuts, width, up, down, s: Math.min((W * 0.92) / width, (H * 0.8) / rows.length / EM) };
     });
-    return (g, t) => sized.forEach((r, i) => {
+    // Rows come in all sizes, so each one starts where the last one ended.
+    const sizes = sized.map((r) => r.s), gap = Math.min(H * 0.035, EM * Math.max(0.2 * Math.min(...sizes), 0.12 * Math.max(...sizes))), tall = sized.reduce((n, r) => n + (r.up + r.down) * r.s, 0), k = Math.min(1, (H * 0.86 - gap * (sized.length - 1)) / tall);
+    let top = (H - tall * k - gap * (sized.length - 1)) / 2;
+    for (const r of sized) { r.s *= k; r.base = top + r.up * r.s; top += (r.up + r.down) * r.s + gap; }
+    return (g, t) => sized.forEach((r) => {
       let x = W * 0.04;
       for (const c of r.cuts) {
         g.save();
-        g.translate(x + (c.cut.w * r.s) / 2, H / 2 + (i - (sized.length - 1) / 2) * r.s * EM * 0.95 - (c.cut.a - c.cut.h / 2) * r.s + EM * 0.36 * r.s);
+        g.translate(x + (c.cut.w * r.s) / 2, r.base - (c.cut.a - c.cut.h / 2) * r.s);
         g.fillStyle = t >= c.w.start ? way.hero : way.a;
         draw(g, c.cut, c.cut.w * r.s, c.cut.h * r.s, 1e9);
         g.restore();
@@ -2085,16 +2090,20 @@
     const specks = new Map(), stock = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
-    function resize() {
+    // Pictures made for another size, or in another typeface, have to be made again: the ones in a line's own colour too.
+    const scrap = (list) => { for (const s of list) { s.paint = s.prints = null; if (s.dyed) s.dyed.paint = s.dyed.prints = null; } version++; };
+    let version = 0; // goes up whenever what's on the canvas is out of date
+
+    function resize(anew) {
       const { film } = screen;
       dpr = screen.dpr = film ? film.dpr : Math.min(window.devicePixelRatio || 1, quality);
       screen.h = film ? film.h : window.innerHeight;
       W = film ? film.w : window.innerWidth; H = film ? film.h : Math.max(120, window.innerHeight - inset);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(screen.h * dpr);
       veil.width = canvas.width; veil.height = canvas.height;
-      for (const s of shots) s.paint = null;
+      scrap(shots);
       // Turning the phone calls for a different set of scenes.
-      if (song && tall !== H > W * 1.2) plan();
+      if (anew !== false && song && tall !== H > W * 1.2) plan();
     }
 
     // Pinholes in the ink, where the paper shows through.
@@ -2116,11 +2125,12 @@
       const glass = GROUND.clean.has(s.scene) || (mood.look && mood.look.glass) || mood.soft || mood.world, key = `${glass ? "" : mood.wear}${glass ? (way.mode === "screen" ? "#ffffff" : "#000000") : way.ground}`;
       if (!stock.has(key)) stock.set(key, g.createPattern(glass ? GROUND.grain(way.mode === "screen" ? "#ffffff" : "#000000") : GROUND.wear(mood.wear, way.ground), "repeat"));
       // Worn somewhere else in every shot, or it looks like dirt on the screen.
-      const n = glass ? (life ? Math.floor(t * 12) : 0) : s.seed % 509;
+      const n = glass ? (life && !calm ? Math.floor(t * 12) : 0) : s.seed % 509;
       return [stock.get(key), (n * 97) % 512, (n * 61) % 512];
     }
 
     function plan() {
+      version++;
       specks.clear(); stock.clear();
       mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe, song.mood); airy = !isTailored(mood);
       marked.clear(); markedFor = `${song.title}/${(song.artists || [])[0] || ""}`; markedCalm = !(mood.knock > 0.2);
@@ -2163,7 +2173,7 @@
       (mood.photos || []).forEach(develop);
       const arrived = Promise.all([loadCast(cast, mood.needs), loadCast(lead)]);
       dressing = Promise.all([arrived, ...(mood.photos || []).map((p) => develop(p).arrived)]).catch(() => {});
-      arrived.then(() => { if (mine === ready) for (const s of cut) { s.paint = null; if (s.dyed) s.dyed.paint = null; } letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+      arrived.then(() => { if (mine === ready) scrap(cut); letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
     }
 
     // Cuts wait for a beat, or come early to catch one, as long as that spoils nothing that's being sung.
@@ -2389,7 +2399,7 @@
         const [tile, x, y] = worn(s, way, t);
         g.save(); g.globalCompositeOperation = "source-over"; g.translate(-x, -y); g.fillStyle = tile; g.fillRect(x, y, W, screen.h); g.restore();
       }
-      if (mood.look && mood.look.finish) { g.save(); g.globalCompositeOperation = "source-over"; mood.look.finish(g, s.env, t, info, screen.h, arc ? arc.at(t) : 0.5); g.restore(); }
+      if (mood.look && mood.look.finish) { g.save(); g.globalCompositeOperation = "source-over"; mood.look.finish(g, s.env, calm ? 0 : t, info, screen.h, arc ? arc.at(t) : 0.5); g.restore(); }
       if (shape) lights(g, s, t, wound);
       if (burst && !mood.world) {
         const q = burst.age / (mood.knock ? 0.9 : 1.6);
@@ -2404,7 +2414,7 @@
     }
 
     const show = {
-      resize,
+      resize: () => resize(),
       get scene() { return show.now ? show.now.scene : null; },
       get shots() { return shots; },
       get ways() { return ways; },
@@ -2415,7 +2425,14 @@
       setBold(v) { bold = v; screen.bold = v; if (song) plan(); },
       /** Play on a frame of another size: { w, h, dpr }, `from` where nothing before shows, `sharp` for as sharp as it gets, however slow. null: back to the window.
        *  Whoever sees a clip never agreed to be flashed at, so it's always gentle. */
-      film(frame) { screen.film = frame; resize(); if (song) plan(); return show.dressed; },
+      film(frame) {
+        const was = screen.film; screen.film = frame;
+        // Only another moment of the same clip? Then everything's in place already.
+        if (was && frame && was.w === frame.w && was.h === frame.h && was.dpr === frame.dpr && !was.sharp === !frame.sharp) return show.dressed;
+        resize(false); if (song) plan(); return show.dressed;
+      },
+      /** Goes up whenever the picture needs painting again, even if the time hasn't moved. */
+      get version() { return version; },
       /** Done once the lettering and pictures for this song have arrived. */
       get dressed() { return dressing; },
       /** The complete look this song has taken on, if any. */

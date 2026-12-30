@@ -131,12 +131,14 @@ Show.tailor((kit) => {
   }
 
   let budget = 7.5e5, last = 0, slow = 0; // how many pixels to trace
+  // A clip can take as long as it likes, so it always gets the same, however slowly it's going.
+  const sharp = () => Boolean(kit.screen.film && kit.screen.film.sharp), pixels = () => (sharp() ? 1.2e6 : budget);
 
   /* ---------- The sheet the words are cut from ---------- */
 
   let pen = null, sheet = { w: 0, h: 0, k: 1 };
   function clean(tall) { // black, with metres for units and y going up
-    const f = budget < 5e5 ? 2 : 1, w = (tall ? 1024 : 2048) / f, h = (tall ? 2048 : 1024) / f; if (!pen) pen = canvas(w, h).getContext("2d", { alpha: false }); if (pen.canvas.width !== w || pen.canvas.height !== h) { pen.canvas.width = w; pen.canvas.height = h; } const k = (tall ? h : w) / SHEET; sheet = { w: w / k, h: h / k, k };
+    const f = pixels() < 5e5 ? 2 : 1, w = (tall ? 1024 : 2048) / f, h = (tall ? 2048 : 1024) / f; if (!pen) pen = canvas(w, h).getContext("2d", { alpha: false }); if (pen.canvas.width !== w || pen.canvas.height !== h) { pen.canvas.width = w; pen.canvas.height = h; } const k = (tall ? h : w) / SHEET; sheet = { w: w / k, h: h / k, k };
     pen.setTransform(1, 0, 0, 1, 0, 0); pen.globalCompositeOperation = "source-over"; pen.globalAlpha = 1; pen.fillStyle = "#000"; pen.fillRect(0, 0, w, h); pen.globalCompositeOperation = "lighter"; pen.textAlign = "center"; pen.textBaseline = "alphabetic"; pen.lineJoin = "round";
   }
   const BASE = 200, widths = new Map(); let measured = null, cap = 0.72 * BASE;
@@ -194,11 +196,11 @@ Show.tailor((kit) => {
 
   function setUp(env) { if (env.set) return env.set; const high = Math.max(env.H, kit.screen.h), tall = env.W < high * 0.95, s = { high, tall, lift: (high - env.H) / high, aspect: env.W / high }; s.W = tall ? 3.2 : Math.min(7.6, 3.2 * (env.W / env.H)); s.H = tall ? Math.min(7.6, (3.2 * env.H) / env.W) : 3.2; return (env.set = s); }
   // Enough pixels for a clean edge, fewer if the frames come too slowly for a while.
-  function pace() { const now = performance.now(), d = now - last; last = now; if (d > 150 || d < 4) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 45); if (slow >= 45 && budget > 2.6e5) { budget *= 0.66; slow = 0; } }
+  function pace() { const now = performance.now(), d = now - last; last = now; if (d > 150 || d < 4 || sharp()) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 45); if (slow >= 45 && budget > 2.6e5) { budget *= 0.66; slow = 0; } }
   const FAR = 4.6; // how far back the camera stands from words that fill the frame
   const NEUTRAL = { high: lin("#1d0d11"), low: lin("#5d3436"), deep: lin("#114a46"), abyss: lin("#020b0b"), sunk: lin("#7f9a8c"), ink: lin(MOON), other: lin(MOON), glowInk: lin(EMBER), moonInk: lin("#fff3cf") };
   function draw(env, t, f) {
-    const { l, at, c } = G, s = setUp(env), r = Math.min(1.5, Math.sqrt(budget / (env.W * s.high))), w = Math.round(env.W * r), h = Math.round(s.high * r); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } l.viewport(0, 0, w, h);
+    const { l, at, c } = G, s = setUp(env), r = Math.min(sharp() ? 2 : 1.5, Math.sqrt(pixels() / (env.W * s.high))), w = Math.round(env.W * r), h = Math.round(s.high * r); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } l.viewport(0, 0, w, h);
     const k = { ...NEUTRAL, ...f }, zoom = f.zoom || 1, ty = ((s.tall ? 3.2 / s.aspect : (3.2 * s.high) / env.H) / 2 / FAR) * 1.09 * zoom, tx = ty * s.aspect, v3 = (n, v) => l.uniform3f(at[n], ...v), m = k.moon || {}, M = unit(m.at || [0.35, 0.5, -1]), mx = unit(cross([0, 1, 0], M).map((x) => -x)), my = cross(mx, M);
     l.texImage2D(l.TEXTURE_2D, 0, l.RGBA, l.RGBA, l.UNSIGNED_BYTE, pen.canvas); l.generateMipmap(l.TEXTURE_2D);
     v3("eye", k.cam.at); l.uniformMatrix3fv(at.view, false, looking(k.cam)); l.uniform4f(at.lens, tx, ty, -ty * s.lift, k.wash > 0 ? k.cam.at[1] - k.level + lerp(-0.16, 0.17, clamp(k.wash)) : 0); l.uniform4f(at.sea, k.level, k.amp ?? 0.05, k.chop ?? 0.6, k.bed ?? k.level - 2.5); const a = k.a || {}, b = k.b || null;

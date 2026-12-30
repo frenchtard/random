@@ -32,12 +32,14 @@ def spelled(w, has):
 learn, exam = [s for s in songs if not s["exam"]], [s for s in songs if s["exam"]]
 sung = {(s["title"].lower()) for s in exam}
 learn = [s for s in learn if s["title"].lower() not in sung or s["title"].lower() in ("dreams", "home", "kiss me")]  # covers of exam songs would be cheating
-seen = {}
-for s in learn:
-    for w in {spelled(w, at) for w in s["words"]} - {None}: seen[w] = seen.get(w, 0) + 1
-weight = lambda w: .02 / (.02 + seen.get(w, 0) / 700)  # words every song has say little
+def heard(some):  # in how many songs each word turns up
+    seen = {}
+    for s in some:
+        for w in {spelled(w, at) for w in s["words"]} - {None}: seen[w] = seen.get(w, 0) + 1
+    return seen
+weigher = lambda seen: lambda w: .02 / (.02 + seen.get(w, 0) / 700)  # words every song has say little
 
-def row(s, has):
+def row(s, has, weight):
     count = {}
     for w in s["words"]:
         k = spelled(w, has)
@@ -77,23 +79,26 @@ def train(X, Y, steps=400):
 def mark(M, X, some):
     k = (X @ M).argmax(1); return round(float(np.mean([VIBES[a] in s["want"] for a, s in zip(k, some)])), 3)
 
+def words_for(some, steps=400):  # -> the words that matter in these songs, and how much each one says
+    seen = heard(some); weight = weigher(seen); everything = set(names[:12000]) | set(seen)
+    M = train(np.concatenate([np.array([row(s, everything, weight) for s in some]), hints]), np.concatenate([np.array([wanted(s) for s in some]), meant]), steps)
+    pull = {w: weight(w) * np.abs((E[at[w]] @ M[:100]) - (E[at[w]] @ M[:100]).mean()).max() * (1.6 if seen.get(w, 0) > 1 else 1) for w in everything if len(w) > 1}
+    return sorted(sorted(pull, key=pull.get)[-KEEP:]), weight
+
 Y = np.array([wanted(s) for s in learn])
-everything = set(names[:12000]) | set(seen)
-M = train(np.concatenate([np.array([row(s, everything) for s in learn]), hints]), np.concatenate([Y, meant]))
-# Then only the words that matter, and once more with those.
-pull = {w: weight(w) * np.abs((E[at[w]] @ M[:100]) - (E[at[w]] @ M[:100]).mean()).max() * (1.6 if seen.get(w, 0) > 1 else 1) for w in everything if len(w) > 1}
-kept = sorted(sorted(pull, key=pull.get)[-KEEP:]); has = set(kept)
-X = np.array([row(s, has) for s in learn])
-if "--check" in sys.argv:  # five rounds, each leaving out a fifth of the singers
+if "--check" in sys.argv:  # five rounds, each leaving out a fifth of the singers, who have no say in which words are kept either
     fold = np.array([sum(map(ord, s["artist"])) % 5 for s in learn]); P = np.zeros((len(learn), 10))
-    for k in range(5): P[fold == k] = X[fold == k] @ train(np.concatenate([X[fold != k], hints]), np.concatenate([Y[fold != k], meant]), 250)
+    for k in range(5):
+        rest = [s for s, f in zip(learn, fold) if f != k]; some, weight = words_for(rest, 250); some = set(some)
+        P[fold == k] = np.array([row(s, some, weight) for s, f in zip(learn, fold) if f == k]) @ train(np.concatenate([np.array([row(s, some, weight) for s in rest]), hints]), np.concatenate([Y[fold != k], meant]), 250)
     said = P.argmax(1); first = np.array([VIBES.index(s["want"][0]) for s in learn]); fine = np.array([VIBES[a] in s["want"] for a, s in zip(said, learn)])
     print("singers it hasn't heard:", round(fine.mean(), 3), "right,", round((said == first).mean(), 3), "first choice")
     top = np.exp(P - P.max(1, keepdims=True)); top = 1 / top.sum(1)
     for low, high in ((.18, .25), (.25, .35), (.35, .5), (.5, 1)): k = (top >= low) & (top < high); h = k & (said == VIBES.index("hopeful")); print(f"  sure {low}-{high}: {k.sum()} songs, right {fine[k].mean():.2f}; hopeful {h.sum()}, right {fine[h].mean():.2f}")
     for i, v in enumerate(VIBES): print(f"  {v:8} is {(first == i).sum():3} said {(said == i).sum():3} right when said {fine[said == i].mean():.2f} found {fine[first == i].mean():.2f}")
-M = train(np.concatenate([X, hints]), np.concatenate([Y, meant]))
-print(len(learn), "songs learned,", "exam:", mark(M, np.array([row(s, has) for s in exam]), exam))
+kept, weight = words_for(learn); has = set(kept)
+M = train(np.concatenate([np.array([row(s, has, weight) for s in learn]), hints]), np.concatenate([Y, meant]))
+print(len(learn), "songs learned,", "exam:", mark(M, np.array([row(s, has, weight) for s in exam]), exam))
 
 # Each word becomes eleven characters: how it pulls on each vibe, and how much it says at all.
 marks = np.array([np.append(weight(w) * (E[at[w]] @ M[:100]), weight(w)) for w in kept]); low = np.quantile(marks, .0005, 0); step = (np.quantile(marks, .9995, 0) - low) / 88

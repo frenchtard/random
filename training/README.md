@@ -13,3 +13,5 @@ node training/clues.js /tmp/clues.json /tmp/songs /tmp/exam
 ```
 
 The word table is the npm package `wink-embeddings-sg-100d`. `--check` leaves out a fifth of the singers at a time and asks about them. The last line marks the app's own copy on the exam. Don't tune against the exam: use `--check` for that.
+
+The `learned.js` in use was made before `clues.js` read songs exactly as the app plays them. Making it again changed the marks by less than chance would (68% instead of 67% on the exam, 61% instead of 62% on singers it hadn't heard), so it was left alone.

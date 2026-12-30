@@ -217,9 +217,11 @@ Show.tailor((kit) => {
   // Room for the picture: enough for a sharp edge, not so much that a phone gets warm.
   // If the frames come too slowly for a while, it draws fewer pixels.
   let budget = 1.15e6, last = 0, slow = 0;
-  function pace() { const now = performance.now(), d = now - last; last = now; if (d > 150 || d < 4) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 60); if (slow >= 60 && budget > 4e5) { budget *= 0.66; slow = 0; } }
+  // A clip can take as long as it likes, so it always gets the same.
+  const sharp = () => Boolean(kit.screen.film && kit.screen.film.sharp), pixels = () => (sharp() ? 1.5e6 : budget);
+  function pace() { const now = performance.now(), d = now - last; last = now; if (d > 150 || d < 4 || sharp()) return; slow = clamp(slow + (d > 26 ? 1 : -1.5), 0, 60); if (slow >= 60 && budget > 4e5) { budget *= 0.66; slow = 0; } }
   function draw(env, t, { cam, wide = 1, deep = 0, light = 1, glow = 1, wire = 0, hue = [1, 1, 1], pool = null, area, fov } = {}) {
-    const { l } = G, s = setUp(env), r = Math.min(1.6, Math.sqrt(budget / (env.W * s.high))), w = Math.round(env.W * r), h = Math.round(s.high * r); if (G.c.width !== w || G.c.height !== h) { G.c.width = w; G.c.height = h; }
+    const { l } = G, s = setUp(env), r = Math.min(sharp() ? 2.2 : 1.6, Math.sqrt(pixels() / (env.W * s.high))), w = Math.round(env.W * r), h = Math.round(s.high * r); if (G.c.width !== w || G.c.height !== h) { G.c.width = w; G.c.height = h; }
     const P = lens(cam.fov || fov || (s.tall ? 0.86 : 0.94), w / h, -s.lift), V = eyeOf(cam), VP = mul(P, V), y0 = pool ? pool.y : 0, [ax, az, ar] = area || [clamp(cam.to[0], -1, 1), -0.6, 4.6];
     l.disable(l.CULL_FACE); l.enable(l.DEPTH_TEST); l.depthFunc(l.LEQUAL); l.disable(l.BLEND); l.depthMask(true);
     const attr = (i, n, kind, stride, off) => { l.enableVertexAttribArray(i); l.vertexAttribPointer(i, n, kind, false, stride, off); };

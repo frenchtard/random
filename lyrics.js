@@ -24,14 +24,32 @@
     return out.sort((a, b) => a.start - b.start);
   }
 
+  // A word without a time is still sung. It goes somewhere between its neighbours. If none has a time, none of this is any use.
+  function timeAll(words, from, to) {
+    const known = (w) => Number.isFinite(w.start_ms);
+    if (!words.some(known)) return [];
+    if (words.every(known)) return words;
+    const out = words.map((w) => ({ ...w })), sung = out.filter((w) => String(w.text).trim());
+    sung.forEach((w, i) => {
+      if (known(w)) return;
+      let j = i; while (j < sung.length && !known(sung[j])) j++;
+      const was = sung[i - 1], left = j - i + (was ? 1 : 0), next = sung[j];
+      const start = was ? was.start_ms : Number.isFinite(from) && !(next && from > next.start_ms) ? from : Math.max(0, next.start_ms - 250 * left);
+      const end = next ? next.start_ms : Number.isFinite(to) && to > start ? to : start + 300 * left;
+      w.start_ms = was ? start + (end - start) / left : start;
+      delete w.end_ms;
+    });
+    // Tokens that are only a space sit right before whatever follows them.
+    out.forEach((w, i) => { if (!known(w)) { const next = out.slice(i).find(known), was = out.slice(0, i).findLast(known); w.start_ms = next ? next.start_ms : was.end_ms ?? was.start_ms + 300; } });
+    return out;
+  }
+
   // `doc` is the already-parsed YAML of an LRCLIB "lyricsfile".
   function parseLyricsfile(doc) {
     const out = [];
     for (const line of (doc && Array.isArray(doc.lines) && doc.lines) || []) {
       if (!line) continue;
-      const timed = (Array.isArray(line.words) ? line.words : []).filter(
-        (w) => w && w.text != null && Number.isFinite(w.start_ms)
-      );
+      const timed = timeAll((Array.isArray(line.words) ? line.words : []).filter((w) => w && w.text != null), line.start_ms, line.end_ms);
       const start = Number.isFinite(line.start_ms) ? line.start_ms : timed.length ? timed[0].start_ms : null;
       if (start === null) continue;
       const text = String(line.text ?? timed.map((w) => w.text).join("")).replace(/\s+/g, " ").trim();
@@ -100,6 +118,7 @@
       const natural = p.end ?? (next ? next.start : p.start + Math.min(2, limit - p.start));
       const end = Math.max(p.start + 0.05, next ? Math.min(natural, Math.max(next.start, p.start + 0.05)) : natural);
       const text = p.text.trim();
+      if ((!text || /^\s/.test(p.text)) && words.length) words[words.length - 1].space = true;
       if (!text) { open = false; return; }
       if (open && !/^\s/.test(p.text) && !UNSPACED.test(text)) {
         const w = words[words.length - 1];
@@ -198,17 +217,37 @@
   /** The same song by the same artist, whichever edition. */
   function sameTitle(r, track) {
     if (fold(cleanTitle(r.trackName || r.name || "")) !== fold(cleanTitle(track.title))) return false;
-    const by = fold(r.artistName);
-    return track.artists.map(fold).filter(Boolean).some((a) => by.includes(a) || (by && a.includes(by)));
+    return track.artists.some((a) => sameArtist(r.artistName, a));
   }
 
-  function pickBest(records, track) {
+  const namesIn = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  // Is one name in the other, as whole words? "Foo & Bar" has Foo in it. "Footsteps" hasn't.
+  function within(whole, part) {
+    const words = namesIn(whole), name = fold(part);
+    if (!name) return false;
+    if (UNSPACED.test(name)) return fold(whole).includes(name);
+    for (let i = 0; i < words.length; i++) for (let j = i, run = ""; j < words.length && run.length < name.length; j++) if ((run += words[j]) === name) return true;
+    return false;
+  }
+  /** The same artist, whether or not one of the names lists others too. */
+  const sameArtist = (a, b) => within(a, b) || within(b, a);
+
+  // Does it really have a time for every word? Some files that say so are empty, or can't be read.
+  const checked = new WeakMap();
+  function wordy(r, read) {
+    if (!r || !r.hasWordSync || !r.lyricsfile) return false;
+    if (!checked.has(r)) { let ok = false; try { ok = parseLyricsfile(read(r.lyricsfile)).some((l) => l.words); } catch {} checked.set(r, ok); }
+    return checked.get(r);
+  }
+
+  function pickBest(records, track, read) {
     let best = null, bestScore = -Infinity;
     for (const r of records) {
-      if (!r || !(r.syncedLyrics || r.hasWordSync || r.instrumental || r.plainLyrics)) continue;
+      const words = r && (read ? wordy(r, read) : r.hasWordSync);
+      if (!r || !(r.syncedLyrics || words || r.instrumental || r.plainLyrics)) continue;
       if (!sameSong(r, track)) continue;
       const off = Math.abs((r.duration || 0) - track.duration);
-      const kind = r.hasWordSync ? 30 : r.syncedLyrics ? 20 : r.instrumental ? 10 : 0;
+      const kind = words ? 30 : r.syncedLyrics ? 20 : r.instrumental ? 10 : 0;
       // A recording even a second or two different drifts out of time, which costs more than word timing gains.
       const score = kind - off * 8 + (fold(r.albumName) === fold(track.album) ? 1 : 0);
       if (score > bestScore) { best = r; bestScore = score; }
@@ -425,7 +464,7 @@
     return kept.map((k) => k.text);
   }
 
-  const api = { fold, pairUp, weight, sameTitle, roughly, hooks, parseLrc, parseLyricsfile, splitWords, uncrush, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
+  const api = { fold, pairUp, weight, sameTitle, sameArtist, wordy, roughly, hooks, parseLrc, parseLyricsfile, splitWords, uncrush, buildTimeline, cleanTitle, pickBest, agree, findChorus, phrases, pace };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Lyrics = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

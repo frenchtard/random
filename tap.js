@@ -40,6 +40,8 @@
     // Too far into a line to start tapping it from its first word.
     const gone = (k, t) => t > due(k) + Math.min(2, 0.6 * (due(k + 1) - due(k)));
     const go = (line, word = 0) => { i = line; j = word; };
+    // Tapping a line again replaces it, so there's no going back to the taps it had.
+    const redo = (k) => { taps[k] = []; for (let n = order.length - 1; n >= 0; n--) if (order[n][0] === k) order.splice(n, 1); };
 
     return {
       each: "word",
@@ -94,8 +96,8 @@
         const mine = Math.abs(t - (this.each === "line" ? due(i) : wordDue(i, j))), next = i + 1 < lines.length ? Math.abs(t - due(i + 1)) : Infinity;
         if (next < 0.4 && next + 0.15 < mine) go(i + 1);
         // One stray tap long before a line, and now the line itself: start it again.
-        else if (j === 1 && taps[i].length === 1 && lines[i].start - taps[i][0].at > 0.8 && Math.abs(t - lines[i].start) < 0.4) { taps[i] = []; order.pop(); j = 0; }
-        if (j === 0) taps[i] = [];
+        else if (j === 1 && taps[i].length === 1 && lines[i].start - taps[i][0].at > 0.8 && Math.abs(t - lines[i].start) < 0.4) j = 0;
+        if (j === 0) redo(i);
         const spot = [i, j];
         taps[i][j] = { at: t, end: null, run: place.run };
         order.push(spot);

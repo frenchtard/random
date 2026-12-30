@@ -286,11 +286,18 @@
       const cost = put.reduce((s, p, i) => s + (p ? p.cost : lines[i].words.length * 3), 0) + (lag / 0.06) ** 2;
       if (!best || cost < best.cost) best = { cost, put };
     }
+    let last = -Infinity, sung = -Infinity; // the last word of the line before: where it went, and where it was sung
     return lines.map((l, i) => {
-      const p = best.put[i];
+      const p = best.put[i], at = p ? [...p.at] : l.words.map((w) => w.start);
+      // Two lines can want the same spot. If one was sung after the other, it stays after it, between the beats.
+      if (p && l.words[0].start > sung) for (let k = 0; k < at.length && at[k] < last + 0.03; k++) {
+        const next = at[k + 1] > last + 0.06 ? at[k + 1] : last + 0.12, own = l.words[k].start;
+        last = at[k] = own > last + 0.03 && own < next - 0.03 ? own : (last + next) / 2;
+      }
+      if (at.length) { last = at[at.length - 1]; sung = l.words[l.words.length - 1].start; }
       if (!p) return l;
       const words = l.words.map((w, k) => {
-        const start = p.at[k], next = p.at[k + 1] ?? Infinity;
+        const start = at[k], next = at[k + 1] ?? Infinity;
         return { ...w, start, end: Math.max(start + 0.05, Math.min(next, w.end + start - w.start)) };
       });
       return { ...l, words, start: words[0].start, end: Math.max(l.end, words[words.length - 1].end) };
