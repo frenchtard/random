@@ -1653,7 +1653,10 @@
     const free = !isTailored(mood) && !mood.world && !mood.choose, aside = dice(seed ^ 0x2b7d), lately = [], tempo = song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) : 0;
     let gap = tempo ? 60 / tempo : 0.36; while (gap > 0.52) gap /= 2;
     const spoken = (text, from, until, swell) => {
-      let at = from + 0.15; const words = window.Lyrics.splitWords(text).slice(0, 7).map((w) => ({ ...w, start: at, end: (at += gap) - 0.03 }));
+      const B = window.Beat, b = song.beat && B.sure(song.beat, from) && B.sure(song.beat, until) ? song.beat : null; let when = (i) => from + 0.15 + i * gap;
+      // With a beat to go by, they land on it.
+      if (b) { let each = 1; while (b.period * each > 0.52) each /= 2; const first = Math.ceil(B.count(b, from + 0.1)); when = (i) => B.when(b, first + i * each); }
+      const words = window.Lyrics.splitWords(text).slice(0, 7).map((w, i) => ({ ...w, start: when(i), end: when(i + 1) - 0.03 }));
       if (!words.length) return null;
       const energy = clamp(((song.facts && song.facts.energy) ?? 0.5) + swell), line = { words, text, start: words[0].start, end: Math.min(until, words[words.length - 1].end + 1), energy };
       let scene; for (let i = 0; i < 6; i++) { scene = chooseScene(line, aside, lately.slice(0, 3), mood, tall, null, null); if (!lately.includes(scene)) break; }
