@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are made of light: a lamp swinging past, a projector in a dark room.
 "use strict";
-Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, flood, light, board, picture }) => {
+Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, packed, bites, face, blend, rgb, spring, flood, light, board, picture }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
 
   /* ---------- Shadow play ---------- */
@@ -9,7 +9,7 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, bl
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), pale = [way.a, way.b, way.hero].reduce((x, c) => (light(c) > light(x) ? c : x));
     let wall = light(way.ground) > 0.3 ? way.ground : pale;
     for (let k = 0; light(wall) < 0.5 && k < 9; k++) wall = blend(wall, "#ffffff", 0.14);
-    const shade = blend(blend(wall, light(way.ground) < 0.3 ? way.ground : way.hero, 0.45), "#07040f", 0.72), top = blend(wall, "#ffffff", 0.16);
+    const shade = blend(blend(wall, light(way.ground) < 0.3 ? way.ground : way.hero, 0.45), "#07040f", 0.72), top = blend(wall, "#ffffff", clamp(0.16 + 1.5 * (0.8 - light(wall)), 0.16, 0.72)); // on a strong colour the letters need to be lighter than the wall, not only cast a shadow
     const sets = gather(words, bites(words, tall ? 6 : 4), 0.4), rh = (H * (tall ? 0.8 : 0.86)) / Math.max(tall ? 2 : 1.6, sets.length), K = Math.min(0.4, 330 / m), reach = m * 0.55;
     const items = sets.map((b, i) => {
       const type = setType(b, face(env, i), roll() < 0.75), f = fit(type, W * 0.84, rh * 0.84, tall ? 2.1 : 1.35), side = (i + env.lean) % 2 ? 1 : -1;
@@ -44,9 +44,9 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, bites, face, bl
     const lamps = [way.a, way.hero, way.b].map((c) => { while (light(c) < 0.5) c = blend(c, "#ffffff", 0.2); return c; });
     const SW = W * (tall ? 0.94 : 0.86), SH = H * (tall ? 0.5 : 0.8), kinds = ["folds", "stairs", "corner"], start = Math.floor(roll() * 3), p1 = roll() * TAU, p2 = roll() * TAU;
     const slides = sets.map((b, i) => {
-      const type = setType(b, face(env, i), roll() < 0.75), f = fit(type, SW * 0.86, SH * 0.8, 1.4), c = board(SW * K, SH * K), z = c.getContext("2d"), lamp = lamps[(i + env.lean) % 3];
+      const type = setType(b, face(env, i), roll() < 0.75), f = packed(b, face(env, i), true, SW * 0.88, SH * 0.84, 1.8), c = board(SW * K, SH * K), z = c.getContext("2d"), lamp = lamps[(i + env.lean) % 3];
       z.scale(K, K); const wash = z.createRadialGradient(SW / 2, SH / 2, 0, SW / 2, SH / 2, SW * 0.62); wash.addColorStop(0, veil(lamp, 0.34)); wash.addColorStop(1, veil(lamp, 0.13)); z.fillStyle = wash; z.beginPath(); z.roundRect(0, 0, SW, SH, m * 0.03); z.fill();
-      z.translate(SW / 2, SH / 2); z.fillStyle = blend(lamp, "#ffffff", 0.45); draw(z, f.cut, f.w, f.h, 1e9);
+      z.translate(SW / 2, SH / 2); z.fillStyle = blend(lamp, "#ffffff", 0.45); f.draw(z);
       // Walls stay put for a while, so it reads as one room.
       return { t: type.start, pic: c, lamp, kind: ((k) => (k === "stairs" && f.h < SH * 0.42 ? "folds" : k))(kinds[(start + Math.floor(i / 2)) % 3]) }; // small print gets lost on stairs
     });

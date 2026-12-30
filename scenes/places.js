@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are somewhere: a street at night, a departure hall, a lift.
 "use strict";
-Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, leave, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn, says, lag }) => {
+Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, packed, leave, bites, face, blend, rgb, dice, spring, flood, light, board, inkOn, says, lag }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   /** Which item is on now, given when each starts. */
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
@@ -13,7 +13,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, l
     const items = sets.map((b, i) => {
       // On a phone the signs hang down the wall, one letter under the other, like they do outside.
       const alone = tall && b.length === 1 && /^[\p{Script=Latin}'’]{2,11}$/u.test(says(b[0])), spell = alone ? [...says(b[0]).toUpperCase().replace(/['’]/g, "")].map((s) => ({ ...b[0], text: s, sung: s, act: null })) : tall && b.length > 1 ? b : null, look = face(env, i);
-      const type = setType(b, look, roll() < 0.6), f = spell ? { w: W * (alone ? 0.42 : 0.62), h: Math.min(H * 0.62, W * (alone ? 0.42 : 0.4) * spell.length) } : fit(type, W * (tall ? 0.7 : 0.56), H * (tall ? 0.34 : 0.36), tall ? 1.9 : 1.4), gas = gases[(i + env.lean) % 3], pad = m * (tall ? 0.075 : 0.13), k = 0.8, w = f.w + pad * 2, h = f.h + pad * 2;
+      const type = setType(b, look, roll() < 0.6), f = spell ? { w: W * (alone ? 0.42 : 0.62), h: Math.min(H * 0.62, W * (alone ? 0.42 : 0.4) * spell.length) } : fit(type, W * (tall ? 0.7 : 0.68), H * (tall ? 0.34 : 0.44), 1.9), gas = gases[(i + env.lean) % 3], pad = m * (tall ? 0.075 : 0.13), k = 0.8, w = f.w + pad * 2, h = f.h + pad * 2;
       const cells = spell && spell.map((s) => fit(setType([{ ...s, tuck: false }], look, true), f.w, (f.h / spell.length) * 0.9, 2.2));
       const print = (lit) => {
         const c = board(w * k, h * k), g = c.getContext("2d"); g.scale(k, k); g.translate(w / 2, h / 2);
@@ -35,7 +35,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, l
       const on = print(true), wet = board(w * 0.16, h * 0.16), q = wet.getContext("2d"); q.imageSmoothingQuality = "high"; q.translate(0, wet.height); q.scale(1, -1); q.drawImage(on, 0, 0, wet.width, wet.height);
       // A word that's gone in a blink can't spend that blink flickering.
       const until = sets[i + 1] ? sets[i + 1][0].start - type.start : 1; stutter.forEach((v, q) => (stutter[q] = v * clamp(until / 0.9, 0.25, 1)));
-      return { t: type.start, w, h, on, wet, off: print(false), gas, z: i * gap, x: side * (tall ? W * 0.09 : W * 0.15), y: (roll() - 0.62) * H * 0.14, side, stutter, hum: 3 + roll() * 5, tired: roll() < 0.3 };
+      return { t: type.start, w, h, on, wet, off: print(false), gas, z: i * gap, x: side * W * 0.09, y: (roll() - 0.62) * H * 0.14, side, stutter, hum: 3 + roll() * 5, tired: roll() < 0.3 };
     });
     const lamps = Array.from({ length: 30 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (0.62 + roll() * 0.9) * W, y: -H * (roll() * 1.15 - 0.22), z: roll() * gap * 6, r: m * (0.006 + roll() * 0.014), c: gases[Math.floor(roll() * 3)], a: 0.25 + roll() * 0.55 }));
     const blocks = Array.from({ length: 12 }, (_, i) => ({ side: i % 2 ? 1 : -1, z: Math.floor(i / 2) * gap + roll() * gap * 0.2, deep: gap * 0.8, lit: Array.from({ length: 48 }, (_, k) => [0.03 + (k % 6) * 0.16, 0.12 + Math.floor(k / 6) * 0.13, gases[Math.floor(roll() * 3)], roll() < 0.3 ? 0.2 + roll() * 0.4 : 0.045]) }));
@@ -105,7 +105,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, l
       // A tall wall takes its words one above the other, and a long one on its side.
       if (tall && b.length > 1) { const h = Math.min(bh * 0.86, bw * 0.62 * b.length), rows = b.map((w) => fit(setType([{ ...w, tuck: false }], look, true), bw * 0.95, (h / b.length) * 0.92, 2)), c = board(bw * 0.98, h * 1.02), g = c.getContext("2d"); g.fillStyle = ink; rows.forEach((f, k) => { g.save(); g.translate(c.width / 2, c.height * ((k + 0.5) / b.length)); draw(g, f.cut, f.w, f.h, 1e9); g.restore(); }); return { ...base, print: c }; }
       if (tall && says(b[0]).length > 4) { const flat = picture2(fit(type, bh * 0.84, bw * 0.82, 1.7), ink), c = board(flat.height, flat.width), g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.rotate(((i % 2 ? 1 : -1) * Math.PI) / 2); g.drawImage(flat, -flat.width / 2, -flat.height / 2); return { ...base, print: c }; }
-      return { ...base, print: picture2(fit(type, bw * 0.95, bh * (tall ? 0.6 : 0.78), tall ? 2.6 : 1.7), ink) }; });
+      const all = packed(b, look, true, bw * 0.92, bh * (tall ? 0.6 : 0.84), tall ? 2.6 : 1.9), c = board(all.w * 1.04, all.h * 1.04), g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.fillStyle = ink; all.draw(g); return { ...base, print: c }; });
     function picture2(f, colour) { const c = board(f.w * 1.04, f.h * 1.04), g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.fillStyle = colour; draw(g, f.cut, f.w, f.h, 1e9); return c; }
     return (g, t, age) => {
       const wall = blend(way.ground, "#000000", 0.5); flood(g, W, H, wall); let at = 0; items.forEach((it, i) => { if (i) at += spring(t - it.t + 0.25, 14, 0.13); });
