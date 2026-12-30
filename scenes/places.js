@@ -25,7 +25,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
           g.globalCompositeOperation = "lighter"; g.imageSmoothingQuality = "high";
           for (const [small, wide, a] of [[0.05, 26, 0.75], [0.11, 14, 0.7]]) { const q = board(w * small, h * small), z = q.getContext("2d"); z.scale(small, small); z.translate(w / 2, h / 2); z.lineJoin = "round"; tube(z, wide, gas); frame(z, m * 0.02, gas); g.globalAlpha = a; g.drawImage(q, -w / 2, -h / 2, w, h); }
           g.globalAlpha = 1; frame(g, m * 0.007, gas); tube(g, 9, gas); g.globalCompositeOperation = "source-over"; tube(g, 3.6, blend(gas, "#ffffff", 0.82));
-        } else { frame(g, m * 0.006, blend(night, gas, 0.3)); tube(g, 7, blend(night, gas, 0.42)); }
+        } else { frame(g, m * 0.006, blend(night, gas, 0.3)); tube(g, 7, blend(night, gas, 0.6)); }
         return c;
       };
       const side = (i + env.lean) % 2 ? 1 : -1;
@@ -34,14 +34,14 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
       // What the puddles show: the sign upside down, and soft.
       const on = print(true), wet = board(w * 0.16, h * 0.16), q = wet.getContext("2d"); q.imageSmoothingQuality = "high"; q.translate(0, wet.height); q.scale(1, -1); q.drawImage(on, 0, 0, wet.width, wet.height);
       // A word that's gone in a blink can't spend that blink flickering.
-      const until = sets[i + 1] ? sets[i + 1][0].start - type.start : 1; stutter.forEach((v, q) => (stutter[q] = v * clamp(until / 0.9, 0.25, 1)));
+      const until = sets[i + 1] ? sets[i + 1][0].start - type.start : 1; stutter.forEach((v, q) => (stutter[q] = v * clamp(until / 0.9, 0.25, 0.6)));
       return { t: type.start, w, h, on, wet, off: print(false), gas, z: i * gap, x: side * W * 0.09, y: (roll() - 0.62) * H * 0.14, side, stutter, hum: 3 + roll() * 5, tired: roll() < 0.3 };
     });
     const lamps = Array.from({ length: 30 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (0.62 + roll() * 0.9) * W, y: -H * (roll() * 1.15 - 0.22), z: roll() * gap * 6, r: m * (0.006 + roll() * 0.014), c: gases[Math.floor(roll() * 3)], a: 0.25 + roll() * 0.55 }));
     const blocks = Array.from({ length: 12 }, (_, i) => ({ side: i % 2 ? 1 : -1, z: Math.floor(i / 2) * gap + roll() * gap * 0.2, deep: gap * 0.8, lit: Array.from({ length: 48 }, (_, k) => [0.03 + (k % 6) * 0.16, 0.12 + Math.floor(k / 6) * 0.13, gases[Math.floor(roll() * 3)], roll() < 0.3 ? 0.2 + roll() * 0.4 : 0.045]) }));
     const rain = Array.from({ length: 70 }, () => [roll() * 1.2 - 0.1, roll(), 0.6 + roll() * 0.8]);
     const early = leave(sets, 0.24);
-    const power = (it, t) => { const u = t - it.t; if (u < 0) return 0; const [, a, b, c, d] = it.stutter; let p = u < a ? 1 : u < b ? 0.2 : u < c ? 0.85 : u < d ? 0.4 : 1; if (it.tired && u > 0.6 && Math.sin(t * it.hum) > 0.975) p = 0.6; return p * (0.95 + 0.05 * Math.sin(t * 50 + it.hum)); };
+    const power = (it, t) => { const u = t - it.t; if (u < 0) return 0; const [, a, b, c, d] = it.stutter; let p = u < a ? 1 : u < b ? 0.35 : u < c ? 1 : u < d ? 0.7 : 1; if (it.tired && u > 0.6 && Math.sin(t * it.hum) > 0.975) p = 0.6; return p * (0.95 + 0.05 * Math.sin(t * 50 + it.hum)); };
     return (g, t, age) => {
       flood(g, W, H, night); let z = -gap * 0.35, x = 0; items.forEach((it, i) => { const p = spring(t - it.t + early[i], 8, 0.12); if (i) z += gap * p; else z += gap * 0.35 * p; x += (it.x - (i ? items[i - 1].x : 0)) * p; }); z += m * 0.1 * (1 - Math.exp(-age / 3));
       const cx = W / 2 - x * 1.3 + Math.sin(age * 0.6) * W * 0.008, cy = H * (tall ? 0.4 : 0.4), wet = H * 0.27, seen = (d) => F / (F + d);

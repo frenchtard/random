@@ -70,9 +70,9 @@ Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU
       g.save(); g.globalCompositeOperation = "lighter";
       const show = (x, p, back) => { // bulbs come on in the order the board is wired
         const pic = lit(x), n = 26; if (p >= 1 !== back && (back ? p <= 0 : p >= 1)) { if (!back) g.drawImage(pic, 0, 0, W, H); return; }
-        g.save(); g.beginPath(); for (let k = 0; k < n; k++) { const on = x.how === 0 ? k / n : x.how === 1 ? Math.abs(k - n / 2) / (n / 2) : ((k * 7) % n) / n; if (on < p === !back) x.how === 2 && !tall ? g.rect((W * k) / n, 0, W / n + 0.5, H) : g.rect((W * k) / n, 0, W / n + 0.5, H); } g.clip(); g.drawImage(pic, 0, 0, W, H); g.restore();
+        g.save(); g.beginPath(); for (let k = 0; k < n; k++) { const on = it.how === 0 ? k / n : it.how === 1 ? Math.abs(k - n / 2) / (n / 2) : ((k * 7) % n) / n; if (on < p === !back) g.rect((W * k) / n, 0, W / n + 0.5, H); } g.clip(); g.drawImage(pic, 0, 0, W, H); g.restore();
       };
-      if (items[i - 1] && u < 0.16) show(items[i - 1], u / 0.16, true); show(it, u / 0.16, false);
+      if (items[i - 1] && u < 0.12) show(items[i - 1], u / 0.12, true); show(it, u / 0.12, false);
       // A few are always about to go, and a gleam keeps running across the rest.
       if (u > 0.16) { const s = ((t * 0.55 + env.phase) % 1.5) * (cols + rows * 0.5); for (const [x, y] of it.on) { const near = 1 - Math.abs(x + y * 0.5 - s) / 3.5; if (near > 0) { g.globalAlpha = near * 0.75; g.drawImage(on[it.ink], ox + (x - 0.5) * cell, oy + (y - 0.5) * cell, cell * 2, cell * 2); } } }
       const step = Math.floor(t * 7 + i * 2); rim.forEach(([x, y], k) => { const lit = (k - step) % 3 === 0 || (k - step) % 3 === -0; g.globalAlpha = lit ? 1 : 0.22 + 0.3 * jolt; g.drawImage(on[(it.ink + 1) % 2], x - cell * 1.15, y - cell * 1.15, cell * 2.3, cell * 2.3); }); g.restore();

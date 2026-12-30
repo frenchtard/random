@@ -144,7 +144,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
       }
       const room = H * (tall ? 0.9 : 0.9), few = tall ? clamp(0.62 + 0.18 * rows.reduce((n, r) => n + Math.min(1, r.a * 2), 0), 0, 1) : 1; let y = H / 2 - (room * few) / 2; quads.length = 0;
       for (const r of rows) {
-        const { it, u } = r, last = r === rows[rows.length - 1], high = (room * few * r.a) / sum, h = high * 0.83, [l0, l1, m0, m1] = span(it, t), w = Math.min(W * 0.87, h * ((l1 - l0) / (m1 - m0)) * 1.8);
+        const { it, u } = r, last = r === rows[rows.length - 1], high = (room * few * r.a) / sum, [l0, l1, m0, m1] = span(it, t), w = Math.min(W * 0.87, high * 0.83 * ((l1 - l0) / (m1 - m0)) * 1.8), h = Math.min(high * 0.83, (w * (m1 - m0) * 1.4) / (l1 - l0));
         r.kx = w / (l1 - l0); r.ky = h / (m1 - m0); r.x = -((l0 + l1) / 2) * r.kx + W / 2 + ((it.i + env.lean) % 2 ? 1 : -1) * (W * 0.45 - w / 2) * 0.75 + W * 0.006 * Math.sin(t * 0.9 + it.a); r.y = y + high / 2 - ((m0 + m1) / 2) * r.ky; y += high; r.last = last;
         // It comes from the vanishing point itself, leaving a solid trail, and the trail then catches up.
         r.s = u < 0 ? lerp(0.03, 1, appear(it, t) ** 2.4) : last ? 1 + (calm ? 0.03 : 0.08) * Math.exp(-u / 0.2) * Math.cos(u * 13) + 0.012 * Math.sin(t * 1.9) : lerp(1, 0.95, out((t - items[it.i + 1].t + FLY) / 0.3));

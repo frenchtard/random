@@ -15,7 +15,7 @@ Show.share(({ asSet, packed, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fi
     const k = Math.min(crisp(), 1080 / Math.max(W, H)), w = Math.ceil(W * k), h = Math.ceil(H * k), z = board(w, h).getContext("2d", { willReadFrequently: true }), sheet = z.createImageData(w, h), px = new Uint32Array(sheet.data.buffer), M = m * k;
     const items = sets.map((b, i) => {
       const look = sturdy(face(env, i)), shout = roll() < 0.75, type = setType(b, look, shout), turn = tall && type.text.length > 6 ? -Math.PI / 2 : 0, f = turn ? packed(b, look, shout, H * 0.78, W * 0.74, 1.8) : packed(b, look, shout, W * 0.84, H * (tall ? 0.34 : 0.7), tall ? 2.6 : 1.6), cx = W * (0.5 + (roll() - 0.5) * 0.05), cy = H * (0.5 + (roll() - 0.5) * (turn ? 0.03 : tall ? 0.16 : 0.08));
-      return { t: type.start, f, cx, cy, turn, spin: roll.sign(), seed: Math.floor(roll() * 1e9), get at() {
+      return { t: type.start, end: type.end, f, cx, cy, turn, spin: roll.sign(), seed: Math.floor(roll() * 1e9), get at() {
         const roll = dice(this.seed); // its own, so it settles the same whenever it is first needed
         z.setTransform(1, 0, 0, 1, 0, 0); z.clearRect(0, 0, w, h); z.setTransform(k, 0, 0, k, cx * k, cy * k); z.rotate(turn); z.fillStyle = "#000"; asSet(type.start, () => f.draw(z)); z.setTransform(1, 0, 0, 1, 0, 0);
         const d = z.getImageData(0, 0, w, h).data, spots = []; for (let x = 0; x < w; x += 2) for (let y = 0; y < h; y += 2) if (d[(y * w + x) * 4 + 3] > 110) spots.push(x, y);
@@ -27,12 +27,12 @@ Show.share(({ asSet, packed, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fi
     // They set off in time to land, but never before the last word has been read.
     leave(sets, FLY).forEach((v, i) => { items[i].fly = v; });
     const own = Float32Array.from({ length: N * 3 }, () => roll()), start = new Float32Array(N * 2); for (let q = 0; q < N; q++) { const a = (q / N) * TAU * 3, r = Math.max(w, h) * (0.25 + 0.35 * own[q * 3 + 1]); start[q * 2] = w / 2 + Math.cos(a) * r; start[q * 2 + 1] = h / 2 + Math.sin(a) * r; }
-    const pack = (c) => { const [r, g, b] = rgb(c); return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; }, inks = [...Array(8).fill(way.hero), loud(way, way.a), loud(way, way.b)].map(pack), dye = Uint32Array.from({ length: N }, () => inks[Math.floor(roll() * inks.length)]);
+    const pack = (c) => { const [r, g, b] = rgb(c); return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; }, inks = [...Array(14).fill(way.hero), loud(way, way.a), loud(way, way.b)].map(pack), dye = Uint32Array.from({ length: N }, () => inks[Math.floor(roll() * inks.length)]);
     return (g, t) => {
       over(g); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - items[i + 1].fly) i++; const it = items[i], fly = it.fly, B = it.at, A = i ? items[i - 1].at : start, u = t - it.t, hit = u > 0 ? Math.exp(-u / 0.2) : 0; if (u > 0.05 && items[i + 1]) items[i + 1].at;
       const wide = M * (calm ? 0.34 : 0.26), stir = M * 0.0035 * (calm ? 2 : 1), cx = it.cx * k, cy = it.cy * k, zoom = 1 + Math.min(0.06, Math.max(0, u) * 0.03), late = fly * 0.5, trip = fly * 0.6;
-      // The word itself shows through while they hold it, and thins as they leave.
-      const solid = 0.72 * clamp((u + 0.02) / 0.1);
+      // The word itself is solid under them for as long as it's sung, and turns to dust after that.
+      const solid = clamp((u + 0.02) / 0.1) * lerp(0.96, 0.5, clamp((t - Math.max(it.end, it.t + 0.35)) / 0.6));
       if (solid > 0) { g.save(); g.globalAlpha = solid; g.translate(it.cx, it.cy); g.rotate(it.turn); g.scale(zoom, zoom); g.fillStyle = way.hero; it.f.draw(g); g.restore(); }
       px.fill(0); const front = (((t * 0.42 + it.spin * 0.13) % 1.6) - 0.3) * w, gust = M * (calm ? 0.09 : 0.075), swirl = it.spin * 1.2 + t * 0.8, wag = Math.sin(t * 1.3);
       for (let q = 0, e = 0; q < N; q++, e += 3) {

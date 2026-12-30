@@ -39,7 +39,7 @@ Show.style((kit) => {
   const pan = document.createElement("canvas"), c = pan.getContext("2d");
   function jelly(env, words) {
     const { W, H, roll, way } = env, tall = H > W, L = light(way), D = dark(way), sets = gather(words, bites(words, 6), 0.26);
-    const items = sets.map((b, i) => { const type = setType(b, "bagel", false), f = fit(type, W * 0.84, H * (tall ? 0.46 : 0.68), tall ? 3.2 : 1.7), cut = f.cut, col = [way.a, way.b][i % 2]; let k = 0; c.font = cut.font; const ls = cut.parts.flatMap((p) => { let run = 0; const z = p.k || 1; return [...p.s].map((s) => { const w = c.measureText(s).width * z, l = { s, z, x: p.x + run + w / 2, y: p.y || 0, t: p.t, k: k++ }; run += w; return l; }); }); return { type, f, cut, ls, col, hi: blend(col, "#ffffff", 0.55), lo: blend(col, D, 0.4), turn: (roll() - 0.5) * 0.14 }; });
+    const items = sets.map((b, i) => { const type = setType(b, "bagel", false), f = fit(type, W * 0.84, H * (tall ? 0.46 : 0.68), tall ? 3.2 : 1.7), cut = f.cut, col = [way.a, way.b][i % 2]; let k = 0; c.font = cut.font; const ls = cut.parts.flatMap((p) => { let run = 0; const z = p.k || 1; return [...p.s].map((s) => { const w = c.measureText(s).width * z, l = { s, z, x: p.x + run + w / 2, y: p.y || 0, t: p.t, k: k++ }; run += w; return l; }); }); return { type, f, cut, ls, col, hi: blend(col, "#ffffff", 0.42), lo: blend(col, D, 0.24), turn: (roll() - 0.5) * 0.14 }; });
     const q = Math.min(1.5, kit.screen.dpr);
     return (g, t) => {
       let i = 0; while (i < items.length - 1 && t >= items[i + 1].type.start - 0.05) i++; const it = items[i], since = t - it.type.start; if (since < -0.06) return;
@@ -50,7 +50,7 @@ Show.style((kit) => {
       const frame = (z) => { z.translate(W / 2, H / 2); z.rotate(it.turn); z.scale(sx, sy); z.translate(cut.l - cut.w / 2, cut.a - cut.h / 2); z.font = cut.font; z.textBaseline = "alphabetic"; z.lineJoin = "round"; };
       c.setTransform(q, 0, 0, q, 0, 0); c.globalCompositeOperation = "source-over"; c.clearRect(0, 0, W, H); c.save(); frame(c); c.fillStyle = it.lo; put(c, 0, 0);
       // A dark rim low down, and a wet line just inside the top edge.
-      c.globalCompositeOperation = "source-atop"; c.fillStyle = it.col; put(c, -5, -9); c.strokeStyle = it.hi; put(c, 9, 13, 8);
+      c.globalCompositeOperation = "source-atop"; c.fillStyle = it.col; put(c, -5, -9); c.strokeStyle = it.hi; put(c, 7, 10, 5);
       c.restore(); solid(g); g.save(); frame(g); g.strokeStyle = D; put(g, 0, 7, 40); g.strokeStyle = L; put(g, 0, 0, 24); g.restore(); g.drawImage(pan, 0, 0, W, H);
     };
   }

@@ -114,11 +114,11 @@
     // Each word is struck out of white-hot metal. The next blow comes down on top of it and flattens it into the pile.
     function forge(env, sung, { shot }) {
       const words = plain(sung);
-      const { W, H, roll } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, tall ? 9 : 8), 0.34), end = leaves(shot, words), floor = H * 0.99, n = sets.length, slab = Math.min(H * (tall ? 0.07 : 0.095), (H * (tall ? 0.36 : 0.28)) / Math.max(1, n - 1)), DROP = 0.16, sharp = Math.min(1.5, screen.dpr || 1), wide = W * 0.91, pad = m * 0.02;
+      const { W, H, roll } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, tall ? 6 : 8), 0.34), end = leaves(shot, words), floor = H * 0.99, n = sets.length, slab = Math.min(H * (tall ? 0.07 : 0.095), (H * (tall ? 0.36 : 0.28)) / Math.max(1, n - 1)), DROP = 0.16, sharp = Math.min(1.5, screen.dpr || 1), wide = W * 0.91, pad = m * 0.02;
       const items = sets.map((b, i) => {
         const type = setType(b, face(env, i), roll() < 0.9), next = sets[i + 1] ? sets[i + 1][0].start : end, foot = floor - i * slab * 1.1, most = foot - H * 0.035, cut = type.cut(wide / most), natural = (wide / cut.w) * cut.h, r = dice(Math.floor(roll() * 1e9));
         // However long the word, it's hammered out until it fills the space there is.
-        return { type, cut: cover(type, wide, most).cut, broad: upright(type.text) ? Math.min(wide * 0.36, most * 0.32) : wide, t: type.start, next, foot, h: clamp(natural * (tall ? 4 : 2), most * (tall ? 0.62 : 0.78), most * (tall ? 0.9 : 1)), most, held: type.held > 0.75 ? Math.min(type.end, next) - type.start : 0, shift: roll() * 500, wideAs: 0.9 + roll() * 0.13, off: (roll() - 0.5) * W * 0.03,
+        return { type, cut: cover(type, wide, most).cut, broad: upright(type.text) ? Math.min(wide * 0.36, most * 0.32) : wide, t: type.start, next, foot, h: clamp(natural * (tall ? 2.9 : 1.8), most * (tall ? 0.42 : 0.62), most * (tall ? 0.9 : 1)), most, held: type.held > 0.75 ? Math.min(type.end, next) - type.start : 0, shift: roll() * 500, wideAs: 0.9 + roll() * 0.13, off: (roll() - 0.5) * W * 0.03,
           sparks: Array.from({ length: tall ? 80 : 110 }, () => { const side = r() < 0.5 ? -1 : 1, a = -0.05 - r() ** 1.5 * 1.4, v = m * (0.9 + r() ** 2 * 3.6); return { x: (r() - 0.5) * 1.02, vx: Math.cos(a) * v * side, vy: Math.sin(a) * v, life: 0.25 + r() * 0.8, late: r() * 0.04 }; }) };
       });
       // Two pictures of each word, white-hot and nearly cold. Everything in between is one showing through the other.
@@ -153,7 +153,7 @@
         const s = spring(v + 0.012, 24, 0.08); return { w: lerp(w, it.wideAs * 1.04, clamp(s, 0, 1.06)), h: Math.max(slab * 0.6, lerp(h, slab, s)), y: it.foot, hot: Math.exp(-v / 0.3) * 0.9, flat: v };
       };
       return (g, t) => {
-        const i = nowAt(items, t, 0), it = items[i], u = t - it.t, held = it.held && u < it.held, lit = u >= 0 ? 0.55 + 0.45 * Math.exp(-u / 0.5) + (held ? 0.2 : 0) + 0.04 * Math.sin(t * 11) : 0; if (u > 0.3 && items[i + 1]) struck(i + 1);
+        const i = nowAt(items, t, 0), it = items[i], u = t - it.t, held = it.held && u < it.held, lit = u >= 0 ? 0.36 + 0.4 * Math.exp(-u / 0.5) + (held ? 0.2 : 0) + 0.04 * Math.sin(t * 11) : 0; if (u > 0.3 && items[i + 1]) struck(i + 1);
         flood(g, W, H, "#080304"); g.translate(0, m * 0.016 * (u > 0 ? Math.exp(-u / 0.08) * Math.cos(u * 44) : 0)); if (u >= 0) { g.globalAlpha = clamp(lit); g.imageSmoothingEnabled = false; g.drawImage(struck(i).room, -W * 0.1, -H * 0.1, W * 1.2, H * 1.2); g.imageSmoothingEnabled = true; g.globalAlpha = 1; }
         for (const d of motes) { const p = (d.p + t * d.v * 0.7) % 1, x = W * (d.x + 0.03 * Math.sin(t * 1.7 + d.w)), y = H * (1.05 - p * 1.15); g.globalAlpha = clamp(Math.sin(p * Math.PI) * (0.55 + 0.45 * Math.sin(t * 9 + d.w))); g.fillStyle = "#ff8a2a"; const s = m * 0.0034 * d.s; g.fillRect(x, y, s, s * 1.9); } g.globalAlpha = 1;
         items.forEach((x, k) => {
@@ -178,7 +178,7 @@
   });
 
   /* ---------- Punk: photocopy ---------- */
-  Show.enrich("punk", ({ clamp, lerp, dice, setType, cover, gather, bites, face, vivid, rgb, spring, over, flood, board, settle, screen, joltAt }) => {
+  Show.enrich("punk", ({ clamp, lerp, inOut, dice, setType, cover, gather, bites, face, vivid, rgb, spring, over, flood, board, settle, screen, joltAt }) => {
     let grain = null;
     // Where toner didn't take, and where it went when it shouldn't have.
     function dust() {
@@ -206,10 +206,12 @@
       /** One page, copied line by line. `up` is how far it has been fed in. */
       const copy = (g, i, t, y0, from, to) => {
         const it = items[i], pic = original(i), u = t - it.t, held = Math.max(0, Math.min(it.until, it.type.end) - it.t), drawn = held > 0.7 ? clamp(u / held) : 0, jolt = joltAt(it.type.words, t);
+        // The lamp drags one edge of the word along. Only once it has been heard does the drag run on into the middle of it.
+        const loose = inOut((u - Math.max(0.34, (it.type.end - it.t) * 0.85)) / 0.5), rim = it.low < 0.5 ? 0.1 : 0.9;
         // How much of the original goes by on each line of the copy: none at all where it was dragged along with the lamp.
-        const formed = u < 0 ? 0 : clamp(spring(u + 0.045, 21, 0.09), 0, 1.15), wide = 0.075 + 0.02 * Math.sin(t * 2.3 + it.slip) + 0.06 * clamp(u / 1.4) + 0.17 * drawn, at = clamp(it.low + 0.05 * Math.sin(t * 1.7 + it.slip) + 0.1 * drawn * Math.sin(u * 3), wide + 0.15, 0.85 - wide);
+        const formed = u < 0 ? 0 : clamp(spring(u + 0.045, 21, 0.09), 0, 1.15), wide = 0.05 + 0.01 * Math.sin(t * 2.3 + it.slip) + 0.03 * drawn + 0.1 * loose, at = lerp(rim + (rim < 0.5 ? 1 : -1) * (0.05 * drawn + 0.015 * Math.sin(t * 1.7 + it.slip)), it.low, loose);
         let sum = 0; for (let y = 0; y < rows; y++) { const d = Math.abs(y / rows - at) / wide, drag = d < 1 ? 1 : Math.exp(-((d - 1) ** 2) * 9), r = Math.max(0, lerp(Math.abs(y / rows - at) < 0.05 ? 1 : 0.004, 1 - 0.996 * drag, formed)); rate[y] = r; sum += r; }
-        const sc = pic.height / sum, shove = m * k * (0.03 + 0.09 * jolt + 0.02 * Math.sin(t * 1.3 + it.slip)) * it.side, x0 = 0; over(z); let s = 0;
+        const sc = pic.height / sum, shove = m * k * (0.03 + 0.05 * jolt + 0.06 * loose + 0.02 * Math.sin(t * 1.3 + it.slip)) * it.side, x0 = 0; over(z); let s = 0;
         for (let y = 0; y < rows; y++) { const take = rate[y] * sc, d = (y / rows - at) / (wide * 0.8), dx = Math.round(x0 + shove * Math.tanh(d * 1.6)), sy = Math.min(pic.height - 1, s); if (y * high >= from - 4 && y * high <= to + 4) { z.drawImage(pic, 0, Math.floor(sy), pw, Math.max(1, Math.min(Math.round(take), pic.height - Math.floor(sy))), dx, Math.floor(y * high), pw, Math.ceil(high) + 1); if (dx) { z.fillStyle = (dx > 0) === (it.side > 0) ? (it.bg === toner ? fluo : toner) : it.bg; z.fillRect(dx > 0 ? 0 : pw + dx, Math.floor(y * high), Math.abs(dx), Math.ceil(high) + 1); } } s += take; }
         g.drawImage(page, 0, from, pw, Math.max(1, to - from), -W * 0.08, y0 + from / k, W * 1.16, (to - from) / k);
         // The lamp goes down the page once, and starts again if the note is still going.
@@ -229,7 +231,7 @@
     // Lettering made of nothing but upright bars. They never leave: they slide, split and join until they spell the next word.
     function raster(env, sung) {
       const { W, H, roll, way } = env, words = plain(sung), sets = gather(words, bites(words, 10), 0.3), long = Math.max(...sets.map((b) => b.reduce((n, w) => n + (w.tuck ? 0.5 : 1) * w.text.length + 0.3, 0))), turn = H > W && long > 5.6 ? (roll() < 0.5 ? 1 : -1) : 0, w = turn ? H : W, h = turn ? W : H, m = Math.min(W, H);
-      const cols = Math.round(clamp(long * 16, 88, 168)), wide = w * 0.91, bold = 13, high = h * (turn ? 0.86 : H > W ? 0.78 : 0.84), pitch = wide / cols, ruler = board(cols * 5, 420).getContext("2d", { willReadFrequently: true }), black = "#050507", hot = legible(blend(way.hero, "#ffffff", 0.35), black, "#ffffff", 0.62), spot = vivid(way.a, 145, 0.74, 0.2), out = Math.ceil((w * 0.62) / pitch);
+      const cols = Math.round(clamp(long * 22, 104, 216)), wide = w * 0.91, bold = 13, high = turn ? h * 0.86 : H > W ? Math.min(h * 0.78, w * 1.35) : h * 0.84, pitch = wide / cols, ruler = board(cols * 5, 420).getContext("2d", { willReadFrequently: true }), black = "#050507", hot = legible(blend(way.hero, "#ffffff", 0.35), black, "#ffffff", 0.62), spot = vivid(way.a, 145, 0.74, 0.2), out = Math.ceil((w * 0.62) / pitch);
       /** For every bar, where the word covers it: tops and bottoms from -0.5 to 0.5. */
       const read = (b) => { const type = setType(b, "unica", true), f = cover(type, cols * 5, 418); ruler.setTransform(1, 0, 0, 1, 0, 0); ruler.clearRect(0, 0, cols * 5, 420); ruler.save(); ruler.translate(cols * 2.5, 210); ruler.fillStyle = "#000"; ink(ruler, f.cut, f.w * 0.985, f.h * 0.97); ruler.strokeStyle = "#000"; ink(ruler, f.cut, f.w * 0.985, f.h * 0.97, bold); ruler.restore(); const d = ruler.getImageData(0, 0, cols * 5, 420).data; return Array.from({ length: cols }, (_, c) => { const runs = []; let on = -1; for (let y = 0; y <= 420; y++) { let v = 0; if (y < 420) for (const x of [1, 2, 3]) v += d[(y * cols * 5 + c * 5 + x) * 4 + 3] > 120 ? 1 : 0; if (v > 1 && on < 0) on = y; else if (v <= 1 && on >= 0) { if (y - on > 7) runs.push([on / 420 - 0.5, y / 420 - 0.5]); on = -1; } } return runs; }); };
       const none = Array.from({ length: cols }, () => []), items = sets.map((b, i) => ({ t: b[0].start, end: b[b.length - 1].end, held: Math.max(...b.map((x) => x.end - x.start)), dir: i % 2 ? -1 : 1, bars: read(b), centre: roll() })), GO = 0.17;
@@ -245,7 +247,7 @@
         g.fillStyle = blend(black, hot, 0.17); for (let c = -out + Math.floor(cols / 2); c < out + cols / 2; c++) g.fillRect(x0 + (c + 0.5) * pitch - 0.5, -h, 1, h * 2);
         const plain = new Path2D(), lit = new Path2D(), faint = new Path2D();
         for (let c = 0; c < cols; c++) {
-          const e = it.dir > 0 ? c / cols : 1 - c / cols, p = inOut(clamp((u + GO - e * 0.055) / (GO - 0.03))), amp = 0.5 + 0.5 * Math.sin(c * 0.33 + it.centre * 9), wave = Math.sin(c * 0.16 - t * 4.2 * it.dir) * 0.5 + 0.5, near = Math.abs(c - head) < span, thick = pitch * (near ? 0.96 : lerp(0.62 + 0.24 * wave, 0.98, clamp(ring * 1.3))), x = x0 + (c + 0.5) * pitch - thick / 2;
+          const e = it.dir > 0 ? c / cols : 1 - c / cols, p = inOut(clamp((u + GO - e * 0.055) / (GO - 0.03))), amp = 0.5 + 0.5 * Math.sin(c * 0.33 + it.centre * 9), wave = Math.sin(c * 0.16 - t * 4.2 * it.dir) * 0.5 + 0.5, near = Math.abs(c - head) < span, edge = Math.abs(c / cols - 0.5) * 2, thick = pitch * (near ? 0.98 : lerp(lerp(0.9, 0.62, edge ** 3) + 0.08 * wave, 0.98, clamp(ring * 1.3))), x = x0 + (c + 0.5) * pitch - thick / 2;
           // It lands with a bounce, every bar by its own amount, and a held note keeps pulling them up and down the frame.
           const push = 1 + 0.13 * ring * (0.4 + amp), pull = hum * (0.1 + 0.26 * Math.max(0, Math.sin(c * 0.21 - t * 5.2)) ** 2); let topmost = 1, lowest = -1;
           for (const [a, b] of it.pairs[c]) { topmost = Math.min(topmost, a[0], b[0]); lowest = Math.max(lowest, a[1], b[1]); }
@@ -367,7 +369,7 @@
       // Three flat colours for each word and one ink that shouts on all of them.
       const sheets = [[deep, paper], [bright, black], [[deep[0], black, deep[1]], paper], [[paper, bright[0], bright[1]], black]].map(([s, ink]) => s.map((c) => [c, ink])), first = Math.floor(roll() * 4);
       const list = []; sets.forEach((b, i) => {
-        const next = sets[i + 1] ? sets[i + 1][0].start : end, held = Math.min(b[b.length - 1].end, next - 0.15) - b[0].start, more = held > 0.75 ? Math.min(6, 1 + Math.floor((held - 0.5) / 0.34)) : 0, family = faces[(i + shift) % 3];
+        const next = sets[i + 1] ? sets[i + 1][0].start : end, held = Math.min(b[b.length - 1].end, next - 0.15) - b[0].start, more = held > 0.75 ? Math.min(4, 1 + Math.floor((held - 0.7) / 0.62)) : 0, family = faces[(i + shift) % 3];
         // A long note keeps rolling over in other colours, and picks up its extra letters on the way.
         for (let k = 0; k <= more; k++) {
           const lines = []; b.forEach((w) => { const full = [...quiet(says(w)).toUpperCase()].filter((c) => c.trim()), n = w.run && more ? Math.round(lerp([...w.text].length, full.length, k / more)) : full.length, s = full.slice(0, Math.max(1, n)), last = lines[lines.length - 1]; if (w.tuck && last && last.small) last.s.push("", ...s); else lines.push({ s, small: Boolean(w.tuck) }); });
@@ -376,7 +378,7 @@
           if (spare >= high * 0.22) { const each = Math.max(1, Math.round(spare / 2 / (Math.min(W, H) * (tall ? 0.36 : 0.2)))), h = spare / 2 / each, n = Math.max(2, Math.round(wide / h)); for (let q = 0; q < each; q++) { rows.unshift({ s: Array(n).fill(""), h, shapes: true }); rows.push({ s: Array(n).fill(""), h, shapes: true }); } }
           let y = Y; const palette = sheets[(first + i + k) % 4];
           rows.forEach((r, j) => { r.y = y; y += r.h; r.cells = r.s.map((c, q) => { const ink = palette[(q + j * 2 + k) % 3], id = speck(q * 7 + j * 31 + i * 101 + k * 13); if (!c) return { wide: 1, ink, with: palette[(q + j * 2 + k + 1) % 3][0], shape: Math.floor(id * 6), quarter: Math.floor(id * 40) % 4 }; const cut = setType([{ text: c, start: 0, end: 0.3, space: false }], family, true).cut(((wide / r.s.length) * 0.8) / (r.h * 0.8)); const thin = upright(c); return { cut, thin, wide: thin && r.s.length > 1 ? 0.42 : 0.55 + 0.45 * clamp(cut.w / cut.h / 0.8), ink, disc: Math.floor(id * 5) }; }); });
-          list.push({ t: b[0].start + (k ? 0.12 + k * 0.34 : 0), rows, dir: (i + k) % 2 ? 1 : -1, held: more > 0, seed: roll() * 6 });
+          list.push({ t: b[0].start + k * 0.62, rows, dir: (i + k) % 2 ? 1 : -1, held: more > 0, seed: roll() * 6 });
         }
       });
       const GO = 0.17, far = Math.max(W, H);

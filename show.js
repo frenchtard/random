@@ -471,7 +471,8 @@
   function setType(words, face, shout) {
     const text = words.map(says).join("");
     const plain = /[^\u0000-\u00ff\u2010-\u2026]/.test(text);
-    const set = words.some((w) => w.tuck) ? lockUp : setIn;
+    // Small words are measured against the big ones beside them, so a row of nothing but small ones is set like any other.
+    const set = words.some((w) => w.tuck) && !words.every((w) => w.tuck) ? lockUp : setIn;
     const cuts = plain ? [set("plain", words, false)] : face === "any" ? FLEX.map((w) => set(`any${w}`, words, shout)) : [set(face, words, shout)];
     return {
       words, cuts, text,
@@ -1512,16 +1513,16 @@
 
   // Light pours through the letters from a lamp wandering behind them.
   function beam(env, words, { until }) {
-    const { W, H } = env, items = spotlit(env, words, { h: W > H ? 0.72 : 0.36 }), lights = env.melted ? env.melted.lamps : [glow(env.way.a)], n = 8;
+    const { W, H } = env, items = spotlit(env, words, { w: 0.8, h: W > H ? 0.72 : 0.36 }), lights = env.melted ? env.melted.lamps : [glow(env.way.a)], n = 8;
     return (g, t) => {
       for (const it of items) {
         const [come, go] = shown(it, t); if (!come || go >= 1) continue;
         const u = t - it.start, flash = Math.exp(-Math.max(0, u) / 0.5) * come, x = it.side * W * 0.46 * Math.cos(u * 0.95 + 0.5), y = -H * 0.24 + H * 0.16 * Math.sin(u * 0.9), a = come * (1 - go) ** 1.5, long = 0.115 + 0.06 * flash + 0.012 * Math.sin(u * 1.7) + 0.03 * go;
         g.save(); g.translate(W / 2, H * 0.52); g.globalCompositeOperation = "screen";
-        lamp(g, lights[0], x, y, Math.max(W, H) * (0.75 + 0.35 * flash), a * (0.6 + 0.4 * flash));
-        for (let k = n; k >= 1; k--) { const z = 1 + k * long; g.save(); g.translate(x * (1 - z), y * (1 - z)); it.prints[k % 3 ? 1 : 0](g, k > 4 ? 3 : 2, a * (0.46 + 0.36 * flash) * (1 - k / (n + 1)), z, true); g.restore(); }
+        lamp(g, lights[0], x, y, Math.max(W, H) * (0.75 + 0.35 * flash), a * (0.42 + 0.34 * flash));
+        for (let k = n; k >= 1; k--) { const z = 1 + k * long; g.save(); g.translate(x * (1 - z), y * (1 - z)); it.prints[k % 3 ? 1 : 0](g, k > 4 ? 3 : 2, a * (k < 3 ? 0.1 : 0.26 + 0.3 * flash) * (1 - k / (n + 1)), z, true); g.restore(); }
         g.globalCompositeOperation = "source-over";
-        it.prints[0](g, 3, a * (0.35 + 0.5 * flash), 1.015, true); it.prints[0](g, lerp(4, 0.1, come) + go * 4, a, 1 + u * 0.008 + go * 0.12); g.restore();
+        it.prints[0](g, 3, a * (0.2 + 0.3 * flash), 1.015, true); it.prints[0](g, lerp(4, 0.1, come) + go * 4, a, 1 + u * 0.008 + go * 0.12); g.restore();
       }
     };
   }
