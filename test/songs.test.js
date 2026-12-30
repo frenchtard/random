@@ -232,3 +232,17 @@ test("the room Virtual Insanity is set in is all there, and kept for offline use
   for (let i = 0; i < buf.readUInt16LE(4); i++) { const [code, , , rings, n, a, b, c] = Array.from({ length: 8 }, (_, k) => buf.readUInt16LE(at + k * 2)); letters.add(String.fromCharCode(code)); at += 16 + rings * 2 + n * 20 + (a + b + c) * 3; at += at % 2; }
   assert.equal(at, buf.length); for (const l of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'-?!&") assert.ok(letters.has(l), l);
 });
+
+test("the balloon models are whole", () => {
+  const { inflateSync } = require("node:zlib"), { readFileSync } = require("node:fs"), b = inflateSync(readFileSync(require("node:path").join(__dirname, "../balloons/foil.bin")));
+  const names = []; let at = 2;
+  for (let k = b.readUInt16LE(0); k > 0; k--) {
+    const name = String.fromCharCode(b.readUInt16LE(at)), n = b.readUInt16LE(at + 2), tris = b.readUInt16LE(at + 4), poses = b[at + 6]; names.push(name);
+    const lo = [0, 1, 2].map((i) => b.readFloatLE(at + 12 + i * 4)), hi = [0, 1, 2].map((i) => b.readFloatLE(at + 24 + i * 4)); lo.forEach((v, i) => assert.ok(v < hi[i], `${name} has a size`));
+    assert.equal(poses, "*+".includes(name) ? 4 : 1, `${name}: poses`); at += 36 + poses * n * 7;
+    const word = (o, i) => b[at + o * tris * 2 + i] + (b[at + o * tris * 2 + tris + i] << 8); let a = 0;
+    for (let i = 0; i < tris; i++) { a = (a + word(0, i)) & 0xffff; for (const c of [a, (a + word(1, i)) & 0xffff, (a + word(2, i)) & 0xffff]) assert.ok(c < n, `${name}: triangle ${i} uses a corner that exists`); }
+    at += tris * 6;
+  }
+  assert.equal(names.join(""), "*+abcdefghijklmnopqrstuvwxyzH"); assert.equal(at, b.length, "nothing left over");
+});
