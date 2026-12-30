@@ -580,7 +580,7 @@
           g.rotate(turn);
           g.scale(sx * (1 + give), sy * (1 - give));
           if (act) {
-            const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, since + acting - t);
+            const own = l.x + l.w / 2, [ax, ay, at, asx, asy, seen] = perform(l.act, acting - l.t);
             g.translate(own - l.mid + ax * EM, ay * EM);
             g.rotate(at); g.scale(asx, asy);
             { const f = reachOf(l, t, 0); if (f !== 1) { g.translate(0, up); g.scale(1, f); g.translate(0, -up); } }

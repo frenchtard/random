@@ -47,5 +47,8 @@ test("a scene that hurries a word's letters along doesn't hurry what the word do
   const draw = new Function("perform", `const UPRIGHT = /x^/, EM = 100, FLIGHT = 0.1, SETTLE = 0.3, life = 1, surface = null, baking = false, out = (x) => x, reachOf = () => 1, ENTER = { slam: () => [0, 0, 0, 1, 1] };\n${code}\nreturn draw;`)((act, since) => { seen.push(since); return [0, 0, 0, 1, 1, 1]; });
   const g = new Proxy({}, { get: () => () => {}, set: () => true }), cut = { text: "stay", w: 9, h: 9, l: 0, a: 9, done: Infinity, parts: [{ s: "s", x: 0, w: 9, mid: 4, t: 2, act: {} }] };
   draw(g, cut, 9, 9, 2.5, "slam"); draw(g, cut, 9, 9, 6, "slam", { acting: 2.5 });
-  assert.deepEqual(seen, [0.5, 0.5]);
+  // The extra letters of a stretched word, which a scene lets in with `held`: with the singer, and all at once.
+  cut.parts[0].trail = true;
+  draw(g, cut, 9, 9, 2.5, "slam"); draw(g, cut, 9, 9, 6, "slam", { held: 1e8, acting: 2.5 });
+  assert.deepEqual(seen, [0.5, 0.5, 0.5, 0.5]);
 });
