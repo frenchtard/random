@@ -40,15 +40,13 @@ test("how deep the mark is depends on the time and on nothing else", () => {
   assert.equal(Traces.state(p, at[0] - 0.01).v, 0);
   const forwards = [6, 20, 30, 49].map((t) => Traces.state(p, t)), back = [49, 30, 20, 6].map((t) => Traces.state(p, t)).reverse(); assert.deepEqual(forwards, back);
   assert.ok(Traces.state(p, at[3]).last);
-  // Sung in passing counts as touching it.
-  const q = { moments: [{ at: 5, v: 0.4 }], hits: [5, 12] }; assert.equal(Traces.state(q, 11).since, 6); assert.equal(Traces.state(q, 13).since, 1);
 });
 
-test("genre and vibe decide what it's left in, and what time does to it", () => {
+test("genre and vibe decide what it's left in, and Remix can change it", () => {
   const most = (genre, vibe) => { const n = {}; for (let i = 0; i < 200; i++) { let k = i / 200; const id = Traces.material(genre, vibe, () => (k = (k * 7.13 + 0.31) % 1)); n[id] = (n[id] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; };
   assert.equal(most("country", "tender"), "paper"); assert.equal(most("haze", "sad"), "glass"); assert.equal(most("neon", "party"), "light");
-  const keep = (vibe) => Traces.keeping(vibe); assert.ok(keep("sad")(4) > keep("party")(4), "heartbreak holds on"); assert.ok(keep("fierce")(0) > keep(null)(0), "anger presses harder");
-  for (const vibe of [null, "sad", "dreamy", "tender", "fierce", "party", "sunny"]) assert.equal(keep(vibe)(10), 0, `a ${vibe} ghost with no word left to explain it`);
+  // The mark has scenes of its own. Left faintly behind other lyrics it reads as a hidden message.
+  assert.doesNotMatch(read("show.js") + read("scenes/traces.js"), /\blinger\(/);
   // Remix can teach it otherwise.
   assert.equal(Traces.material("country", "tender", () => 0.5, (id) => (id === "light" ? 50 : 1)), "light");
 });

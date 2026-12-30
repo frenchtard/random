@@ -65,7 +65,7 @@
     const n = best.list.length, marks = best.list.map((m, k) => ({ line: sung[m.line].i, word: m.word, at: m.at, v: 0.12 + (0.88 * k) / (n - 1), last: k === n - 1 }));
     const depth = (t) => marks.reduce((v, m) => (m.at <= t ? m.v : v), 0);
     const first = sung.find((l) => l.i === marks[0].line).words[marks[0].word].text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-    return { story: "grow", word: best.w, text: first, moments: marks, rests: rests(depth, marks[0].at), hits: returns(sung, best.w).map((m) => m.at) };
+    return { story: "grow", word: best.w, text: first, moments: marks, rests: rests(depth, marks[0].at) };
   }
 
   /* ---------- The same line, one word different ---------- */
@@ -162,24 +162,16 @@
   const GAP = { neon: "tube", hyper: "tube", retro: "tube", street: "tube", groove: "tube", haze: "cloth", silk: "cloth", jazz: "cloth" };
   const sheet = (genre, vibe) => (vibe === "party" && SHEET[genre] !== "foil" ? "glow" : SHEET[genre] || "ink");
   const gapIn = (genre, vibe) => (vibe === "party" || (vibe === "sultry" && genre === "pop") ? "tube" : vibe === "tender" && GAP[genre] !== "tube" ? "cloth" : GAP[genre] || "wall");
-  // How long it stays on the scenes in between, in seconds, and how strong it starts. Heartbreak can't let go, and anger hits harder.
-  const STAYS = { sad: [9, 1.1], dreamy: [8, 1.05], tender: [7, 1], fierce: [5, 1.35], party: [3, 1.1] };
-  /**
-   * What time does to it -> how much is left, so many seconds after its word was last sung. It always clears: a faint word
-   * that's still there when nobody remembers hearing it looks like a hidden message.
-   */
-  const keeping = (vibe) => { const [long, strong] = STAYS[vibe] || [5, 1.1]; return (u) => { const left = clamp(1 - u / long); return strong * left * left * (3 - 2 * left); }; };
   // It takes a fat letter to cut anything into.
   const FAT = new Set("any anton slab chango bowlby dela unbounded climate modak gravitas shrikhand shoulders bungee bagel ultra holtwood abril gloock rubik".split(" "));
   const HEAVY = { haze: ["abril", "gloock"], silk: ["abril", "gloock"], jazz: ["abril", "gravitas"], hush: ["gloock", "abril"], country: ["slab", "ultra"], heavy: ["anton", "bowlby"], punk: ["anton", "slab"], retro: ["gravitas", "unbounded"], indie: ["dela", "abril"], neon: ["unbounded", "anton"] };
   /** The typeface it's left in: the song's own if that's heavy enough. `slim`: how many letters have to stand side by side on an upright phone. */
   const typeface = (cast, genre, roll, slim = 0) => { if (slim > 4) return slim > 6 ? "sixcaps" : "anton"; const own = [...cast.loud, cast.odd].filter((f) => FAT.has(f)), more = HEAVY[genre] || ["anton", "slab", "bowlby"]; return own.length ? own[0] : more[Math.floor(roll() * more.length)]; };
-  /** How deep the mark is at time t, and how long ago its word was last sung, there or anywhere else: { v, since, k, last }. */
+  /** How deep the mark is at time t, and how long ago it was last touched: { v, since, k, last }. */
   function state(plan, t) {
     let now = null, k = -1; for (const m of plan.moments) if (t >= m.at) { now = m; k++; }
     if (!now) return { v: 0, since: 0, k: -1, last: false };
-    let at = now.at; for (const hit of plan.hits || []) if (t >= hit && hit > at) at = hit;
-    return { v: now.v, since: t - at, k, last: now.last };
+    return { v: now.v, since: t - now.at, k, last: now.last };
   }
 
   /** Tells every shot of a place that remembers how often its own line has been there (`visits`), and which two others were there last (`past`). */
@@ -192,7 +184,7 @@
     return shots;
   }
 
-  const api = { plan, state, visits, material, keeping, typeface, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
+  const api = { plan, state, visits, material, typeface, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Traces = api;
 })(typeof window !== "undefined" ? window : globalThis);

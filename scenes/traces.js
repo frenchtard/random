@@ -186,28 +186,6 @@ Show.share((kit) => {
     };
   }
 
-  /* ---------- In between ---------- */
-  // The scenes that follow still have the mark in them for a few seconds: a dent, a smear or an afterimage.
-  const kept = new Map();
-  function linger(g, { W, H, way, story, state, t, jolt }) {
-    if (!state.v || state.last || state.keep < 0.02) return;
-    const env = stage({ W, H }, story.text, story.made); W = env.W; H = env.H;
-    const key = `${story.made}/${story.text}/${story.face}/${W}x${H}/${env.turned}/${story.made === "light" ? way.a + way.hero : ""}/${story.ready}`; let pic = kept.get(key);
-    if (!pic) {
-      if (kept.size > 7) kept.clear();
-      const s = seat(W, H, story.face, { text: story.text, start: -9, end: -8, space: false }); s.K = Math.min(s.K, 1); const mask = maskOf(s), c = board(mask.width, mask.height), z = c.getContext("2d"), lit = (colour, dx, dy, a) => { const b = around(mask, colour), f = soften(b, 1); const x = board(c.width, c.height), y = x.getContext("2d"); y.drawImage(f[1], dx, dy, c.width, c.height); y.globalCompositeOperation = "destination-in"; y.drawImage(mask, 0, 0); z.globalAlpha = a; z.drawImage(x, 0, 0); z.globalAlpha = 1; };
-      const d = Math.max(1.5, Math.min(W, H) * 0.007 * s.K);
-      if (story.made === "paper") { lit("#000000", d, d, 0.75); lit("#ffffff", -d, -d, 0.75); }
-      else if (story.made === "glass") { const b = soften(dyedAs(mask, "#ffffff"), 2); z.globalAlpha = 0.3; z.drawImage(b[2], 0, 0, c.width, c.height); z.globalAlpha = 1; lit("#ffffff", -d * 0.5, -d * 0.5, 0.8); }
-      else { const e = canvasOf(s, (y) => { draw(y, s.f.cut, s.f.w, s.f.h, EVER, "slam", { stroke: 5, still: true }); }); z.drawImage(soften(dyedAs(e, blend(light(way.a) > 0.4 ? way.a : way.hero, "#ffffff", 0.35)), 2)[1], 0, 0, c.width, c.height); }
-      kept.set(key, (pic = { c, s }));
-    }
-    // Never strong: the word being sung comes first.
-    const { c, s } = pic, a = clamp((0.2 + 0.2 * state.v) * state.keep, 0, 0.6); g.save(); turn(g, env); g.globalCompositeOperation = story.made === "light" ? "screen" : "source-over"; g.globalAlpha = a;
-    put(g, c, s, Math.sin(t * 0.31) * W * 0.008, Math.cos(t * 0.27) * H * 0.006);
-    g.restore();
-  }
-  if (typeof window !== "undefined") window.Traces.linger = linger;
   // For the other scenes that leave things behind.
   kit.marks = { EVER, veil, nightOf, colourful, bold, seat, canvasOf, maskOf, dyedAs, around, put, rowsFor, speak, pulp, stage, turn };
 

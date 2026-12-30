@@ -2247,7 +2247,7 @@
       for (const s of shots) { if (s.pair) s.pair.face = window.Traces.typeface(cast, song.mood, dice(hash(s.scene))); if (s.changed) { s.changed.made = window.Traces.sheet(song.mood, song.vibe); s.changed.face = window.Traces.typeface(cast, song.mood, dice(hash(s.label || ""))); } if (s.vacant) { s.vacant.made = window.Traces.gapIn(song.mood, song.vibe); s.vacant.face = window.Traces.typeface(cast, song.mood, dice(hash(s.vacant.text)), 0); } }
       if (story) {
         const M = window.Mind, T = window.Traces, mine = [...new Set(mood.ways)].map((i) => ways[i]);
-        story.made = T.material(song.mood, song.vibe, dice(seed ^ 0x19d3), (id) => M.taste(song.taste, `mark:${id}`, at)); story.keeps = T.keeping(song.vibe); story.ready = 0;
+        story.made = T.material(song.mood, song.vibe, dice(seed ^ 0x19d3), (id) => M.taste(song.taste, `mark:${id}`, at)); story.ready = 0;
         story.face = T.typeface(cast, song.mood, dice(seed ^ 0x6d1), tall && story.made === "glass" ? [...(story.text || "silence")].length : 0);
         { const w = story.arrives == null ? null : ways[story.arrives]; story.target = w && w.ground; story.voice = w && w.hero; } story.palette = [...new Set(mine.flatMap((w) => [w.ground, w.a, w.b, w.hero]))];
         if (thread && thread.kind === "name") thread = null; // one word is enough
@@ -2484,10 +2484,6 @@
       }
       s.paint(g, t, Math.max(0, t - s.from));
       g.restore();
-      if (story && !calm && s.words.length && !s.trace && !s.vacant && !s.pair && !s.changed && s.scene !== "bars") {
-        // While the word itself is up it needs no ghost behind it.
-        const now = window.Traces.state(story, t); if (t - now.since < s.from - 0.1) window.Traces.linger(g, { W, H, way, story, state: { ...now, keep: story.keeps(now.since) }, t });
-      }
       const film = isTailored(mood) || !GROUND;
       if (!film) {
         const [tile, x, y] = worn(s, way, t);
