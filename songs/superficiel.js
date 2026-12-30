@@ -1,246 +1,576 @@
-// "Superficiel" by BLOWSOM: a perfume advert with nothing in the bottle. A white panel, a lacquered plinth, two pearls and one
-// slow light, rehearsed until it's perfect. Then the pearls turn out to be screws, the panel peels, and the whole set is
-// plywood and tape that only looks right from one place. Which it does, in the end, all over again.
-// The set is really flat scenery in space, seen through a very long lens: turn the camera and it stops lining up.
-// The idea is from issue #45. The blues, the plums and the cracked room are the cover's.
+// Superficiel • BLOWSOM   /   NACRE
+// A wind-up jewel on a lacquer turntable. The coating peels. The wings were cut
+// from a packing box. Fold the set back into the camera's one good angle.
+// The stage has no access to the lyrics. Its textures contain no type.
+// The scene painter exposes .art(g,t) and .lyrics(g,t) for separate rehearsals.
 "use strict";
 Show.tailor((kit) => {
-  const { screen, clamp, lerp, out, inOut, TAU, EM, dice, setType, blend, over, flood, board, glow, lamp, spring, lettersOf } = kit;
-  const FACE = "instrument", NIGHT = "#12131d", INK = "#1d1e2a", SLATE = "#2a3448", PLUM = "#473a46", ICE = "#b3dff7", PALE = "#eef7fc", DEEP = "#5c6e91", BLUE = "#7093bd", CHIP = "#a98c80", CHAR = "#2b2226", WOOD = "#b7977f", TAPE = "#4d8fd0";
-  const veil = (hex, a) => `rgba(${kit.rgb(hex).map(Math.round).join(",")},${clamp(a)})`, plainly = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+  const { clamp, lerp, TAU, dice, board } = kit;
+  const { sin, cos, min, max, PI } = Math;
+  const NIGHT = "#100d19", PALE = "#fff4d8", LIME = "#daff52";
+  const plainly = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
   const isTitle = (w) => /^superficiel(le)?s?$/.test(plainly(w.text));
-  let lights = null; const lit = () => (lights ||= { white: glow("#ffffff"), ice: glow(ICE), blue: glow(BLUE), plum: glow("#574f60"), dark: glow("#000000") });
+  const ease = (u) => { u = clamp(u); return u * u * (3 - 2 * u); };
+  const ramp = (t, a, b) => ease((t - a) / max(0.001, b - a));
+  const fill = (g, x, y, w, h, color) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  const stroke = (g, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.stroke(); };
+  const line = (g, x, y, a, b, color, w) => { g.beginPath(); g.moveTo(x, y); g.lineTo(a, b); stroke(g, color, w); };
+  const ellipse = (g, x, y, w, h, color, a = 0) => {
+    g.beginPath(); g.ellipse(x, y, w, h, a, 0, TAU); g.fillStyle = color; g.fill();
+  };
+  function tint(grad, stops) {
+    stops.forEach((v, i) => Array.isArray(v) ? grad.addColorStop(v[0], v[1]) : grad.addColorStop(i / (stops.length - 1), v));
+    return grad;
+  }
+  const shade = (g, x, y, a, b, ...stops) => tint(g.createLinearGradient(x, y, a, b), stops);
+  const lens = (g, x, y, r, ...stops) => tint(g.createRadialGradient(x, y, 0, x, y, r), stops);
+  function glimmer(g, x, y, r, a = 1, hue = "#fffad2") {
+    g.save(); g.globalAlpha *= a;
+    ellipse(g, x, y, r, r, lens(g, x, y, r, hue, hue + "33", hue + "00"));
+    g.translate(x, y); g.rotate(0.22);
+    for (let k = 0; k < 2; k++) {
+      ellipse(g, 0, 0, r * 0.035, r * (k ? 0.52 : 1.15), "#ffffec");
+      g.rotate(PI / 2);
+    }
+    g.restore();
+  }
 
-  /* ---------- Surfaces ---------- */
-  let made = null;
-  /** What things are made of, painted once: [chipboard, timber, concrete]. */
-  function stuff() {
-    if (made) return made; const roll = dice(4099), tile = (w, h, base, f) => { const c = board(w, h), z = c.getContext("2d"); z.fillStyle = base; z.fillRect(0, 0, w, h); f(z, w, h); return c; };
-    const chip = tile(512, 512, CHIP, (z, w, h) => { const tones = ["#8c6f64", "#c3a797", "#79605a", "#d6bfb0", "#9d8076", "#b59687"]; for (let i = 0; i < 3400; i++) { z.fillStyle = tones[Math.floor(roll() * 6)]; z.globalAlpha = 0.25 + roll() * 0.5; const x = roll() * w, y = roll() * h, a = roll() * TAU, l = 3 + roll() ** 2 * 17, b = 1 + roll() * 3.5; z.save(); z.translate(x, y); z.rotate(a); z.beginPath(); z.moveTo(-l, -b * 0.4); z.lineTo(l * 0.7, -b); z.lineTo(l, b * 0.5); z.lineTo(-l * 0.6, b); z.fill(); z.restore(); } });
-    const wood = tile(512, 256, WOOD, (z, w, h) => { for (let i = 0; i < 90; i++) { const y = roll() * h, a = 1 + roll() * 5; z.globalAlpha = 0.1 + roll() * 0.25; z.strokeStyle = i % 3 ? "#7d6050" : "#dcc4b0"; z.lineWidth = 0.6 + roll() * 2; z.beginPath(); for (let x = 0; x <= w; x += 16) z.lineTo(x, y + a * Math.sin(x / w * TAU + i)); z.stroke(); } for (let i = 0; i < 3; i++) { const x = roll() * w, y = roll() * h; for (let r = 9; r > 1; r -= 2) { z.globalAlpha = 0.3; z.strokeStyle = "#5f463a"; z.beginPath(); z.ellipse(x, y, r * 2, r, 0, 0, TAU); z.stroke(); } } });
-    // The room on the cover: old concrete that has had enough.
-    const wall = tile(900, 700, "#232432", (z, w, h) => {
-      for (let i = 0; i < 260; i++) { const x = roll() * w, y = roll() * h, r = 20 + roll() * 130, q = z.createRadialGradient(x, y, 0, x, y, r), c = ["#3a3543", "#15161f", "#2f3a50", "#473a46"][i % 4]; q.addColorStop(0, veil(c, 0.16)); q.addColorStop(1, veil(c, 0)); z.fillStyle = q; z.fillRect(x - r, y - r, r * 2, r * 2); }
-      for (let i = 0; i < 5000; i++) { z.globalAlpha = 0.05 + roll() * 0.12; z.fillStyle = i % 2 ? "#8c8796" : "#07080d"; z.fillRect(roll() * w, roll() * h, 1 + roll() * 2, 1 + roll() * 2); }
-      const crack = (x, y, a, l, n) => { z.lineCap = "round"; for (let i = 0; i < l; i++) { const X = x + Math.cos(a) * 9, Y = y + Math.sin(a) * 9; for (const [c, d, q] of [["#6f6878", 1.3, 0.35], ["#08080d", 0, 0.9]]) { z.strokeStyle = c; z.globalAlpha = q; z.lineWidth = Math.max(0.5, n * (1 - i / l)); z.beginPath(); z.moveTo(x + d, y + d); z.lineTo(X + d, Y + d); z.stroke(); } x = X; y = Y; a += (roll() - 0.5) * 0.9; if (n > 1 && roll() < 0.09) crack(x, y, a + (roll() < 0.5 ? 0.8 : -0.8), l * 0.5, n * 0.6); } };
-      for (const [x, y, a, l] of [[0, 120, 0.4, 44], [900, 60, 2.5, 50], [260, 700, -1.3, 34], [900, 520, 3.5, 40], [80, 420, 0.1, 26]]) crack(x, y, a, l, 3.4);
+  // At macro distance the pearls have a cool rim, a warm reflected floor and two soft boxes.
+  function pearl(g, x, y, r, slot, a, phase) {
+    g.save(); g.translate(x, y); g.scale(r, r);
+    ellipse(g, 0, 0, 1, 1, lens(g, -0.31, -0.42, 1.54,
+      "#ffffff", "#fff4d8", "#f7e6ea", "#b89ec2", "#66547e", "#292337", "#f7eca8"));
+    g.clip();
+    ellipse(g, 0, 0, 1, 1, lens(g, 0, 0, 1, "#ffe6b100", [0.66,"#fff8df03"], [0.86,"#98eaff42"], [0.965,"#fffdf5d9"], "#d6c1ed"));
+    const wave = 0.13 * sin(phase);
+    g.save(); g.rotate(-0.49 + wave);
+    ellipse(g, wave, -0.52, 0.69, 0.067, "#ffffffef");
+    ellipse(g, wave, -0.41, 0.57, 0.012, "#ffffffc9");
+    ellipse(g, 0.16, 0.73, 0.36, 0.035, "#e5ff86c0");
+    g.restore();
+    g.beginPath(); g.arc(0, 0, 0.85, 5.0, 6.61); stroke(g, "#fffdf1b8", 0.028);
+    if (slot > 0) {
+      g.rotate(a); g.globalAlpha *= slot;
+      fill(g, -1, -0.135, 2, 0.27, shade(g, 0, -0.135, 0, 0.135, "#221727", "#0f0810", "#584247", "#fff8d3"));
+      line(g, -1, -0.14, 1, -0.14, "#fff9ec", 0.025);
+    }
+    g.restore();
+  }
+
+  // Wing space. Each cut has its own outline, veins, fringe and three layers of scales.
+  const blades = [
+    [[8,-22],[86,-151],[160,-207],[244,-247],[320,-267],[382,-259],[356,-209],[350,-156],[329,-110],[308,-65],[275,-32],[236,1],[176,26],[80,31],[10,14]],
+    [[7,-4],[138,-25],[243,-32],[277,24],[268,87],[239,129],[213,169],[175,194],[153,274],[139,288],[133,260],[142,192],[112,185],[78,164],[45,128],[16,80],[7,14]]
+  ];
+  function contour(g, leaf) {
+    g.beginPath(); g.moveTo(leaf[0][0], leaf[0][1]);
+    for (let i = 1; i < leaf.length - 1; i++) {
+      const [x,y] = leaf[i], [u,v] = leaf[i+1];
+      g.quadraticCurveTo(x,y,(x+u)/2,(y+v)/2);
+    }
+    g.lineTo(...leaf[leaf.length-1]); g.closePath();
+  }
+  function eye(g, x, y, r, a, long, dark) {
+    g.save(); g.translate(x,y); g.rotate(a); g.scale(r, r*long);
+    const rings = dark ? ["#32233f","#eecc76","#201427","#3a1645","#b167d5","#120b21","#edff88"] :
+      ["#161020","#ffdf98","#362043","#b2eee2","#364871","#20162a","#ffbd94"];
+    [1,.93,.87,.77,.71,.58,.22].forEach((size,i) => ellipse(g, i > 4 ? -.065 : 0,0,size,size,rings[i]));
+    ellipse(g,.24,-.22,.13,.06,"#fff9ce",-.6);
+    g.restore();
+  }
+  function enamel(g, lower, rand) {
+    const dir = lower ? 1 : -1;
+    const leaf = blades[+lower];
+    g.save(); contour(g,leaf); g.clip();
+    const foil = lower ? ["#21102e","#4c247d","#9266c6","#f596a7","#ffe7a4","#b4567c","#211332"] :
+      ["#2f1654","#5655c8","#6bdcd9","#f6f7bb","#ffc2eb","#a48af9","#422269","#151225"];
+    fill(g,0,-300,400,600,shade(g,20,0,320,dir*200,...foil));
+    // Slim hand-shaped compartments, graduated from the root to the edge.
+    const tips = lower ? [[300,13],[285,78],[255,125],[219,164],[181,204],[143,283],[113,212],[76,185],[36,148],[15,94]] :
+      [[162,-231],[249,-275],[348,-287],[393,-261],[375,-207],[366,-147],[346,-91],[325,-53],[280,-15],[228,19],[170,43]];
+    for (let i=0;i<tips.length-1;i++) {
+      const [a,b]=tips[i], [c,d]=tips[i+1], x=(a+c)/2, y=(b+d)/2;
+      const f=lower?-.16:.18, dx=y*f, dy=-x*f;
+      g.beginPath(); g.moveTo(8,0);
+      g.quadraticCurveTo(a*.57+dx,b*.57+dy,a,b);
+      g.lineTo(c,d); g.quadraticCurveTo(c*.57+dx,d*.57+dy,8,0);
+      g.fillStyle=shade(g,0,0,x,y,"#110930ed","#1a0a4b18",[.53,i%2?"#fff1c946":"#c7ffff24"],[.78,"#1d10329a"],"#100921");g.fill();
+      stroke(g,"#2a113bc2",1.9);
+      g.beginPath(); g.moveTo(26,dir*4);
+      g.quadraticCurveTo(a*.57+dx+2,b*.57+dy+1,a+2,b+1);stroke(g,"#fffbd49f",1);
+      const ang=Math.atan2(y,x);
+      for(let j=0;j<3;j++){
+        const s=.68+j*.066, u=1-s;
+        const xx=u*u*8+2*s*u*(x*.57+dx)+s*s*x, yy=2*s*u*(y*.57+dy)+s*s*y;
+        ellipse(g,xx,yy,j===0?10:4.7,j===0?3.8:2.1,j===2?"#fffae5":j?"#ffb28d":"#ece8a6",ang);
+      }
+    }
+    // Hairline rays and individual reflective flakes. These never run per frame.
+    for(let i=0;i<2400;i++){
+      const a=rand()*(lower?1.52:1.04)+ (lower?-.1:-.99), d=rand()*(lower?290:437);
+      const x=cos(a)*d+6, y=sin(a)*d, l=1+rand()*22;
+      line(g,x,y,x+l*cos(a),y+l*sin(a),rand()<.52?"#fffdd244":"#1d063430",.2+rand()*.65);
+    }
+    for(let i=0;i<5100;i++){
+      const x=rand()*385, y=(rand()*341-45)*dir;
+      fill(g,x,y,rand()*1.8+.22,rand()*1.1+.2,i%3?"#ffface66":"#12144255");
+    }
+    if(lower) {
+      eye(g,146,101,47,.66,.85,true);
+      eye(g,214,56,17,.43,.75,false);
+      ellipse(g,144,234,3.8,28,"#eeff81",.14);
+    }else{
+      eye(g,263,-142,38,-.60,.70,false);
+      eye(g,309,-199,15,-.55,.70,true);
+      g.beginPath(); g.moveTo(41,-47);g.quadraticCurveTo(121,-195,323,-230);stroke(g,"#fff4c282",3.3);
+    }
+    g.restore(); contour(g,leaf);stroke(g,"#241326",6);stroke(g,"#ecad85",2.4);stroke(g,"#fffbd3",.82);
+  }
+  function kraft(g,lower,rand) {
+    const leaf=blades[+lower];
+    g.save(); contour(g,leaf);g.clip();
+    fill(g,0,-300,400,600,shade(g,15,-30,286,155,"#764129","#d39b55","#b97647","#edc98e"));
+    for(let x=-175;x<496;x+=5.8)line(g,x,-315,x+98,315,"#2c131420",1.2);
+    for(let k=0;k<7300;k++){
+      const x=rand()*390,y=(rand()*345-50)*(lower?1:-1),u=rand()*4;
+      line(g,x,y,x+u,y+rand()*2,k%3?"#5b2b1d32":"#fff7c245",.6);
+    }
+    const a=lower?.72:-.55;
+    g.save();g.rotate(a);
+    fill(g,0,-12,473,24,"#2b151853");
+    fill(g,3,-17,470,25,shade(g,0,-17,0,8,"#ffe6b1","#cc925e","#824821"));
+    for(let j=0;j<13;j++)line(g,0,-16+j*1.7,384,-15+j*1.8,"#4f2b1d35",.56);
+    for(const d of [94,lower?202:321]){
+      g.save(); g.translate(d,0); g.rotate(d===94?-.18:.17);
+      fill(g,-23,-58,48,107,d===94?"#f35731ef":"#292735ed");
+      for(let y=-55;y<44;y+=2)line(g,-22,y,23,y,"#fffada28",.46);
+      line(g,-21,-58,-19,49,"#ffeecc8c",1.4);
+      g.restore();
+    }
+    pearl(g,145,-4,9,1,1.3,1); g.restore();
+    contour(g,leaf);stroke(g,"#462b1f",6);stroke(g,"#edcb95",2);
+    g.restore();
+  }
+
+  // Four immutable text-free textures shared by every cue in this film.
+  let wings;
+  function paper() {
+    if (wings) return wings;
+    const rand = dice(4155);
+    wings = [enamel,kraft].map(draw => [false,true].map(lower => {
+      const c=board(800,720),g=c.getContext("2d");
+      g.scale(2,2);g.translate(0,lower?56:300);
+      draw(g,lower,rand);
+      return c;
+    }));
+    return wings;
+  }
+
+  // Opening one wing in its hinge plane also changes the angle of incidence.
+  // The travelling bar of light is clipped to the actual edge of each blade.
+  function blade(g, lower, t, open, peel, light, hint) {
+    const leaf=blades[+lower], y=lower?-56:-300;
+    const peelEdge=590-830*peel, sheets=paper();
+    g.save();
+    g.transform(cos(open),.07*sin(open),0,1,0,0);
+    if(peel>0) g.drawImage(sheets[1][+lower],0,y,400,360);
+    if(peel<1){
+      g.save();
+      const cut=() => {
+        g.translate(peelEdge,0); g.rotate(-.53);
+      };
+      if(peel>0){
+        g.save();cut();g.beginPath();g.rect(-1200,-660,1200,1320);g.restore();g.clip();
+      }
+      g.drawImage(sheets[0][+lower],0,y,400,360);
+      contour(g,leaf);g.clip();
+      const at=210+212*sin(t*.94+open*1.35)+light*90;
+      fill(g,0,y,400,360,shade(g,at-96,-20,at+106,-6,
+        "#7a55ff00","#95f1f223","#fff5c875","#ff6cae22","#fff8d000"));
+      fill(g,0,y,400,360,shade(g,0,0,270,120,"#20092e43","#3c155500","#26081524"));
+      g.restore();
+      if(peel>0){
+        g.save(); contour(g,leaf);g.clip();cut();
+        const lift=65*sin(PI*peel);
+        fill(g,-lift,-680,lift*1.7,1360,shade(g,-lift,0,lift*.7,0,
+          "#10082100","#25101ce0","#2a122199","#13082000"));
+        fill(g,-lift*.8,-680,lift*.81,1360,shade(g,-lift*.8,0,0,0,
+          "#261332","#e9ab76","#ffefbf","#fffef4","#fbcae1","#926ca4"));
+        g.restore();
+      }
+    }
+    if(hint>0 && !lower){
+      g.save();contour(g,leaf);g.clip();
+      const x=388-65*hint;
+      g.beginPath();g.moveTo(x-15,-280);g.lineTo(x+65,-136);g.lineTo(410,-300);g.closePath();
+      g.fillStyle=shade(g,x,-238,x+38,-257,"#351130","#fff8c0","#ffbc97","#62354b");g.fill();
+      g.restore();
+    }
+    g.restore();
+  }
+
+  const gold = ["#321429","#f8b05a","#ffffd5","#c07741","#623121","#ffdf8a","#4b2437"];
+  const steel = ["#1a1025","#666178","#e7feff","#776994","#211a2c","#786573","#ffddb0","#17152b"];
+  function wheel(g,x,y,r,turn) {
+    g.save();g.translate(x,y);
+    const metal=shade(g,-r,-r,r,r,...gold);
+    g.rotate(turn);g.beginPath();
+    for(let i=0;i<64;i++){
+      const a=i*TAU/64,d=(i%4<2?1:.85)*r;
+      g.lineTo(d*cos(a),d*sin(a));
+    }
+    g.closePath();g.fillStyle=metal;g.fill();stroke(g,"#2b1d17",1.3);
+    for(let i=0;i<6;i++) {
+      g.rotate(TAU/6);ellipse(g,.54*r,0,.2*r,.16*r,"#381922");
+    }
+    pearl(g,0,0,r*.26,1,turn,0);g.restore();
+  }
+
+  function pin(g, t, slot, turn, light, motion) {
+    // The porcelain antennae double as the handles of the screws.
+    for(const side of [-1,1]){
+      g.save();g.scale(side,1);g.rotate(.052*sin(2*t+side));
+      const x=65+motion*5;
+      g.beginPath();g.moveTo(6,-38);g.bezierCurveTo(23,-64,21,-118,x,-145);
+      stroke(g,"#1d0d28",5);stroke(g,shade(g,0,-38,55,-142,...gold),3);
+      pearl(g,x,-145,22,slot,turn+side*.6,t*.7);
+      glimmer(g,x-10,-155,19+7*light,.54+.4*light);
+      g.restore();
+    }
+    const alloy=shade(g,-20,0,21,0,...gold);
+    for(let i=7;i>=0;i--){
+      const r=15-1.28*i;
+      ellipse(g,0,19+i*12,r,12,"#1d0a1c");ellipse(g,0,17+i*12,r-1,11,alloy);
+    }
+    ellipse(g,0,-9,24,49,"#120e22");ellipse(g,0,-10,22,47,alloy);
+    ellipse(g,0,-11,14,31,lens(g,-6,-22,35,"#fff9b8","#cedd60","#497655","#151839"));
+    ellipse(g,-5,-22,2.8,11,"#fffcb5",.24);
+    pearl(g,0,-55,13,0,0,t);
+  }
+
+  // An orthographic camera looks down on a pair of articulated wings.
+  // Yaw projects each wing differently. The loose lower pair trails the stroke.
+  function jewel(g,t,pose) {
+    const {turn,peel,shine,flutter,hint,gear}=pose;
+    const drift=.16*sin(t*2.7)+.09*sin(t*4.4);
+    for (const side of (turn>0?[1,-1]:[-1,1])){
+      g.save();g.scale(side,1);
+      const yaw=side*turn, top=yaw+flutter+drift, low=yaw+flutter*.74+.15*sin(t*2.7-.58);
+      for(const lower of [true,false]){
+        const hinge=lower?low:top;
+        const open=clamp(hinge,-1.33,1.33);
+        g.save();g.rotate((lower?.065:-.032)*sin(t*2.7-.31)+.052*flutter);
+        blade(g,lower,t,open,clamp((peel-(side===1?0:.24))/.76),shine,side===1?hint:0);
+        g.restore();
+      }
+      if(gear>0){
+        g.save();g.globalAlpha*=gear;
+        line(g,0,22,98*cos(top),-67,"#321920",10);
+        line(g,0,20,98*cos(top),-69,"#e5bf84",3);
+        wheel(g,48*cos(top),-11,28,t*.6);wheel(g,84*cos(top),-49,19,-t*.96);
+        g.restore();
+      }
+      g.restore();
+    }
+    pin(g,t,pose.slot,pose.twist,shine,flutter);
+    if(shine>.02)glimmer(g,258*cos(turn+flutter+drift),-146,49,shine);
+  }
+
+  // Reflections of the strip lights on a polished turntable.
+  function turntable(g,W,H,x,y,w,r,t) {
+    const lip=max(r*.42,H*.014), light=.35+.26*sin(t*.46);
+    ellipse(g,x,y+lip*1.21,w*1.2,r*1.4,lens(g,x,y+lip,w*1.15,"#5ba53355","#7ffd3200"));
+    g.save(); g.translate(x,y);
+    const belt=shade(g,-w,0,w,0,"#202a0c",[.08,"#9abb31"],[light,"#e6ff5e"],[.71,"#8cb933"],[.96,"#37551d"],"#dcff58");
+    fill(g,-w,0,2*w,lip,belt);ellipse(g,0,lip,w,r,belt);
+    ellipse(g,0,0,w,r,"#fffbb0");
+    ellipse(g,0,-lip*.14,w*.996,r,shade(g,0,-r,0,r,"#95b132","#d7fd49","#fdffa3"));
+    ellipse(g,.04*w,-lip*.12,.72*w,r*.9,lens(g,0,0,.72*w,"#2a2e119a","#396c0f00"));
+    const shine=sin(.9*t)*.78*w;
+    ellipse(g,shine,r*.98+lip*.13,.09*w,.033*r,"#ffffcf85");
+    g.restore();
+  }
+  function fixture(g,w,h,t,gear) {
+    // Adjustable stands, braided leads and green gaffer tape on the back of the set.
+    const m=min(w,h), rod=m*.009;
+    g.save(); g.globalAlpha*=gear;
+    for(const s of [-1,1]){
+      g.save(); g.scale(s,1);
+      const x=w*.422, y=-h*.31;
+      fill(g,x-rod,-h,2*rod,2*h,shade(g,x-rod,0,x+rod,0,...steel));
+      for(let j=0;j<3;j++){
+        const a=y+j*h*.29;
+        fill(g,x-rod*2.7,a,rod*5.4,rod*7,"#180e14");
+        fill(g,x-rod*2.9,a+rod,rod*5.8,rod*1.8,"#f25927");
+        pearl(g,x,a+rod*5,rod*1.2,1,-1,t);
+      }
+      const c=x*.7, v=y+.07*h;
+      g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x*.7,y+h*.89,c*.8,v-h*.25,0,h*.04);
+      stroke(g,"#180f18",rod*.85);stroke(g,"#916e4a",rod*.18);
+      line(g,c,-h,c,v+sin(t)*rod,"#fee2ad",.65);
+      fill(g,c-rod*3,v-rod*2,rod*6,rod*3,"#2e1728");
+      line(g,c,v,c*.48,0,"#baa994",1);
+      g.restore();
+    }
+    g.restore();
+  }
+  function dust(g,w,h,t,warm) {
+    const roll=dice(936);
+    for(let i=0;i<68;i++){
+      const x=roll()*w+4*sin(t*.43+i), y=((roll()+t*(.004+roll()*.009))%1)*h;
+      const r=roll()**3*min(w,h)*.0035+.35;
+      ellipse(g,x,y,r,r,warm?"#ffe5b458":"#fff7ed5a");
+    }
+  }
+  function room(g,W,H,t,warm) {
+    if(warm){
+      fill(g,0,0,W,H,shade(g,0,0,W*.24,H,"#301120","#962d1e","#5d1e1a","#210e1d"));
+      fill(g,0,0,W,H,lens(g,W*.54,H*.33,W*.78,"#ffab40a0","#a71f0b22","#200315aa"));
+      for(let i=0;i<6;i++) {
+        const x=W*(.06+i*.188);
+        line(g,x,0,x,H,"#160d184c",2);line(g,x+2,0,x+2,H,"#ffa47136",1);
+      }
+      g.save();g.translate(W*.19,H*.06);g.rotate(.42);
+      const w=W*.042;
+      fill(g,-w,0,2*w,H*1.52,shade(g,-w,0,w,0,"#ff9b4e00","#ffd45c31","#ff9b4e00"));
+      g.restore();
+    }else{
+      fill(g,0,0,W,H,shade(g,0,0,W*.4,H,"#090916","#261644","#241233","#0b0815"));
+      const x=W*(.38+.17*sin(.45*t)),y=H*.31;
+      fill(g,0,0,W,H,lens(g,x,y,max(W,H)*.65,"#7971e5ab","#61248364","#09071500"));
+      fill(g,0,0,W,H,lens(g,W*.94,H*.50,W*.61,"#d44f6b61","#42126700"));
+    }
+    dust(g,W,H,t,warm);
+  }
+
+  // Keep the hinge and the editorial block separate in every aspect ratio.
+  function frame(W,H,kind) {
+    const wide=W>H*1.12, m=min(W,H);
+    const hero=wide ? {x:.278*W,y:.46*H,s:min(.516*W/800,.735*H/590)}
+      : {x:W*.5,y:H*.318,s:min(.935*W/800,.432*H/600)};
+    const box=wide ? {x:.763*W,y:H*.506,w:.406*W,h:.74*H}
+      : {x:W*.5,y:H*.757,w:.898*W,h:.31*H};
+    if(kind===1&&!wide) {box.y=H*.25;hero.y=H*.69;}
+    return {W,H,m,wide,hero,box};
+  }
+
+  function workbench(g,p,u,t) {
+    const {W,H,m,wide}=p;
+    const h=H*(wide?.565:.43), w=min(W*.86,h*(wide?1.55:1.03));
+    const x=(W-w)*.5,y=(H-h)*(wide?.32:.45);
+    fill(g,0,0,W,H,shade(g,0,0,W*.3,H,"#230e1d","#732919","#cc6133","#561422"));
+    for(let i=0;i<13;i++)line(g,0,y+h+m*.1+i*14,W,y+h+m*.1+i*14,"#2c0f113b",1);
+    g.save();g.translate(W*.5,H*.42);fixture(g,W*.985,H,t,.84);g.restore();
+    fill(g,x+w*.25,y+h*.81,w*.5,h*.34,shade(g,x,0,x+w,0,...steel));
+    fill(g,x+w*.13,y+h*1.12,w*.74,h*.039,"#190d17");
+    const b=.045*m;
+    fill(g,x-b,y-b,w+2*b,h+2*b,shade(g,x,y,x+w,y+h,...steel));
+    fill(g,x-b*.84,y-b*.84,w+b*1.68,h+b*1.68,"#150f1d");
+    for(const dir of [1,-1])pearl(g,x+w*.5+dir*(w*.5+b*.46),y+h+b*.44,b*.20,1,-.38,t);
+    ellipse(g,x+w*.07,y+h+b*.42,b*.12,b*.12,LIME);
+    for(let j=0;j<12;j++)fill(g,x+w*(.70+.02*j),y+h+b*.2,w*.009,b*.5,"#48394c");
+    const r=m*.053,step=ramp(u,.08,.92),cx=lerp(W+r,.60*W,1-(1-step)**2),cy=y+h*1.18+r;
+    ellipse(g,cx,cy+r*.81,r*1.42,r*.27,"#200a20ae");
+    pearl(g,cx,cy,r,1,1.1-9*step,t);
+    return {x,y,w,h};
+  }
+
+  function gallery(g, p, v, t) {
+    const {W,H,hero,wide,m}=p, {mode,gear,turn}=v;
+    const back=mode===2||mode===1;
+    const x=hero.x,y=hero.y,s=hero.s;
+    if(gear>0){
+      g.save();g.translate(x,y);
+      fixture(g,min(W,wide?W*.61:W),H,t,gear);
+      g.restore();
+    }
+    const lift=s*13*sin(t*.95), hover=y+lift;
+    if(!back){
+      const base=y+325*s;
+      const r=31*s;
+      if(gear>0){
+        g.save();g.globalAlpha*=gear;
+        fill(g,x-18*s,hover,36*s,base-hover,shade(g,x-18*s,0,x+18*s,0,...steel));
+        fill(g,x-26*s,base-68*s,52*s,28*s,"#f35c25");g.restore();
+      }
+      turntable(g,W,H,x,base,(306+23*sin(t*.47))*s,r,t);
+    }
+    if(mode!==3) {
+      g.save();
+      g.translate(x,hover);
+      if(mode===1){
+        // A tracking macro across the eye in the right forewing.
+        g.rotate(.25+sin(t*.42)*.1);
+        const zoom=s*(3.3+sin(t*.7)*.22);
+        g.scale(zoom,zoom); g.translate(-231-18*sin(t*.64),134);
+      }else if(mode===2){
+        // The product is shot on a diagonal so the train crosses the frame.
+        g.rotate(-.64+.1*sin(t*.44));g.scale(s*1.58,s*1.58);g.translate(-40,10);
+      }else {
+        g.rotate(.038*sin(t*.75)+turn*.12);
+        g.scale(s,s);
+      }
+      jewel(g,t,v);
+      g.restore();
+    } else {
+      // Extreme close-up of one screw head held in its setting.
+      const r=hero.s*253;
+      g.save();g.translate(x,hover);
+      // A slow orbit of seed pearls gives the close-up a scale of its own.
+      g.save();g.rotate(-.42+.1*sin(t*.71));
+      for(let j=0;j<52;j++){
+        const a=TAU*j/52+t*.19, d=sin(a);
+        if(d<0)pearl(g,r*1.65*cos(a),r*.78*d,r*(.068+.02*d),0,a,t);
+      }
+      g.restore();
+      ellipse(g,0,0,r*1.18,r*1.18,shade(g,-r,-r,r,r,...gold));
+      ellipse(g,0,0,r*1.105,r*1.105,"#241225");
+      for(let j=0;j<46;j++){
+        g.rotate(TAU/46);
+        ellipse(g,r*1.126,0,r*.035,r*.012,"#f6c98a");
+      }
+      pearl(g,0,0,r,v.slot,v.twist,t);
+      g.save();g.rotate(-.42+.1*sin(t*.71));
+      for(let j=0;j<52;j++){
+        const a=TAU*j/52+t*.19, d=sin(a);
+        if(d>=0)pearl(g,r*1.65*cos(a),r*.78*d,r*(.068+.02*d),0,a,t);
+      }
+      g.restore();
+      glimmer(g,r*-.37,-r*.43,r*.41,.9);
+      g.restore();
+    }
+    // A broad flag leaves one region dark even as the wings cross behind it.
+    if(back||wide||gear>0) {
+      const darkness=gear>.4?"#1e0a12":"#110a1b";
+      const shadow=wide ? shade(g,.445*W,0,.606*W,0,darkness+"00",darkness+"ee") :
+        mode===1 ? shade(g,0,H*.5,0,H*.34,darkness+"00",darkness+"ee") :
+        shade(g,0,H*.48,0,H*.615,darkness+"00",darkness+"f4");
+      fill(g,0,0,W,H,shadow);
+    }
+    if(v.frame>0) {
+      const a=.026*m, dw=(1-v.frame)*W*.08;
+      for(const sign of [-1,1])for(const dir of [-1,1]){
+        const left=sign===1?a-dw:W-a+dw, top=dir===1?a-dw:H-a+dw;
+        line(g,left,top,left+sign*a*2.7,top,LIME,m*.002);
+        line(g,left,top,left,top+dir*a*2.7,LIME,m*.002);
+      }
+    }
+  }
+
+  // This pass receives geometry, a cue and times only. It also works without the singer.
+  function stage(g,p,c,t) {
+    const {W,H}=p;
+    const {cue,known,from,to,hit,release,mode}=c;
+    const q=ramp(t,from,to), action=ramp(t,hit,min(to,hit+1.23));
+    const post=known && cue!=="crop" && cue!=="monitor";
+    const assemble=cue==="rig" ? lerp(c.rig[0],c.rig[1],q) : 0;
+    const peeling=cue==="peel", twist=ramp(t,hit,hit+.38);
+    const span=clamp(to-hit,.08,1.66);
+    const peel=peeling ? ramp(t,hit+.065*span,hit+.93*span) : post?1-assemble:0;
+    const gear=ramp(peel,.38,.84);
+    const shine=cue==="glint"?sin(PI*action):.17+.13*sin(t*.72);
+    const v={
+      mode,peel,gear,shine,turn:cue==="side"?.56+.16*q:cue==="rig"?.51*(1-assemble):.11*sin(t*.73),
+      flutter:.22+.18*sin(2.7*t)+.25*sin(PI*q)+.17*shine,
+      slot:peeling?twist:post?1-assemble:cue==="glint"?ramp(action,.12,.58):cue==="corner"?1:0,
+      twist:-.4+(post?1:twist)*PI*.5,hint:peeling?1-peel:cue==="corner"?q:c.corner&&!known?1:0,
+      frame:cue==="crop"?ramp(t,from,to-.2):0
+    };
+    g.save();g.beginPath();g.rect(0,0,W,H);g.clip();
+    const exit=cue==="monitor"&&to-release>.65 ? ramp(t,release,min(to-.08,release+2.55)) : 0;
+    if(exit>0){
+      const b=workbench(g,p,exit,t);
+      // Continuous pull-back from the same advertisement. Preserve aspect ratio.
+      const endScale=min(b.w/W,b.h/H),z=lerp(1,endScale,exit);
+      const left=(W-W*z)/2, top=lerp(0,b.y+(b.h-H*endScale)/2,exit);
+      fill(g,b.x,b.y,b.w,b.h,"#080610");
+      g.translate(left,top);g.scale(z,z);g.beginPath();g.rect(0,0,W,H);g.clip();
+    }
+    room(g,W,H,t,post&&cue!=="rig");
+    if((peeling&&gear>0) || cue==="rig"){
+      g.save();g.globalAlpha*=gear;room(g,W,H,t,true);g.restore();
+    }
+    gallery(g,p,v,t);
+    g.restore();
+  }
+
+  // Measure the whole line once to keep its baselines stationary. Paint each word
+  // directly on the output canvas, only when its own timestamp has arrived.
+  let ruler;
+  function lettering(box,words,plain,release) {
+    if(!words.length)return () => {};
+    const font=plain?'160px "jost", sans-serif':'160px "instrument", serif';
+    if(!ruler)ruler=board(1,1).getContext("2d");
+    ruler.font=font;
+    const gap=ruler.measureText(" ").width;
+    let asc=0,desc=0;
+    const parts=words.map((word,i)=>{
+      const text=kit.says(word), m=ruler.measureText(text);
+      asc=max(asc,m.actualBoundingBoxAscent||0);
+      desc=max(desc,m.actualBoundingBoxDescent||0);
+      return {word,text,w:m.width,space:i&&words[i-1].space!==false?gap:0,
+        left:max(0,m.actualBoundingBoxLeft||0),right:max(0,(m.actualBoundingBoxRight||0)-m.width)};
     });
-    return (made = { chip, wood, wall });
-  }
-  const patterns = new WeakMap(), lay = (g, name) => { let p = patterns.get(g); if (!p) patterns.set(g, (p = {})); return (p[name] ||= g.createPattern(stuff()[name], "repeat")); };
-
-  /* ---------- Lettering ---------- */
-  const lower = (w) => (isTitle(w) ? { ...w, text: w.text.toLowerCase(), ...(w.sung && { sung: w.sung.toLowerCase() }) } : w);
-  /** The line set once, as big as it goes in w by h, standing on `base`. Every surface it's seen on uses the same one. */
-  function setLine(words, w, h, cx, base, most = 1.2) {
-    const all = words.map((x) => ({ ...lower(x), act: undefined, tuck: false })), long = all.map((x) => kit.says(x).length + 1), sum = long.reduce((a, b) => a + b, 0); let best = null;
-    for (let n = 1; n <= Math.min(all.length, 7); n++) {
-      const rows = [[]]; let k = 0, left = sum, gone = 0; all.forEach((x, i) => { const want = left / (n - rows.length + 1); if (k && rows.length < n && k + long[i] / 2 > want) { rows.push([]); left = sum - gone; k = 0; } rows[rows.length - 1].push(x); k += long[i]; gone += long[i]; });
-      const cuts = rows.map((r) => setType(r, FACE, false).cuts[0]), size = Math.min(w / Math.max(...cuts.map((c) => c.w)), h / ((rows.length - 1) * EM * 0.86 + EM * 0.98), (h * 0.95) / EM), ky = clamp(h / (size * EM * ((rows.length - 1) * 0.86 + 0.98)), 1, most), good = size * ky ** 0.45; if (!best || good > best.good * 1.03) best = { size, cuts, rows, ky, good };
-    }
-    if (!best) return { size: h / EM / 3, glyphs: [], dots: [], em: h / 3, ky: 1, top: base - h, w, base, cx };
-    const s = best.size, ky = best.ky, lead = EM * 0.86 * s * ky, low = base - EM * 0.2 * s * ky, glyphs = [], dots = [];
-    best.cuts.forEach((cut, r) => { const y = low - (best.cuts.length - 1 - r) * lead, x0 = cx - (cut.w * s) / 2 + cut.l * s; let part = 0; best.rows[r].forEach((word) => { let left = [...kit.says(word)].length; while (left > 0 && part < cut.parts.length) { const l = cut.parts[part++]; left -= [...l.s].length; for (const c of lettersOf(cut, l)) { const q = { s: c.s, x: x0 + c.x * s, y, dx: (-c.wide / 2) * s, at: l.t + c.late, word, font: cut.font, title: isTitle(word) }; glyphs.push(q); if (c.s === "i") dots.push(q); } } }); });
-    // The two that hold the picture up: the title's if it's sung, or the first pair that share a word.
-    const pair = dots.filter((d) => d.title).length > 1 ? dots.filter((d) => d.title).slice(0, 2) : dots.length > 1 ? (dots.find((d, i) => dots[i + 1] && dots[i + 1].word === d.word) ? dots.filter((d) => d.word === dots.find((e, i) => dots[i + 1] && dots[i + 1].word === e.word).word).slice(0, 2) : [dots[0], dots[dots.length - 1]]) : null;
-    return { size: s, ky, em: EM * s, glyphs, pair, base, cx, w, top: low - (best.cuts.length - 1) * lead - EM * 0.75 * s, font: glyphs[0] && glyphs[0].font };
-  }
-  const RISE = 0.13;
-  /** All of it, in one colour: every letter comes up from behind its own line, and a held one keeps on going. */
-  function write(g, set, t, colour, late = 0) {
-    if (!set.glyphs.length) return; g.fillStyle = colour; g.textBaseline = "alphabetic"; const em = set.em, k = set.size, ky = set.ky, tall = em * ky; t -= late;
-    for (const q of set.glyphs) {
-      const u = t - q.at; if (u <= -RISE) continue; const held = q.word.end - q.word.start, v = t - q.word.start, up = held > 0.7 ? 0.2 * out(clamp(v / held)) : 0, rest = u > 0.8 && !up; g.font = q.font;
-      if (rest) { g.save(); g.translate(q.x, q.y); g.scale(k, k * ky); g.fillText(q.s, q.dx / k, 0); g.restore(); continue; }
-      const p = spring(u + RISE, 13, 0.14); g.save(); if (u < 0.25) { g.beginPath(); g.rect(q.x - em, q.y - tall * 1.3, em * 2, tall * 1.56); g.clip(); } g.translate(q.x, q.y + tall * 0.95 * (1 - Math.min(1, p))); g.scale(k * (1 + 0.1 * (1 - p)), k * ky * (1 + up + 0.3 * (p - 1))); g.fillText(q.s, q.dx / k, 0); g.restore();
-    }
-  }
-  /** How hard it's being sung right now: 1 on a word, and falling. */
-  const beatAt = (words, t) => { let hit = 0, n = 0, x = 0; for (const w of words) { const u = t - w.start; if (u >= 0) { hit = Math.exp(-u / 0.16); n++; x = spring(u, 9, 0.2); } } return { hit, at: words.length ? Math.max(0, n - 1 + (n ? x : 0)) / words.length : 0 }; };
-
-  /* ---------- Pearls, or not ---------- */
-  function pearl(g, x, y, r, { slot = 0, turn = 0, light = 0, steel = 0, seen = 1 } = {}) {
-    if (seen <= 0) return; g.save(); g.translate(x, y); g.globalAlpha = seen; g.fillStyle = "rgba(10,12,24,.4)"; g.beginPath(); g.ellipse(r * 0.16, r * 0.3, r * 1.04, r, 0, 0, TAU); g.fill();
-    const a = clamp(light, -1, 1) * 0.42, q = g.createRadialGradient(a * r, -0.38 * r, r * 0.05, 0, 0, r); const tone = (p, s) => blend(p, s, steel);
-    q.addColorStop(0, "#ffffff"); q.addColorStop(0.24, tone("#f6fbff", "#dfe6ee")); q.addColorStop(0.55, tone("#cfe0ee", "#9aa6b8")); q.addColorStop(0.8, tone("#a99faa", "#5a6274")); q.addColorStop(0.94, tone("#c9dcec", "#8b97a9")); q.addColorStop(1, tone("#7f8ca6", "#343b4c")); g.fillStyle = q; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
-    if (slot > 0) { g.rotate(turn * (Math.PI / 2) - 0.5); g.globalAlpha = seen * slot; g.fillStyle = "#11131c"; g.fillRect(-r * 0.93, -r * 0.13, r * 1.86, r * 0.26); g.fillStyle = "rgba(255,255,255,.75)"; g.fillRect(-r * 0.93, r * 0.13, r * 1.86, r * 0.06); }
-    g.restore();
-  }
-
-  /* ---------- The set ---------- */
-  // Everything's flat and stands somewhere: x and y as the advert sees them from the middle, z towards us.
-  const camera = (yaw, pitch = 0) => { const c = Math.cos(yaw), s = Math.sin(yaw), p = Math.cos(pitch), q = Math.sin(pitch); return { yaw, at: (x, y, z) => [x * c + z * s, y * p + (z * c - x * s) * q], c, s, p, q }; };
-  /** Draw on an upright board at depth z, in its own flat coordinates. */
-  const upright = (g, cam, z, f) => { const [ox, oy] = cam.at(0, 0, z), [ax, ay] = cam.at(1, 0, z), [bx, by] = cam.at(0, 1, z); g.save(); g.transform(ax - ox, ay - oy, bx - ox, by - oy, ox, oy); f(g); g.restore(); };
-  const shape = (g, cam, points) => { g.beginPath(); points.forEach(([x, y, z], i) => { const [X, Y] = cam.at(x, y, z); if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.closePath(); };
-  /** The sides of a board as thick as `d`, those that can be seen from here. */
-  function edges(g, cam, poly, z, d, colour) { for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; shape(g, cam, [[...a, z], [...b, z], [...b, z - d], [...a, z - d]]); g.fillStyle = Math.abs(a[0] - b[0]) < Math.abs(a[1] - b[1]) ? colour : blend(colour, "#ffffff", 0.2); g.fill(); } }
-  /** A length of timber between two points. */
-  function timber(g, cam, a, b, w, dim = 0) { const [x, y] = cam.at(...a), [X, Y] = cam.at(...b), l = Math.hypot(X - x, Y - y); if (l < 1) return; g.save(); g.translate(x, y); g.rotate(Math.atan2(Y - y, X - x)); g.fillStyle = lay(g, "wood"); g.fillRect(0, -w / 2, l, w); g.fillStyle = "rgba(20,14,20,.42)"; g.fillRect(0, w * 0.18, l, w * 0.32); g.fillStyle = "rgba(255,240,225,.25)"; g.fillRect(0, -w / 2, l, w * 0.1); if (dim) { g.fillStyle = veil(NIGHT, dim); g.fillRect(0, -w / 2, l, w); } g.restore(); }
-
-  /** Where everything stands, for a frame this size. The middle of the picture is 0, 0. */
-  function plan(W, H) { const tall = H > W, m = Math.min(W, H), w = W * (tall ? 0.92 : 0.74), h = H * (tall ? 0.62 : 0.66), lip = H * (tall ? 0.24 : 0.25), px = W * (tall ? 0.49 : 0.43), back = px * 0.93, step = H * (tall ? 0.055 : 0.07), deep = H * (tall ? 0.13 : 0.16); return { W, H, tall, m, w, h, lip, top: lip - h, step, foot: lip + step + deep, plinth: [[-back, lip], [back, lip], [px, lip + step], [px, lip + step + deep], [-px, lip + step + deep], [-px, lip + step]], px, back }; }
-
-  /** The panel: pearl film on chipboard, with the same words on both. `peel` goes from the top right corner to the bottom left. */
-  function panel(g, P, set, t, { peel = 0, light = 0, hit = 0, ragged = 0 }) {
-    const { w, h, lip, top, m } = P, L = Math.hypot(w, h), dx = -w / L, dy = h / L, D = peel * L, box = () => { g.beginPath(); g.rect(-w / 2, top, w, h); };
-    if (D > 0.5) {
-      g.save(); box(); g.clip(); g.save(); g.scale(m / 700, m / 700); g.fillStyle = lay(g, "chip"); g.fillRect(-3000, -3000, 6000, 6000); g.restore(); const s = g.createLinearGradient(0, top, 0, lip); s.addColorStop(0, "rgba(255,240,230,.2)"); s.addColorStop(1, "rgba(30,18,24,.34)"); g.fillStyle = s; g.fillRect(-w / 2, top, w, h);
-      // Whoever built it left their sums on it.
-      g.strokeStyle = "rgba(40,34,44,.55)"; g.lineWidth = m * 0.0022; g.beginPath(); for (let i = 0; i <= 12; i++) { const x = -w / 2 + (w * i) / 12; g.moveTo(x, lip); g.lineTo(x, lip - m * (i % 3 ? 0.014 : 0.03)); } g.moveTo(-w / 2, set.base - set.em * 0.2); g.lineTo(w / 2, set.base - set.em * 0.2); g.stroke();
-      write(g, set, t, CHAR); g.restore();
-    }
-    g.save(); g.translate(w / 2, top); g.transform(dx, dy, -dy, dx, 0, 0); g.beginPath(); g.rect(D, -L * 2, L * 3, L * 4); g.clip(); g.transform(dx, -dy, dy, dx, 0, 0); g.translate(-w / 2, -top);
-    if (D < L) {
-      box(); g.clip(); const f = g.createLinearGradient(-w / 2, top, w / 2, lip); f.addColorStop(0, "#f8fcfe"); f.addColorStop(0.5, PALE); f.addColorStop(1, "#c4dfef"); g.fillStyle = f; g.fillRect(-w / 2, top, w, h);
-      // The strip light, sliding over the film.
-      const x = lerp(-w * 0.8, w * 0.8, light), b = g.createLinearGradient(x - w * 0.34, 0, x + w * 0.34, 0); b.addColorStop(0, "rgba(255,255,255,0)"); b.addColorStop(0.5, `rgba(255,255,255,${0.75 + 0.25 * hit})`); b.addColorStop(1, "rgba(255,255,255,0)"); g.save(); g.transform(1, 0, -0.35, 1, 0, 0); g.fillStyle = b; g.fillRect(-w * 2, top, w * 4, h); g.restore(); write(g, set, t, INK);
-      if (ragged) { g.strokeStyle = "rgba(92,110,145,.35)"; g.lineWidth = m * 0.003; for (const [a, c, d] of [[0.62, 0.2, 0.09], [0.71, 0.34, 0.07], [0.3, 0.12, 0.05], [0.84, 0.58, 0.06]]) { g.beginPath(); g.ellipse(-w / 2 + w * a, top + h * c, w * d, w * d * 0.16, -0.7, 0, Math.PI); g.stroke(); } }
-    }
-    g.restore();
-    if (D > 0.5 && D < L * 1.2) { // the film itself, curling back over
-      const c = Math.min(D * 0.62, L * 0.13); g.save(); g.translate(w / 2, top); g.transform(dx, dy, -dy, dx, 0, 0); const sh = g.createLinearGradient(D, 0, D + c * 2.1, 0); sh.addColorStop(0, "rgba(14,16,30,.5)"); sh.addColorStop(1, "rgba(14,16,30,0)");
-      // How far the fold reaches across the panel, either side.
-      const across = [[0, 0], [-w, 0], [0, h], [-w, h]].map(([x, y]) => [x * dx + y * dy, -x * dy + y * dx]), ends = []; for (const [i, j] of [[0, 1], [1, 3], [3, 2], [2, 0]]) { const [a, p] = across[i], [b, q] = across[j]; if ((a - D) * (b - D) < 0) ends.push(p + ((q - p) * (D - a)) / (b - a)); }
-      if (ends.length > 1) { const lo = Math.min(...ends), hi = Math.max(...ends), r = Math.min(c, (hi - lo) * 0.5), curl = (k) => { g.beginPath(); g.moveTo(D, lo); g.quadraticCurveTo(D + k, lo + r * 0.25, D + k, lo + r * 0.7); g.lineTo(D + k, hi - r * 0.7); g.quadraticCurveTo(D + k, hi - r * 0.25, D, hi); g.closePath(); }; g.fillStyle = sh; curl(c * 1.7); g.fill(); const q = g.createLinearGradient(D, 0, D + c, 0); q.addColorStop(0, "#8b9bb5"); q.addColorStop(0.22, "#dfeaf3"); q.addColorStop(0.48, "#ffffff"); q.addColorStop(0.78, "#b6c6d8"); q.addColorStop(1, "#6d7d99"); g.fillStyle = q; curl(c); g.fill(); }
-      g.restore();
-    }
-  }
-
-  /** The plinth: a board cut and painted to look like a block. The words are reflected in it, or something is. */
-  function plinth(g, P, set, t, { light = 0, hit = 0, raw = 0, tape = 0 }) {
-    const { plinth: poly, px, lip, step, foot, m, back } = P, path = () => { g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
-    g.save(); path(); g.clip(); const top = g.createLinearGradient(0, lip, 0, lip + step); top.addColorStop(0, "#8fc4e6"); top.addColorStop(1, "#d9f1fd"); g.fillStyle = top; g.fillRect(-px, lip, px * 2, step + 1); const front = g.createLinearGradient(0, lip + step, 0, foot); front.addColorStop(0, "#9bcdeb"); front.addColorStop(0.2, "#6d9fca"); front.addColorStop(1, "#2f466b"); g.fillStyle = front; g.fillRect(-px, lip + step, px * 2, foot - lip - step);
-    // The reflection arrives perfectly in time.
-    const flip = (from, y, k, colour, a) => { g.save(); g.beginPath(); g.rect(-px, from, px * 2, y); g.clip(); g.globalAlpha = a; g.translate(0, from); g.scale(1, -k); g.translate(0, -set.base + set.em * set.ky * 0.17); write(g, set, t, colour); g.restore(); };
-    flip(lip, step, 0.42, "#24406a", 0.42); flip(lip + step, foot - lip - step, 0.62, "#101a33", 0.5); const fade = g.createLinearGradient(0, lip + step, 0, foot); fade.addColorStop(0, "rgba(52,76,114,0)"); fade.addColorStop(1, "rgba(38,56,90,.95)"); g.fillStyle = fade; g.fillRect(-px, lip + step, px * 2, foot);
-    g.fillStyle = `rgba(255,255,255,${0.8 + 0.2 * hit})`; g.fillRect(-px, lip + step - m * 0.003, px * 2, m * 0.005);
-    const x = lerp(-px * 0.86, px * 0.86, light), wide = px * 0.1; g.save(); g.transform(1, 0, -0.25, 1, lip * 0.25, 0); for (const [k, a] of [[2.6, 0.12], [1.5, 0.2], [0.55, 0.85]]) { g.fillStyle = `rgba(255,255,255,${a})`; g.fillRect(x - wide * k * 0.5, lip, wide * k, foot - lip); } g.restore();
-    if (tape) { g.save(); g.translate(0, lip + step + (foot - lip - step) * 0.36); g.rotate(-0.012); const d = (foot - lip) * 0.2; g.fillStyle = TAPE; g.globalAlpha = tape; g.fillRect(-px * 1.05, -d / 2, px * 2.1, d); g.fillStyle = "rgba(255,255,255,.28)"; g.fillRect(-px * 1.05, -d / 2, px * 2.1, d * 0.14); g.strokeStyle = "rgba(20,40,80,.35)"; g.lineWidth = m * 0.002; g.beginPath(); for (let i = -9; i < 10; i++) { const X = (i / 9) * px + (i % 3) * m * 0.02; g.moveTo(X, -d / 2); g.lineTo(X + m * 0.016 * (i % 2 ? 1 : -1), d / 2); } g.stroke(); g.restore(); }
-    if (raw) { g.fillStyle = `rgba(20,16,24,${0.12 * raw})`; g.fillRect(-px, lip, px * 2, foot); } g.restore();
-  }
-
-  /** A spring clamp, biting whatever's at x, y. */
-  function grip(g, x, y, s, a) { g.save(); g.translate(x, y); g.rotate(a); g.scale(s, s); g.lineJoin = "round"; g.lineCap = "round"; for (const k of [-1, 1]) { g.fillStyle = k < 0 ? "#0c0d13" : "#1b1d27"; g.beginPath(); g.moveTo(-6, k * 3); g.lineTo(26, k * 9); g.lineTo(70, k * 26); g.quadraticCurveTo(77, k * 26, 75, k * 18); g.lineTo(34, k * 2); g.lineTo(2, k * -1); g.closePath(); g.fill(); g.strokeStyle = "rgba(179,223,247,.35)"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(26, k * 9 - 1); g.lineTo(69, k * 25); g.stroke(); g.fillStyle = "#c7564f"; g.beginPath(); g.moveTo(54, k * 20); g.lineTo(70, k * 26); g.quadraticCurveTo(77, k * 26, 75, k * 18); g.lineTo(58, k * 11); g.closePath(); g.fill(); } g.fillStyle = "#8b97a9"; g.beginPath(); g.arc(28, 0, 7, 0, TAU); g.fill(); g.strokeStyle = "#3b4356"; g.lineWidth = 1.6; for (const r of [2.4, 4.8]) { g.beginPath(); g.arc(28, 0, r, 0, TAU); g.stroke(); } g.restore(); }
-
-  /** All of it, from wherever the camera is. `mess` is whether anybody has let the crew in. */
-  function stage(g, P, set, t, { yaw = 0, pitch = 0, peel = 0, corner = 0, light = 0.3, hit = 0, slots = [0, 0], shine = [0, 0], mess = 0, card = light, tape = 0, pearls = 1 }) {
-    const { W, H, m, w, h, lip, top, px, foot, plinth: poly } = P, cam = camera(yaw, pitch), L = lit(), F = Math.max(W, H);
-    if (mess) { upright(g, cam, -m * 1.5, () => { const s = F / 420; g.save(); g.scale(s, s); g.translate(-450, -350); g.fillStyle = lay(g, "wall"); g.fillRect(-900, -700, 2700, 2100); g.restore(); lamp(g, L.ice, -W * 0.25, -H * 0.12, F * 1.7, 0.42); }); g.fillStyle = "#14141d"; shape(g, cam, [[-F * 3, foot, -m * 1.5], [F * 3, foot, -m * 1.5], [F * 3, foot, m * 3], [-F * 3, foot, m * 3]]); g.fill(); const [, fy] = cam.at(0, foot, 0); const q = g.createLinearGradient(0, fy, 0, fy + H); q.addColorStop(0, veil(PLUM, 0.75)); q.addColorStop(1, veil(NIGHT, 0.9)); g.fillStyle = q; g.fillRect(-F * 3, fy, F * 6, F * 2); }
-    // A roll of paper, hung just wide enough.
-    const bz = -m * 0.62, half = W * 0.56, up = -H * 0.56; if (mess) for (const s of [-1, 1]) { timber(g, cam, [s * (half + m * 0.05), up - m * 0.03, bz], [s * (half + m * 0.05), foot + H * 0.09, bz], m * 0.022, 0.55); }
-    upright(g, cam, bz, () => { const q = g.createLinearGradient(0, up, 0, H * 0.55); q.addColorStop(0, "#0e0f18"); q.addColorStop(0.55, "#1f2536"); q.addColorStop(0.78, "#33425e"); q.addColorStop(1, "#141622"); g.fillStyle = q; g.fillRect(-half, up, half * 2, H * (mess ? 1.07 : 1.3)); g.save(); g.beginPath(); g.rect(-half, up, half * 2, H * 1.3); g.clip(); lamp(g, L.blue, 0, lip, F * 1.25, 0.55 + 0.2 * hit); lamp(g, L.ice, lerp(-W * 0.4, W * 0.4, light), top, F * 0.8, 0.22); g.restore(); if (mess) { g.fillStyle = "#cdbfb6"; g.fillRect(-half - m * 0.09, up - m * 0.045, half * 2 + m * 0.18, m * 0.045); g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(-half - m * 0.09, up - m * 0.045, half * 2 + m * 0.18, m * 0.01); } });
-    const rect = [[-w / 2, top], [w / 2, top], [w / 2, lip], [-w / 2, lip]];
-    if (mess) { // what holds it up
-      for (const s of [-0.36, 0.36]) { timber(g, cam, [s * w, top + h * 0.12, -m * 0.05], [s * w, foot, -m * 0.5], m * 0.036, 0.15); timber(g, cam, [s * w, foot - m * 0.012, -m * 0.03], [s * w, foot - m * 0.012, -m * 0.54], m * 0.034, 0.25); const [x, y] = cam.at(s * w, foot - m * 0.05, -m * 0.5); g.fillStyle = "#1a1b26"; g.beginPath(); g.ellipse(x, y, m * 0.1, m * 0.045, 0.08, 0, TAU); g.fill(); g.strokeStyle = "rgba(179,223,247,.3)"; g.lineWidth = m * 0.004; g.beginPath(); g.moveTo(x - m * 0.085, y - m * 0.012); g.quadraticCurveTo(x, y - m * 0.04, x + m * 0.085, y - m * 0.006); g.stroke(); }
-      for (const y of [0.1, 0.52, 0.9]) timber(g, cam, [-w * 0.49, top + h * y, -m * 0.045], [w * 0.49, top + h * y, -m * 0.045], m * 0.035, 0.3); edges(g, cam, rect, 0, m * 0.03, "#8f7468");
-    } else { g.fillStyle = "rgba(6,8,18,.4)"; g.fillRect(-w / 2 + m * 0.02, top + m * 0.03, w, h); }
-    upright(g, cam, 0, () => panel(g, P, set, t, { peel: Math.max(peel, corner * 0.036), light, hit, ragged: mess && !peel }));
-    const pz = m * 0.16; if (mess) { for (const s of [-0.7, 0.7]) timber(g, cam, [s * px, lip + m * 0.05, pz - m * 0.02], [s * px * 0.9, foot, pz - m * 0.26], m * 0.03, 0.2); edges(g, cam, poly, pz, m * 0.026, "#8d7164"); }
-    upright(g, cam, pz, () => plinth(g, P, set, t, { light, hit, raw: mess ? 1 : 0, tape }));
-    // The pearls are the i's, when there are any.
-    const pts = set.pair ? set.pair.map((q) => [q.x + set.em * 0.003, q.y - set.em * set.ky * 0.655, q.at]) : [[-w / 2 + m * 0.045, top + m * 0.045, -9], [w / 2 - m * 0.1, top + m * 0.045, -9]], r = set.pair ? set.em * 0.093 : m * 0.021;
-    if (pearls) upright(g, cam, m * 0.012, () => pts.forEach(([x, y, at], i) => { const u = t - at, p = spring(u + 0.02, 12, 0.2); if (u > -0.02) pearl(g, x, y - (1 - p) * r * 5, r * clamp(p, 0, 1.3), { light: light * 2 - 1, slot: shine[i], turn: slots[i], steel: mess || peel ? 0.8 : shine[i] * 0.5, seen: clamp((u + 0.02) / 0.06) }); }));
-    if (mess) {
-      const rz = m * 0.42, ry = -H * 0.545; timber(g, cam, [-W * 0.62, ry, rz], [W * 0.62, ry, rz], m * 0.014, 0.45); const cx = lerp(-W * 0.42, W * 0.42, card), cw = m * 0.2, ch = m * 0.13; upright(g, cam, rz, () => { g.save(); g.translate(cx, ry); g.rotate(0.03 * Math.sin(t * 2.1)); g.strokeStyle = "#cfd8e4"; g.lineWidth = m * 0.003; g.beginPath(); g.moveTo(-cw * 0.35, 0); g.lineTo(-cw * 0.35, -m * 0.03); g.moveTo(cw * 0.35, 0); g.lineTo(cw * 0.35, -m * 0.03); g.stroke(); lamp(g, L.white, 0, -ch * 0.7, m * 0.7, 0.3); g.fillStyle = "#f4f9fc"; g.fillRect(-cw / 2, -m * 0.03 - ch, cw, ch); g.fillStyle = TAPE; g.fillRect(-cw * 0.42, -m * 0.045, cw * 0.16, m * 0.03); g.fillRect(cw * 0.26, -m * 0.045, cw * 0.16, m * 0.03); g.restore(); });
-      const [x, y] = cam.at(w / 2, top, m * 0.02); grip(g, x + m * 0.004, y + m * 0.012, m / 560, -0.42); const [a, b] = cam.at(-W * 0.6, foot + H * 0.03, m * 0.3); g.save(); g.translate(a, b); g.strokeStyle = "#0b0c12"; g.lineWidth = m * 0.009; g.beginPath(); g.moveTo(-m, m * 0.05); g.bezierCurveTo(-m * 0.3, -m * 0.12, m * 0.05, m * 0.16, m * 0.42, m * 0.03); g.stroke(); g.restore(); // a cable, of course
-    }
-  }
-
-  /* ---------- Shots ---------- */
-  const pristine = { mess: 0, peel: 0 };
-  const boxFor = (P, words) => setLine(words, P.w * (P.tall ? 0.9 : 0.88), P.h * (P.tall ? 0.86 : 0.84), 0, P.lip - P.h * 0.05, P.tall ? 1.7 : 1.22);
-  const centred = (g, W, H, z, f, x = 0, y = 0) => { g.save(); g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-x, -y); f(); g.restore(); };
-
-  // The advert, and what becomes of it. shot.cue says which moment, shot.from0 and to0 what state it's in.
-  function set(env, words, { shot, until, title }) {
-    const { W, H } = env, P = plan(W, H), hold = !words.length && shot.hold, said = words.length ? words : hold ? shot.hold.map((w) => ({ ...w, start: -9, end: -8.9 })) : null;
-    const line = said || window.Lyrics.splitWords(title || "superficiel").map((w) => ({ ...w, text: w.text.toLowerCase(), start: shot.from + 0.3, end: shot.from + 1.6 })), type = boxFor(P, line), cue = shot.cue || "wide", end = until ?? (shot.next ? shot.next.from : shot.from + 8), long = Math.max(0.8, end - shot.from), first = words.length ? words[0].start : shot.from, last = words.length ? words[words.length - 1].end : shot.from + 1.5, k = shot.k || 0, side = k % 2 ? -1 : 1;
-    const base = { slots: shot.slots || [0, 0], shine: shot.known ? [1, 1] : [0, 0], corner: shot.corner || 0, peel: shot.peel || 0, tape: shot.peel ? 1 : 0 };
-    return (g, t, age) => {
-      flood(g, W, H, NIGHT); over(g); const b = beatAt(words, t), q = clamp(age / long), push = 1 + 0.035 * q + 0.016 * b.hit, idle = words.length ? t - last - 0.6 : 0, sweep = clamp(0.06 + 0.88 * (!words.length ? 0.5 - 0.5 * Math.cos(age * 0.7) : idle > 0 ? 0.5 + 0.5 * Math.cos(idle * 0.7) : b.at)), s = { ...base, light: sweep, hit: b.hit };
-      if (cue === "wide") { const loose = shot.known ? 1 : 0, z = loose ? lerp(0.9, 0.84, inOut(q)) + 0.012 * b.hit : push; centred(g, W, H, z, () => stage(g, P, type, t, { ...s, mess: loose, yaw: loose ? side * (0.16 + 0.12 * Math.sin(age * 0.5)) : 0 })); return; }
-      if (cue === "glint") {
-        // The light goes from one dot to the other. The second one has something on it.
-        const from = type.pair ? Math.max(...type.pair.map((d) => d.at)) + 0.12 : last - 0.2, u = clamp((t - from) / 0.7), wink = Math.exp(-(((t - from - 0.62) / 0.11) ** 2)); centred(g, W, H, push, () => { stage(g, P, type, t, { ...s, light: t < from ? sweep * 0.4 : lerp(0.4, 0.75, inOut(u)), shine: [0, wink] }); if (type.pair && t > from && u < 1.0) { const [a, c] = type.pair, x = lerp(a.x, c.x, inOut(u)), y = lerp(a.y, c.y, inOut(u)) - type.em * type.ky * 0.655; g.globalCompositeOperation = "screen"; lamp(g, lit().white, x, y, type.em * 0.7, 0.9 * Math.sin(Math.PI * clamp(u * 0.85 + 0.1))); g.save(); g.translate(x, y); g.scale(1, 0.03); lamp(g, lit().white, 0, 0, type.em * 2.4, 0.9 * Math.sin(Math.PI * u)); g.restore(); over(g); } }); return;
-      }
-      if (cue === "corner") { const u = spring(t - last + 0.1, 8, 0.25), look = 0.4 * inOut(clamp((t - last + 0.3) / 0.9)); centred(g, W, H, push + 0.1 * look, () => { stage(g, P, type, t, { ...s, corner: Math.max(shot.corner || 0, clamp(u, 0, 1.2)), light: lerp(sweep, 0.96, look * 2.5) }); /* somebody's clamp, in the reflection */ g.save(); g.globalAlpha = 0.5; g.beginPath(); g.rect(-P.px, P.lip + P.step, P.px * 2, P.foot - P.lip - P.step); g.clip(); grip(g, P.px * 0.82, P.lip + P.step + (P.foot - P.lip - P.step) * 0.62, P.m / 760, 2.6); g.restore(); }, P.w * 0.05 * look, -P.h * 0.05 * look); return; }
-      if (cue === "peel") {
-        // Both screws give a quarter turn, and then there's no stopping it.
-        const go = Math.max(first + 0.35, Math.min(type.pair ? Math.max(...type.pair.map((d) => d.at)) + 0.25 : last, last - 0.1, end - 1.1)), u = t - go, turn = clamp(spring(u, 10, 0.16), 0, 1.2), p = u < 0.3 ? 0.036 * (shot.corner || 0) + 0.02 * clamp(u / 0.3) : lerp(0.056, 0.9, inOut(clamp((u - 0.3) / Math.max(0.7, Math.min(1.5, end - go - 0.35))))), jerk = Math.exp(-Math.max(0, u - 0.3) / 0.2) * (u > 0.3 ? 1 : 0);
-        centred(g, W, H, push + 0.02 * jerk, () => { g.save(); g.rotate(-0.012 * jerk * Math.cos(u * 26)); stage(g, P, type, t, { ...s, peel: p, slots: [turn, turn], shine: [clamp(u * 6 + 1), clamp(u * 6 + 1)] }); g.restore(); }); return;
-      }
-      if (cue === "side") { // the first time anybody has moved the camera
-        const go = inOut(clamp((age - 0.12) / Math.min(2.2, long * 0.55))), yaw = side * (0.86 * go + 0.03 * Math.sin(age * 0.6)), z = lerp(0.96, P.tall ? 0.94 : 0.76, go) + 0.01 * b.hit; centred(g, W, H, z, () => stage(g, P, type, t, { ...s, mess: 1, yaw, pitch: 0.2 * go, light: 0.5 + 0.4 * Math.sin(age * 0.9) })); return;
-      }
-      if (cue === "rig") { // and they put it back, in front of everybody
-        const n = shot.rig || [0, 1], r = lerp(n[0], n[1], inOut(clamp((t - first) / Math.max(0.6, last - first)))) , step = (a, c) => inOut(clamp((r - a) / (c - a))), over_ = n[1] >= 1 ? inOut(clamp((t - Math.min(last - 0.1, end - 0.72)) / 0.62)) : 0; // the film only goes back on once the line's been sung
-        centred(g, W, H, lerp(P.tall ? 0.88 : 0.76, 0.84, r) + 0.012 * b.hit, () => stage(g, P, type, t, { ...s, mess: 1, yaw: side * 0.8 * (1 - step(0.15, 0.95)), pitch: 0.14 * (1 - step(0.1, 0.8)), peel: 0.9 * (1 - over_), corner: 1, slots: [2 - step(0, 0.4), 2 - step(0.1, 0.6)], shine: [1, 1], card: lerp(sweep, 0.1, step(0, 0.7)) })); return;
-      }
-      if (cue === "crop" || cue === "monitor") {
-        const tail = cue === "monitor", away = tail ? inOut(clamp((t - Math.max(last + 0.15, shot.from)) / Math.min(2.6, Math.max(0.9, (end - last) * 0.5)))) : 0, into = inOut(clamp((age - 0.05) / 0.5)), near = P.tall ? 0.8 : 0.74, z0 = lerp(shot.opened ? near : 1, near, into);
-        const inside = () => stage(g, P, type, t, { ...pristine, light: sweep, hit: b.hit, slots: [0, 0], shine: [0, 0], card: sweep });
-        if (away < 1) centred(g, W, H, z0 * lerp(1, 0.6, away), () => stage(g, P, type, t, { ...s, mess: 1, peel: 0, corner: 1, tape: 1, slots: [0.93, 1.12], shine: [1, 1], light: sweep, yaw: 0 }));
-        // Outside the four corners it's a mess. Inside, it's flawless.
-        const k0 = P.tall ? 0.46 : 0.4, z = lerp(z0, k0, away), sy = lerp(0, -H * (P.tall ? 0.09 : 0.1), away), fw = W * z, fh = H * z, x = W / 2 - fw / 2, y = H / 2 + sy - fh / 2;
-        if (away > 0) { g.globalAlpha = away; bench(g, env, P, x, y, fw, fh, t); g.globalAlpha = 1; }
-        g.save(); g.beginPath(); g.rect(x, y, fw, fh); g.clip(); g.translate(x + fw / 2, y + fh / 2); g.scale(z, z); g.fillStyle = NIGHT; g.fillRect(-W, -H, W * 2, H * 2); inside(); g.restore();
-        const c = P.m * 0.06, lw = P.m * 0.006; if (away < 1) { g.globalAlpha = into * (1 - away); g.strokeStyle = "#ffffff"; g.lineWidth = lw; g.lineCap = "butt"; g.beginPath(); for (const [X, Y, a, d] of [[x, y, 1, 1], [x + fw, y, -1, 1], [x, y + fh, 1, -1], [x + fw, y + fh, -1, -1]]) { g.moveTo(X + a * c, Y); g.lineTo(X, Y); g.lineTo(X, Y + d * c); } g.stroke(); g.globalAlpha = 1; }
-        if (tail && away > 0) {
-          // One screw rolls along the bench, and stops under the dot it used to be.
-          const by = y + fh + P.m * 0.255, to = type.pair ? W / 2 + type.pair[1].x * z : W / 2 + fw * 0.2, start = Math.max(last + 0.15, shot.from) + 0.7, span = Math.max(1, Math.min(2.8, end - start - 1)), p = clamp((t - start) / span), roll = 1 - (1 - p) ** 2.6, X = lerp(-P.m * 0.1, to, roll), r = P.m * 0.026; g.globalAlpha = away; if (p > 0) { g.save(); g.translate(X, by - r); lamp(g, lit().dark, 0, r, r * 5, 0.6); g.rotate((X - to) / r); pearl(g, 0, 0, r, { slot: 1, steel: 0.9, turn: 0.32 }); g.restore(); } g.globalAlpha = 1;
-          const black = clamp((t - end + 0.12) / 0.01); if (black) { g.fillStyle = "#000000"; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.6); }
+    asc=max(asc,98);desc=max(desc,12);
+    const lead=max(148,asc+desc+9),lean=plain?0:.095;
+    const total=parts.reduce((s,p)=>s+p.space+p.w,0);
+    let best;
+    // Try several measures. Prefer a single balanced block to a narrow orphan.
+    for(let i=0;i<=24;i++){
+      const target=total/(1+i/5),rows=[];
+      for(const p of parts){
+        let row=rows[rows.length-1];
+        if(!row||(p.space&&row.w+p.space+p.w>target+1)){
+          row={w:p.left,parts:[]};rows.push(row);
         }
+        const x=row.w+(row.parts.length?p.space:0);
+        row.parts.push({x,p});row.w=x+p.w;row.right=p.right;
       }
-    };
-  }
-  /** The bench at the end, with a little monitor on it. */
-  function bench(g, env, P, x, y, w, h) {
-    const { W, H } = env, m = P.m, F = Math.max(W, H), e = m * 0.035, by = y + h + m * 0.17, L = lit(); g.save(); g.fillStyle = NIGHT; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.6); g.save(); g.scale(F / 760, F / 760); g.fillStyle = lay(g, "wall"); g.fillRect(-100, -100, 1200, 1200); g.restore(); g.fillStyle = veil(NIGHT, 0.5); g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.6); const a = g.globalAlpha; lamp(g, L.ice, x + w / 2, y + h / 2, (w + h) * 1.7, 0.5 * a); g.globalAlpha = a;
-    g.save(); g.translate(0, by); g.scale(m / 420, m / 420); g.fillStyle = lay(g, "wood"); g.fillRect(-200, 0, 2600, 2000); g.restore(); const q = g.createLinearGradient(0, by, 0, H); q.addColorStop(0, "rgba(20,18,30,.35)"); q.addColorStop(1, "rgba(12,12,20,.92)"); g.fillStyle = q; g.fillRect(-W * 0.1, by, W * 1.2, H * 1.4); g.fillStyle = "rgba(255,240,225,.35)"; g.fillRect(-W * 0.1, by, W * 1.2, m * 0.004); lamp(g, L.ice, x + w / 2, by + m * 0.1, w * 1.5, 0.35 * a); g.globalAlpha = a;
-    g.fillStyle = "#0b0c12"; g.fillRect(x + w * 0.42, y + h, w * 0.16, m * 0.17); g.beginPath(); g.roundRect(x + w * 0.24, by - m * 0.012, w * 0.52, m * 0.026, m * 0.012); g.fill(); g.fillStyle = "#17181f"; g.beginPath(); g.roundRect(x - e, y - e, w + e * 2, h + e * 2.4, e * 0.7); g.fill(); g.strokeStyle = "rgba(179,223,247,.28)"; g.lineWidth = m * 0.003; g.stroke(); g.fillStyle = "#8fe0b0"; g.beginPath(); g.arc(x + w - e * 0.2, y + h + e * 0.72, m * 0.005, 0, TAU); g.fill(); g.restore();
-  }
-
-  // The same framing on one surface after another. The line never moves; only what's behind it is swapped.
-  function close(env, words, { shot, until }) {
-    const { W, H } = env, tall = H > W, m = Math.min(W, H), lip = H * (tall ? 0.72 : 0.76), raw = shot.known, look = shot.look % 3, F = Math.max(H, screen.h || H), type = setLine(words, W * (tall ? 0.92 : 0.86), lip - H * (tall ? 0.1 : 0.06), W / 2, lip, tall ? 1.7 : 1.15), L = lit(), long = Math.max(0.8, (until ?? shot.from + 4) - shot.from), side = shot.k % 2 ? -1 : 1;
-    // [behind the words, below them, the words, what's reflected]
-    const [wall, floor, ink, ghost] = raw ? [[CHIP, WOOD, CHAR, CHAR], ["#e4e9ec", CHIP, INK, "#5b463f"], ["#15161f", "#0b0c12", ICE, ICE]][look] : [[PALE, BLUE, INK, "#16294c"], ["#a6d6f1", "#33507c", "#0f1830", "#081022"], ["#0c0d15", "#07080d", PALE, ICE]][look], r = type.em * 0.093;
-    return (g, t, age) => {
-      const b = beatAt(words, t), z = 1 + 0.045 * out(clamp(age / long)) + 0.018 * b.hit, x = W * (side > 0 ? lerp(0.02, 0.98, b.at) : lerp(0.98, 0.02, b.at)); flood(g, W, H, wall); over(g); g.save(); g.translate(W / 2, lip); g.scale(z, z); g.translate(-W / 2, -lip);
-      const sky = (a, c) => { const q = g.createLinearGradient(0, 0, 0, lip); q.addColorStop(0, a); q.addColorStop(1, c); g.fillStyle = q; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, lip + H * 0.1); };
-      if (raw && look === 0) { g.save(); g.scale(m / 600, m / 600); g.fillStyle = lay(g, "chip"); g.fillRect(-100, -100, 3000, 3000); g.restore(); sky("rgba(255,240,230,.16)", "rgba(30,18,24,.3)"); g.strokeStyle = "rgba(40,34,44,.5)"; g.lineWidth = m * 0.0024; g.beginPath(); for (let i = 0; i <= 24; i++) { g.moveTo((W * i) / 24, lip); g.lineTo((W * i) / 24, lip - m * (i % 4 ? 0.018 : 0.04)); } g.stroke(); }
-      else if (raw && look === 1) { // one coat of white, and not a careful one
-        g.save(); g.scale(m / 600, m / 600); g.fillStyle = lay(g, "chip"); g.fillRect(-100, -100, 3000, 3000); g.restore(); const roll = dice(shot.seed || 7), n = 6; for (let i = 0; i < n; i++) { const y = (lip * (i + 0.5)) / n, h = (lip / n) * 1.16, a = -W * 0.02 + roll() * W * 0.06, c = W * (0.95 + roll() * 0.09); g.fillStyle = veil(blend(wall, "#c8d6e0", roll() * 0.5), 0.93); g.fillRect(a, y - h / 2, c - a, h); for (let j = 0; j < 26; j++) { const Y = y - h / 2 + (h * j) / 26; g.fillStyle = veil(wall, 0.8); g.fillRect(a - W * 0.05 * roll(), Y, W * 0.06, (h / 26) * 0.6); g.fillRect(c, Y, W * 0.05 * roll(), (h / 26) * 0.6); } } sky("rgba(255,255,255,.12)", "rgba(40,52,80,.2)"); }
-      else sky(blend(wall, look === 2 ? "#2a3448" : "#ffffff", look === 2 ? 0.1 : 0.45), look === 2 ? "#232c42" : blend(wall, look ? "#7db9e0" : "#c4dfef", 0.75));
-      if (!raw || look === 2) { g.globalCompositeOperation = look === 2 ? "screen" : "source-over"; lamp(g, look === 2 ? L.blue : L.white, x, lip * 0.62, Math.max(W, H) * 0.95, (look === 2 ? 0.6 : 0.7) + 0.3 * b.hit); over(g); }
-      // Below the line.
-      g.save(); g.beginPath(); g.rect(-W * 0.1, lip, W * 1.2, F); g.clip(); if (raw && look < 2) { g.save(); g.translate(0, lip); g.scale(m / 420, m / 420); g.fillStyle = lay(g, "wood"); g.fillRect(-100, 0, 3000, 2000); g.restore(); } else { const q = g.createLinearGradient(0, lip, 0, F); q.addColorStop(0, blend(floor, look === 2 ? BLUE : "#ffffff", look === 2 ? 0.2 : 0.25)); q.addColorStop(1, blend(floor, "#000000", 0.35)); g.fillStyle = q; g.fillRect(-W * 0.1, lip, W * 1.2, H); }
-      if (raw && look < 2) { const d = m * 0.13, y = lip + (H - lip) * 0.42; g.save(); g.translate(W / 2, y); g.rotate(0.014 * side); g.fillStyle = TAPE; g.fillRect(-W * 0.7, -d / 2, W * 1.4, d); g.fillStyle = "rgba(255,255,255,.3)"; g.fillRect(-W * 0.7, -d / 2, W * 1.4, d * 0.12); g.restore(); }
-      // In the good version it's perfectly in time. Afterwards the reflection comes in a little late.
-      const depth = F - lip; g.save(); g.globalAlpha = raw && look < 2 ? 0.16 : look === 2 ? 0.5 : 0.42; const wob = raw ? 0.004 * m * Math.sin(t * 5) : 0; g.translate(wob, lip); g.scale(1, -0.72); g.translate(0, -type.base + type.em * type.ky * 0.17); write(g, type, t, ghost, raw ? 0.2 : 0); g.restore(); if (!raw || look === 2) { const f = g.createLinearGradient(0, lip, 0, lip + depth); f.addColorStop(0, veil(blend(floor, "#000000", 0.35), 0)); f.addColorStop(1, veil(blend(floor, "#000000", 0.35), 0.95)); g.fillStyle = f; g.fillRect(-W * 0.1, lip, W * 1.2, depth * 1.1); g.save(); g.transform(1, 0, -0.3, 1, lip * 0.3, 0); for (const [k, a] of [[3, 0.08], [1.4, 0.16], [0.4, 0.8]]) { g.fillStyle = `rgba(255,255,255,${a})`; g.fillRect(x - W * 0.035 * k, lip, W * 0.07 * k, depth * 1.1); } g.restore(); }
-      g.restore(); g.fillStyle = look === 2 ? veil(ICE, 0.6 + 0.4 * b.hit) : raw ? "rgba(40,26,30,.6)" : "rgba(255,255,255,.95)"; g.fillRect(-W * 0.1, lip - m * 0.002, W * 1.2, m * 0.005);
-      write(g, type, t, ink); if (type.pair) for (const d of type.pair) { const u = t - d.at, p = spring(u + 0.02, 12, 0.2); if (u > -0.02) pearl(g, d.x, d.y - type.em * type.ky * 0.655 - (1 - p) * r * 5, r * clamp(p, 0, 1.3), { light: (x / W) * 2 - 1, slot: raw ? 1 : 0, turn: raw ? 1 : 0, steel: raw ? 0.8 : 0 }); }
+      const widths=rows.map(row=>row.w+row.right),height=asc+desc+(rows.length-1)*lead;
+      const widest=max(...widths),s=min(box.w/(widest+lean*(asc+desc)+8),box.h/(height+12));
+      const score=s*(.87+.13*min(...widths)/max(1,widest));
+      if(!best||score>best.score)best={rows,s,score,height};
+    }
+    const {rows,s,height}=best;
+    return (g,t)=>{
+      if(t>=release)return;
+      g.save();g.translate(box.x,box.y);g.scale(s,s);
+      g.font=font;g.textAlign="left";g.textBaseline="alphabetic";
+      rows.forEach((row,i)=>{
+        const y=asc-height*.5+lead*i;
+        const left=-(row.w+row.right+lean*(asc-desc))*.5;
+        for(const {p,x} of row.parts){
+          if(t<p.word.start)continue;
+          const age=t-p.word.start,u=ramp(age,0,.14);
+          g.save();g.translate(left+x,y+6*(1-u));g.transform(1,0,-lean,1,0,0);
+          g.fillStyle=plain&&t<p.word.end?LIME:PALE;
+          g.fillText(p.text,0,0);g.restore();
+        }
+      });
       g.restore();
     };
   }
 
-  // As close as it gets: one pearl, one line of light, and the other pearl in it. Later on it has a slot in it.
-  function macro(env, words, { shot, until }) {
-    const { W, H } = env, m = Math.min(W, H), tall = H > W, long = Math.max(1.5, (until ?? shot.from + 6) - shot.from), side = shot.k % 2 ? -1 : 1, R = m * (tall ? 0.62 : 0.6), L = lit();
-    return (g, t, age) => {
-      const q = clamp(age / long), z = lerp(1.16, 0.94, inOut(q)), lx = lerp(-0.75, 0.75, side > 0 ? q : 1 - q); flood(g, W, H, "#08090f"); over(g); const cx = W / 2 - side * W * (tall ? 0.16 : 0.13) * (1 - q), cy = H * 0.5; g.globalCompositeOperation = "screen"; lamp(g, L.blue, W / 2 + side * W * 0.3, H * 0.7, Math.max(W, H) * 1.1, 0.4); over(g);
-      g.save(); g.translate(cx, cy); g.scale(z, z); g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip(); const f = g.createRadialGradient(lx * R * 0.55, -R * 0.42, R * 0.05, 0, 0, R * 1.02); f.addColorStop(0, "#f6fbff"); f.addColorStop(0.3, "#b9cfe2"); f.addColorStop(0.62, "#6b7a97"); f.addColorStop(0.86, "#2c3248"); f.addColorStop(0.97, "#7f95b5"); f.addColorStop(1, "#1a1d2a"); g.fillStyle = f; g.fillRect(-R, -R, R * 2, R * 2);
-      g.globalCompositeOperation = "screen"; lamp(g, glowOf("#a9808a"), -lx * R * 0.7, R * 0.45, R * 1.5, 0.35); lamp(g, L.ice, lx * R * 0.4, R * 0.8, R * 1.2, 0.35);
-      g.save(); g.rotate(-0.6); g.translate(lx * R * 1.1, 0); for (const [w, a] of [[0.34, 0.1], [0.17, 0.2], [0.06, 0.95]]) { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.ellipse(0, 0, R * w * 0.5, R * 1.05, 0, 0, TAU); g.fill(); } g.restore(); over(g);
-      const sees = clamp((q - 0.25) / 0.3); if (sees) { g.globalAlpha = sees; pearl(g, side * R * 0.5, R * 0.3, R * 0.13, { light: lx, slot: shot.known ? 1 : 0, steel: shot.known ? 0.8 : 0, turn: 1, seen: sees * 0.9 }); g.globalAlpha = 1; }
-      if (shot.known) { g.rotate(0.35 + 0.5 * inOut(q)); g.fillStyle = "#0a0b12"; g.fillRect(-R * 1.1, -R * 0.12, R * 2.2, R * 0.24); g.fillStyle = "rgba(230,242,252,.8)"; g.fillRect(-R * 1.1, R * 0.12, R * 2.2, R * 0.025); g.fillStyle = "rgba(140,160,190,.35)"; g.fillRect(-R * 1.1, -R * 0.12, R * 2.2, R * 0.05); }
-      g.restore();
-    };
+  function scene({W,H},words,{shot,until,title}){
+    const cue=shot.cue||(shot.scene==="bead"?"macro":"close");
+    const mode=cue==="macro"?3:cue==="close"?[1,2,3][shot.look]||1:0;
+    const from=shot.from,to=until??shot.until??shot.next?.from??from+4;
+    // Untimed showroom shots carry generic artist cards. Here the title alone
+    // models the campaign, for the full length of each shot.
+    if(shot.scene==="showroom")words=[{text:title||"Superficiel",start:from,end:from+(to-from)*.5}];
+    const focus=words.find(isTitle)||words[0];
+    const hit=focus?.start??from+.12*(to-from);
+    const last=words[words.length-1];
+    // Leave the entire last syllable intact, even on a recording with no outro.
+    const release=last?min(to,last.end+.18):from+(to-from)*.55;
+    const p=frame(W,H,mode);
+    const c={cue,mode,from,to,hit,release,known:!!shot.known,corner:shot.corner,rig:shot.rig||[0,1]};
+    const plain=(c.known&&cue!=="monitor"&&cue!=="crop")||words.length>6;
+    const lyrics=lettering(p.box,words,plain,cue==="monitor"?release:to);
+    const art=(g,t)=>stage(g,p,c,t);
+    return Object.assign((g,t)=>{art(g,t);lyrics(g,t);},{art,lyrics});
   }
-  const glows = {}, glowOf = (c) => (glows[c] ||= glow(c));
 
-  /* ---------- The story ---------- */
   function script({ lines, duration }) {
     const sung = lines.filter((l) => l.words.length).map((l) => ({ ...l, words: l.words.map((w) => ({ ...w, act: undefined })) })), shots = [], N = sung.length, at = (i) => sung[i].words[0].start, stop = (i) => sung[i].words[sung[i].words.length - 1].end, end = duration || (N ? stop(N - 1) + 3 : 8), gap = (i) => (i + 1 < N ? at(i + 1) : end) - stop(i);
     if (!N) return shots;
@@ -255,7 +585,10 @@ Show.tailor((kit) => {
     const rest = (from, until, i) => { const known = i >= peel && peel >= 0 && i < N && i >= 0, span = until - from, n = Math.max(1, Math.round(span / 6.5)), hold = i >= 0 ? sung[i].words : null; for (let j = 0; j < n; j++) { const a = from + (span * j) / n, k = used.rest++; if (known && i < crop && (!seenSide || j % 2 === 0)) { seenSide = true; add(a, "set", { cue: "side", hold, known, peel: 0.9, slots: [1, 1], k: used.side++ }); } else if (cropped) add(a, "set", { cue: "crop", hold, known, opened: true, k }); else add(a, "bead", { known, k }); } };
     if (at(0) > 1.6) rest(0, at(0) - 0.18, -1);
     sung.forEach((l, i) => {
-      const known = peel >= 0 && i > peel, from = shots.length ? at(i) - 0.16 : 0, more = { words: l.words, label: l.label || l.text, chorus: l.chorus, known, corner, k: i }; let cue = null;
+      // A cut can lead a phrase only in the silence before it.
+      const lead = i ? clamp(gap(i - 1), 0, 0.16) : 0.16;
+      const from = shots.length ? at(i) - lead : 0;
+      const known = peel >= 0 && i > peel, more = { words: l.words, label: l.label || l.text, chorus: l.chorus, known, corner, k: i }; let cue = null;
       if (i === tail && peel >= 0) cue = "monitor"; else if (i >= crop) cue = "crop"; else if (i === glint) cue = "glint"; else if (i === peel) cue = "peel"; else if (known && i >= repair) cue = "rig"; else if (known && !seenSide && i > peel + 1) { cue = "side"; seenSide = true; } else if (i === glint + 1 && peel > i) cue = "corner";
       if (cue === "rig") more.rig = [(i - repair) / Math.max(1, crop - repair), (i + 1 - repair) / Math.max(1, crop - repair)];
       if (cue === "crop" || cue === "monitor") { more.opened = cropped; cropped = true; }
@@ -282,12 +615,11 @@ Show.tailor((kit) => {
     const cues = telling(shots.length), at = (c) => { const i = cues.indexOf(c); return i < 0 ? Infinity : i; }, first = at("crop"), times = {};
     shots.forEach((s, i) => { const cue = cues[i], known = i > at("peel"); Object.assign(s, { cue, known, k: (times[cue] = (times[cue] ?? -1) + 1), corner: i > at("corner") ? 1 : 0, opened: i > first, ...(known && { peel: 0.9, slots: [1, 1] }), wipe: "cut" }); });
   }
-  const showroom = (env, words, more) => (more.shot.cue === "macro" ? macro : set)(env, [], { ...more, shot: { k: 0, ...more.shot }, title: "superficiel" });
   return {
     id: "superficiel", name: "Superficiel",
     match: (title, artists) => plainly(title) === "superficiel" && artists.some((a) => /^blowsom$/i.test(a.trim())),
-    casts: [{ loud: [FACE], voice: FACE, odd: FACE }], needs: [FACE], hits: ["drift"], knock: 0, shout: 0, gusto: 0, grit: 0.08, ways: [0], wipes: ["cut"],
-    only: { showroom: 1 }, titles: ["showroom"], rest: "showroom", photos: [], inks: [{ ground: NIGHT, hero: PALE, a: ICE, b: BLUE, mode: "source-over" }],
-    script, stage: staging, scenes: { set, close, bead: macro, showroom },
+    casts: [{ loud: ["instrument"], voice: "instrument", odd: "instrument" }], needs: ["instrument","jost"], hits: ["drift"], knock: 0, shout: 0, gusto: 0, grit: 0.08, ways: [0], wipes: ["cut"],
+    only: { showroom: 1 }, titles: ["showroom"], rest: "showroom", photos: [], inks: [{ ground: NIGHT, hero: PALE, a: LIME, b: "#c5bfff", mode: "source-over" }],
+    script, stage: staging, scenes: { set: scene, close: scene, bead: scene, showroom: scene },
   };
 });
