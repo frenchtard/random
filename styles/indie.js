@@ -1,7 +1,7 @@
 // Indie: somebody's holiday slides and a strip of film, with light getting in at the edges.
 Show.style((kit) => {
   "use strict";
-  const { clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, glow, lamp, joltAt, FLIGHT, spring, sway } = kit;
+  const { clamp, lerp, out, inOut, TAU, fit, packed, setType, draw, gather, bites, face, blend, glow, lamp, joltAt, FLIGHT, spring, sway } = kit;
   const solid = (g) => (g.globalCompositeOperation = "source-over");
   const pale = (way) => (way.mode === "multiply" ? way.ground : way.hero), dark = (way) => (way.mode === "multiply" ? way.hero : way.ground);
   function card(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
@@ -53,8 +53,8 @@ Show.style((kit) => {
 
   // A strip of film being wound on, a frame for each beat.
   function film(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, sets = gather(words, bites(words, 10), 0.45), fh = tall ? H * 0.4 : H * 0.66, fw = tall ? W * 0.72 : Math.min(W * 0.7, fh * 1.5), step = (tall ? fh : fw) * 1.045, base = blend(dark(way), "#000000", 0.45), tilt = (roll() - 0.5) * 0.09;
-    const items = sets.map((b, i) => { const type = setType(b, face(env, i), false); return { type, f: fit(type, fw * 0.9, fh * (tall ? 0.84 : 0.66), tall ? 2.6 : 1.4), pic: i % 3 !== 1, crop: [roll() * 0.4, roll() * 0.5], back: i % 2 ? way.a : way.b }; });
+    const { W, H, roll, way } = env, tall = H > W, sets = gather(words, bites(words, 10), 0.45), fh = tall ? H * 0.4 : H * 0.7, fw = tall ? W * 0.72 : Math.min(W * 0.76, fh * 1.6), step = (tall ? fh : fw) * 1.045, base = blend(dark(way), "#000000", 0.45), tilt = (roll() - 0.5) * 0.09;
+    const items = sets.map((b, i) => { return { type: b[0], f: packed(b, face(env, i), false, fw * 0.9, fh * 0.84, tall ? 2.6 : 1.8), pic: i % 3 !== 1, crop: [roll() * 0.4, roll() * 0.5], back: i % 2 ? way.a : way.b }; });
     const cross = tall ? fw : fh, edge = cross * 0.145, hole = step / 8;
     return (g, t, age) => {
       solid(g); const photo = env.photo(way); let at = -0.02 * Math.min(1, age);
@@ -69,7 +69,7 @@ Show.style((kit) => {
         g.beginPath(); g.roundRect(-fw / 2, -fh / 2, fw, fh, cross * 0.02); g.clip();
         const [cx, cy] = it ? it.crop : [0.2, 0.2]; g.fillStyle = it && !it.pic ? it.back : dark(way); g.fillRect(-fw / 2, -fh / 2, fw, fh);
         if (!it || it.pic) { g.globalAlpha = 0.62 + flicker; g.drawImage(photo, 480 * cx + 28 * Math.sin(t * 0.6 + i), 480 * cy + 20 * Math.cos(t * 0.5 + i), 270, (270 * fh) / fw, -fw / 2, -fh / 2, fw, fh); g.globalAlpha = 0.35; g.fillStyle = dark(way); g.fillRect(-fw / 2, -fh / 2, fw, fh); g.globalAlpha = 1; }
-        if (it) { const on = it.pic || way.mode === "screen" ? pale(way) : dark(way); g.fillStyle = on; draw(g, it.f.cut, it.f.w, it.f.h, t, "punch", { landed: true }); }
+        if (it) { const on = it.pic || way.mode === "screen" ? pale(way) : dark(way); g.fillStyle = on; it.f.draw(g, () => ({ landed: true }), t, "punch"); }
         g.restore();
         g.fillStyle = way.a; g.font = `${edge * 0.24}px "any100", sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(`${((i + 40) % 36) + 1}${i % 2 ? "A" : ""}`, x - (tall ? fh : fw) * 0.46, y0 + edge * 0.17);
       }

@@ -943,7 +943,7 @@
       hollow(g, shape, hole, turn); g.fill();
     };
   }
-  /** Words set as large as they'll go in a box: on one row, or on two or three when that fills more of it. -> { w, h, rows, draw(g, more) }, drawn round the middle.
+  /** Words set as large as they'll go in a box: on one row, or on two or three when that fills more of it. -> { w, h, rows, draw(g, more, t, hit) }, drawn round the middle, all landed unless there's a time.
    *  `more(f)` can give each row its own options for drawing. */
   function packed(words, look, shout, w, h, stretch) {
     const area = (rows) => rows.reduce((a, f) => a + f.w * f.h, 0), row = (ws, h) => { const type = setType(ws, look, shout); return { ...fit(type, w, h, stretch), long: type.text.length }; }; let best = [row(words, h)];
@@ -954,7 +954,7 @@
       const set = rows.map((r) => row(r, (h / n) * 0.93)); if (area(set) > area(best) * 1.2) best = set;
     }
     const gap = best.length > 1 ? h * 0.025 : 0, high = best.reduce((a, f) => a + f.h, gap * (best.length - 1));
-    return { w: Math.max(...best.map((f) => f.w)), h: high, rows: best, draw(g, more) { let y = -high / 2; for (const f of best) { g.save(); g.translate(0, y + f.h / 2); draw(g, f.cut, f.w, f.h, 1e9, "slam", more ? more(f) : undefined); g.restore(); y += f.h + gap; } } };
+    return { w: Math.max(...best.map((f) => f.w)), h: high, rows: best, draw(g, more, t = 1e9, hit = "slam") { let y = -high / 2; for (const f of best) { g.save(); g.translate(0, y + f.h / 2); draw(g, f.cut, f.w, f.h, t, hit, more ? more(f) : undefined); g.restore(); y += f.h + gap; } } };
   }
 
   // The other ways through to the next line. Each fills the frame with the next scene's paper, and the last of it lands just as the singing starts.

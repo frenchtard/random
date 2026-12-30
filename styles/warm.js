@@ -218,7 +218,7 @@
   /* ---------- R&B: pillars ---------- */
   // Fashion lettering pulled as tall as the room, in front of a velvet curtain. Light runs down through it like honey, and each
   // line rises past the last one, letter by letter.
-  Show.enrich("silk", ({ screen, setType, fit, gather, face, board, blend, vivid, light }) => {
+  Show.enrich("silk", ({ screen, setType, fit, gather, brisk, face, board, blend, vivid, light }) => {
     const parse = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
     function pillars(env, words) {
       const { W, H, way, phase } = env, F = screen.h, tall = H > W, K = Math.min(1.5, screen.dpr || 1), sheet = board(W * 1.1 * K, F * K), z = sheet.getContext("2d");
@@ -226,7 +226,7 @@
       const night = parse(dark(vivid(way.ground, 340, 0.2, 0.08), 0.07)), pile = parse(dark(vivid(way.a, 10, 0.42, 0.17), 0.3)), gleam = parse(dark(vivid(way.a, 10, 0.55, 0.19), 0.5));
       const honey = parse(vivid(way.a, 30, 0.68, 0.16)), body = parse(blend(way.hero, vivid(way.a, 40, 0.86, 0.1), 0.35)), white = [255, 252, 244];
       const cloth = board(tall ? 60 : 104, tall ? 90 : 60), c = cloth.getContext("2d", { willReadFrequently: true }), folds = c.createImageData(cloth.width, cloth.height), pour = board(tall ? 40 : 80, 60), q = pour.getContext("2d", { willReadFrequently: true }), liquid = q.createImageData(pour.width, 60);
-      const sets = gather(words, tall ? 12 : 8, tall ? 0.3 : 0.5), pages = [];
+      const sets = gather(words, tall ? 12 : 8, tall ? 0.3 : 0.5), pages = [], early = brisk(sets, 0.45); // no word is shoved off before it has been sung
       // One line to a screen, or up to three held upright. Never three when the last would be left alone.
       for (let i = 0; i < sets.length;) { const left = sets.length - i, n = tall ? (left === 4 ? 2 : Math.min(3, left)) : 1; pages.push(sets.slice(i, i + n)); i += n; }
       let count = 0; const n = tall ? 12 : 18, items = pages.map((page) => {
@@ -250,7 +250,7 @@
             const { pic, strips } = r, sw = pic.width / n, w = pic.wide / n, long = 1 + 0.1 * held;
             // How far down the lettering hangs at `x`, from 0 to 1. Each strip leans to meet the next, so the whole word flows.
             // A page that comes up in one go keeps its later words unlit until they're sung.
-            const hang = (x) => { const since = t - r.type.start - x * 0.06, on = ease(since, 0.45, 0.35), gone = next ? ease(t - next.start - x * 0.06, 0.45, 0.35) : 0; return (1 - on) * H * 1.02 - gone * H * 1.05 + H * 0.013 * Math.sin(x * 5.5 - t * 1.5 + i * 2) - H * 0.01 * clamp(since, 0, 5); };
+            const hang = (x) => { const since = t - r.type.start - x * 0.06, on = ease(since, early, 0.35), gone = next ? ease(t - next.start - x * 0.06, early, 0.35) : 0; return (1 - on) * H * 1.02 - gone * H * 1.05 + H * 0.013 * Math.sin(x * 5.5 - t * 1.5 + i * 2) - H * 0.01 * clamp(since, 0, 5); };
             const left = W * 0.55 - pic.wide / 2, mid = H / 2 + r.at; let y0 = hang(0);
             for (let k = 0; k < n; k++) { const y1 = hang((k + 1) / n), slope = (y1 - y0) / w; if (y0 < H * 1.2 && y0 > -H * 1.2) { z.setTransform(K, K * slope, 0, K, K * (left + k * w), K * (mid + y0)); z.globalAlpha = lerp(0.24, 1, clamp((t - strips[k] + 0.1) / 0.14)); z.drawImage(pic, k * sw, 0, sw, pic.height, 0, (-pic.high / 2) * long, w + 0.6, pic.high * long); } y0 = y1; }
           }
