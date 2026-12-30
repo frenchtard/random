@@ -406,7 +406,7 @@
         const x = ruler.measureText(text).width + pad, late = w.run ? lag(w, k) : (spread * k) / bits.length;
         text += s; pad += track * size(s);
         const p = { s, x, w: ruler.measureText(s).width + track * Math.max(0, size(s) - 1), t: w.start + late, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
-        if (w.act) p.act = { play: w.act === "own" ? null : ACTS[w.act], level: w.level || 0, k, n: bits.length, held, gusto: w.gusto, late, r: (hash(word + k) % 997) / 997, off: (x + p.w / 2 - x0 - wide / 2) / EM };
+        if (w.act) p.act = { play: w.act === "own" ? null : w.act === "mark" ? moveFor(w.move) : ACTS[w.act], level: w.level || 0, k, n: bits.length, held, gusto: w.gusto, late, r: (hash(word + k) % 997) / 997, off: (x + p.w / 2 - x0 - wide / 2) / EM };
         if (w.run && k >= w.run[0]) p.trail = true;
         if (held > 0.5 && (!w.act || w.star || window.Sense.EVERYDAY.has(w.act))) p.reach = { start: w.start, held, by: (w.act ? 0.2 : 0.42) * clamp((held - 0.5) / 1.6) };
         parts.push(p);
@@ -493,6 +493,9 @@
 
   const { ACTS } = window.Moves;
   let ownMove = null, pulse = 0.5; // the one made for this song, and how long its beat is
+  const marked = new Map(); // and the ones made for single words of it
+  function moveFor(word) { if (!marked.has(word)) marked.set(word, window.Moves.compose(hash(`${markedFor}/${word}`), markedCalm)); return marked.get(word); }
+  let markedFor = "", markedCalm = false;
   const perform = ({ play, k, n, held, gusto, late, r, off, level }, since) => {
     const p = (play || ownMove || ACTS.jump)(Math.max(0, since + late), k, n, held, r, off, level, beat ? beat.period : pulse);
     return gusto === 1 ? p : p.map((v, i) => (i < 3 ? v * (window.Moves.WHOLE.has(play) ? 1 : gusto) : v));
@@ -1342,6 +1345,9 @@
     live: SCENERY.blobs, end: SCENERY.iris, mind: SCENERY.spiral, city: SCENERY.skyline, reach: SCENERY.streaks(0, 1), play: SCENERY.checker, move: SCENERY.bands, feel: SCENERY.rings, recall: SCENERY.spot,
     yearn: SCENERY.drawnIn, alone: SCENERY.spot, stop: SCENERY.bars, look: SCENERY.spot, no: SCENERY.cross, yes: SCENERY.rays, hit: SCENERY.shards, die: SCENERY.curtain, ring: SCENERY.rings,
     walk: SCENERY.streaks(-1, 0), open: SCENERY.doors, drunk: SCENERY.bands, endless: SCENERY.frames, heavy: SCENERY.slab, pull: SCENERY.drawnIn, slow: SCENERY.curtain, talk: SCENERY.meter,
+    toss: SCENERY.streaks(0, 1), find: SCENERY.spot, mend: SCENERY.drawnIn, stand: SCENERY.bars, sit: SCENERY.slab, bite: SCENERY.teeth, mess: SCENERY.slips, work: SCENERY.checker, silly: SCENERY.confetti, smooth: SCENERY.bands,
+    shut: SCENERY.doors, count: SCENERY.bars, crown: SCENERY.rays, write: SCENERY.staff, trip: SCENERY.streaks(-1, 0), flap: SCENERY.streaks(1, 0), weak: SCENERY.pit, drip: SCENERY.blobs, come: SCENERY.drawnIn, go: SCENERY.road,
+    try: SCENERY.streaks(0, 1), tied: SCENERY.frames, beg: SCENERY.beams, strut: SCENERY.spot, crowd: SCENERY.confetti, bass: SCENERY.rings, pop: SCENERY.shards, cheer: SCENERY.arcs, solid: SCENERY.slab, lean: SCENERY.halves,
     fall: SCENERY.streaks(0, -1), rise: SCENERY.streaks(0, 1), run: SCENERY.streaks(-1, 0), jump: SCENERY.streaks(0, 1), burn: SCENERY.flames,
     wave: SCENERY.sea, shine: SCENERY.rays, grow: SCENERY.rays, beat: SCENERY.rings, shake: SCENERY.shards, break: SCENERY.shards, cut: SCENERY.shards, cold: SCENERY.shards, blow: SCENERY.streaks(1, 0), tick: SCENERY.rays, swing: SCENERY.rings,
   };
@@ -1354,7 +1360,7 @@
     const word = words[peak], star = setType([word], face(env, 0), roll() < Math.max(0.35, env.mood.shout));
     const turned = H > W * 1.2 && star.text.length > 6 && word.act !== "fall" && word.act !== "rise";
     // Words that spread need the room to.
-    const room = { endless: 0.86, alone: 0.84, open: 0.88, heavy: 0.92, stop: 0.92, pull: 0.88, own: 0.88, city: 0.94, wake: 0.92, drive: 0.92 }[word.act] || 1;
+    const room = { endless: 0.86, alone: 0.84, open: 0.88, heavy: 0.92, stop: 0.92, pull: 0.88, own: 0.88, city: 0.94, wake: 0.92, drive: 0.92, come: 0.78, tied: 0.84, solid: 0.9, mess: 0.88, go: 0.88, trip: 0.86, bass: 0.86, count: 0.9 }[word.act] || 1;
     const f = fit(star, (turned ? H * 0.74 : W * 0.8) * room, (turned ? W * 0.62 : H * 0.44) * (word.act === "own" || word.act === "city" ? 0.88 : 1), 1.7), enter = roll.pick(env.mood.hits);
     // The rest of the line: big while it's all there is, then a caption.
     const aside = (list) => (list.length ? gather(list, H > W ? 4 : 3, H > W ? 0.25 : 0.45).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.voice : face(env, i + 1), false), enter: roll.pick(env.mood.hits) })) : []);
@@ -1791,7 +1797,7 @@
   const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill"]; // scenes made for quiet songs, a rare breather in loud ones
   const factsOf = ({ words, text, start, end, line = 0 }) => ({ line, n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), rhymes: words.filter((w) => w.rhyme >= 0).length, back: words.filter((w) => w.back).length, letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
   /** Whether a word in there is worth the whole screen by itself. Words like "love" act too, but they're in half of all lines, so those have to be held. */
-  const tells = (words) => words.some((w) => w.act && w.act !== "own" && (!window.Sense.EVERYDAY.has(w.act) || w.end - w.start > 1));
+  const tells = (words) => words.some((w) => w.act && w.act !== "own" && w.act !== "mark" && (!window.Sense.EVERYDAY.has(w.act) || w.end - w.start > 1));
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
   function suits(line, mood, tall) {
     if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...(!mood.world && line.words.some((w) => w.back) && line.words.some((w) => !w.back) && { reply: 30 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
@@ -1808,7 +1814,7 @@
       tunnel: n >= 3 && len / n > 0.32 ? 2.6 : 0, // rapid lines would strobe
       ribbon: n >= 4 && letters < 60 ? 2 : 0,
       cutout: n <= 6 && letters < 34 ? 2 : 0,
-      solo: n > 9 ? 0 : tells(words) ? 9 : words.some((w) => w.act) ? (words.some((w) => w.star) ? 4 : 2) : 0,
+      solo: n > 9 ? 0 : tells(words) ? 9 : words.some((w) => w.act && w.act !== "mark") ? (words.some((w) => w.star) ? 4 : 2) : 0,
     };
     const facts = factsOf(line);
     facts.sign = Boolean(line.sign);
@@ -1870,14 +1876,14 @@
     const shots = [];
     const sung = rhymed(voiced(readable(song.lines || [], tall))), isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
     // The word this song is built around gets a move nobody else's has, a little bigger with every chorus. Quiet genres only get moves that don't jolt.
-    const star = calm || isTailored(mood) ? null : window.Sense.starOf(sung, song.title), round = []; { let n = 0; isChorus.forEach((c, i) => { if (c && !isChorus[i - 1]) n++; round.push(n); }); }
+    const star = calm || isTailored(mood) ? null : window.Sense.starOf(sung, song.title), marks = calm || isTailored(mood) ? null : window.Sense.marksOf(sung), round = []; { let n = 0; isChorus.forEach((c, i) => { if (c && !isChorus[i - 1]) n++; round.push(n); }); }
     // One scene per phrase: a long line gets several.
     const lines = sung.flatMap((l, i) => (calm || !l.words.length ? [l.words] : window.Lyrics.phrases(l.words)).map((words, k) => ({
       line: i, label: l.text, chorus: isChorus[i], opens: !k && isChorus[i] && !isChorus[i - 1], last: i > lastChorus - 6 && i > sung.length * 0.6,
       start: words.length ? words[0].start : l.start, end: words.length ? words[words.length - 1].end : l.end,
       ...(shape && words.length && { energy: shape.at(words[0].start + 0.15), bridge: shape.parts.some((p) => p.kind === "bridge" && words[0].start >= p.from - 0.01 && words[0].start <= p.to) }),
       text: words.map((w) => w.text + (w.space ? " " : "")).join("").trim() || l.text,
-      words: calm || (mood.gusto === 0 && isTailored(mood)) ? words : window.Sense.castWords(words, mood.gusto, star, round[i]),
+      words: calm || (mood.gusto === 0 && isTailored(mood)) ? words : window.Sense.castWords(words, mood.gusto, star, round[i], marks),
     })));
     // A thing gets drawn the first two times it comes up, and only every few lines, or it stops being a surprise.
     { const shown = new Map(); let last = -9; if (!calm) lines.forEach((l, i) => { const f = l.words.length ? window.Sense.signIn(l.words) : null; if (!f || i - last < 4 || (shown.get(f.sign) || 0) >= 2) return; shown.set(f.sign, (shown.get(f.sign) || 0) + 1); last = i; l.sign = f.sign; }); }
@@ -2105,6 +2111,7 @@
     function plan() {
       specks.clear(); stock.clear();
       mood = dressed(MOODS[song.mood] || MOODS.pop, song.vibe, song.mood); airy = !isTailored(mood);
+      marked.clear(); markedFor = `${song.title}/${(song.artists || [])[0] || ""}`; markedCalm = !(mood.knock > 0.2);
       ownMove = window.Moves.compose(hash(`${song.title}/${(song.artists || [])[0] || ""}`), !(mood.knock > 0.2)); pulse = song.facts && song.facts.tempo > 0 ? 60 / song.facts.tempo : 0.5;
       at = window.Mind.about({ genre: song.mood, fit: song.fit || (song.vibe ? { [song.vibe]: 1 } : null), facts: song.facts, year: song.year, pace: song.lines && song.lines.length ? window.Lyrics.pace(song.lines) : null });
       choices = looksFor(song.mood, mood, song.vibe, song.key, { at, fit: song.fit, taste: song.taste });
