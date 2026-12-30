@@ -20,7 +20,7 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
 test("every photo a song uses exists, is stored for offline use and is credited", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity"]) {
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity", "drown"]) {
     const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
     for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
     for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
@@ -142,7 +142,7 @@ test("no song's own scene takes the name of a shared one", () => {
   const fs = require("node:fs"), root = require("node:path").join(__dirname, ".."), read = (f) => fs.readFileSync(`${root}/${f}`, "utf8");
   const shared = [read("show.js").match(/const SCENES = \{(.*)\};/)[1], ...fs.readdirSync(`${root}/scenes`).map((f) => read(`scenes/${f}`).match(/scenes: \{([^}]*)\}/)[1])].flatMap((s) => s.match(/\b[a-zA-Z]+\b/g));
   assert.ok(shared.includes("slam") && shared.includes("swell"));
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity", "drown"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
 });
 
 test("Taking What's Not Yours is TV Girl's, with either apostrophe or none", () => {
@@ -245,4 +245,23 @@ test("the balloon models are whole", () => {
     at += tris * 6;
   }
   assert.equal(names.join(""), "*+abcdefghijklmnopqrstuvwxyzH"); assert.equal(at, b.length, "nothing left over");
+});
+
+test("Until I Drown is the Tears for Fears one, whatever the edition", () => {
+  const { match } = load("../songs/drown.js");
+  for (const t of ["Until I Drown", "until i drown", "Until I Drown (Remastered)", "Until I Drown - B-side"]) assert.ok(match(L.cleanTitle(t), ["Tears For Fears"]), t);
+  assert.ok(!match("Until I Drown", ["Somebody Else"]) && !match("Shout", ["Tears For Fears"]) && !match("Until I Drowned", ["Tears For Fears"]));
+});
+
+test("Until I Drown gives every line its scene, shows each word once, and the water only ever rises", () => {
+  const style = load("../songs/drown.js"), lines = [line(20, "my socks will mend"), line(24, "with these amends"), line(28, "so the story goes"), line(32, "let the toast burn"), line(36, "cake's all i crave"), line(40, "it comes in waves"), line(44, "paddling until i drown"),
+    line(70, "sofa on overload"), line(74, "toes wake up cold"), line(78, "a bloody cross bun"), line(82, "jam on my hands"), line(86, "biscuits all the same"), line(90, "wax and wane twice"), line(94, "something else entirely"), line(140, "paddling until i drown")];
+  const shots = style.script({ lines, duration: 160 }), sung = shots.filter((s) => s.words.length);
+  assert.deepEqual(sung.map((s) => s.scene), ["mend", "mend", "current", "burn", "clock", "waves", "drown", "overload", "cold", "crossing", "letgo", "days", "moon", "stand", "drown"]);
+  assert.deepEqual(sung.flatMap((s) => s.words.map((w) => w.text)), lines.flatMap((l) => l.words.map((w) => w.text)));
+  assert.ok(sung.every((s) => s.words.every((w) => w.act === undefined && s.from <= w.start)));
+  const dips = sung.filter((s) => s.scene !== "drown").map((s) => s.dip); assert.deepEqual(dips, [...dips].sort((a, b) => a - b));
+  // Open water before he sings, a wreck while nobody does, and the last line has the end of the song to itself.
+  assert.equal(shots[0].scene, "shore"); assert.ok(shots.some((s) => s.scene === "wreck")); assert.ok(shots.at(-1).final && shots.at(-1).until === 160);
+  shots.forEach((s, i) => { assert.ok(style.scenes[s.scene], s.scene); if (i) assert.ok(s.from > shots[i - 1].from && s.from >= shots[i - 1].until - 0.21, `${i} ${s.scene}`); });
 });
