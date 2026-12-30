@@ -16,7 +16,7 @@ Show.style((kit) => {
   // The sun, the grid, and words coming up the road.
   function drive(env, words) {
     const { W, H, roll, way } = env, tall = H > W, line = H * (tall ? 0.56 : 0.6), [top, mid, low] = skies(way), R = Math.min(W * 0.4, H * 0.34), hot = mixInk(way.a, 0.35), r = dice(Math.floor(env.phase * 999)), stars = Array.from({ length: 60 }, () => [r() * W, r() * line * 0.8, 0.6 + r() * 1.3, r() * 6]);
-    const items = gather(words, 9, 0.6).map((b, i) => { const type = setType(b, face(env, i), roll() < env.mood.shout); return { type, f: fit(type, W * 0.86, H * (tall ? 0.24 : 0.44), 1.35) }; });
+    const items = gather(words, tall ? 6 : 9, tall ? 0.35 : 0.6).map((b, i) => { const type = setType(b, face(env, i), roll() < env.mood.shout); return { type, f: fit(type, W * (tall ? 0.92 : 0.86), H * (tall ? 0.36 : 0.44), tall ? 2.8 : 1.35) }; });
     return (g, t, age) => {
       solid(g); const jolt = joltAt(words, t), sky = g.createLinearGradient(0, 0, 0, line); sky.addColorStop(0, top); sky.addColorStop(0.6, mid); sky.addColorStop(1, low); g.fillStyle = sky; g.fillRect(-W, -H, W * 3, H + line);
       g.fillStyle = "#ffffff"; for (const [x, y, s, k] of stars) { g.globalAlpha = 0.35 + 0.3 * Math.sin(t * 1.6 + k); g.fillRect(x, y, s, s); } g.globalAlpha = 1;

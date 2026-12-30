@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that are made of something: ink in water, folded paper, liquid metal.
 "use strict";
-Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
+Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, rgb, spring, flood, light, board, inkOn, picture }) => {
   const readable = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c.getContext("2d", { willReadFrequently: true }); };
   // Lettering made of parallel lines turns to noise in here.
   const whole = (f) => (f === "monoton" ? "any" : f);
@@ -21,7 +21,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
     };
     const [ax, ay] = flow(), [bx, by] = flow(), small = readable(w, h), sheet = small.createImageData(w, h), cloud = board(w, h), cg = cloud.getContext("2d");
     const items = sets.map((b, i) => {
-      const type = setType(b, whole(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.86 : 0.84), H * (tall ? 0.4 : 0.68), tall ? 1.8 : 1.45), x = W / 2 + (roll() - 0.5) * (W - f.w) * 0.35, y = H / 2 + (roll() - 0.5) * H * 0.12, ink = inks[(i + env.lean) % 3];
+      const type = setType(b, whole(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.6 : 0.68), tall ? 3 : 1.45), x = W / 2 + (roll() - 0.5) * (W - f.w) * 0.35, y = H / 2 + (roll() - 0.5) * H * 0.12, ink = inks[(i + env.lean) % 3];
       small.setTransform(1, 0, 0, 1, 0, 0); small.clearRect(0, 0, w, h); small.fillStyle = "#000"; small.setTransform(k, 0, 0, k, x * k, y * k); draw(small, f.cut, f.w, f.h, 1e9); small.setTransform(1, 0, 0, 1, 0, 0);
       const data = small.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h); for (let o = 0; o < mask.length; o++) mask[o] = data[o * 4 + 3];
       for (let go = 0; go < 2; go++) for (const step of [1, w]) for (let o = step, a = mask[0]; o < mask.length - step; o++) { const b = mask[o]; mask[o] = ((step === 1 ? a : mask[o - step]) + 2 * b + mask[o + step]) >> 2; a = b; } // soft edges, or the wisps show rings
@@ -135,19 +135,20 @@ Show.share(({ clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, f
   }
   // Chrome that runs from one word into the next.
   function chrome(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 8), 0.4), k = Math.min(1, Math.sqrt(105000 / (W * H))), w = Math.round(W * k), h = Math.round(H * k), bed = light(way.ground) > 0.74 ? blend(blend(way.hero, way.a, 0.22), "#08070d", 0.6) : blend(way.ground, "#08070d", light(way.ground) > 0.5 ? 0.12 : 0.35), draft = readable(w, h), sheet = draft.createImageData(w, h), px = new Uint32Array(sheet.data.buffer), F = new Float32Array(w * h), R = Math.min(w, h) * (tall ? 0.045 : 0.062);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, bites(words, 8), 0.4), k = Math.min(1, Math.sqrt(125000 / (W * H))), w = Math.round(W * k), h = Math.round(H * k), bed = light(way.ground) > 0.74 ? blend(blend(way.hero, way.a, 0.22), "#08070d", 0.6) : blend(way.ground, "#08070d", clamp(0.35 + (light(way.ground) - 0.35) * 1.1, 0.35, 0.7)), draft = readable(w, h), sheet = draft.createImageData(w, h), px = new Uint32Array(sheet.data.buffer), F = new Float32Array(w * h), R = Math.max(3, Math.min(w, h) * (tall ? 0.022 : 0.026));
     // What it mirrors, from straight up to straight down: a bright sky, a hard horizon, and the light off the floor.
-    const sky = [[0, blend(way.a, "#ffffff", 0.8)], [0.16, "#ffffff"], [0.3, blend(way.a, "#ffffff", 0.45)], [0.43, blend(way.a, "#1a1c26", 0.35)], [0.49, "#0d0d15"], [0.54, blend(way.b, "#0d0d15", 0.6)], [0.66, blend(way.b, "#ffffff", 0.3)], [0.78, "#ffffff"], [0.88, blend(way.hero, "#8a90a4", 0.6)], [1, blend(way.b, "#0d0d15", 0.5)]], LUT = new Uint32Array(512);
+    // The faces stay bright whatever the colours are, but for a horizon across the middle; the slopes catch the dark.
+    const sky = [[0, "#0d0d15"], [0.08, blend(way.a, "#1a1c26", 0.4)], [0.17, blend(way.b, "#ffffff", 0.35)], [0.3, blend(way.b, "#ffffff", 0.8)], [0.42, blend(way.b, "#ffffff", 0.45)], [0.475, blend(way.b, "#14141f", 0.62)], [0.49, "#ffffff"], [0.6, blend(way.a, "#ffffff", 0.8)], [0.76, blend(way.a, "#ffffff", 0.42)], [0.84, blend(way.b, "#0d0d15", 0.45)], [0.9, "#0d0d15"], [1, blend(way.b, "#ffffff", 0.2)]], LUT = new Uint32Array(512);
     for (let i = 0; i < 512; i++) { const p = i / 511; let j = 0; while (j < sky.length - 2 && p > sky[j + 1][0]) j++; const [r, g, b] = rgb(blend(sky[j][1], sky[j + 1][1], clamp((p - sky[j][0]) / (sky[j + 1][0] - sky[j][0])))); LUT[i] = (b << 16) | (g << 8) | r; }
     const measure = (paint) => { draft.setTransform(1, 0, 0, 1, 0, 0); draft.clearRect(0, 0, w, h); draft.fillStyle = "#000"; paint(draft); draft.setTransform(1, 0, 0, 1, 0, 0); const d = draft.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h); for (let o = 0; o < mask.length; o++) mask[o] = d[o * 4 + 3]; return depths(mask, w, h); };
-    const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.42 : 0.66), tall ? 3 : 2); return { t: type.start, get d() { const d = measure((z) => { z.setTransform(k, 0, 0, k, w / 2, h / 2); draw(z, f.cut, f.w, f.h, 1e9); }); Object.defineProperty(this, "d", { value: d }); return d; } }; });
+    const items = sets.map((b, i) => { const type = setType(b, sturdy(face(env, i)), roll() < 0.7), f = fit(type, W * (tall ? 0.9 : 0.84), H * (tall ? 0.42 : 0.66), tall ? 3 : 2); return { t: type.start, tall: Math.min(1, (f.h * k) / h), get d() { const d = asSet(type.start, () => measure((z) => { z.setTransform(k, 0, 0, k, w / 2, h / 2); draw(z, f.cut, f.w, f.h, 1e9); })); Object.defineProperty(this, "d", { value: d }); return d; } }; });
     const puddle = measure((z) => { for (let i = 0; i < 6; i++) { z.beginPath(); z.ellipse(w * (0.2 + 0.12 * i), h * (0.5 + (roll() - 0.5) * 0.1), w * 0.05 * (0.5 + roll()), h * 0.035 * (0.6 + roll()), 0, 0, TAU); z.fill(); } });
     const wx = new Float32Array(w), wy = new Float32Array(h), fx = new Float32Array(w), fy = new Float32Array(h), p1 = roll() * TAU, MELT = 0.3;
     return (g, t, age) => {
       flood(g, W, H, bed); const i = nowAt(items, t, MELT), it = items[i], u = t - it.t, A = i ? items[i - 1].d : puddle, B = it.d; if (u > 0.05 && items[i + 1]) items[i + 1].d;
       const p = inOut((u + MELT) / MELT) + (u > 0 ? 0.1 * Math.exp(-u / 0.13) * Math.sin(u * 24) : 0), melting = Math.sin(clamp((u + MELT) / MELT) * Math.PI), shake = Math.exp(-Math.max(0, u) / 0.3), amp = 0.5 + 0.8 * melting + (u > -0.02 ? 1.5 * shake : 0), size = Math.min(w, h);
-      for (let x = 0; x < w; x++) { const s = x / size; wx[x] = amp * (Math.sin(s * 7 + t * 3.1 + p1) + 0.5 * Math.sin(s * 12 - t * 5)); fx[x] = 34 * Math.sin(s * 3.1 - t * 1.25 + p1) + 14 * Math.sin(s * 8 + t * 1.9); }
-      for (let y = 0; y < h; y++) { const s = y / size; wy[y] = amp * (Math.sin(s * 8 - t * 2.7) + 0.5 * Math.sin(s * 13 + t * 4.4)); fy[y] = 30 * Math.sin(s * 4.3 + t * 0.9) + (s - h / size / 2) * -150; }
+      for (let x = 0; x < w; x++) { const s = x / size; wx[x] = amp * (Math.sin(s * 7 + t * 3.1 + p1) + 0.5 * Math.sin(s * 12 - t * 5)); fx[x] = 22 * Math.sin(s * 3.1 - t * 1.25 + p1) + 12 * Math.sin(s * 8 + t * 1.9); }
+      for (let y = 0; y < h; y++) { const s = y / size; wy[y] = amp * (Math.sin(s * 8 - t * 2.7) + 0.5 * Math.sin(s * 13 + t * 4.4)); fy[y] = 14 * Math.sin(s * 4.3 + t * 0.9) + ((y / h - 0.5) / it.tall) * -330; }
       for (let y = 0, o = 0; y < h; y++) { const c = wy[y] + melting * h * 0.022 + amp; for (let x = 0; x < w; x++, o++) F[o] = A[o] + (B[o] - A[o]) * p + c + wx[x] - 0.2; }
       px.fill(0);
       for (let y = 1; y < h - 1; y++) for (let x = 1, o = y * w + 1; x < w - 1; x++, o++) {

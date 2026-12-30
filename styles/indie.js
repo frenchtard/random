@@ -54,7 +54,7 @@ Show.style((kit) => {
   // A strip of film being wound on, a frame for each beat.
   function film(env, words) {
     const { W, H, roll, way } = env, tall = H > W, sets = gather(words, bites(words, 10), 0.45), fh = tall ? H * 0.4 : H * 0.66, fw = tall ? W * 0.72 : Math.min(W * 0.7, fh * 1.5), step = (tall ? fh : fw) * 1.045, base = blend(dark(way), "#000000", 0.45), tilt = (roll() - 0.5) * 0.09;
-    const items = sets.map((b, i) => { const type = setType(b, face(env, i), false); return { type, f: fit(type, fw * 0.86, fh * 0.6, 1.4), pic: i % 3 !== 1, crop: [roll() * 0.4, roll() * 0.5], back: i % 2 ? way.a : way.b }; });
+    const items = sets.map((b, i) => { const type = setType(b, face(env, i), false); return { type, f: fit(type, fw * 0.9, fh * (tall ? 0.84 : 0.66), tall ? 2.6 : 1.4), pic: i % 3 !== 1, crop: [roll() * 0.4, roll() * 0.5], back: i % 2 ? way.a : way.b }; });
     const cross = tall ? fw : fh, edge = cross * 0.145, hole = step / 8;
     return (g, t, age) => {
       solid(g); const photo = env.photo(way); let at = -0.02 * Math.min(1, age);

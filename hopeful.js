@@ -35,7 +35,10 @@ Show.dress((kit) => {
   // Rows in the genre's own type, as wide as each other where they can be, centred on 0,0.
   function poster(env, words, { wide, high, most = 0.6, rows = 3, lead = 1.15, sets } = {}) {
     const face = faceOf(env), shout = env.shout ??= env.roll() < env.mood.shout, types = (sets || rowsOf(words, rows)).map((r) => setType(r, face, shout));
-    let f = types.map((y) => fit(y, wide, most)); const total = f.reduce((a, q) => a + q.h * lead, 0);
+    // A word or two alone on a tall screen can stand far taller than a line of a verse.
+    if (env.H > env.W * 1.2 && types.length < 3) most *= types.length === 1 ? 2.4 : 1.5;
+    const give = env.H > env.W * 1.2 && types.length < 3 ? 2.6 : 1.15;
+    let f = types.map((y) => fit(y, wide, most, give)); const total = f.reduce((a, q) => a + q.h * lead, 0);
     if (total > high) f = types.map((y, i) => fit(y, wide, (f[i].h * high) / total));
     const full = f.reduce((a, q) => a + q.h * lead, 0); let y = -full / 2;
     const out = types.map((type, i) => { y += (f[i].h * lead) / 2; const q = { type, f: f[i], x: 0, y, fat: THIN[face], enter: env.roll.pick(env.mood.hits), tip: env.roll() * TAU }; y += (f[i].h * lead) / 2; return q; });
@@ -90,7 +93,7 @@ Show.dress((kit) => {
   const journey = view((e, words, { shot, len, env }) => {
     // A phone is tall, so each stop along the way is a few rows instead of one.
     const stops = gather(words, e.tall ? 4 : 9, e.tall ? 0.7 : 0.24).map((g) => poster(env, g, e.tall ? { wide: span(e, 0.96), high: 2.1, rows: 3, most: 0.7 } : { sets: [g], wide: span(e, 0.86), high: 9, most: 0.66 })); let x = 0;
-    const wideOf = (p) => Math.max(...p.map((q) => q.f.w)), b = stops.map((p, i) => { if (i) x += (wideOf(stops[i - 1]) + wideOf(p)) / 2 + (e.tall ? 0.3 : 0.16); return { rows: p, type: p[0].type, w: wideOf(p), at: x, y: e.tall ? 0.16 : 0.05 * (i % 2 ? 1 : -1) }; }); const far = env.roll() * 9;
+    const wideOf = (p) => Math.max(...p.map((q) => q.f.w)), b = stops.map((p, i) => { if (i) x += (wideOf(stops[i - 1]) + wideOf(p)) / 2 + (e.tall ? 0.3 : 0.16); return { rows: p, type: p[0].type, w: wideOf(p), at: x, y: e.tall ? -0.22 : 0.05 * (i % 2 ? 1 : -1) }; }); const far = env.roll() * 9;
     return (t, age, u) => {
       const s = sky(shot, env, u); let along = 0; b.forEach((q, i) => { if (i) along += (q.at - b[i - 1].at) * ease((t - q.type.start + 0.24) / 0.4); }); along += 0.1 * age;
       return ["land", { hour: s.hour, night: s.night, open: opening(shot, env, len), sun: [0.3 * e.ex, 0.12 + 0.55 * s.up, 0.12, power(s)], hz: e.tall ? -0.85 : -0.62, cover: 0.5, A: [0.8, 0.9, 0.7, 1], cam: [far + along / 1.6, 0.04 * Math.sin(age * 1.1)], zoom: 1.05 - 0.04 * u, write: (c, _, p) => b.forEach((q) => { const px = q.at - along; if (Math.abs(px) < e.ex * 2.4) all(c, q.rows, t, { x: px, y: (e.tall ? 0 : -0.06) + q.y, p, depth: NEAR }); }) }];

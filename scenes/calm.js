@@ -171,7 +171,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- Sun patch ---------- */
   // Late sun through a window with the words cut out of its blind. The letters are the light itself, and they're on the move.
   function sunpatch(env, words) {
-    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), rows = rowsOf(env, words, { w: tall ? 0.72 : 0.74, h: 0.84 }), wall = blend(deepOf(way, 0.2), way.a, 0.24), warm = blend(palest(way), "#ffe9b8", 0.5), edge = blend(way.a, warm, 0.35);
+    const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), rows = rowsOf(env, words, { w: tall ? 0.84 : 0.76, h: 0.92 }), wall = blend(deepOf(way, 0.2), way.a, 0.24), warm = blend(palest(way), "#ffe9b8", 0.5), edge = blend(way.a, warm, 0.35);
     const items = rows.map((r) => { const K = Math.min(1, 800 / r.w), one = (c) => { const p = picture(r.f, c, K), b = board(p.width + 70, p.height + 70); b.getContext("2d").drawImage(p, 35, 35); return soften(b, 4); }; return { ...r, K, sun: one(warm), rim: one(edge) }; });
     const leaves = Array.from({ length: 22 }, () => [roll(), roll(), 0.2 + roll() * 0.24, roll() * TAU, roll() * Math.PI]), blot = glow(blend(wall, "#000000", 0.35)), motes = Array.from({ length: 34 }, () => [roll(), roll(), 0.4 + roll(), roll() * TAU]), haze = glow(warm), blush = glow(edge);
     return (g, t, age) => {

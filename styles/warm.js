@@ -107,7 +107,7 @@
       const field = board(fw, fh), z = field.getContext("2d"), lamps = [hot, warm, blend(warm, "#ffffff", 0.45)].map((c) => glow(c));
       const items = gather(words, tall ? 10 : 7, tall ? 0.4 : 0.55).map((b, i) => {
         // Thin letters would drown in this much light, so all of them are a little over-inked.
-        const type = setType(b, face(env, i), false), f = fit(type, W * (tall ? 0.84 : 0.86), H * (tall ? 0.42 : 0.7), tall ? 3.6 : 1.75), pad = 8 + f.h * 0.05, wide = f.w + pad * 2, high = f.h + pad * 2, pic = board(wide * sharp, high * sharp), p = pic.getContext("2d");
+        const type = setType(b, face(env, i), false), f = fit(type, W * (tall ? 0.84 : 0.86), H * (tall ? 0.68 : 0.7), tall ? 5 : 1.75), pad = 8 + f.h * 0.05, wide = f.w + pad * 2, high = f.h + pad * 2, pic = board(wide * sharp, high * sharp), p = pic.getContext("2d");
         p.scale(sharp, sharp); p.translate(wide / 2, high / 2); p.fillStyle = p.strokeStyle = pale; set(p, f.cut, f.w, f.h); set(p, f.cut, f.w, f.h, 5);
         // The same word tiny, which is the same word out of focus: a little, a lot, and dragged up and down until it's only streaks.
         const tint = (s, c) => { const k = s.getContext("2d"); k.globalAlpha = 1; k.globalCompositeOperation = "source-in"; k.fillStyle = c; k.fillRect(0, 0, s.width, s.height); return s; };
