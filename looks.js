@@ -141,14 +141,13 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
       const [h1, h2, c] = hues(colour, spot), k = Math.max(0.85, c), acid = ink(0.84, 0.21 * k, h1), acid2 = ink(0.8, 0.2 * k, h2), black = "#0b0a0e";
       return [{ ground: acid, hero: black, a: ink(0.66, 0.21 * k, h2), b: ink(0.74, 0.2 * k, h1), mode: "multiply" }, { ground: black, hero: acid, a: ink(0.52, 0.22 * k, olive(h2)), b: ink(0.32, 0.12 * k, h1), mode: "screen" }, { ground: ink(0.24, 0.1 * k, olive(h2)), hero: acid, a: ink(0.55, 0.22 * k, olive(h2)), b: ink(0.38, 0.14 * k, h1), mode: "screen" }, { ground: acid2, hero: black, a: acid, b: ink(0.7, 0.19 * k, h2), mode: "multiply" }];
     },
-    backdrop(g, { W, H, way, phase }, t, jolt, v = 0.4) {
+    backdrop(g, { W, H, way, phase }, t, jolt, v = 0.4, info) {
       // Two sets of rings that don't agree, which is most of what a warehouse looked like.
       solid(g); const R = Math.hypot(W, H) * 0.62, n = 26, gap = R / n, a = t * 0.35 + phase; g.fillStyle = near(way, way.b, 0.8); g.beginPath();
       for (let i = n; i > 0; i--) { const r = (i - wrap(t * (0.35 + 0.7 * v))) * gap * 1.12; if (r > 0) { const s = 0.62 + 0.22 * Math.sin(i * 0.24 + a); g.ellipse(W / 2 + W * 0.1 * Math.sin(a + i * 0.09), H / 2 + H * 0.1 * Math.cos(a * 0.8 + i * 0.08), r, r * s, 0.4 * Math.sin(a * 0.5 + i * 0.05), 0, TAU); g.closePath(); } } g.fill("evenodd");
-      lamp(g, lit(near(way, way.a, 0.8)), W * (0.5 + 0.35 * Math.sin(t * 0.5)), H * (0.5 + 0.3 * Math.cos(t * 0.4)), Math.max(W, H) * 0.9, 0.35 + 0.35 * v + 0.2 * jolt);
-    },
-    finish(g, { W, way }, t, info, H) {
-      const m = Math.min(W, H), s = Math.max(9, m * 0.02), h = s * 2, dark = light(way.ground) < 0.5, bar = dark ? way.hero : "#0b0a0e", over = dark ? "#0b0a0e" : way.ground; small(g, "michroma", s); const line = `${info.title.toUpperCase()}  +++  ${info.artist.toUpperCase()}  +++  `, wide = Math.max(60, g.measureText(line).width);
+      lamp(g, lit(near(way, way.a, 0.8)), W * (0.5 + 0.35 * Math.sin(t * 0.5)), H * (0.5 + 0.3 * Math.cos(t * 0.4)), Math.max(W, H) * 0.9, 0.35 + 0.35 * v + 0.2 * jolt); solid(g); if (!info) return;
+      // The small print goes under the words, in a colour they can be read on.
+      const m = Math.min(W, H), s = Math.max(9, m * 0.02), h = s * 2, bar = way.a, over = blend(way.a, way.hero, 0.8); small(g, "michroma", s); const line = `${info.title.toUpperCase()}  +++  ${info.artist.toUpperCase()}  +++  `, wide = Math.max(60, g.measureText(line).width);
       for (const [y, d] of [[0, 1], [H - h, -1]]) { g.fillStyle = bar; g.fillRect(0, y, W, h); g.fillStyle = over; for (let x = -wrap(t * m * 0.06 * d, wide); x < W; x += wide) g.fillText(line, x, y + h * 0.68); }
     },
   };
@@ -189,8 +188,9 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
       // Lights a long way off, and the streak each one leaves across the glass.
       for (let i = 0; i < 11; i++) { const near = 0.4 + 0.6 * at(i, 71), x = W * wrap(at(i, 72 + phase) + t * 0.012 * near, 1.2) - W * 0.1, y = H * (0.2 + 0.6 * at(i, 73)), a = (0.35 + 0.3 * Math.sin(t * 0.7 + i * 2)) * near, c = i % 3 ? way.a : way.b; lamp(g, lit(c), x, y, m * 0.16 * near, a); if (i % 3 === 0) { g.save(); g.translate(x, y); g.scale(1, 0.02 + 0.012 * jolt); lamp(g, lit(blend(c, "#ffffff", 0.35)), 0, 0, big * (0.7 + 0.7 * v), a * (0.6 + 0.6 * v)); g.restore(); } }
       solid(g);
+      // The black bars go behind the words, which are free to stick out over them.
+      if (H < W * 1.1) { const bar = H * lerp(0.075, 0.012, inOut(clamp((v - 0.2) / 0.6))); g.fillStyle = "#000"; g.fillRect(0, 0, W, bar); g.fillRect(0, H - bar, W, bar); }
     },
-    finish(g, { W, H }, t, info, F, v) { if (F > W * 1.1) return; const bar = H * lerp(0.075, 0.012, inOut(clamp((v - 0.2) / 0.6))); g.fillStyle = "#000"; g.fillRect(0, 0, W, bar); g.fillRect(0, F - bar, W, bar); },
   };
 
   /* ---------- Cyanotype ---------- */
@@ -204,7 +204,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
       g.fillStyle = near(way, dark ? "#ffffff" : way.hero, 0.05); for (let i = 0; i < 22; i++) g.fillRect(-W * 0.1, H * (i / 22) + H * 0.012 * Math.sin(i * 3), W * 1.2, H * 0.012 * (0.4 + at(i, 84)));
     },
     finish(g, { W, way }, t, info, F) {
-      if (light(way.ground) > 0.5) return; const roll = dice(41), m = Math.min(W, F), e = m * 0.03, edge = keep(`edge${W}x${F}`, W, F, (z) => { z.fillStyle = "#eeebdf"; z.fillRect(0, 0, W, F); z.globalCompositeOperation = "destination-out"; z.fillStyle = "#000"; const n = 34; for (let i = 0; i < n; i++) { const y = (i / n) * (F - e * 1.4) + e * 0.7, a = e * (0.3 + roll() * 0.9), b = e * (0.3 + roll() * 0.9); z.globalAlpha = 1; z.fillRect(a, y - 0.5, W - a - b, (F - e * 1.4) / n + 1); z.globalAlpha = 0.5; z.fillRect(a * 0.35, y, W - (a + b) * 0.35, (F / n) * 0.6); } }); g.drawImage(edge, 0, 0, W, F);
+      if (light(way.ground) > 0.5) return; const roll = dice(41), m = Math.min(W, F), e = m * (F < W ? 0.016 : 0.03), edge = keep(`edge${W}x${F}`, W, F, (z) => { z.fillStyle = "#eeebdf"; z.fillRect(0, 0, W, F); z.globalCompositeOperation = "destination-out"; z.fillStyle = "#000"; const n = 34; for (let i = 0; i < n; i++) { const y = (i / n) * (F - e * 1.4) + e * 0.7, a = e * (0.3 + roll() * 0.9), b = e * (0.3 + roll() * 0.9); z.globalAlpha = 1; z.fillRect(a, y - 0.5, W - a - b, (F - e * 1.4) / n + 1); z.globalAlpha = 0.5; z.fillRect(a * 0.35, y, W - (a + b) * 0.35, (F / n) * 0.6); } }); g.drawImage(edge, 0, 0, W, F);
     },
   };
 

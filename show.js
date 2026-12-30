@@ -1218,7 +1218,7 @@
     });
     return (g, t, age) => {
       const u = t - star.start, jolt = joltAt([word], t);
-      const up = before.length ? inOut((u + 0.2) / 0.2) : 1, big = H * 0.84 / Math.max(1, before.length), small = Math.min(H * 0.1, W * 0.16);
+      const up = before.length ? inOut((u + 0.2) / 0.2) : 1, big = H * 0.84 / Math.max(1, before.length), small = Math.min(H * clamp(0.27 / Math.max(1, before.length, after.length), 0.1, 0.16), W * 0.16);
       if (u > 0) { if (scenery) scenery(g, env, u, jolt); else plateBehind(g, env, t, u, seed, 1.1); }
       rows(g, before, t, lerp(H * 0.08, H * 0.035, up), lerp(big, small, up), lerp(0.88, 0.8, up));
       if (u < -FLIGHT) return;
@@ -2171,6 +2171,7 @@
         const here = isTailored(mood) ? -1 : shots.indexOf(s);
         if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) { x.paint = null; if (x.dyed) x.dyed.paint = null; } });
       }
+      const info = { title: song.title || "", artist: [].concat(song.artists || [])[0] || "", duration: song.duration || 1 };
       g.globalCompositeOperation = "source-over";
       g.fillStyle = way.ground;
       g.fillRect(0, 0, W, screen.h);
@@ -2180,7 +2181,7 @@
         const behind = (s.chorus && (!(thread || (mood.look && arc)) || arc.rise(s.from + 0.15) > 0.99) && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
         const back = typeof behind === "function" ? behind : BACKDROPS[behind];
         const lifted = mood.look && arc ? arc.rise(s.from + 0.15) : 0; // a look's scenery hurries through a chorus, from one cut to the next
-        if (back && !FULL.has(s.scene)) { back(g, s.env, t * (1 + 1.6 * lifted), joltAt(s.words, t) * (1 + 1.2 * lifted), arc ? arc.at(t) : 0.5); g.globalCompositeOperation = way.mode; }
+        if (back && !FULL.has(s.scene)) { back(g, s.env, t * (1 + 1.6 * lifted), joltAt(s.words, t) * (1 + 1.2 * lifted), arc ? arc.at(t) : 0.5, info); g.globalCompositeOperation = way.mode; }
         if (thread && !BUSY.has(s.scene)) weave(g, s, t, way, joltAt(s.words, t) * Math.min(1, 0.3 + mood.knock));
         if (mood.knock && !mood.world && s.words.length) knock(g, s.words, t, (s.force || 1) * (FULL.has(s.scene) ? 0.5 : 1));
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
@@ -2214,7 +2215,7 @@
         const [tile, x, y] = worn(s, way, t);
         g.save(); g.globalCompositeOperation = "source-over"; g.translate(-x, -y); g.fillStyle = tile; g.fillRect(x, y, W, screen.h); g.restore();
       }
-      if (mood.look && mood.look.finish) { g.save(); g.globalCompositeOperation = "source-over"; mood.look.finish(g, s.env, t, { title: song.title || "", artist: [].concat(song.artists || [])[0] || "", duration: song.duration || 1 }, screen.h, arc ? arc.at(t) : 0.5); g.restore(); }
+      if (mood.look && mood.look.finish) { g.save(); g.globalCompositeOperation = "source-over"; mood.look.finish(g, s.env, t, info, screen.h, arc ? arc.at(t) : 0.5); g.restore(); }
       if (shape) lights(g, s, t, wound);
       if (burst && !mood.world) {
         const q = burst.age / (mood.knock ? 0.9 : 1.6);

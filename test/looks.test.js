@@ -29,3 +29,14 @@ test("a look has four colourways for any cover, black and white ones too", () =>
 test("no look shakes a quiet genre", () => {
   for (const [id, k] of Object.entries(looks)) if (k.genres.hush) assert.ok(!k.hits && !k.wipes && Object.keys(k.genres).length === 1, id);
 });
+test("what a look adds on top never covers the words at the edge of the screen", () => {
+  let made; const fake = () => { const solid = [], g = new Proxy({ globalAlpha: 1, fillStyle: "" }, { get: (o, k) => (k in o ? o[k] : k === "fillRect" ? (x, y, w, h) => solid.push({ x, y, w, h, alpha: o.globalAlpha, fill: o.fillStyle }) : k === "measureText" ? () => ({ width: 90 }) : () => new Proxy({}, { get: () => () => {} })) }); return { g, solid }; };
+  const document = { createElement: () => ({ getContext: () => fake().g }) }, unit = (x) => Math.min(1, Math.max(0, x));
+  new Function("Show", "document", read("looks.js"))({ look: (make) => (made = make({ ink: () => "#888888", blend: (a) => a, light: () => 0.2, letters: () => "9px x", clock: () => "0:00", dice: () => () => 0.5, inOut: unit, out: unit, TAU: Math.PI * 2, lerp: (a, b, p) => a + (b - a) * p, clamp: (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)) })) }, document);
+  const way = { ground: "#111111", hero: "#eeeeee", a: "#aa0000", b: "#00aa00", mode: "screen" };
+  for (const [W, H] of [[844, 390], [390, 844], [1280, 720]]) for (const [id, k] of Object.entries(made)) for (const loud of [0, 0.5, 1]) {
+    if (!k.finish) continue; const { g, solid } = fake(); k.finish(g, { W, H, way }, 3, { title: "Title", artist: "Artist", duration: 200 }, H, loud);
+    const blind = solid.filter((r) => typeof r.fill === "string" && r.alpha > 0.5 && r.w >= W * 0.9 && r.h > H * 0.01);
+    assert.deepEqual(blind, [], `${id} at ${W}x${H}`);
+  }
+});
