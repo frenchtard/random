@@ -1,6 +1,6 @@
 // Scenes any genre can draw on that build the words out of something: squares, light bulbs, thread, a turning globe.
 "use strict";
-Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says }) => {
+Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, legible, glow, lamp, joltAt, says, lag }) => {
   const STRIPED = new Set(["monoton"]), whole = (f) => (STRIPED.has(f) ? "any" : f);
   const nowAt = (items, t, early) => { let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - early) i++; return i; };
   const crisp = () => Math.min(2, screen.dpr);
@@ -38,7 +38,7 @@ Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU
       g.fillStyle = blend(bed, way.b, 0.32); g.beginPath(); for (let a = Math.floor(x - reach); a <= x + reach; a++) for (let b = Math.floor(y - reach); b <= y + reach; b++) { const v = Math.sin(a * 12.9 + b * 78.2 + env.phase) * 43758.5; if (v - Math.floor(v) > 0.8 && !taken.has(key(a, b))) g.rect(a, b, 1, 1); } g.fill();
       const i = laid.reduce((n, it, k) => (t >= it.t - 0.15 ? k : n), 0);
       laid.forEach((it, n) => it.s.forEach((c, k) => {
-        const u = t - it.t + 0.1 - k * it.gap; if (u <= 0) return; const cx = it.x + (it.d ? 0 : k) + 0.5, cy = it.y + (it.d ? k : 0) + 0.5, p = spring(u, 17, 0.12), here = n === i, wave = here ? 0.05 * Math.sin(t * 5 - k * 0.8) : 0.014 * Math.sin(t * 2 + cx + cy), hop = 1 + 0.75 * Math.exp(-u / 0.08) * (1 - p), z = (here ? 1.03 : 0.97) * hop;
+        const u = t - it.t + 0.1 - (it.w.over ? lag(it.w, k) : k * it.gap); if (u <= 0) return; const cx = it.x + (it.d ? 0 : k) + 0.5, cy = it.y + (it.d ? k : 0) + 0.5, p = spring(u, 17, 0.12), here = n === i, wave = here ? 0.05 * Math.sin(t * 5 - k * 0.8) : 0.014 * Math.sin(t * 2 + cx + cy), hop = 1 + 0.75 * Math.exp(-u / 0.08) * (1 - p), z = (here ? 1.03 : 0.97) * hop;
         g.save(); g.translate(cx, cy + wave); g.rotate((1 - p) * 0.7 * (k % 2 ? 1 : -1) + wave * 0.5); g.scale(z * Math.max(0.05, Math.abs(p)), z); g.globalAlpha = 0.25; g.fillStyle = "#000"; g.fillRect(-0.44, -0.4, 0.96, 0.98); g.globalAlpha = 1; g.drawImage(tile(c, it.ink), -0.5, -0.5, 1, 1); g.restore();
       }));
     };

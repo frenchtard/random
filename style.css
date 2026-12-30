@@ -217,6 +217,7 @@ dialog :focus-visible { outline-color: var(--ground); }
   #connect, #disconnect { margin-left: auto; }
   #controls { gap: 0; flex-wrap: wrap; }
   #mood { max-width: 13.5em; }
+  #letters { max-width: 14.5em; }
   #controls button { padding: 0 9px; }
   #controls #nudge button { padding: 0; width: 36px; }
   #nudge output { min-width: 3.6em; }

@@ -177,7 +177,7 @@ Show.tailor((kit) => {
   // How a word lands: [is it there, size, knock that dies away].
   const pop = (t, at) => { const u = t - at + 0.05; if (u < 0) return [false, 0, 0]; return [true, 1 + 0.42 * (1 - land(u / 0.09)) - 0.09 * Math.exp(-u * 9) * Math.sin(u * 30), Math.exp(-u * 7)]; };
   // A held word is written for as long as it's sung.
-  const said = (w, t) => (w.run ? clamp(0.35 + (0.65 * (t - w.start)) / Math.max(0.2, (w.end - w.start) * 0.8)) : 1);
+  const said = (w, t) => (w.over > 0.08 && !w.run ? clamp((1 + ((spell(w).length - 1) * (t - w.start)) / w.over) / spell(w).length) : w.run ? clamp(0.35 + (0.65 * (t - w.start)) / Math.max(0.2, (w.end - w.start) * 0.8)) : 1);
 
   /* ---------- Drawing ---------- */
 

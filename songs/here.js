@@ -4,7 +4,7 @@
 Show.tailor((kit) => {
   "use strict";
   const { clamp, lerp, TAU, dice } = kit;
-  const { ease, land, spell, HOUR, between, view, FAR, MIDDLE, NEAR, PEN, wide, pen, block, rowsOf, hold, lay, seconds, knock, EARLY, glow, at0, end0, star, birds, lantern } = Outdoors(kit);
+  const { ease, land, spell, HOUR, between, view, FAR, MIDDLE, NEAR, PEN, wide, pen, slowly, block, rowsOf, hold, lay, seconds, knock, EARLY, glow, at0, end0, star, birds, lantern } = Outdoors(kit);
   const CREAM = "#fff4d8", GOLD = "#ceb770", RED = "#c0444c", BARK = "#3a2a2c";
   const [DAY, NIGHT, PAPER] = [0, 1, 2], INKS = [{ ground: "#cfa878", hero: CREAM, a: GOLD, b: "#8fb7d6", mode: "screen" }, { ground: "#131a38", hero: CREAM, a: GOLD, b: "#5a6cb0", mode: "screen" }, { ground: "#d7cba7", hero: BARK, a: RED, b: GOLD, mode: "multiply" }];
 
@@ -51,7 +51,7 @@ Show.tailor((kit) => {
   const love = view((e, words, { shot }) => { const other = shot.k % 2 === 1, b = lay(words, e, 2, 4, { most: 0.6, high: e.tall ? 2.1 : 1 }); return (t, age, u) => ["heights", { hour: other ? between(HOUR.pink, HOUR.dusk, 0.35 + 0.65 * u) : HOUR.pink, night: other ? 0.4 * u : 0, sun: [other ? 0.45 : 0, other ? -0.12 - 0.35 * u : -0.3 + 0.25 * u, 0.17, other ? 1 - 0.4 * u : 1], hz: e.tall ? -0.55 : -0.5, cover: 0.3, A: [1, 0.6, 5, 0], cam: [(other ? 8 : 0) + age * 0.35, 0.4 * u], zoom: 1.09 - 0.09 * u, write: (c, _, p) => hold(c, b, t, { y: e.tall ? -0.95 : -0.4, p, run: 0.2 }) }]; });
 
   // Two lines in one place: the first is carried off as the second arrives.
-  function pair(c, words, a, b, t, p, y, go, o = {}) { const off = b.length ? t - at0(words.filter((w) => w.second)) + 0.12 : -1; if (off < 0.9) a.forEach((q, i) => { const u = Math.max(0, off - i * 0.012) * 1.7, m = go(u, i); pen(c, q.s, q.x + 0.01 * Math.sin(t + i * 1.7) + m[0], q.y + y + 0.014 * Math.sin(t * 1.2 + i * 2) + m[1], q.size, t - q.w.start + EARLY, { turn: 0.02 * Math.sin(t * 0.9 + i) + m[2], alpha: clamp(1 - u * 3), ...o, plain: p }); }); hold(c, b, t, { y, p, ...o }); }
+  function pair(c, words, a, b, t, p, y, go, o = {}) { const off = b.length ? t - at0(words.filter((w) => w.second)) + 0.12 : -1; if (off < 0.9) a.forEach((q, i) => { const u = Math.max(0, off - i * 0.012) * 1.7, m = go(u, i); pen(c, q.s, q.x + 0.01 * Math.sin(t + i * 1.7) + m[0], q.y + y + 0.014 * Math.sin(t * 1.2 + i * 2) + m[1], q.size, t - q.w.start + EARLY, { turn: 0.02 * Math.sin(t * 0.9 + i) + m[2], alpha: clamp(1 - u * 3), ...o, ...slowly(q.w), plain: p }); }); hold(c, b, t, { y, p, ...o }); }
   // No idea what to do: weather in the long grass, and the words lean with it.
   const wind = view((e, words) => { const [one, two] = seconds(words), a = lay(one, e, 2, 3, { most: 0.6 }), b = two.length ? lay(two, e, 2, 3, { most: 0.7 }) : []; return (t, age, u) => ["meadow", { hour: between(HOUR.storm, HOUR.gold, 0.15 + 0.6 * u), sun: [e.tall ? 0.55 : 1.4, 0.1, 0.09, 0.45 + 0.5 * u], hz: -0.25, cover: 0.85 - 0.3 * u, A: [1.2, 1.5, 0.5, 0], cam: [age * 0.12, 0], time: t * 1.5, write: (c, _, p) => pair(c, words, a, b, t, p, e.tall ? -0.85 : -0.3, (v, i) => [v * v * 5 + v * 0.5, -v * v * (1.2 + (i % 3) * 0.7), v * (1.5 + (i % 2))], { depth: MIDDLE }) }]; });
 
@@ -77,7 +77,7 @@ Show.tailor((kit) => {
   const joined = view((e, words) => {
     const per = e.tall ? 3 : 6, rows = Math.ceil(words.length / per), roll = dice(19), spot = words.map((w, i) => { const r = Math.floor(i / per), n = Math.min(per, words.length - r * per), k = i % per, x = e.ex * (e.tall ? 0.66 : 0.8) * (n > 1 ? (k / (n - 1)) * 2 - 1 : 0), y = ((r + 0.5) / rows - 0.5) * (e.tall ? 2.5 : 1.05) + (roll() - 0.5) * 0.2; return [x, y - (e.tall ? 0.8 : 0.32)]; });
     return (t, age, u) => ["land", { hour: HOUR.night, night: 1, sun: [0.3, -0.5, 0.05, 0.4], hz: -0.78, cover: 0.1, A: [0.45, 0.8, 0.3, 1], cam: [age * 0.05, 0], zoom: 1.06 - 0.07 * u,
-      write: (c, _, p) => words.forEach((w, i) => { const s = spell(w), size = Math.min(e.tall ? 0.3 : 0.27, (e.ex * 1.55) / per / wide(s)); pen(c, s, spot[i][0] + 0.008 * Math.sin(t + i * 2), spot[i][1] + 0.15 + 0.01 * Math.sin(t * 1.2 + i), size, t - w.start + EARLY, { depth: FAR, plain: p }); }),
+      write: (c, _, p) => words.forEach((w, i) => { const s = spell(w), size = Math.min(e.tall ? 0.3 : 0.27, (e.ex * 1.55) / per / wide(s)); pen(c, s, spot[i][0] + 0.008 * Math.sin(t + i * 2), spot[i][1] + 0.15 + 0.01 * Math.sin(t * 1.2 + i), size, t - w.start + EARLY, { depth: FAR, ...slowly(w), plain: p }); }),
       lights: (c) => { c.globalCompositeOperation = "lighter"; c.lineWidth = 0.006; c.lineCap = "round"; words.forEach((w, i) => { const v = t - w.start + 0.05; if (v < 0) return; const [x, y] = spot[i], k = 1 + 0.9 * Math.exp(-v * 5); if (i) { const [a, b] = spot[i - 1], d = land(v / 0.25); c.strokeStyle = "rgba(255,238,200,0.55)"; c.beginPath(); c.moveTo(a, b); c.lineTo(lerp(a, x, d), lerp(b, y, d)); c.stroke(); } glow(c, x, y, 0.13 * k, "#ffe6b0", 0.75); glow(c, x, y, 0.035 * k, "#ffffff", 1); c.strokeStyle = "rgba(255,246,222,0.8)"; const s = 0.07 * k * (0.9 + 0.1 * Math.sin(t * 5 + i)); c.beginPath(); c.moveTo(x - s, y); c.lineTo(x + s, y); c.moveTo(x, y - s); c.lineTo(x, y + s); c.stroke(); }); } }];
   });
 
@@ -91,7 +91,7 @@ Show.tailor((kit) => {
   });
 
   // Nothing to say: fog, small writing, and each word gone almost as soon as it's there.
-  const fog = view((e, words) => { const b = lay(words, e, 3, 5, { most: 0.44, face: PEN, high: e.tall ? 2.2 : 1.2 }); return (t, age, u) => ["heights", { hour: between(HOUR.storm, HOUR.dawn, 0.35 + 0.65 * u), sun: [e.tall ? 0.45 : 1.1, -0.3 + 0.35 * u, 0.1, 0.35 + 0.6 * u], hz: -0.35, cover: 0.55, A: [0.75, 1.6, 3, 0], cam: [3 + age * 0.22, 0], zoom: 1.05 - 0.06 * u, write: (c, _, p) => b.forEach((q, i) => { const v = t - q.w.start; pen(c, q.s, q.x + 0.03 * v, q.y + (e.tall ? -0.8 : -0.32) - 0.02 * v, q.size, v + EARLY, { face: PEN, fat: 0.025, run: 0.2, pop: 0.15, alpha: 1 - 0.62 * ease((v - 0.9) / 1.4), depth: FAR, turn: 0.02 * Math.sin(t + i), plain: p }); }) }]; });
+  const fog = view((e, words) => { const b = lay(words, e, 3, 5, { most: 0.44, face: PEN, high: e.tall ? 2.2 : 1.2 }); return (t, age, u) => ["heights", { hour: between(HOUR.storm, HOUR.dawn, 0.35 + 0.65 * u), sun: [e.tall ? 0.45 : 1.1, -0.3 + 0.35 * u, 0.1, 0.35 + 0.6 * u], hz: -0.35, cover: 0.55, A: [0.75, 1.6, 3, 0], cam: [3 + age * 0.22, 0], zoom: 1.05 - 0.06 * u, write: (c, _, p) => b.forEach((q, i) => { const v = t - q.w.start; pen(c, q.s, q.x + 0.03 * v, q.y + (e.tall ? -0.8 : -0.32) - 0.02 * v, q.size, v + EARLY, { face: PEN, fat: 0.025, run: 0.2, ...slowly(q.w, 0.2), pop: 0.15, alpha: 1 - 0.62 * ease((v - 0.9) / 1.4), depth: FAR, turn: 0.02 * Math.sin(t + i), plain: p }); }) }]; });
 
   // The mistakes get lit and let go of, one lantern to a word, and more join in.
   const lanterns = view((e, words, { len }) => {

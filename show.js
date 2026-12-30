@@ -371,11 +371,14 @@
   }
   /** How long after its word starts letter `k` of `says(w)` arrives. The extra ones keep coming while the note is held. */
   function lag(w, k) {
-    if (!w.run) return 0;
-    const [at, n] = w.run, held = w.end - w.start, quick = Math.min(0.12, held * 0.15), drawn = Math.max(quick, Math.min(held * 0.72, held - 0.12));
+    const over = w.over || 0, all = over || w.run ? graphemes(says(w)).length : 0;
+    if (!w.run) return over ? (over * Math.min(k, all - 1)) / Math.max(1, all - 1) : 0;
+    const [at, n] = w.run, held = w.end - w.start, quick = Math.max(Math.min(0.12, held * 0.15), (over * at) / all), drawn = Math.max(quick, Math.min(held * 0.72, held - 0.12));
     if (k < at) return (quick * k) / at;
-    return k < at + n ? quick + ((drawn - quick) * (k - at + 1)) / (n + 1) : drawn + 0.03 * Math.min(4, k - at - n);
+    return k < at + n ? quick + ((drawn - quick) * (k - at + 1)) / (n + 1) : drawn + Math.max(0.03, Math.min(over / all, (held * 0.96 - drawn) / Math.max(1, all - at - n))) * Math.min(over ? all : 4, k - at - n);
   }
+  /** Letters that come one at a time also take their time landing. */
+  const flying = (w) => (w.over ? clamp((w.over / Math.max(1, graphemes(says(w)).length - 1)) * 1.6, FLIGHT, 0.34) : FLIGHT);
 
   // The narrow cuts are drawn to stand shoulder to shoulder, and once they're stretched to fill a screen they merge.
   // So letters get some air, in ems, and words a gap you can see. Films made for one song were set by eye and keep theirs.
@@ -399,14 +402,16 @@
       const word = shout ? says(w).toUpperCase() : says(w);
       const held = w.end - w.start;
       const x0 = ruler.measureText(text).width + pad, wide = ruler.measureText(word).width + track * Math.max(0, size(word) - 1);
-      const long = held > 0.9 || Boolean(w.run);
+      const slow = w.over > 0.08, long = w.over === undefined ? held > 0.9 || Boolean(w.run) : slow || Boolean(w.run), fly = flying(w);
       const bits = (long || w.act) && !JOINED.test(word) ? graphemes(word) : [word];
       const spread = long ? Math.min(held * 0.35, 0.45) : 0;
       bits.forEach((s, k) => {
-        const x = ruler.measureText(text).width + pad, late = w.run ? lag(w, k) : (spread * k) / bits.length;
+        const x = ruler.measureText(text).width + pad, late = w.run || slow ? lag(w, k) : w.over === undefined ? (spread * k) / bits.length : 0;
         text += s; pad += track * size(s);
         const p = { s, x, w: ruler.measureText(s).width + track * Math.max(0, size(s) - 1), t: w.start + late, mid: long && bits.length > 1 ? null : x0 + wide / 2 };
         if (w.act) p.act = { play: w.act === "own" ? null : w.act === "mark" ? moveFor(w.move) : ACTS[w.act], level: w.level || 0, k, n: bits.length, held, gusto: w.gusto, late, r: (hash(word + k) % 997) / 997, off: (x + p.w / 2 - x0 - wide / 2) / EM };
+        if (slow) { p.fly = fly; p.trail = i > 0 || k > 0; }
+        if (w.over === 0) p.whole = true;
         if (w.run && k >= w.run[0]) p.trail = true;
         if (held > 0.5 && (!w.act || w.star || window.Sense.EVERYDAY.has(w.act))) p.reach = { start: w.start, held, by: (w.act ? 0.2 : 0.42) * clamp((held - 0.5) / 1.6) };
         parts.push(p);
@@ -416,7 +421,7 @@
     for (const p of parts) p.mid ??= p.x + p.w / 2;
     const m = ruler.measureText(text);
     const l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight + pad - track, a = m.actualBoundingBoxAscent, d = m.actualBoundingBoxDescent;
-    return { font: fontOf(family), text, track, loose: pad > 0, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), done: words.some((w) => w.act) ? Infinity : Math.max(...parts.map((p) => p.t)) + SETTLE };
+    return { font: fontOf(family), text, track, loose: pad > 0, parts, l, a, w: Math.max(1, l + r), h: Math.max(1, a + d), slow: words.some((w) => w.over > 0.08), done: words.some((w) => w.act) ? Infinity : Math.max(...parts.map((p) => p.t)) + SETTLE };
   }
 
   // A poster lockup: small words stacked as high as the capitals, next to the big ones.
@@ -448,7 +453,7 @@
       });
       x += col;
     });
-    return { font: fontOf(family), text: null, track, parts, l: 0, a, w: Math.max(1, x), h: Math.max(1, a + d), done };
+    return { font: fontOf(family), text: null, track, parts, l: 0, a, w: Math.max(1, x), h: Math.max(1, a + d), slow: runs.some((q) => q.cut && q.cut.slow), done };
   }
 
   // The same words in a face; flexible faces keep every cut and choose per shape.
@@ -512,7 +517,7 @@
     ruler.font = cut.font;
     let run = "";
     const n = s.length, long = Math.min(0.075, n * 0.016);
-    return (l.set = s.map((c, i) => { const x = ruler.measureText(run).width * z; run += c; const wide = ruler.measureText(run).width * z - x; return { s: c, x: l.x + x + (cut.track || 0) * i * z + wide / 2, wide: wide / z, late: n > 1 ? (long * i) / (n - 1) : 0, side: i % 2 ? 1 : -1 }; }));
+    return (l.set = s.map((c, i) => { const x = ruler.measureText(run).width * z; run += c; const wide = ruler.measureText(run).width * z - x; return { s: c, x: l.x + x + (cut.track || 0) * i * z + wide / 2, wide: wide / z, late: n > 1 && !l.whole ? (long * i) / (n - 1) : 0, side: i % 2 ? 1 : -1 }; }));
   }
   /** How far along something is that starts at 0 and springs to 1, `u` seconds in. */
   const spring = (u, speed = 15, fade = 0.17) => (u <= 0 ? 0 : 1 - Math.exp(-u / fade) * Math.cos(u * speed));
@@ -526,6 +531,10 @@
   // `landed` leaves out words still in the air. Scenes that move a finished row themselves draw it at the end of
   // time (1e9) and pass the real one as `held`, so the extra letters of a long note still come as they're sung.
   function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false, held = t } = {}) {
+    if (cut.slow && Math.min(t, held) >= 1e8) {
+      if (baking) spellOn(g, cut, w, h);
+      else if (g.canvas === surface) held = now; // finished lettering that's drawn afresh each frame can simply wait for its letters
+    }
     // 1 when the line runs down the page, -1 when it runs up, for lettering that should then stand rather than lie.
     let down = 0;
     if (cut.upright ??= UPRIGHT.test(cut.text || cut.parts.map((p) => p.s).join(""))) { const m = g.getTransform(), lie = m.b / (Math.hypot(m.a, m.b) || 1); down = Math.abs(lie) > 0.9 ? Math.sign(lie) : 0; }
@@ -541,7 +550,7 @@
     else {
       const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift", swell = life * (soft ? 1.3 : 1), up0 = cut.a * 0.45;
       for (const l of cut.parts) {
-        const since = (l.trail ? held : t) - l.t, flight = soft ? 0.3 : FLIGHT, z = l.k || 1;
+        const since = (l.trail ? held : t) - l.t, flight = Math.max(soft ? 0.3 : FLIGHT, l.fly || 0), z = l.k || 1;
         if (since <= -flight || (landed && since < 0 && !soft)) continue;
         const act = !down && t < 1e8 && l.act; // a word that's printed on something stays put
         if (act || (!life && !down)) {
@@ -662,7 +671,7 @@
   }
   // Beats for giant lettering: "the" and "of" never get a screen to themselves, but tuck in beside a word that does.
   /** How early each set of words may start to arrive: `most`, unless that would sweep away a word that's still being sung. */
-  const leave = (sets, most) => sets.map((b, i) => (i ? clamp((b[0].start - sets[i - 1][sets[i - 1].length - 1].start) * 0.45, 0.08, most) : most));
+  const leave = (sets, most) => sets.map((b, i) => { if (!i) return most; const w = sets[i - 1][sets[i - 1].length - 1], gap = b[0].start - w.start; return clamp(Math.min(gap * 0.45, w.over ? gap - w.over : 9), 0.08, most); });
   /** The same, but one figure for a whole scene. */
   const brisk = (sets, most) => Math.min(...leave(sets, most));
   function gather(words, limit, quickest) {
@@ -875,7 +884,7 @@
           for (let k = -2, x; (x = W / 2 + k * step + roam - Math.ceil(W / step / 2) * step) < W * 1.3 + w; k++) {
             if (x < -W * 0.3 - w) continue;
             g.save(); g.translate(x, y + h / 2);
-            overprint(g, env, cut, w * hit, Math.min(ink, ((w * cut.h) / cut.w) * 2.1) * hit, t + 0.9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
+            overprint(g, env, cut, w * hit, Math.min(ink, ((w * cut.h) / cut.w) * 2.1) * hit, cut.slow ? t : t + 0.9, "slam", way.hero, live ? jolt : 0, it.fill ? way.ground : way.a);
             g.restore();
           }
         }
@@ -1389,7 +1398,7 @@
     const scale = (from, w, h) => {
       const c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
-      const g = c.getContext("2d");
+      const g = watch(c).getContext("2d");
       g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
       g.drawImage(from, 0, 0, c.width, c.height);
       return c;
@@ -1405,7 +1414,7 @@
   // Words as a photograph that can be pulled in and out of focus.
   function photograph(type, w, h, colour) {
     const f = fit(type, w, h, 1), pad = 90, k = Math.min(1, 900 / f.w);
-    const c = document.createElement("canvas");
+    const c = watch(document.createElement("canvas"));
     c.width = Math.ceil(f.w * k + pad * 2); c.height = Math.ceil(f.h * k + pad * 2);
     const g = c.getContext("2d");
     g.fillStyle = colour;
@@ -1799,6 +1808,8 @@
   /** Whether a word in there is worth the whole screen by itself. Words like "love" act too, but they're in half of all lines, so those have to be held. */
   const tells = (words) => words.some((w) => w.act && w.act !== "own" && w.act !== "mark" && (!window.Sense.EVERYDAY.has(w.act) || w.end - w.start > 1));
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
+  // These cut, stack or light up whole words, so they can't spell one out as it's sung. Slow songs see less of them.
+  const ATONCE = ["slices", "inside", "marquee", "chrome", "tape", "forge", "raster", "arcade", "hoarding", "photocopy", "panels", "stickers", "pile"];
   function suits(line, mood, tall) {
     if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...(!mood.world && line.words.some((w) => w.back) && line.words.some((w) => !w.back) && { reply: 30 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
     const { words } = line;
@@ -1827,6 +1838,7 @@
     if (mood.own && !JOINED.test(line.text)) Object.assign(odds, mood.own);
     // Stretched up the whole screen, a long word turns into a fence.
     if (Math.max(...words.map((w) => says(w).length)) > (tall ? 9 : 13)) for (const k of ["slices", "flag", "taffy", "forge", "photocopy", "hoarding", "lava", "boardwalk"]) if (odds[k]) odds[k] *= 0.12;
+    if (words.some((w) => w.over > 0.08)) for (const k of ATONCE) if (odds[k]) odds[k] *= 0.15;
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
     if (line.energy != null) for (const k in odds) odds[k] *= 9 ** ((LEANS[k] || 0) * (line.energy - 0.5) * 2);
     const must = [same && "march", ...(held > 1.1 && n <= 10 ? HOLDS : []), /^[(\[]/.test(line.text) && "murmur", n <= 9 && (tells(words) || (line.opens && words.some((w) => w.star))) && "solo", line.sign && "emblem", mood.raps && line.words.some((w) => w.rhyme >= 0) && "bars", line.words.some((w) => w.back) && "reply"].filter((k) => k && odds[k] > 0);
@@ -2325,12 +2337,14 @@
         // One row of words is a thin strip on a phone held upright, so there it often runs up or down the screen instead.
         const paint = (mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene], turn = tall && !isTailored(mood) && TURNS.has(s.scene) && s.words.length && !RTL.test(s.words.map((w) => w.text).join("")) && dice(s.seed ^ 0x77)() < 0.85 ? (s.seed % 3 ? -1 : 1) : 0;
         const stood = (e, words, more) => { const inner = paint({ ...e, W: H, H: W }, words, more); return (g, t, age) => { g.translate(W / 2, H / 2); g.rotate((turn * Math.PI) / 2); g.translate(-H / 2, -W / 2); inner(g, t, age); }; };
-        s.paint = (turn ? stood : paint)(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s, tempo: { beat: (t) => rhythm(t, TAU * (song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) / 60 : 1.9)) / TAU } });
+        living = s.prints = []; if (!isTailored(mood)) baking++;
+        try { s.paint = (turn ? stood : paint)(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s, tempo: { beat: (t) => rhythm(t, TAU * (song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) / 60 : 1.9)) / TAU } }); } finally { baking = 0; }
         now = t;
         // Scenes hold on to their pictures, and phones run out of room for those. Keep the neighbours, let the rest go; seeking back builds them again.
         const here = isTailored(mood) ? -1 : shots.indexOf(s);
-        if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) { x.paint = null; if (x.dyed) x.dyed.paint = null; } });
+        if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) { x.paint = x.prints = null; if (x.dyed) x.dyed.paint = x.dyed.prints = null; } });
       }
+      surface = isTailored(mood) ? null : g.canvas; living = s.prints || []; for (const p of living) fill(p, t);
       const info = { title: song.title || "", artist: [].concat(song.artists || [])[0] || "", duration: song.duration || 1 };
       g.globalCompositeOperation = "source-over";
       g.fillStyle = way.ground;
@@ -2521,14 +2535,89 @@
   const vivid = (hex, spare, l = 0.72, c = 0.19) => { const [, k, h] = toOklch(...rgb(hex)); return ink(l, c, k < 0.025 ? spare : h); };
   /** A colour moved towards `to` until it stands out from `bg`. */
   const legible = (c, bg, to, gap = 0.34) => { for (let k = 0; k < 9 && Math.abs(light(c) - light(bg)) < gap; k++) c = blend(c, to, 0.16); return c; };
-  const board = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+  const board = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return watch(c); };
+
+  // Many scenes print their words once and then only move the print about. When a song's letters come slowly, a print
+  // has to fill in letter by letter too. So while a scene is being prepared (`baking`), every canvas remembers where
+  // its letters ended up, also when it's a copy of another one. Before each frame `fill` shows only those already sung.
+  let baking = 0, living = [], surface = null;
+  const MARKS = ["fill", "fillRect", "stroke", "strokeRect", "fillText", "strokeText", "putImageData"];
+  function watch(c) {
+    if (!baking) return c;
+    const own = c.getContext;
+    c.getContext = (...how) => {
+      const z = own.apply(c, how);
+      if (!z || z.watched) return z;
+      z.watched = true;
+      for (const k of MARKS) { const go = z[k]; z[k] = function (...a) { this.used = true; return go.apply(this, a); }; }
+      const copy = z.drawImage;
+      z.drawImage = function (from, ...a) {
+        if (baking && from.print && from.print.cells.length) {
+          const [sx, sy, sw, sh, x, y, w, h] = a.length === 8 ? a : [0, 0, from.width, from.height, a[0], a[1], a[2] ?? from.width, a[3] ?? from.height], m = this.getTransform(), to = printOn(this);
+          for (const q of from.print.cells) { const at = [q.x0, q.x1].flatMap((u) => [q.y0, q.y1].map((v) => [x + ((u - sx) / sw) * w, y + ((v - sy) / sh) * h])); mark(to, m, at, q); }
+        }
+        this.used = true; return copy.call(this, from, ...a);
+      };
+      return z;
+    };
+    return c;
+  }
+  const copyOf = (c) => { const o = document.createElement("canvas"); o.width = c.width; o.height = c.height; o.getContext("2d").drawImage(c, 0, 0); return o; };
+  /** What we know about the letters on a canvas, with whatever lay under them. */
+  function printOn(g) { const c = g.canvas; if (!c.print || c.print.whole) { if (c.print) living.splice(living.indexOf(c.print), 1); c.print = { c, g, under: g.used ? copyOf(c) : null, cells: [], known: new Map(), seen: "" }; living.push(c.print); } return c.print; }
+  function mark(to, m, corners, { t, fly, key }) {
+    const xs = corners.map(([x, y]) => m.a * x + m.c * y + m.e), ys = corners.map(([x, y]) => m.b * x + m.d * y + m.f), q = { t, fly, key, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    // The same letter again in nearly the same place is its shadow or its outline.
+    const twin = (to.known.get(key) || []).find((o) => Math.abs(o.x0 + o.x1 - q.x0 - q.x1) < q.x1 - q.x0 && Math.abs(o.y0 + o.y1 - q.y0 - q.y1) < q.y1 - q.y0);
+    if (twin) { twin.x0 = Math.min(twin.x0, q.x0); twin.x1 = Math.max(twin.x1, q.x1); twin.y0 = Math.min(twin.y0, q.y0); twin.y1 = Math.max(twin.y1, q.y1); return; }
+    to.cells.push(q); if (!to.known.has(key)) to.known.set(key, []); to.known.get(key).push(q);
+  }
+  function spellOn(g, cut, w, h) {
+    if (!g.watched) return;
+    const to = printOn(g), m = g.getTransform().scale(w / cut.w, h / cut.h).translate(cut.l - cut.w / 2, cut.a - cut.h / 2);
+    for (const l of cut.parts) for (const c of lettersOf(cut, l)) {
+      const z = l.k || 1, half = (c.wide * z) / 2, top = l.k ? (l.y || 0) - EM * 0.8 * z : -cut.a, foot = l.k ? (l.y || 0) + EM * 0.06 * z : cut.h - cut.a;
+      mark(to, m, [[c.x - half, top], [c.x + half, top], [c.x - half, foot], [c.x + half, foot]], { t: l.t + c.late, fly: Math.max(FLIGHT, l.fly || 0), key: c });
+    }
+  }
+  /** Gives each letter the room around it, halfway to its neighbours, so soft edges and shadows come along. */
+  function spread(p) {
+    const { cells: all, c } = p, apart = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) <= 0.25 * Math.min(a1 - a0, b1 - b0);
+    const room = all.map((q) => {
+      const r = [0, 0, c.width, c.height];
+      for (const o of all) {
+        if (o === q) continue;
+        const beside = apart(q.x0, q.x1, o.x0, o.x1), above = apart(q.y0, q.y1, o.y0, o.y1);
+        if (beside && !above) { if (o.x0 + o.x1 < q.x0 + q.x1) r[0] = Math.max(r[0], (o.x1 + q.x0) / 2); else r[2] = Math.min(r[2], (o.x0 + q.x1) / 2); }
+        else if (above) { if (o.y0 + o.y1 < q.y0 + q.y1) r[1] = Math.max(r[1], (o.y1 + q.y0) / 2); else r[3] = Math.min(r[3], (o.y0 + q.y1) / 2); }
+      }
+      return r.map(Math.round);
+    });
+    all.forEach((q, i) => { [q.x0, q.y0, q.x1, q.y1] = room[i]; });
+    p.until = Math.max(...all.map((q) => q.t)); p.whole = copyOf(c); p.known = null;
+  }
+  function fill(p, t) {
+    if (!p.cells.length) return;
+    if (!p.whole) spread(p);
+    const come = p.cells.map((q) => (t >= p.until ? 1 : clamp((t - q.t + q.fly) / q.fly))), seen = come.map((v) => v.toFixed(2)).join();
+    if (seen === p.seen) return;
+    p.seen = seen;
+    const { g, c, under, whole } = p;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none"; g.shadowColor = "transparent"; g.clearRect(0, 0, c.width, c.height);
+    if (come.every((v) => v >= 1)) g.drawImage(whole, 0, 0);
+    else {
+      if (under) g.drawImage(under, 0, 0);
+      p.cells.forEach((q, i) => { const v = come[i], w = q.x1 - q.x0, h = q.y1 - q.y0; if (v <= 0 || w < 1 || h < 1) return; g.globalAlpha = out(v); g.drawImage(whole, q.x0, q.y0, w, h, q.x0, q.y0 + (under ? 0 : h * 0.12 * (1 - out(v))), w, h); });
+    }
+    g.restore();
+  }
   /** Whichever of the scene's inks reads best on `bg`. */
   const inkOn = (way, bg) => [way.hero, way.ground, "#ffffff", "#0b0810"].reduce((best, c) => (Math.abs(light(c) - light(bg)) > Math.abs(light(best) - light(bg)) + 0.12 ? c : best));
   /** When the scene has to be out of the way. */
   const leaves = (shot, words) => { const last = words[words.length - 1]; return shot.next ? shot.next.from : last.end + 3; };
   /** A word drawn once, to be cut up and bent. */
   /** A finished drawing as a plain picture, which is far quicker to cut into strips than a live canvas. */
-  const settle = (c) => { if (!window.OffscreenCanvas) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
+  const settle = (c) => { if (!window.OffscreenCanvas || c.print) return c; const o = new OffscreenCanvas(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o.transferToImageBitmap(); };
   const picture = (f, colour, size = 1) => { const c = board(f.w * size, f.h * size), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.scale(size, size); z.fillStyle = colour; if (f.rows) f.draw(z); else draw(z, f.cut, f.w, f.h, 1e9); return settle(c); };
 
   /** Words stretched to fill a box completely, however odd its shape. */
@@ -2536,7 +2625,7 @@
   /** The same as a picture at the screen's own sharpness, drawn with drawImage(pic, x, y, pic.wide, pic.high). `pad` leaves room round the ink. */
   const print = (type, w, h, colour, pad = 0, sharp = Math.min(2, screen.dpr || 1)) => { const f = fit(type, w, h, 99), c = board((f.w + pad * 2) * sharp, (f.h + pad * 2) * sharp), z = c.getContext("2d"); z.scale(sharp, sharp); z.translate(f.w / 2 + pad, f.h / 2 + pad); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return Object.assign(c, { wide: f.w + pad * 2, high: f.h + pad * 2 }); };
   /** Prepares something late, exactly as it would have come out at time `t`. */
-  const asSet = (t, make) => { const live = now; now = t; try { return make(); } finally { now = live; } };
+  const asSet = (t, make) => { const live = now, had = living.length; now = t; baking++; try { return make(); } finally { baking--; now = live; if (!baking) for (const p of living.slice(had)) fill(p, live); } };
   const kit = { packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag };
 
   window.Show = {

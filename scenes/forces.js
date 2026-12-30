@@ -74,7 +74,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
     const wide = (c) => { let s = size.get(c); if (!s) { const q = ruler.measureText(c); size.set(c, (s = { w: Math.max(q.width, EM * 0.2), a: q.actualBoundingBoxAscent, d: q.actualBoundingBoxDescent })); } return s; };
     const lines = sets.map((set) => { const all = set.map((w) => (loud ? says(w).toUpperCase() : says(w))), n = all.join(" ").length, rows = []; for (const [i, s] of all.entries()) {
       // The extra letters of a held word come over one by one, as it's sung.
-      const w = set[i], late = [...s].map((_, k) => (w.run && k >= w.run[0] ? w.start - set[0].start + lag(w, k) : 0)), row = rows[rows.length - 1];
+      const w = set[i], late = [...s].map((_, k) => (w.over || (w.run && k >= w.run[0]) ? w.start - set[0].start + lag(w, k) : 0)), row = rows[rows.length - 1];
       if (row && row.s.length + s.length < (tall ? 8 : n > 14 ? 9 : 99)) { row.s += ` ${s}`; row.late.push(0, ...late); } else rows.push({ s, i, late });
     } return { rows, t: set[0].start }; });
     let slot = 0; const spot = () => { const a = env.phase + slot++ * 2.39996, r = [1.02, 0.86, 1.12][slot % 3]; return { x: W * (0.5 + 0.47 * clamp(Math.cos(a) * r * 1.12, -1.04, 1.04)), y: H * (0.5 + 0.46 * clamp(Math.sin(a) * r * 1.12, -1.04, 1.04)), z: (m * (0.15 + roll() * 0.09)) / EM, turn: (roll() - 0.5) * 1.7, s: 1 }; };

@@ -221,7 +221,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
           const w = (W * 0.96 * part[k]) / total, on = lit(c.i, t) > 0.3, top = y + (head ? inset : pad * 0.8), foot = y + h - (last ? inset : pad * 0.8), full = w - pad * 1.5, wide = c.line.lone ? Math.min(W * 0.42, full, (foot - top) * 0.6) : full, end = part.slice(k + 1).every((s) => !s);
           // The word being sung is printed the other way round.
           if (on && w > 1) { g.fillStyle = r.ink.ink; patch(k ? x : X0, head ? -H * 0.15 : y, end ? X1 : x + w, last ? Y1 : y + h); }
-          if (wide > 2 && foot - top > 2) { g.fillStyle = on ? r.ink.bg : r.ink.ink; g.beginPath(); for (const o of c.line) trace(g, o.shape, (a, b) => bend(x + pad * 0.75 + (full - wide) / 2 + wide * (o.x + o.w * a), top + (foot - top) * b)); g.fill(); }
+          if (wide > 2 && foot - top > 2) { g.fillStyle = on ? r.ink.bg : r.ink.ink; g.beginPath(); for (const o of c.line) { const p = c.w.over > 0.08 ? land(t - o.q.t, 0.2) : 1; if (p > 0.01) trace(g, o.shape, (a, b) => bend(x + pad * 0.75 + (full - wide) / 2 + wide * (o.x + o.w * a), foot - (foot - top) * (1 - b) * p)); } g.fill(); }
           x += w;
         });
         y += h;

@@ -33,7 +33,7 @@ function stageSong(s, img) {
   const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
-  if (s === song) markSnap();
+  if (s === song) { markSnap(); markLetters(); }
 }
 
 let slow = 0, lastFrame = 0;
@@ -60,6 +60,23 @@ const picker = $("mood");
 for (const { id, name } of Show.moods) picker.add(new Option(name, id));
 const vibePicker = $("vibe");
 for (const { id, name } of [...Vibe.list, { id: "none", name: "Genre only" }]) vibePicker.add(new Option(name, id));
+
+// How fast the letters of a word turn up: as fast as the song calls for, unless you've said otherwise.
+const letterPicker = $("letters");
+for (const { id, name } of Letters.LEVELS) letterPicker.add(new Option(name, id));
+function markLetters() {
+  const ready = song && !song.demo && song.lines && song.lines.length;
+  letterPicker.hidden = !ready;
+  if (!ready) return;
+  letterPicker.options[0].textContent = `Match letter speed (${{ fast: "Fast", medium: "Medium", slow: "Slow", sung: "Slow" }[Letters.nearest(Letters.auto(song.lines)).id]})`;
+  letterPicker.value = store.get(`letters.${song.key}`) || "";
+}
+letterPicker.onchange = () => {
+  if (!song) return;
+  store.set(`letters.${song.key}`, letterPicker.value || null);
+  stageSong(song);
+  letterPicker.blur();
+};
 
 const BRAINZ = "https://musicbrainz.org/ws/2";
 let lastAsk = 0;
@@ -1023,7 +1040,7 @@ function editsOf(s) {
   try { return JSON.parse(store.get(`spell.${s.key}`)) || {}; } catch { return {}; }
 }
 function sungLines(s, beat) {
-  try { return Trail.sing(!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : Beat.tighten(s.lines, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }); } catch { return s.lines; }
+  try { return Letters.pace(Trail.sing(!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : Beat.tighten(s.lines, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }), s.demo ? "" : store.get(`letters.${s.key}`)); } catch { return s.lines; }
 }
 
 function startSpelling() {

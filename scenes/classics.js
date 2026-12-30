@@ -53,7 +53,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
     const inks = Array.from({ length: side + 1 }, (_, k) => (k ? blend(k % 2 ? way.a : way.b, bed, 0.1 + 0.62 * (k / (side + 1))) : legible(way.hero, bed, low ? "#ffffff" : "#000000", 0.5)));
     const aside = (list, most) => (list.length ? gather(list, most, 0.6).map((b) => ({ type: setType(b, env.cast.voice, false), t: b[0].start })) : []), before = aside(words.slice(0, peak), tall ? 5 : 3), after = aside(words.slice(peak + 1), 2);
     // However slowly it's sung, the whole word is there almost at once: it's the rows that draw it out.
-    const quick = Math.max(1, len / 0.3);
+    const slow = cut.slow, quick = slow ? 1 : Math.max(1, len / 0.3);
     // How hard the voice is pushing, `u` seconds in.
     const voice = (u) => (u <= 0 ? 0 : (1 - Math.exp(-u / 0.09)) * (u < len ? 1 : Math.exp(-(u - len) / 0.4)) * (1 + (calm ? 0 : 0.5 * Math.exp(-u / 0.12)) + 0.14 * Math.sin(u * 6.5)));
     const strip = (g, list, t, y, h, c) => { if (!list.length || t < list[0].t - 0.1) return; const n = list.length, p = out((t - list[0].t + 0.1) / 0.25); g.fillStyle = bed; g.fillRect(-W, y + (h * n * (1 - p)) / 2, W * 3, h * n * p); list.forEach(({ type }, i) => { const f = fit(type, W * 0.86, h * 0.72, 1); g.save(); g.translate(W / 2, y + h * (i + 0.5)); g.fillStyle = c; draw(g, f.cut, f.w, f.h, t, "drift"); g.restore(); }); };
@@ -64,7 +64,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
       for (let k = side; k >= 0; k--) for (const s of k ? [-1, 1] : [1]) {
         let y = 0; for (let q = 0; q < k; q++) y += lens[q] * (q ? 1 : 0.5); y = H / 2 + s * (k ? y + lens[k] / 2 : 0) * h;
         const v = voice(u - k * late), T = t - k * late, swing = Math.sin(u * 2.1 - k * 0.75) * W * (0.012 + 0.03 * v) * (k ? 1 : 0.3), z = 1 + 0.06 * k * v;
-        g.save(); g.translate(W / 2 + swing, y); g.transform(1, 0, 0.1 * Math.sin(u * 1.7 - k * 0.6) * (k ? 1 : 0.35), 1, 0, 0); g.fillStyle = inks[k]; draw(g, cut, W * 0.87 * z, lens[k] * h * 0.9, T > star.start ? star.start + (T - star.start) * quick : T, "rise", { held: T >= star.start ? 1e8 : T }); g.restore();
+        g.save(); g.translate(W / 2 + swing, y); g.transform(1, 0, 0.1 * Math.sin(u * 1.7 - k * 0.6) * (k ? 1 : 0.35), 1, 0, 0); g.fillStyle = inks[k]; draw(g, cut, W * 0.87 * z, lens[k] * h * 0.9, T > star.start ? star.start + (T - star.start) * quick : T, "rise", { held: T >= star.start && !slow ? 1e8 : T }); g.restore();
       }
       const rowH = H * (tall ? 0.062 : 0.115); strip(g, before, 1e8, H * 0.03, rowH, inks[0]); strip(g, after, t, H * 0.97 - rowH * after.length, rowH, inks[0]);
     };
