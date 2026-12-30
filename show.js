@@ -904,8 +904,16 @@
 
 
   // Nobody singing: two printings of the cover slide over each other until the next line is due.
-  function interlude(env, _words, { until, next }) {
-    const { W, H, way } = env;
+  // What the way through to the next line is shaped like. Every song has its own: points, how deep they cut in, how round they are.
+  const HOLES = [[0], [4, 0], [3, 0], [6, 0], [5, 0.5], [8, 0.2, 1], [12, 0.24], [5, 0.24, 1], [4, 0.42, 1]];
+  function hollow(g, [points, deep = 0, round], r, turn) {
+    g.beginPath();
+    if (!points) return g.arc(0, 0, r, 0, TAU);
+    if (round) { for (let i = 0; i <= 96; i++) { const a = (i / 96) * TAU, q = r * (1 - deep * (0.5 - 0.5 * Math.cos(a * points))); g.lineTo(q * Math.sin(a + turn), -q * Math.cos(a + turn)); } return g.closePath(); }
+    const n = deep ? points * 2 : points; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + turn, q = deep && i % 2 ? r * (1 - deep) : r; g.lineTo(q * Math.sin(a), -q * Math.cos(a)); } g.closePath();
+  }
+  function interlude(env, _words, { until, next, title }) {
+    const { W, H, way } = env, shape = HOLES[hash(title || "") % HOLES.length], spare = shape[0] ? (shape[2] || !shape[0] ? 1 / (1 - (shape[1] || 0)) : shape[1] ? 1 / ((1 - shape[1]) * Math.cos(Math.PI / shape[0] / 2)) : 1 / Math.cos(Math.PI / shape[0])) : 1, spin = hash(`${title}!`) % 2 ? 1 : -1;
     const from = env.from;
     return (g, t, age) => {
       const s = Math.hypot(W, H) * 1.12;
@@ -917,16 +925,18 @@
       if (!next || !Number.isFinite(until)) return;
       // A hole opens on to the next scene, arriving exactly on time.
       const p = clamp((t - from) / (until - from));
-      const far = Math.hypot(W, H) / 2, hole = far * (0.06 + 0.94 * p ** 2.2);
+      // The points have further to go than the dents between them.
+      const far = Math.hypot(W, H) / 2, hole = far * (0.06 + 0.26 * p + (spare * 1.02 - 0.32) * p ** 7), turn = spin * (age * 0.16 + 0.5 * (1 - p) ** 2);
+      g.translate(W / 2, H / 2); g.lineJoin = "round";
       for (let i = 0; i < 5; i++) {
         const q = (age * 0.11 + i / 5) % 1;
         g.strokeStyle = i % 2 ? way.a : way.hero; g.globalAlpha = 0.8 * Math.sin(Math.PI * q); g.lineWidth = far * 0.022 * (1 + q * 2);
-        g.beginPath(); g.arc(W / 2, H / 2, hole + far * 1.05 * q, 0, TAU); g.stroke();
+        hollow(g, shape, hole + far * 1.05 * q, turn - spin * q * 0.35); g.stroke();
       }
       g.globalAlpha = 1;
       g.globalCompositeOperation = "source-over";
       g.fillStyle = next.ground;
-      g.beginPath(); g.arc(W / 2, H / 2, hole, 0, TAU); g.fill();
+      hollow(g, shape, hole, turn); g.fill();
     };
   }
 
@@ -1550,6 +1560,7 @@
     emblem: 0.1, flight: 0.6, tower: 0.6, reels: 0.4, cascade: 0.3, mosaic: 0.4, accordion: 0.5, helix: 0.1, levels: 0.7, lens: 0, slices: 0.4, flag: -0.1, inside: 0.6, tape: 0.8, taffy: -0.2,
     extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, bars: 0.4, reply: 0.1 };
 
+  const HOLDS = ["echo", "taffy", "elastic", "accordion", "melt", "levels", "lens"]; // what a long note can stretch, pull or bend
   const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill"]; // scenes made for quiet songs, a rare breather in loud ones
   const factsOf = ({ words, text, start, end, line = 0 }) => ({ line, n: words.length, len: Math.max(0.2, end - start), held: Math.max(...words.map((w) => w.end - w.start)), rhymes: words.filter((w) => w.rhyme >= 0).length, back: words.filter((w) => w.back).length, letters: text.length, aside: /^[(\[]/.test(text), latin: /^[\p{Script=Latin}\p{N}\p{P}\p{S}\s]+$/u.test(text) });
   /** How well each scene would suit a line, before looking at what came before it. `must`: what its words ask for by themselves. */
@@ -1583,11 +1594,11 @@
     if (Math.max(...words.map((w) => says(w).length)) > (tall ? 9 : 13)) for (const k of ["slices", "flag", "taffy", "forge", "photocopy", "hoarding", "lava", "boardwalk"]) if (odds[k]) odds[k] *= 0.12;
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
     if (line.energy != null) for (const k in odds) odds[k] *= 9 ** ((LEANS[k] || 0) * (line.energy - 0.5) * 2);
-    const must = [same && "march", held > 1.1 && n <= 10 && "echo", /^[(\[]/.test(line.text) && "murmur", n <= 9 && words.some((w) => w.act) && "solo", line.sign && "emblem", mood.raps && line.words.some((w) => w.rhyme >= 0) && "bars", line.words.some((w) => w.back) && "reply"].filter((k) => k && odds[k] > 0);
+    const must = [same && "march", ...(held > 1.1 && n <= 10 ? HOLDS : []), /^[(\[]/.test(line.text) && "murmur", n <= 9 && words.some((w) => w.act) && "solo", line.sign && "emblem", mood.raps && line.words.some((w) => w.rhyme >= 0) && "bars", line.words.some((w) => w.back) && "reply"].filter((k) => k && odds[k] > 0);
     return { odds, must };
   }
 
-  function chooseScene(line, roll, recent, mood, tall, used, cast) {
+  function chooseScene(line, roll, recent, mood, tall, used, cast, tired) {
     if (mood.choose) { const n = line.words.length, len = Math.max(0.2, line.end - line.start); return mood.choose({ ...line, n, len, held: Math.max(...line.words.map((w) => w.end - w.start)), letters: line.text.length }, roll, recent, tall); }
     if (mood.only && !cast) {
       const names = Object.keys(mood.only).filter((k) => mood.only[k] * (k === recent[0] ? 0.4 : 1) > roll() * 3);
@@ -1601,6 +1612,8 @@
     // A bridge should look like nothing that came before it.
     if (line.bridge && used) for (const k in odds) if (used.has(k)) odds[k] *= 0.3;
     recent.forEach((name, i) => { if (name in odds) odds[name] *= i === 0 ? (name === "solo" ? 0.25 : Object.keys(odds).length < 3 ? 0.1 : 0) : cast ? 0.5 : 0.3; });
+    // Nobody gets to be on screen for half the song.
+    if (tired) for (const k in odds) odds[k] *= tired(k);
     let r = roll() * Object.values(odds).reduce((a, b) => a + b, 0);
     for (const k in odds) if ((r -= odds[k]) < 0) return k;
     return Object.keys(odds)[0] || "crowd";
@@ -1666,7 +1679,7 @@
     const name = short(song.title), by = short(song.artists && song.artists[0]);
     const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).text.replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
     const breaks = ["macro", "orbit", "swell", "slats"].map((x) => [roll(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-    let turn = 0;
+    let turn = 0, alone = 0;
     // While nobody sings, the name of the song or the band can take any scene a line of the lyrics could.
     const free = !isTailored(mood) && !mood.world && !mood.choose, aside = dice(seed ^ 0x2b7d), lately = [], tempo = song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) : 0;
     let gap = tempo ? 60 / tempo : 0.36; while (gap > 0.52) gap /= 2;
@@ -1687,7 +1700,8 @@
       for (let k = 0; k < n; k++) {
         const s = { from: from + (span * k) / n, words: [], until: from + (span * (k + 1)) / n, label: song.title, motif: motifs[(k + (mood.rest ? 1 : 0)) % motifs.length] };
         // Loud genres take turns with patterns. Quiet ones would only have a blur to show for it, so there the name does all the work.
-        const said = free && (mood.rest || (k % 2 && k < n - 1)) && s.motif && spoken(s.motif, s.from, s.until, 0.12 * Math.sin(k));
+        // A short break takes turns: a way through to the next line, or the word that's still ringing.
+        const said = (free || mood.world) && (mood.world ? k % 2 && k < n - 1 : mood.rest || (k % 2 && k < n - 1) || (n === 1 && span > 3 && alone++ % 2)) && s.motif && spoken(s.motif, s.from, s.until, 0.12 * Math.sin(k));
         if (said) { shots.push(said); continue; }
         s.scene = mood.rest || (k === n - 1 ? "interlude" : breaks[turn++ % breaks.length]);
         shots.push(s);
@@ -1711,6 +1725,8 @@
     const end = song.duration || 0;
     if (!lines.length) title(0, Math.max(end, 6));
     const recall = new Map();
+    // How long each scene has been up so far. Past a tenth of the song, it starts to tire.
+    const spent = {}; let sum = 0; const share = (k) => (spent[k] || 0) / Math.max(sum, 45), tired = (k) => Math.min(1, (0.1 / Math.max(0.01, share(k))) ** 2.5);
     const recent = [], used = new Set(); let wall = 0; // how many phrases in a row have gone on the same wall of bars
     // A handful of scenes for the whole song, some of them kept for the chorus.
     const directed = shape && !mood.world && !mood.choose, troupe = directed ? window.Director.cast(lines.filter((l) => l.words.length && !RTL.test(l.text)).map((l) => ({ chorus: l.chorus, bridge: l.bridge, odds: suits(l, mood, tall).odds })), dice(seed ^ 0x51ed), mood.star) : null;
@@ -1727,13 +1743,14 @@
       const key = `${line.energy != null && line.chorus ? "chorus " : ""}${fold(line.text)}`;
       let look = recall.get(key);
       // A verse keeps building on the wall it started, for up to four phrases.
-      if (!look && mood.raps && wall && wall < 4 && !line.opens && !line.dye && !line.sign && line.words.length > 1 && line.start - free < 1.2 && !RTL.test(line.text)) recall.set(key, (look = { scene: "bars", seed: shots[shots.length - 1].seed }));
+      if (!look && mood.raps && wall && wall < 4 && share("bars") < 0.3 && !line.opens && !line.dye && !line.sign && line.words.length > 1 && line.start - free < 1.2 && !RTL.test(line.text)) recall.set(key, (look = { scene: "bars", seed: shots[shots.length - 1].seed }));
       const twice = prev && fold(prev.text) === fold(line.text);
       // Dance tracks can say the same thing thirty times, so after three it's due a change.
       if (!look || twice || (look.used >= 3 && (!mood.only || mood.world))) {
-        look = { scene: twice && !mood.only && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent, mood, tall, used, troupe), seed: Math.floor(roll() * 1e9) };
+        look = { scene: twice && !mood.only && line.words.length < 6 && recent[0] !== "march" ? "march" : chooseScene(line, roll, recent, mood, tall, used, troupe, tired), seed: Math.floor(roll() * 1e9) };
         if (!recall.has(key) || recall.get(key).used >= 3) recall.set(key, look);
       }
+      { const long = clamp((lines[i + 1] ? lines[i + 1].start : line.end) - line.start, 0.3, 8); spent[look.scene] = (spent[look.scene] || 0) + long; sum += long; }
       look.used = (look.used || 0) + 1; wall = look.scene === "bars" ? wall + 1 : 0;
       if (!line.bridge) used.add(look.scene);
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);

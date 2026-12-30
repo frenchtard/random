@@ -10,6 +10,8 @@ Hip-hop and hyperpop also listen for rhymes (`rhyme.js`): a verse stacks up into
 
 Words in brackets are backing vocals, so they get the other half of the screen, in another hand, and the two voices push the line between them back and forth (`scenes/voices.js`).
 
+No scene gets to hog a song: past a tenth of the time on screen, it starts to tire and the others get their turn. The shape that opens on to the next line after a break belongs to the song too.
+
 Lettering fills the screen. Every shot is a camera move, cuts go up and down as well as across, and a held word grows taller as well as longer. On a phone held upright, one-row scenes turn on their side, and neon signs hang letter by letter. Very long words are broken over a few rows there, and Japanese, Chinese and Korean run down the page with every character standing up.
 
 About ninety things you can picture (*moon*, *fire*, *rain*, *heart*) get a picture as big as the screen behind the line, from the bold cut of [Noto Emoji](https://github.com/googlefonts/noto-emoji). Any one picture comes up at most twice in a song, and never in "reduce motion".
