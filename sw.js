@@ -71,6 +71,7 @@ const CORE = [
   "songs/here.js",
   "songs/insanity.js",
   "songs/drown.js",
+  "songs/sweetest.js",
   "style.css",
   "photos/credits.html",
   "manifest.webmanifest",
