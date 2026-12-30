@@ -346,8 +346,8 @@ function setOffset(v) {
 const LRCLIB = "https://lrclib.net/api";
 const shelf = new Map();
 
-async function lrclib(path, params) {
-  const res = await fetch(`${LRCLIB}/${path}?${new URLSearchParams(params)}`);
+async function lrclib(path, params, wait) {
+  const res = await fetch(`${LRCLIB}/${path}?${new URLSearchParams(params)}`, wait ? { signal: AbortSignal.timeout(wait) } : {});
   if (res.status === 404 || res.status === 400) return null;
   if (!res.ok) throw new Error(`LRCLIB ${res.status}`);
   return res.json();
@@ -372,16 +372,22 @@ async function findLyrics(track) {
     lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }).catch((e) => { missed = e; return []; }),
   ]);
   if (!exact && missed) throw missed;
-  const all = [exact, ...(found || [])].filter(Boolean);
-  const agreed = L.agree(all, track, (text) => jsyaml.load(text));
+  const all = [exact, ...(found || [])].filter(Boolean), read = (text) => jsyaml.load(text);
+  // A search stops at twenty, which on a popular song can leave out the ones with a time for every word. Asked another way, it finds others.
+  if (!all.some((r) => r.hasWordSync && L.sameTitle(r, track) && Math.abs(r.duration - track.duration) <= 1)) {
+    const more = await lrclib("search", { q: `${L.cleanTitle(track.title)} ${artist_name}` }, 6000).catch(() => null), had = new Set(all.map((r) => r.id));
+    all.push(...(more || []).filter((r) => r && !had.has(r.id)));
+  }
+  const timed = (lines) => { try { return Singing.follow(lines, all, track, read); } catch { return lines; } };
+  const agreed = L.agree(all, track, read);
   if (agreed) {
-    const lines = L.buildTimeline(agreed.lines, track.duration);
+    const lines = timed(L.buildTimeline(agreed.lines, track.duration));
     if (lines.length) return { lines, note: "", about: agreed.about };
   }
   const best = L.pickBest(all, track) || exact;
   if (!best) return { lines: [], note: "No lyrics found for this one" };
   if (best.instrumental) return { lines: [], note: "Instrumental" };
-  const lines = linesFrom(best, track.duration);
+  const lines = timed(linesFrom(best, track.duration));
   return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet. You can, with Tap timing.", plain: lines.length ? "" : best.plainLyrics, about: { id: best.id, machine: !!best.hasWordSync, versions: all.length } };
 }
 
@@ -517,7 +523,7 @@ function hear(state, sent, got) {
   }
   const s = songFrom(item), fresh = !song || song.key !== s.key;
   if (fresh && song && !song.demo) { previous = describeTiming(song); farewell(song, clock.now()); }
-  clock.sync((state.progress_ms || 0) / 1000, sent, got, state.is_playing, s.duration, fresh);
+  clock.sync(typeof state.progress_ms === "number" ? state.progress_ms / 1000 : null, sent, got, state.is_playing, s.duration, fresh);
   if (!fresh) return settle(song);
   setSong(s);
   fetchLyrics(song);
@@ -620,21 +626,22 @@ function playDemo(note) {
 
 const signed = (x, digits = 2) => (Number(x.toFixed(digits)) < 0 ? "-" : "+") + Math.abs(x).toFixed(digits);
 
+const lent = (lines) => { const n = lines.filter((l) => l.lent).length; return n ? ` (words of ${n} lines from another edition)` : ""; };
 function describeTiming(s) {
-  const at = clock.now(), lines = s.lines || [], a = s.about, best = clock.reports.length ? clock.best() : null;
-  const line = lines.filter((l) => l.start <= at + offset).length;
+  const at = clock.now(), lines = s.lines && s.lines.length ? sungLines(s, beatOf(s)) : [], a = s.about; // the lines as they're shown
+  const line = lines.filter((l) => l.start <= at + offset + LEAD).length;
   const out = [
     `Song: ${s.title} by ${s.artists.join(", ")} (${s.key})`,
     `Length ${s.duration.toFixed(1)} s, now at ${at.toFixed(1)} s, ${clock.playing ? "playing" : "paused"}, nudge ${signed(offset, 1)} s, style ${s.mood}`,
     s.own ? `Lyrics: timed by the listener, ${lines.filter((l) => l.tapped).length} of ${lines.length} lines, on line ${line}` : !a || !lines.length ? "Lyrics: none with timing"
-      : `Lyrics: LRCLIB ${a.id}, ${a.machine ? "timed by word" : "timed by line"}, ${lines.length} lines, on line ${line}${line ? ` (starts ${lines[line - 1].start.toFixed(2)} s)` : ""}`,
+      : `Lyrics: LRCLIB ${a.id}, ${a.machine ? "timed by word" : "timed by line"}${lent(lines)}, ${lines.length} lines, on line ${line}${line ? ` (starts ${lines[line - 1].start.toFixed(2)} s)` : ""}`,
   ];
   if (a && a.people) {
     out.push(`Compared: ${a.people} people's timings, ${a.files} word files, whole song moved ${signed(a.whole)} s, lines moved: ${a.shifted.map((x) => `${x.line} by ${signed(x.by)}`).join(", ") || "none"}`);
   } else if (a) out.push(`Compared: no, too few matching versions (${a.versions} found)`);
-  // "Stale" is against the clock's own best guess, so it only means much since the last fresh start (*).
+  // "Stale" is against the clock's best guess for that stretch of playing, which begins at a fresh start (*).
   out.push(`Spotify's readings, as position: seconds stale / reply time in ms / clock moved by (* started over):`);
-  out.push(clock.log.map((r) => `${r.reset ? "* " : ""}${r.pos.toFixed(1)}: ${best === null ? "?" : signed(r.start - best)}/${Math.round(r.slack * 1000)}/${signed(r.moved)}`).join("; ") || "none");
+  out.push(clock.log.map((r) => `${r.reset ? "* " : ""}${r.pos.toFixed(1)}: ${signed(r.start - r.best)}/${Math.round(r.slack * 1000)}/${signed(r.moved)}`).join("; ") || "none");
   return out.join("\n");
 }
 

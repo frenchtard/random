@@ -22,20 +22,21 @@
       /** What to add to a stamp in seconds to get our place in the song. Holds still but for corrections. */
       zero() { return this.pos - this.at / 1000; },
 
-      // `sent` and `got` are when we asked and when the answer came.
+      // `sent` and `got` are when we asked and when the answer came. Spotify doesn't always say where it is: `pos` may be missing.
       sync(pos, sent, got, playing, length, fresh) {
+        if (!Number.isFinite(pos)) return this.guess(playing, length, fresh);
         const now = tick(), mid = (sent + got) / 2;
         const report = { start: mid / 1000 - pos, slack: (got - sent) / 1000 }; // start: when the song was at zero
         const told = pos + (playing ? (now - mid) / 1000 : 0), ahead = told - this.now();
         this.unsure = false;
         if (fresh) this.log = [];
-        const entry = { pos, start: report.start, slack: report.slack, moved: 0, reset: false };
+        const entry = { pos, start: report.start, slack: report.slack, moved: 0, reset: false, run: 0, best: report.start };
         this.log = [...this.log, entry].slice(-150);
         // A new song, a pause, or a jump too big to be staleness: start over.
         if (fresh || !playing || !this.playing || this.loop || ahead > 0.9 || ahead < -2.5) {
           entry.reset = true;
           this.reports = playing ? [report] : [];
-          this.pin = null; this.run++;
+          this.pin = null; entry.run = ++this.run;
           Object.assign(this, { pos: told, at: now, playing, length, loop: false });
           return;
         }
@@ -44,11 +45,24 @@
         const est = this.best(), before = this.reports.length, later = (n, by) => this.reports.length > n && this.reports.slice(-n).every((r) => r.start > est + by);
         if (later(3, 0.9) || later(6, 0.6)) { this.reports = this.reports.slice(later(3, 0.9) ? -3 : -6); this.pin = null; this.run++; }
         else this.unsure = report.start > est + 0.9;
-        entry.reset = this.reports.length < before;
-        const here = this.now(), off = now / 1000 - this.best() - here;
-        entry.moved = off;
+        entry.reset = this.reports.length < before; entry.run = this.run;
+        if (entry.reset) for (const e of this.log.slice(-this.reports.length)) e.run = this.run;
+        // What we know now says more about how stale the earlier ones were, but only since we last started over.
+        const best = this.best();
+        for (const e of this.log) if (e.run === this.run) e.best = best;
         // Small corrections glide in; nobody should see the clock move.
-        Object.assign(this, { pos: here + (Math.abs(off) > 0.25 ? off : off * 0.5), at: now, length });
+        const here = this.now(), off = now / 1000 - best - here;
+        entry.moved = Math.abs(off) > 0.25 ? off : off * 0.5;
+        Object.assign(this, { pos: here + entry.moved, at: now, length });
+      },
+
+      /** Spotify answered, but without a position: carry on from where we think we are. */
+      guess(playing, length, fresh) {
+        if (!fresh && !this.loop && playing === this.playing) { this.length = length; return; }
+        const pos = fresh || this.loop ? 0 : this.now();
+        if (fresh) this.log = [];
+        this.pin = null; this.run++; this.unsure = false;
+        Object.assign(this, { pos, at: tick(), playing, length, loop: false, reports: [] });
       },
 
       /** The listener can hear that we're `by` seconds behind. Holds until a pause or a skip. */
