@@ -124,6 +124,17 @@
     ];
   }
 
+  // When a song names a colour, the whole frame turns that colour: lightness, strength and hue of each.
+  const DYES = { red: [0.54, 0.22, 27], blue: [0.5, 0.2, 258], green: [0.55, 0.16, 148], yellow: [0.88, 0.18, 98], pink: [0.76, 0.17, 353], purple: [0.45, 0.2, 300], orange: [0.72, 0.18, 55], gold: [0.8, 0.15, 85], silver: [0.83, 0.012, 250], white: [0.975, 0.004, 250], black: [0.1, 0.01, 270], grey: [0.62, 0.008, 250] };
+  function dyed(name, base) {
+    const [l, c, h] = DYES[name], light = l > 0.6, deep = h > 45 && h < 110 ? 50 : h, k = Math.max(c, 0.02);
+    const w = light ? { ground: ink(l, c, h), hero: ink(0.2, Math.min(0.09, k), deep), a: ink(l > 0.9 ? 0.8 : l - 0.14, k * 1.05, deep), b: ink(Math.min(0.95, l + (l > 0.9 ? -0.07 : 0.07)), c * 0.7, h), mode: "multiply" }
+      : { ground: ink(l, c, h), hero: ink(0.97, Math.min(0.04, k), h), a: ink(l < 0.2 ? 0.36 : l - 0.1, k * 0.95, h), b: ink(l < 0.2 ? 0.24 : l - 0.17, k * 0.8, h), mode: "screen" };
+    // A song that's already that colour has nothing to turn into.
+    const [x, y] = [rgb(w.ground), rgb(base.ground)];
+    return Math.hypot(...x.map((v, i) => v - y[i])) < 70 ? null : { ...w, dye: name, hue: [h, c] };
+  }
+
   /* ---------- The cover, as a halftone printing plate ---------- */
 
   function makePlate(img) {
@@ -485,6 +496,12 @@
     float: (u, k) => [0, 0.13 * Math.sin(u * 1.9 + k * 0.6) * clamp(u / 0.5), 0.1 * Math.sin(u * 1.4 + k) * clamp(u / 0.5), 1, 1, 1],
     apart: (u, k, n, held, r, off) => [off * 0.4 * out(wait(u, 0.08) / 0.8), 0, 0, 1, 1, 1],
     close: (u, k, n, held, r, off) => [off * 0.7 * (1 - out(u / 0.35)), 0, 0, 1, 1, 1],
+    tick(u, k) { const n = Math.floor(u / 0.5), into = u - n * 0.5, a = (n % 2 ? -1 : 1) * 0.12, was = n ? -a : 0; return [0, 0, lerp(was, a, clamp(into / 0.05)) + a * 0.5 * Math.exp(-into / 0.07) * Math.sin(into * 60), 1, 1, 1]; },
+    blow(u, k, n, held, r) { const p = clamp(u / 0.3), gust = p * (0.6 + 0.4 * Math.sin(u * 3.1 - k * 0.5)); return [(0.1 + 0.14 * (k / Math.max(1, n - 1))) * gust + 0.03 * p * Math.sin(u * 17 + k * 2), -0.09 * gust * r - 0.05 * p * Math.sin(u * 4 - k), 0.26 * gust + 0.05 * p * Math.sin(u * 13 + k), 1 + 0.12 * gust, 1 - 0.06 * gust, 1]; },
+    swing(u, k) { const a = 0.36 * clamp(u / 0.15) * (0.45 + 0.55 * Math.exp(-u * 0.5)) * Math.sin(u * 4.4 - k * 0.32); return [-Math.sin(a) * 0.55, (1 - Math.cos(a)) * -0.5, a, 1, 1, 1]; },
+    hide(u, k, n, held, r) { const down = inOut(wait(u, 0.2 + k * 0.05) / 0.28), peek = Math.max(0, Math.sin(wait(u, 0.9 + r * 0.9) * 2.6)) ** 4, h = 1 - 0.8 * down * (1 - 0.8 * peek); return [0, 0, 0, 1 + 0.12 * (1 - h), h, 1]; },
+    cut(u, k) { const p = out(wait(u, 0.09) / 0.12), s = k % 2 ? 1 : -1; return [0.05 * p * s, s * (0.17 * p + 0.03 * p * Math.sin(u * 2.2)), 0.03 * p * s, 1, 1, 1]; },
+    cold(u, k, n, held, r, off) { const p = clamp(u / 0.4), f = 0.5 + 0.5 * Math.max(0, Math.sin(u * 3)); return [off * -0.09 * p + 0.022 * p * f * Math.sin(u * 83 + k * 9), 0.018 * p * f * Math.sin(u * 91 + k * 5), 0.03 * p * f * Math.sin(u * 77 + k * 3), 1 - 0.07 * p, 1, 1]; },
     jump: (u, k) => [0, -0.42 * Math.abs(Math.sin(u * 5.5 - k * 0.3)) * Math.exp(-u * 0.6) * clamp(u / 0.1), 0, 1, 1, 1],
   };
   const perform = ({ play, k, n, held, gusto, late, r, off }, since) => {
@@ -1069,7 +1086,7 @@
   };
   const SETS = {
     fall: SCENERY.streaks(0, -1), rise: SCENERY.streaks(0, 1), run: SCENERY.streaks(-1, 0), jump: SCENERY.streaks(0, 1), burn: SCENERY.flames,
-    wave: SCENERY.sea, shine: SCENERY.rays, grow: SCENERY.rays, beat: SCENERY.rings, shake: SCENERY.shards, break: SCENERY.shards,
+    wave: SCENERY.sea, shine: SCENERY.rays, grow: SCENERY.rays, beat: SCENERY.rings, shake: SCENERY.shards, break: SCENERY.shards, cut: SCENERY.shards, cold: SCENERY.shards, blow: SCENERY.streaks(1, 0), tick: SCENERY.rays, swing: SCENERY.rings,
   };
 
   function solo(env, words) {
@@ -1582,6 +1599,11 @@
     })));
     // A thing gets drawn the first two times it comes up, and only every few lines, or it stops being a surprise.
     { const shown = new Map(); let last = -9; if (!calm) lines.forEach((l, i) => { const f = l.words.length ? window.Sense.signIn(l.words) : null; if (!f || i - last < 4 || (shown.get(f.sign) || 0) >= 2) return; shown.set(f.sign, (shown.get(f.sign) || 0) + 1); last = i; l.sign = f.sign; }); }
+    // Colours turn the whole frame, so they get three goes each and some room in between. A title's own colour comes up as often as it's sung.
+    if (!calm && !mood.world && !mood.script) {
+      const shown = new Map(), named = window.Sense.colourIn(window.Lyrics.splitWords(song.title || "").map((w, i) => ({ ...w, start: i, end: i + 1 }))); let last = -9;
+      lines.forEach((l, i) => { const f = l.words.length ? window.Sense.colourIn(l.words) : null; if (!f) return; const own = named && named.name === f.name, n = shown.get(f.name) || 0; if (!own && (n >= 3 || i - last < 3)) return; shown.set(f.name, n + 1); last = i; l.dye = { name: f.name, at: l.words[f.i].start }; });
+    }
     // The same trick on every line gets old: two in a row, then a rest.
     lines.forEach((l, i) => {
       const seen = (act) => i > 1 && [1, 2].every((k) => lines[i - k].words.some((w) => w.act === act));
@@ -1652,7 +1674,7 @@
       look.used = (look.used || 0) + 1;
       if (!line.bridge) used.add(look.scene);
       recent.unshift(look.scene); recent.length = Math.min(recent.length, 3);
-      shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label,
+      shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), scene: look.scene, seed: look.seed, words: line.words, label: line.label, dye: line.dye,
         chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy,
         // Verses hold back so the chorus has somewhere to go, and the last one goes furthest.
         force: line.energy != null ? lerp(0.45, 1.6, line.energy) * (line.chorus && line.last ? 1.2 : 1) : line.chorus ? (line.last ? 1.5 : 1.25) : builds ? 0.75 : 1 });
@@ -1794,6 +1816,8 @@
       const spare = !mood.inks && grey && mood.ways.includes(2) && !mood.only;
       shots = direct(song, seed, calm, { ...mood, bold: bold && !screen.film, ...(spare && { ways: [0, 1, 2, 3] }) }, tall, shape);
       if (beat && !isTailored(mood)) onBeat(shots);
+      // The same shot again in the colour it names, waiting for the word.
+      { const at = new Map(); ways = ways.slice(); for (const s of shots) if (s.dye) { const key = `${s.dye.name}/${s.way}`; if (!at.has(key)) { const w = dyed(s.dye.name, ways[s.way]); if (w && mood.backdrop === "wash") w.melted = melt(cover, { h1: w.hue[0], h2: w.hue[0], c: Math.min(1, w.hue[1] / 0.15) }, s.dye.name); at.set(key, w ? ways.push(w) - 1 : null); } const way = at.get(key); s.dyed = way == null ? null : { ...s, way, dyed: null, paint: null }; } }
       const mine = ++ready;
       const cut = shots;
       // The textures are made while nothing's playing yet, not on the first word.
@@ -1802,7 +1826,7 @@
       (mood.photos || []).forEach(develop);
       const arrived = Promise.all([loadCast(cast, mood.needs), loadCast(lead)]);
       dressing = Promise.all([arrived, ...(mood.photos || []).map((p) => develop(p).arrived)]).catch(() => {});
-      arrived.then(() => { if (mine === ready) for (const s of cut) s.paint = null; letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
+      arrived.then(() => { if (mine === ready) for (const s of cut) { s.paint = null; if (s.dyed) s.dyed.paint = null; } letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
     }
 
     // Cuts wait for a beat, or come early to catch one, as long as that spoils nothing that's being sung.
@@ -1831,7 +1855,7 @@
     function prepare(s) {
       if (!s || s.paint || waiting === s || isTailored(mood)) return; // films made for one song keep their own time
       waiting = s;
-      (window.requestIdleCallback || ((go) => setTimeout(go, 30)))(() => { if (waiting === s && !s.paint && shots.includes(s)) shoot(wings, s, s.words.length ? s.words[0].start + 0.05 : s.from + 0.1); waiting = null; }, { timeout: 400 });
+      (window.requestIdleCallback || ((go) => setTimeout(go, 30)))(() => { if (waiting === s && !s.paint && shots.includes(s)) { take(wings, s, s.words.length ? s.words[0].start + 0.05 : s.from + 0.1); if (s.dyed) take(wings, s.dyed, s.dye.at + 0.05); } waiting = null; }, { timeout: 400 });
     }
 
     // Inking a photo takes long enough to be seen, so each kind of shot is run once out of sight, a little at a time.
@@ -1849,11 +1873,14 @@
     }
 
     // Two deep colours from the cover, melted together.
-    function melt(img, { h1, h2, c }) {
+    function melt(img, { h1, h2, c }, name) {
       // Yellows and limes turn to mud when they're dark; lean them towards coral.
       const rich = (h) => (h > 45 && h < 140 ? 25 : h);
-      const wash = soften(duotone(img, 256, ink(0.22, 0.15 * c, rich(h2)), ink(0.62, 0.23 * c, rich(h1))), 5)[5];
-      wash.lamps = [rich(h1), rich(h2), rich((h1 + 300) % 360)].map((h, i) => glow(ink([0.66, 0.6, 0.55][i], 0.2 * Math.max(0.5, c), h))); wash.dust = glow("#ffffff", true);
+      // A colour the song has named comes out as itself: the dark is dark, and yellow stays yellow.
+      const [low, high, near, deep] = !name ? [ink(0.22, 0.15 * c, rich(h2)), ink(0.62, 0.23 * c, rich(h1))] : name === "black" ? [ink(0.04, 0.01, 270), ink(0.15, 0.02, 270), ink(0.24, 0.04, 275), ink(0.18, 0.03, 250)]
+        : [ink(Math.max(0.3, DYES[name][0] - 0.3), c * 0.13, rich(h1)), ink(Math.min(0.74, DYES[name][0] + 0.08), c * 0.2, h1), ink(Math.min(0.78, DYES[name][0] + 0.12), c * 0.18, h1), ink(Math.max(0.45, DYES[name][0] - 0.1), c * 0.2, rich(h1))];
+      const wash = soften(duotone(img, 256, low, high), 5)[5];
+      wash.lamps = name ? [near, deep, near].map((x) => glow(x)) : [rich(h1), rich(h2), rich((h1 + 300) % 360)].map((h, i) => glow(ink([0.66, 0.6, 0.55][i], 0.2 * Math.max(0.5, c), h))); wash.dust = glow("#ffffff", true);
       return wash;
     }
 
@@ -1944,23 +1971,40 @@
       g.restore();
     }
 
+    // A line that names a colour floods with it on the word.
     function shoot(g, s, t) {
+      const d = s.dyed, u = d ? (t - s.dye.at + 0.03) / (mood.knock ? 0.3 : 0.9) : -1;
+      if (u < 1) take(g, s, t);
+      if (u >= 1) take(g, d, t);
+      else if (u > 0) {
+        const side = s.seed % 3, q = side === 1 ? inOut(u) : out(u);
+        g.save(); g.beginPath();
+        if (side === 0) g.arc(W / 2, H / 2, (Math.hypot(W, screen.h) / 2) * 1.05 * q, 0, TAU);
+        else if (side === 1) { const h = screen.h * (1 - q), wave = H * 0.05 * (1 - q); g.moveTo(0, screen.h); for (let i = 0; i <= 12; i++) g.lineTo((W * i) / 12, h + wave * Math.sin(i * 0.9 + t * 9)); g.lineTo(W, screen.h); g.closePath(); }
+        else g.rect((W / 2) * (1 - q), 0, W * q, screen.h);
+        g.clip(); take(g, d, t); g.restore();
+      }
+    }
+
+    function take(g, s, t) {
       now = t;
       if (shape) verve = drive * lerp(0.65, 1.12, shape.at(t));
       const { wound, burst } = shape ? tension(t) : { wound: 0, burst: null };
       const way = ways[s.way];
       if (!s.paint) {
+        now = s.from; // lettering that's set in advance comes out the same whenever that is
         const roll = dice(s.seed);
         // Quiet parts speak instead of shouting, and big ones shout.
         const tone = s.energy == null || !mood.knock ? mood : { ...mood, shout: mood.shout * lerp(0.5, 1.3, s.energy), hits: s.energy < 0.34 ? ["drift", ...mood.hits] : mood.hits };
-        const env = (s.env = { W, H, roll, way, cast: s.chorus ? lead : cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
+        const env = (s.env = { W, H, roll, way, cast: s.chorus ? lead : cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted: way.melted || melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
         // One row of words is a thin strip on a phone held upright, so there it often runs up or down the screen instead.
         const paint = (mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene], turn = tall && !isTailored(mood) && TURNS.has(s.scene) && s.words.length && !RTL.test(s.words.map((w) => w.text).join("")) && dice(s.seed ^ 0x77)() < 0.85 ? (s.seed % 3 ? -1 : 1) : 0;
         const stood = (e, words, more) => { const inner = paint({ ...e, W: H, H: W }, words, more); return (g, t, age) => { g.translate(W / 2, H / 2); g.rotate((turn * Math.PI) / 2); g.translate(-H / 2, -W / 2); inner(g, t, age); }; };
         s.paint = (turn ? stood : paint)(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s });
+        now = t;
         // Scenes hold on to their pictures, and phones run out of room for those. Keep the neighbours, let the rest go; seeking back builds them again.
         const here = isTailored(mood) ? -1 : shots.indexOf(s);
-        if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) x.paint = null; });
+        if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) { x.paint = null; if (x.dyed) x.dyed.paint = null; } });
       }
       g.globalCompositeOperation = "source-over";
       g.fillStyle = way.ground;

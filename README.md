@@ -2,7 +2,7 @@
 
 Kinetic typography for whatever you're playing on Spotify. Every line of the song becomes its own full-screen scene, and each word lands as it's sung. The colours come from the album cover, and the style follows the genre: shoegaze blooms and dissolves, metal tears the screen, folk writes itself on a page.
 
-Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
+Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats, *wind* leans. Sing a colour and the whole frame floods with it, on the word. Verses hold back so the chorus, with a colour of its own, can hit harder. "The" and "of" stay small, tucked in beside the words that matter. When nobody sings, the title, the artist and the last long note become the picture.
 
 Sixty-one scenes are shared between the genres (they live in `scenes/`): words pile up, melt, shatter like glass, climb a flight of steps, bulge under a lens, stretch like taffy, stand as monoliths, fly past the camera, ripple on water. Each genre and each vibe has its own favourites. Every genre also has one signature scene that nobody else gets and that's in every one of its songs: fly-posters for Hip-hop, a forge for Heavy, a dragged photocopy for Punk, a lit paper cut-out for Quiet, painted planks for Country (`styles/loud.js`, `styles/warm.js`).
 

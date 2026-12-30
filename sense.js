@@ -21,17 +21,23 @@
     apart: "apart far away distance between miles separate divide split loin lejos",
     close: "together close closer hold held hug squeeze embrace touch ensemble serre juntos abrazo",
     jump: "jump leap bounce hey saute sauter salta saltar",
+    tick: "time clock hour hours minute minutes seconds temps heure tiempo hora reloj",
+    blow: "wind blow blown blew breeze breath breathe air storm hurricane vent souffle respire viento respira aire tormenta",
+    swing: "swing swung sway swaying rock hang hanging hung balance balancer balancea",
+    hide: "hide hid hidden secret secrets beneath under buried bury cache cacher secreto esconder",
+    cut: "cut cuts knife knives blade razor slice scissors scar scars bleed couteau couper cuchillo cortar",
+    cold: "cold ice icy freeze freezing froze frozen snow winter chill froid glace hiver neige frio hielo nieve invierno",
   };
 
   const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[^a-z]/g, "");
   const KNOWN = new Map();
   for (const act in ACTS) for (const w of ACTS[act].split(" ")) if (!KNOWN.has(w)) KNOWN.set(w, act);
   // Mostly filler. These only act when they're sung like they mean it.
-  const FILLER = new Set("up down around round more hey away turn leave hold little high higher big roll drop light far close over run small arriba abajo".split(" "));
+  const FILLER = new Set("up down around round more hey away turn leave hold little high higher big roll drop light far close over run small arriba abajo time hour air under hang rock cut temps heure tiempo hora aire".split(" "));
   const MEANT = 0.6; // seconds
 
   // Look like a form of something above, but aren't.
-  const DECOYS = new Set(["stare", "stared", "stares", "staring", "upset", "lighter", "spaced", "holding", "downed", "moreover", "races", "heated", "heater", "hearing"]);
+  const DECOYS = new Set(["stare", "stared", "stares", "staring", "upset", "lighter", "spaced", "holding", "downed", "moreover", "races", "heated", "heater", "hearing", "timed", "aired", "rocket"]);
 
   // "burnin'" -> burn, "shining" -> shine, "dropped" -> drop
   function roots(w) {
@@ -86,7 +92,23 @@
     return best;
   }
 
-  const api = { actOf, castWords, isSmall, signIn, acts: Object.keys(ACTS) };
+  // Colours a song can name. Nobody's hair, skin or person is meant to fill the screen, so those are left alone.
+  const COLOURS = { red: "red scarlet crimson rouge rojo roja", blue: "blue blues bleu bleue bleus azul", green: "green emerald vert verte verde", yellow: "yellow jaune amarillo amarilla", pink: "pink", purple: "purple violet lavender lilac violette morado",
+    orange: "orange tangerine", gold: "gold golden dorado", silver: "silver chrome", white: "white blanc blanche blanco blanca", black: "black noir noire dark darkness oscuro oscuridad", grey: "grey gray gris" };
+  const TINTS = new Map(Object.entries(COLOURS).flatMap(([name, list]) => list.split(" ").map((w) => [w, name])));
+  const PEOPLE = /^(girls?|boys?|m[ae]n|wom[ae]n|people|folks?|kids?|guys?|skin|hair|eyed|haired|skinned|lives|power|magic|friday|lady|ladies|dudes?|mamas?|widow|card|cards|room)$/;
+  /** The colour a phrase names: { name, i } with `i` the word it's said on. The one held longest wins. */
+  function colourIn(words) {
+    let best = null;
+    words.forEach((w, i) => {
+      const name = TINTS.get(plain(w.text)), next = words[i + 1];
+      if (!name || (next && PEOPLE.test(plain(next.text)))) return;
+      if (!best || w.end - w.start > words[best.i].end - words[best.i].start) best = { name, i };
+    });
+    return best;
+  }
+
+  const api = { actOf, colourIn, castWords, isSmall, signIn, acts: Object.keys(ACTS) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sense = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
