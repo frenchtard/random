@@ -1,12 +1,14 @@
 import numpy as np
 from lib import heart
 import os
-BASE=os.environ.get('WORK','work'); os.makedirs(BASE+'/out',exist_ok=True); ROOT=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASE=os.environ.get('WORK','work'); os.makedirs(BASE,exist_ok=True); ROOT=os.environ.get('ROOT') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 def heartloops():
     P=heart(); lo=P[:,1].min(); u=np.clip((P[:,1]-lo)/(.62-lo),0,1); P[:,0]+=np.sign(P[:,0])*.13*np.sin(np.pi*u)**2*np.minimum(1,np.abs(P[:,0])*4); P[:,1]*=1.1; i=np.argmin(P[:,1]); y0=P[i,1]; order=np.r_[np.arange(i+1,len(P)),np.arange(0,i)]; Q=P[order]; Q=Q[Q[:,1]>y0+.075]; s=1 if Q[0][0]>Q[-1][0] else -1
     return [np.vstack([Q,np.array([[-.05*s,y0-.02],[-.062*s,y0-.17],[.062*s,y0-.17],[.05*s,y0-.02]])])]
 _f=None
-def glyph(ch,grow=.022):
+SLIM=dict(s=-.02,z=-.02,k=-.013,y=-.013,x=-.012,f=-.014,a=-.004,t=0,g=.008) # fattened, their gaps would close up into little holes
+def glyph(ch,grow=None):
+    if grow is None: grow=SLIM.get(ch,.022)
     global _f
     from fontTools.ttLib import TTFont; from fontTools.pens.recordingPen import DecomposingRecordingPen; from shapely.geometry import Polygon; from shapely.ops import unary_union
     if _f is None: _f=TTFont(ROOT+'/vendor/fonts/shrikhand.woff2')
@@ -29,7 +31,7 @@ def glyph(ch,grow=.022):
     for c in C:
         if np.sign(area(c))!=sg: sh=sh.difference(Polygon(c).buffer(0))
     outer=sh.buffer(grow+.012).buffer(-.012)
-    if ch=='e':  # or its eye closes up
+    if ch in 'ea':  # or the eye closes up
         for h in sh.interiors: outer=outer.difference(Polygon(h).buffer(.034))
     sh=outer.simplify(.0008); parts=list(sh.geoms) if hasattr(sh,'geoms') else [sh]
     return [[np.array(p.exterior.coords)[:-1]]+[np.array(h.coords)[:-1] for h in p.interiors if abs(area(np.array(h.coords)[:-1]))>.0006] for p in parts], gs[n].width/_f['head'].unitsPerEm

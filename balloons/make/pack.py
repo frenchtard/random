@@ -1,21 +1,41 @@
-import numpy as np,json,glob,os,re,shutil
-from PIL import Image
-from shapes import BASE,ROOT; B=BASE+'/'; ROOT+='/'; O=ROOT+'balloons/'
-L=lambda n,y,r,p: np.load(f'{B}f_{n}_{y}_{r}_{p}.npz')
-fr={f'heart-{i}':L('8',(i-6)*6,0,900) for i in range(13)}; fr.update({'heart-flat':L('a1',0,0,900),'heart-limp':L('a3',0,0,900),'heart-soft':L('a4',0,0,900)}); over=L('8',0,180,900); huge=L('8',0,0,1500)
-fr={k:(v['e'],v['a']) for k,v in fr.items()}; fr['heart-over']=(over['e'][::-1,::-1],over['a'][::-1,::-1])  # turned back, so it lines up
-U=np.max([a for _,a in fr.values()],0); ys=np.where(U.max(1)>3)[0]; xs=np.where(U.max(0)>3)[0]; m=lambda v,s:(v-450)/900*2.7
-W=np.ptp(np.where(fr['heart-6'][1].max(0)>128)[0])/900*2.7
-x0,x1,y0,y1=(xs[0]-3)//3*3,-(-(xs[-1]+4)//3)*3,(ys[0]-3)//3*3,-(-(ys[-1]+4)//3)*3; x0=max(x0,0);y0=max(y0,0);x1=min(x1,900);y1=min(y1,900)
-box=[(x0-450)/900*2.7/W,(y0-450)/900*2.7/W,(x1-x0)/900*2.7/W,(y1-y0)/900*2.7/W]; neck=(np.where(fr['heart-6'][1].max(1)>128)[0][-1]-450)/900*2.7/W
-def save(n,e,a,q): Image.fromarray(np.dstack([e,e,e,a]),'RGBA').save(O+n+'.webp',quality=q,alpha_quality=88,method=6)
-for k,(e,a) in fr.items(): save(k,e[y0:y1,x0:x1],a[y0:y1,x0:x1],82)
-s=5/3; q=lambda v:int(round(v*s)); save('heart-huge',huge['e'][q(y0):q(y1),q(x0):q(x1)],huge['a'][q(y0):q(y1),q(x0):q(x1)],84)
-F={}
-for j in sorted(glob.glob(B+'out/*.json')):
-    c,v=json.load(open(j)); F[c]=[round(x,3) for x in v[:4]]; shutil.copy(j[:-4]+'webp',O)
-print('letters',''.join(F),'box',np.round(box,3),'neck',round(neck,3),'W',W,(x1-x0,y1-y0))
-p=ROOT+'songs/heart.js'; t=open(p).read()
-meta='  // Where the pictures go. Hearts: left, top, width and height, and the end of the neck, in widths of a heart from its middle.\n  // Letters: left, top, width and height in ems, from where the letter starts on its line.\n  const BOX = %s, NECK = %s;\n  const FOIL = { %s };'%(json.dumps([round(float(v),4) for v in box]),round(float(neck),4),', '.join(f'{k}: {json.dumps(v)}' for k,v in F.items()))
-t=t.replace('/*META*/',meta) if '/*META*/' in t else re.sub(r'  // Where the pictures go\..*?const FOIL = \{.*?\};',lambda _:meta,t,flags=re.S); open(p,'w').write(t)
-sw=open(ROOT+'sw.js').read(); sw=re.sub(r'  "balloons/[^"]*\.webp",\n','',sw); names=sorted(os.path.basename(f) for f in glob.glob(O+'*.webp')); sw=sw.replace('  "photos/backlit.webp",\n',''.join(f'  "balloons/{n}",\n' for n in names)+'  "photos/backlit.webp",\n',1); open(ROOT+'sw.js','w').write(sw); print(len(names),'files',sum(os.path.getsize(O+n) for n in names)//1024,'KB')
+# All the models in one file, `foil.bin`: for each, its corners in every pose (with how sheltered each corner is) and its triangles.
+import sys; sys.path.insert(0,__file__.rsplit('/',1)[0]); import numpy as np, struct, zlib, os, time
+from shapes import BASE, ROOT; from puff import smoothstep; from mathutils import Vector; from mathutils.bvhtree import BVHTree
+def normals(X,T):
+    N=np.cross(X[T[:,1]]-X[T[:,0]],X[T[:,2]]-X[T[:,0]]); V=np.zeros_like(X); [np.add.at(V,T[:,i],N) for i in range(3)]; return V/np.maximum(np.linalg.norm(V,axis=1),1e-12)[:,None]
+def sheltered(X,T,reach,rays=40):
+    """how much of the room each corner sees, 0..1"""
+    b=BVHTree.FromPolygons([tuple(p) for p in X],[tuple(int(i) for i in t) for t in T]); N=normals(X,T); rng=np.random.default_rng(1); D=rng.normal(size=(rays,3)); D/=np.linalg.norm(D,axis=1)[:,None]; o=np.zeros(len(X))
+    for i,(p,n) in enumerate(zip(X,N)):
+        q=D+n*1.02; q/=np.linalg.norm(q,axis=1)[:,None]; s=Vector(p+n*reach*.02); o[i]=sum(1 for d in q if b.ray_cast(s,Vector(d),reach)[0] is None)/rays
+    return o
+def order(T,n):
+    """number the corners in the order the triangles use them, so the file squeezes well"""
+    T=T[np.argsort(T.min(1),kind='stable')]; new=np.full(n,-1); k=0
+    for i in T.ravel():
+        if new[i]<0: new[i]=k; k+=1
+    return new
+def pack(models):
+    out=bytearray(struct.pack('<H',len(models)))
+    for name,poses,T,adv in models:
+        n=len(poses[0][0]); C=np.vstack([p for p,_ in poses]); lo=C.min(0); hi=C.max(0); x=np.argsort(poses[0][0][:,1],kind='stable'); inv=np.empty(n,int); inv[x]=np.arange(n); T=inv[T]; T=np.array([np.roll(t,-int(np.argmin(t))) for t in T]); T=T[np.lexsort((T[:,2],T[:,1],T[:,0]))]
+        out+=struct.pack('<HHHBxf6f',ord(name),n,len(T),len(poses),adv,*lo,*hi)
+        for P,a in poses:
+            q=np.round((P[x]-lo)/(hi-lo)*65535).astype(int)
+            for i in range(3): d=np.diff(q[:,i],prepend=0)&0xffff; out+=(d&255).astype('u1').tobytes()+(d>>8).astype('u1').tobytes()
+            out+=np.round(a[x]*255).astype('u1').tobytes()
+        d=np.c_[np.diff(T[:,0],prepend=0),T[:,1]-T[:,0],T[:,2]-T[:,0]]&0xffff
+        for i in range(3): out+=(d[:,i]&255).astype('u1').tobytes()+(d[:,i]>>8).astype('u1').tobytes()
+    return bytes(out)
+where=lambda ch: f'{BASE}/'+{'*':'heart','+':'small'}.get(ch,'letter_'+ch)+'.npz'
+if __name__=='__main__':
+    t=time.time(); what=sys.argv[1]
+    if what=='shade':
+        for ch in sys.argv[2:]:
+            f=where(ch); d=dict(np.load(f)); d['A']=np.array([sheltered(X,d['T'],.55 if ch in '*+' else .22) for X in (d['X'] if ch in '*+' else [d['X']])]); np.savez(f,**d)
+    else:
+        M=[]
+        for ch in '*+abcdefghijklmnopqrstuvwxyzH':
+            d=np.load(where(ch)); X=d['X'] if ch in '*+' else [d['X']]; M.append((ch,list(zip(X,d['A'])),d['T'],float(d['adv'])))
+        raw=pack(M); z=zlib.compress(raw,9); open(ROOT+'/balloons/foil.bin','wb').write(z); print(len(raw)//1024,'KB, squeezed to',len(z)//1024)
+    print(what,round(time.time()-t))

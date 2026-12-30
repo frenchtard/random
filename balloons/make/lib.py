@@ -1,4 +1,4 @@
-import bpy, math, sys, time, numpy as np
+import os, sys, time, math, numpy as np, bpy
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
@@ -60,44 +60,5 @@ def balloon(name,loops,step,hem=.03,seed=1,puff=.75):
     g=ob.vertex_groups.new(name="air"); g.add([int(i) for i in range(nb,N)],1,'REPLACE'); g.add(list(range(nb)),.5,'REPLACE')
     for p in me.polygons: p.use_smooth=True
     return ob
-def blow(ob,press,frames,stiff=60,bend=.02,quality=8,mass=.1,shrink=0,damp=2,gravity=0):
-    sc=bpy.context.scene; m=ob.modifiers.new("c",'CLOTH'); s=m.settings; s.quality=quality; s.mass=mass; s.air_damping=damp
-    s.tension_stiffness=s.compression_stiffness=stiff; s.shear_stiffness=stiff*.6; s.bending_stiffness=bend; s.tension_damping=s.compression_damping=s.shear_damping=5; s.bending_damping=.5
-    s.use_pressure=True; s.vertex_group_pressure="air"; s.rest_shape_key=ob.data.shape_keys.key_blocks['flat']; s.shrink_min=shrink; s.effector_weights.gravity=gravity
-    for f,p in press: s.uniform_pressure_force=p; s.keyframe_insert("uniform_pressure_force",frame=f)
-    m.collision_settings.use_collision=False; m.collision_settings.use_self_collision=False
-    m.point_cache.frame_start=1; m.point_cache.frame_end=frames; sc.frame_start=1; sc.frame_end=frames
-    out={}
-    for f in range(1,frames+1):
-        sc.frame_set(f); yield f,ob
-def snapshot(ob):
-    e=ob.evaluated_get(bpy.context.evaluated_depsgraph_get()); m=e.to_mesh(); a=np.empty(len(m.vertices)*3,'f'); m.vertices.foreach_get("co",a); e.to_mesh_clear(); return a.reshape(-1,3)
 def fresh():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-def light(name,loc,size,power,at=(0,0,0),col=(1,1,1),spread=None):
-    l=bpy.data.lights.new(name,'AREA'); l.shape='RECTANGLE'; l.size,l.size_y=size; l.energy=power; l.color=col; o=bpy.data.objects.new(name,l); o.location=loc; o.rotation_euler=(Vector(at)-Vector(loc)).to_track_quat('-Z','Y').to_euler(); bpy.context.scene.collection.objects.link(o); return o
-def studio(px,ortho,samples=48,rough=.13):
-    sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.samples=samples; sc.cycles.use_denoising=True; sc.cycles.max_bounces=6; sc.render.film_transparent=True
-    sc.render.resolution_x=sc.render.resolution_y=px; sc.render.resolution_percentage=100; sc.view_settings.view_transform='Raw'; sc.render.threads_mode='FIXED'; sc.render.threads=4
-    w=bpy.data.worlds.new("w"); sc.world=w; w.use_nodes=True; nt=w.node_tree; bg=next(n for n in nt.nodes if n.type=='BACKGROUND')
-    # soft room: bright above, dim below, darker behind the camera's shoulders
-    tc=nt.nodes.new('ShaderNodeTexCoord'); sep=nt.nodes.new('ShaderNodeSeparateXYZ'); ramp=nt.nodes.new('ShaderNodeValToRGB'); mp=nt.nodes.new('ShaderNodeMapRange'); mp.inputs[1].default_value=-1; mp.inputs[2].default_value=1
-    nt.links.new(tc.outputs['Generated'],sep.inputs[0]); nt.links.new(sep.outputs['Y'],mp.inputs[0]); nt.links.new(mp.outputs[0],ramp.inputs[0]); nt.links.new(ramp.outputs[0],bg.inputs[0])
-    r=ramp.color_ramp; r.elements[0].position=0; r.elements[0].color=(.42,.42,.42,1); r.elements[1].position=1; r.elements[1].color=(1.1,1.1,1.1,1)
-    for p,c in ((.25,.50),(.45,.26),(.54,.62),(.75,1.0)): e=r.elements.new(p); e.color=(c,c,c,1)
-    cam=bpy.data.cameras.new("c"); cam.type='ORTHO' if ortho else 'PERSP'; o=bpy.data.objects.new("c",cam); sc.collection.objects.link(o); sc.camera=o; o.location=(0,0,9)
-    if ortho: cam.ortho_scale=ortho
-    light("window",(-3.6,3.6,4.2),(2.6,2.6),420); light("strip",(4.6,.6,2.2),(.7,4.6),190); light("top",(.4,5.4,.6),(5,1.1),170); light("low",(-1.5,-5,2.6),(3.6,.6),36)
-    m=bpy.data.materials.new("foil"); m.use_nodes=True; b=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value=(.82,.82,.82,1); b.inputs['Metallic'].default_value=1; b.inputs['Roughness'].default_value=rough
-    return m
-def put(ob,co):
-    if ob.data.shape_keys: ob.shape_key_clear()
-    ob.data.vertices.foreach_set("co",co.astype('f').ravel()); ob.data.update()
-
-def shot(px,yaw=0,ob=None,samples=48,roll=0):
-    """-> luminance (linear) and alpha, straight"""
-    import os,tempfile
-    sc=bpy.context.scene; sc.render.resolution_x=sc.render.resolution_y=px; sc.cycles.samples=samples; sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_mode='RGBA'; sc.render.image_settings.color_depth='32'
-    if ob is not None: ob.rotation_euler=(0,math.radians(yaw),math.radians(roll))
-    f=tempfile.mktemp(suffix='.exr'); sc.render.filepath=f; bpy.ops.render.render(write_still=True); im=bpy.data.images.load(f); a=np.empty(px*px*4,'f'); im.pixels.foreach_get(a); bpy.data.images.remove(im); os.remove(f)
-    a=a.reshape(px,px,4)[::-1]; al=np.clip(a[...,3],0,1); return a[...,:3].mean(2)/np.maximum(al,1e-3),al

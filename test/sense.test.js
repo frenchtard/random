@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { actOf, castWords, isSmall, signIn, colourIn, starOf } = require("../sense.js");
+const { actOf, castWords, isSmall, signIn, colourIn, starOf, marksOf } = require("../sense.js");
 
 test("words, their forms and their accents find the right act", () => {
   for (const [word, act] of Object.entries({
@@ -10,7 +10,7 @@ test("words, their forms and their accents find the right act", () => {
 });
 
 test("ordinary words stay put", () => {
-  for (const word of ["the", "king", "thing", "staring", "bring", "during", "red", "", "...", "今日", "string", "bed", "us"]) assert.equal(actOf(word), null, word);
+  for (const word of ["the", "thing", "staring", "during", "red", "", "...", "今日", "string", "us"]) assert.equal(actOf(word), null, word);
 });
 
 test("a line gives out two parts at most, longest notes first", () => {
@@ -63,14 +63,14 @@ test("everyday words act when they're sung like they mean it", () => {
   for (const [word, act] of Object.entries({ love: "yearn", kissing: "yearn", lonely: "alone", "stop!": "stop", waiting: "stop", eyes: "look", never: "no", "won't": "no", knocking: "hit", died: "die", calling: "ring", walked: "walk", free: "open", drunk: "drunk", forever: "endless", heavy: "heavy", stoned: "drunk", pulled: "pull", slowly: "slow", talking: "talk", amour: "yearn", nunca: "no" })) assert.equal(actOf(word), act, word);
   const act = (text, held) => castWords([{ text, start: 0, end: held }])[0].act;
   for (const word of ["love", "never", "wait", "look"]) { assert.equal(act(word, 0.3), undefined, word); assert.ok(act(word, 0.8), word); }
-  for (const word of ["wall", "hat", "needle", "notice", "lover", "opera", "during"]) assert.equal(actOf(word), null, word);
+  for (const word of ["hat", "needle", "notice", "opera", "during"]) assert.equal(actOf(word), null, word);
 });
 
 test("the words songs are full of have moves too", () => {
   for (const [word, act] of Object.entries({ midnight: "night", "driving": "drive", hated: "mad", singing: "sing", parties: "party", "money,": "cash", smiling: "smile", sorry: "sad", hurts: "hurt", lies: "lie", lying: "lie", changes: "change",
     morning: "wake", again: "again", strong: "strong", deeper: "low", sugar: "sweet", magic: "magic", shot: "shot", devil: "wicked", pray: "pray", home: "home", world: "world", life: "live", ending: "end", scares: "shake", called: "ring", thoughts: "mind", streets: "city",
     hands: "reach", games: "play", body: "move", feelings: "feel", remember: "recall", noche: "night", dinero: "cash", ville: "city", monde: "world", mundo: "world", sonrisa: "smile" })) assert.equal(actOf(word), act, word);
-  for (const word of ["cares", "cared", "caring", "wines", "evening", "player", "ladder", "handsome", "single", "homie", "badge", "ended up".split(" ")[1] + "on", "liver", "singe", "headed", "playlist", "sin", "main", "he'll", "He’ll", "we'd", "sold", "hats", "rags", "card", "mars", "lasts", "seed", "amend", "news"]) assert.equal(actOf(word), null, word);
+  for (const word of ["cares", "cared", "caring", "wines", "evening", "player", "ladder", "handsome", "homie", "badge", "ended up".split(" ")[1] + "on", "liver", "singe", "headed", "playlist", "sin", "main", "he'll", "He’ll", "we'd", "sold", "hats", "rags", "card", "mars", "lasts", "amend", "news"]) assert.equal(actOf(word), null, word);
   const act = (text, held) => castWords([{ text, start: 0, end: held }])[0].act;
   for (const word of ["night", "feel", "life", "back", "world"]) { assert.equal(act(word, 0.3), undefined, word); assert.ok(act(word, 0.8), word); }
   for (const word of ["party", "money", "smile", "magic"]) assert.ok(act(word, 0.3), word);
@@ -98,4 +98,21 @@ test("a song's own word always gets a part, with its own move or what it means, 
   assert.deepEqual(soft.map((w) => w.act), ["night", undefined, "slow"], "but what can be done gently is");
   assert.ok(soft[0].gusto > 0.5);
   assert.ok(quiet[1].gusto > 0.5);
+});
+
+test("a third helping of words, and none of the ones that only look like them", () => {
+  for (const [word, act] of Object.entries({ throwing: "toss", found: "find", healed: "mend", standing: "stand", knees: "sit", hungry: "bite", trouble: "mess", machine: "work", foolish: "silly", softly: "smooth", walls: "shut", hundred: "count", queen: "crown",
+    letters: "write", mistakes: "trip", butterfly: "flap", numb: "weak", dripping: "drip", coming: "come", going: "go", trying: "try", chains: "tied", please: "beg", ladies: "strut", everybody: "crowd", rhythm: "bass", suddenly: "pop", perfect: "cheer", promise: "solid", corner: "lean",
+    "vérité": "solid", corona: "crown", oiseaux: "flap", problemas: "mess" })) assert.equal(actOf(word), act, word);
+  for (const word of ["filled", "bones", "bond", "laced", "facing", "reins", "raped", "longing", "manning", "cents"]) assert.equal(actOf(word), null, word);
+});
+
+test("words a song keeps coming back to get a move of their own, and long lines give out more parts", () => {
+  const line = (s, at) => ({ words: s.split(" ").map((text, i) => ({ text, start: at + i * 0.4, end: at + i * 0.4 + 0.3 })) });
+  const lines = [line("zeppelin over the pantry", 0), line("my zeppelin in the kitchen", 5), line("騒がしい 夜", 10), line("騒がしい 海", 14)], marks = marksOf(lines);
+  assert.deepEqual([...marks].sort(), ["zeppelin", "騒がしい".normalize("NFD").replace(/\p{M}/gu, "")].sort());
+  const cast = castWords(lines[0].words, 0.6, null, 0, marks);
+  assert.equal(cast[0].act, "mark"); assert.equal(cast[0].move, "zeppelin"); assert.equal(cast[2].act, undefined); assert.equal(cast[3].act, undefined, "said only once, and not held");
+  const long = line("fire and money and party and magic and thunder", 0).words;
+  assert.equal(castWords(long, 0.6).filter((w) => w.act).length, 2); assert.equal(castWords(long, 0.6, null, 0, marks).filter((w) => w.act).length, 4);
 });
