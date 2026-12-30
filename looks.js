@@ -12,7 +12,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
   const kept = new Map();
   function keep(key, w, h, paint) { if (!kept.has(key)) { if (kept.size > 18) kept.clear(); const c = document.createElement("canvas"); c.width = Math.ceil(w); c.height = Math.ceil(h); paint(c.getContext("2d")); kept.set(key, c); } return kept.get(key); }
   // The cover's two hues, or the genre's accent if it's black and white.
-  const hues = ({ h1, h2, c, tint }, spot) => (c ? [h1, h2, Math.max(0.6, c)] : [tint ?? spot[0], ((tint ?? spot[0]) + 160) % 360, 0.9 * spot[1]]);
+  const hues = ({ h1, h2, c, tint }, spot) => (c ? [h1, h2, Math.max(0.6, c)] : [tint ?? spot[0], tint ?? spot[0], 0.9 * spot[1]]);
   const olive = (h) => (h > 82 && h < 128 ? 74 : h);
   const rust = (h) => (h > 36 && h < 128 ? 30 : h); // and a dark orange is mud
   const small = (g, face, size) => { g.font = letters(face, size); g.textBaseline = "alphabetic"; };
@@ -31,7 +31,7 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
     casts: [{ loud: ["any", "bagel"], voice: "jost", odd: "brush" }, { loud: ["bowlby", "abril"], voice: "marker", odd: "any" }], needs: ["jost"],
     wear: "copy", wipes: ["cut", "side", "pan", "up", "twist"], odds: { cutout: 1.6, crowd: 1.3, wheel: 1.3, tunnel: 0.5, signs: 0.2, marquee: 0.3, melt: 0.4 },
     ways(colour, spot) {
-      const [h1, h2, c] = hues(colour, spot), far = Math.abs(((h2 - h1 + 540) % 360) - 180) < 40 ? (h1 + 150) % 360 : h2, paper = ink(0.955, 0.018, 85), hot = ink(0.72, 0.21 * c, h1), cool = ink(0.66, 0.16 * c, far), deep = ink(0.33, 0.14 * c, far);
+      const [h1, h2, c] = hues(colour, spot), far = colour.c && Math.abs(((h2 - h1 + 540) % 360) - 180) < 40 ? (h1 + 150) % 360 : h2, paper = ink(0.955, 0.018, 85), hot = ink(0.72, 0.21 * c, h1), cool = ink(0.66, 0.16 * c, far), deep = ink(0.33, 0.14 * c, far);
       return [{ ground: paper, hero: deep, a: hot, b: ink(0.83, 0.13 * c, far), mode: "multiply" }, { ground: deep, hero: paper, a: ink(0.6, 0.2 * c, h1), b: ink(0.45, 0.15 * c, far), mode: "screen" }, { ground: ink(0.8, 0.16 * c, h1), hero: deep, a: ink(0.75, 0.15 * c, far), b: paper, mode: "multiply" }, { ground: ink(0.86, 0.1 * c, far), hero: ink(0.32, 0.13 * c, h1), a: hot, b: cool, mode: "multiply" }];
     },
     backdrop(g, { W, H, way, phase }, t, jolt, v = 0.4) {
@@ -65,8 +65,8 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
       const y = H * lerp(at(n, 6), at(n + 1, 6), p); g.fillStyle = near(way, way.b, 0.85); g.fillRect(-W, y, W * 3, m * (0.05 + 0.05 * v));
     },
     finish(g, { W, H, way }, t, info) {
-      const m = Math.min(W, H), e = m * 0.045, s = Math.max(10, m * 0.021); g.fillStyle = way.hero; g.globalAlpha = 0.85; small(g, "jost", s); g.fillRect(e, e, W - e * 2, Math.max(1, m * 0.002)); g.fillRect(e, e, (W - e * 2) * clamp(t / info.duration), m * 0.006);
-      g.textAlign = "left"; g.fillText(info.title.slice(0, 34), e, e + s * 1.6); g.textAlign = "right"; g.fillText(clock(t), W - e, e + s * 1.6); g.textAlign = "start";
+      const m = Math.min(W, H), e = m * 0.045, s = Math.max(10, m * 0.021); g.fillStyle = way.hero; g.globalAlpha = 0.85; small(g, "jost", s); g.fillRect(e, e, W - e * 2, Math.max(1, m * 0.002)); g.fillRect(e, e, (W - e * 2) * clamp((info.at ?? t) / info.duration), m * 0.006);
+      g.textAlign = "left"; g.fillText(info.title.slice(0, 34), e, e + s * 1.6); g.textAlign = "right"; g.fillText(clock(info.at ?? t), W - e, e + s * 1.6); g.textAlign = "start";
     },
   };
 
@@ -118,10 +118,10 @@ Show.look(({ clamp, lerp, out, inOut, TAU, dice, blend, light, glow, lamp, ink, 
       const [h1, , c] = hues(colour, spot), k = Math.max(0.75, c), w = (g, h, a, b, d = 0) => ({ ground: ink(g, 0.035 * k, h1 + d), hero: ink(h, 0.16 * k, h1 + d), a: ink(a, 0.17 * k, h1 + d), b: ink(b, 0.09 * k, h1 + d), mode: "screen" });
       return [w(0.17, 0.88, 0.52, 0.32), w(0.12, 0.84, 0.46, 0.26), w(0.24, 0.92, 0.56, 0.38), w(0.15, 0.86, 0.5, 0.3, 14)];
     },
-    backdrop(g, { W, H, way, phase, words }, t, jolt, v = 0.4) {
-      const m = Math.min(W, H), s = m * 0.034, rows = Math.ceil(H / (s * 1.25)), text = (words.map((w) => w.text).join(" ") || "...") + " "; small(g, "vt", s * 1.2); g.fillStyle = near(way, way.a, 0.42 + 0.2 * v);
-      // It's listing what it hears.
-      const top = Math.floor(t * (2 + 5 * v)), wide = Math.ceil(W / (s * 0.5)); for (let i = 0; i < rows; i++) { const n = i + top, len = Math.floor(wide * (0.15 + 0.75 * at(n, 41) ** 2)); if (at(n, 42) < 0.25) continue; let line = `${String(n * 16 % 65536).padStart(5, "0")}  `; while (line.length < len) line += text; g.fillText(line.slice(0, len), s * 0.6 + (at(n, 43) > 0.6 ? s * 3 : 0), (i + 1) * s * 1.25); }
+    backdrop(g, { W, H, way, phase }, t, jolt, v = 0.4) {
+      const m = Math.min(W, H), s = m * 0.034, rows = Math.ceil(H / (s * 1.25)); small(g, "vt", s * 1.2); g.fillStyle = near(way, way.a, 0.42 + 0.2 * v);
+      // It's listing what's in its memory. Only numbers and marks: a lyric back here would read as a hidden message.
+      const top = Math.floor(t * (2 + 5 * v)), wide = Math.ceil(W / (s * 0.5)); for (let i = 0; i < rows; i++) { const n = i + top, len = Math.floor(wide * (0.15 + 0.75 * at(n, 41) ** 2)); if (at(n, 42) < 0.25) continue; let line = `${String(n * 16 % 65536).padStart(5, "0")}  `; for (let k = 0; line.length < len; k++) line += k % 9 === 8 ? "  " : `${String(Math.floor(at(n + k * 7, 44) * 100)).padStart(2, "0")} `; g.fillText(line.slice(0, len), s * 0.6 + (at(n, 43) > 0.6 ? s * 3 : 0), (i + 1) * s * 1.25); }
       solid(g); lamp(g, lit(near(way, way.a, 0.55)), W / 2, H / 2, Math.max(W, H) * 1.1, 0.3 + 0.2 * jolt);
     },
     finish(g, { W, H, way }, t, info, F) {

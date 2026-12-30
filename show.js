@@ -336,7 +336,7 @@
   function loadFace(family, file) {
     if (!loaded.has(family)) {
       const face = new FontFace(family, `url("vendor/fonts/${file}.woff2")`);
-      loaded.set(family, face.load().then((f) => document.fonts.add(f)).catch(() => {}));
+      loaded.set(family, face.load().then((f) => document.fonts.add(f)).catch(() => { loaded.delete(family); })); // the next song asks again
     }
     return loaded.get(family);
   }
@@ -360,7 +360,8 @@
   }
 
   // A word as it's sung ("ruuuun"), which can be longer than how it's written.
-  const says = (w) => w.sung ?? w.text;
+  // An accent can be stored as a letter of its own, which no typeface here knows about.
+  const says = (w) => { const s = w.sung ?? w.text; return /[\u0300-\u036f]/.test(s) ? s.normalize("NFC") : s; };
   // Characters that stand upright when a line of them runs down the page, and the marks among them that lie down with it.
   const UPRIGHT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々〜、。！？!?…・「」『』（）\s]+$/u, LYING = /^[ー〜…「」『』（）、。]$/u;
   /** What the show makes of the lines: a dash on its own isn't a word, and on a phone a very long word comes in pieces, broken after a vowel where it can be. */
@@ -474,13 +475,30 @@
     return { font: fontOf(family), text: null, track, parts, l: 0, a, w: Math.max(1, x), h: Math.max(1, a + d), slow: runs.some((q) => q.cut && q.cut.slow), done };
   }
 
+  /** How much smaller a word has to be set for its own move to stay on a `W` by `H` screen for as long as it's sung. */
+  function roomFor({ cut, w, h }, W, H) {
+    const kx = w / cut.w, ky = h / cut.h, up = cut.a * 0.45, x0 = cut.l - cut.w / 2, y0 = cut.a - cut.h / 2; let far = 1;
+    for (const l of cut.parts) if (l.act) for (let i = 0; i <= 14; i++) {
+      const u = 0.12 + (l.act.held * i) / 14, [ax, ay, turn, sx, sy, seen] = perform(l.act, u); if (seen < 0.5) continue;
+      const c = Math.cos(turn), s = Math.sin(turn), tall = l.reach ? 1 + l.reach.by * 1.12 * out(u / l.reach.held) : 1;
+      for (const x of [-l.w / 2, l.w / 2]) for (const y of [up - cut.a * tall, up + cut.h - cut.a]) {
+        const X = (l.x + l.w / 2 + ax * EM + c * sx * x - s * sy * y + x0) * kx, Y = (ay * EM - up + s * sx * x + c * sy * y + y0) * ky;
+        far = Math.max(far, Math.abs(X) / (W * 0.455), Math.abs(Y) / (H * 0.44));
+      }
+    }
+    return Math.max(0.5, 1 / far);
+  }
+
   // The same words in a face; flexible faces keep every cut and choose per shape.
+  // What the typefaces can draw. All of them were cut down to western European letters, and two have no œ.
+  const FOREIGN = /[^\u0000-\u00ff\u0152\u0153\u2010-\u2026]/, NO_OE = new Set(["italiana", "signs"]);
+  const beyond = (words, face, shout) => { const s = words.map(says).join(""); return FOREIGN.test(shout ? s.toUpperCase() : s) || (NO_OE.has(face) && /[œŒ]/.test(s)); };
   function setType(words, face, shout) {
     const text = words.map(says).join("");
-    const plain = /[^\u0000-\u00ff\u2010-\u2026]/.test(text);
+    const plain = beyond(words, face, shout);
     // Small words are measured against the big ones beside them, so a row of nothing but small ones is set like any other.
     const set = words.some((w) => w.tuck) && !words.every((w) => w.tuck) ? lockUp : setIn;
-    const cuts = plain ? [set("plain", words, false)] : face === "any" ? FLEX.map((w) => set(`any${w}`, words, shout)) : [set(face, words, shout)];
+    const cuts = plain ? [set("plain", words, shout && /^[\p{Script=Latin}\p{Script=Common}]+$/u.test(text) && !/[ıİğşĞŞ]/.test(text))] : face === "any" ? FLEX.map((w) => set(`any${w}`, words, shout)) : [set(face, words, shout)];
     return {
       words, cuts, text,
       start: words[0].start, end: words[words.length - 1].end,
@@ -843,7 +861,7 @@
   // The line bends round a turning wheel while the current word sits at the hub.
   function wheel(env, words) {
     const { W, H, roll, way } = env;
-    const cut = setIn(words.some((w) => /[^\u0000-\u00ff\u2010-\u2026]/.test(w.text)) ? "plain" : env.cast.loud[env.lean % 2] === "any" ? "any100" : env.cast.loud[env.lean % 2], words, true);
+    const cut = setIn(beyond(words, env.cast.loud[env.lean % 2], true) ? "plain" : env.cast.loud[env.lean % 2] === "any" ? "any100" : env.cast.loud[env.lean % 2], words, true);
     const hub = gather(words, 14).map((b, i) => setType(b, face(env, i + 1), roll() < 0.5));
     const spin = roll.sign(), R = Math.min(W, H) * 0.42;
     const wide = Math.max(cut.w * 1.12, EM * 7);
@@ -1069,8 +1087,8 @@
   // The line rides a ribbon that won't lie flat.
   function ribbon(env, words) {
     const { W, H, roll, way } = env;
-    const name = env.cast.loud[env.lean % 2], odd = words.some((w) => /[^\u0000-\u00ff\u2010-\u2026]/.test(w.text));
-    const cut = setIn(odd ? "plain" : name === "any" ? "any100" : name, words, roll() < env.mood.shout);
+    const name = env.cast.loud[env.lean % 2], shout = roll() < env.mood.shout, odd = beyond(words, name, shout);
+    const cut = setIn(odd ? "plain" : name === "any" ? "any100" : name, words, shout);
     ruler.font = cut.font;
     const longest = Math.max(...words.map((w) => ruler.measureText(says(w).toUpperCase()).width));
     // Small enough that the longest word still fits on screen.
@@ -1389,8 +1407,7 @@
     const word = words[peak], star = setType([word], face(env, 0), roll() < Math.max(0.35, env.mood.shout));
     const turned = H > W * 1.2 && star.text.length > 6 && word.act !== "fall" && word.act !== "rise";
     // Words that spread need the room to.
-    const room = { endless: 0.86, alone: 0.84, open: 0.88, heavy: 0.92, stop: 0.92, pull: 0.88, own: 0.88, city: 0.94, wake: 0.92, drive: 0.92, come: 0.78, tied: 0.84, solid: 0.9, mess: 0.88, go: 0.88, trip: 0.86, bass: 0.86, count: 0.9 }[word.act] || 1;
-    const f = fit(star, (turned ? H * 0.74 : W * 0.8) * room, (turned ? W * 0.62 : H * 0.44) * (word.act === "own" || word.act === "city" ? 0.88 : 1), 1.7), enter = roll.pick(env.mood.hits);
+    const f = fit(star, turned ? H * 0.74 : W * 0.8, (turned ? W * 0.62 : H * 0.44) * (word.act === "own" || word.act === "city" ? 0.88 : 1), 1.7), room = roomFor(f, turned ? H : W, turned ? W : H), enter = roll.pick(env.mood.hits);
     // The rest of the line: big while it's all there is, then a caption.
     const aside = (list) => (list.length ? gather(list, H > W ? 4 : 3, H > W ? 0.25 : 0.45).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.voice : face(env, i + 1), false), enter: roll.pick(env.mood.hits) })) : []);
     const before = aside(words.slice(0, peak)), after = aside(words.slice(peak + 1));
@@ -1407,7 +1424,7 @@
       if (u < -FLIGHT) return;
       const z = 1 + 0.05 * out(u / 2);
       g.save(); g.translate(W / 2, H * (0.5 + 0.03 * (before.length - after.length) + ({ rise: 0.13, jump: 0.1, fall: -0.03 }[word.act] || 0))); g.rotate(turned ? -Math.PI / 2 : 0); g.scale(z, z);
-      overprint(g, env, f.cut, f.w, f.h, t, enter, way.hero, jolt); g.restore();
+      overprint(g, env, f.cut, f.w * room, f.h * room, t, enter, way.hero, jolt); g.restore();
       rows(g, after, t, H * 0.965 - small * after.length, small, 0.8);
     };
   }
@@ -2261,7 +2278,7 @@
       }
       if (beat && !isTailored(mood)) onBeat(shots);
       // The same shot again in the colour it names, waiting for the word.
-      { const at = new Map(); ways = ways.slice(); for (const s of shots) if (s.dye) { const key = `${s.dye.name}/${s.way}`; if (!at.has(key)) { const w = dyed(s.dye.name, ways[s.way]); if (w && mood.backdrop === "wash") w.melted = melt(cover, { h1: w.hue[0], h2: w.hue[0], c: Math.min(1, w.hue[1] / 0.15) }, s.dye.name); at.set(key, w ? ways.push(w) - 1 : null); } const way = at.get(key); s.dyed = way == null ? null : { ...s, way, dyed: null, paint: null }; } }
+      { const at = new Map(); ways = ways.slice(); for (const s of shots) if (s.dye) { const key = `${s.dye.name}/${s.way}`; if (!at.has(key)) { const w = dyed(s.dye.name, ways[s.way]); if (w && mood.backdrop === "wash") w.melted = melt(cover, { h1: w.hue[0], h2: w.hue[0], c: Math.min(1, w.hue[1] / 0.15) }, s.dye.name); at.set(key, w ? ways.push(w) - 1 : null); } const way = at.get(key); s.dyed = way == null ? null : { ...s, way, plain: s, dyed: null, paint: null }; } }
       const mine = ++ready;
       const cut = shots;
       // The textures are made while nothing's playing yet, not on the first word.
@@ -2448,11 +2465,11 @@
         try { s.paint = (turn ? stood : paint)(env, s.words, { until: s.until, title: song.title, next: s.next && ways[s.next.way], shot: s, tempo: { beat: (t) => rhythm(t, TAU * (song.facts && song.facts.tempo > 0 ? window.Beat.felt(song.facts.tempo) / 60 : 1.9)) / TAU } }); } finally { baking = 0; }
         now = t;
         // Scenes hold on to their pictures, and phones run out of room for those. Keep the neighbours, let the rest go; seeking back builds them again.
-        const here = isTailored(mood) ? -1 : shots.indexOf(s);
+        const here = isTailored(mood) ? -1 : shots.indexOf(s.plain || s);
         if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) { x.paint = x.prints = null; if (x.dyed) x.dyed.paint = x.dyed.prints = null; } });
       }
       surface = isTailored(mood) ? null : g.canvas; living = s.prints || []; for (const p of living) fill(p, t);
-      const info = { title: song.title || "", artist: [].concat(song.artists || [])[0] || "", duration: song.duration || 1 };
+      const info = { title: song.title || "", artist: [].concat(song.artists || [])[0] || "", duration: song.duration || 1, at: t };
       g.globalCompositeOperation = "source-over";
       g.fillStyle = way.ground;
       g.fillRect(0, 0, W, screen.h);

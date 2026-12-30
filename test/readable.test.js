@@ -34,7 +34,7 @@ test("only scripts that are written downwards stand up when a line is turned", (
 
 test("a row of nothing but small words is still a row of type", () => {
   const start = show.indexOf("  function setType("), code = show.slice(start, show.indexOf("\n  }\n", start) + 4);
-  const setType = new Function(`const says = (w) => w.text, FLEX = [75, 100], setIn = (f) => ({ how: "set", f, w: 300, h: 150 }), lockUp = (f) => ({ how: "tucked", f, w: 1, h: 1 });\n${code}\nreturn setType;`)();
+  const setType = new Function(`const says = (w) => w.text, beyond = () => false, FLEX = [75, 100], setIn = (f) => ({ how: "set", f, w: 300, h: 150 }), lockUp = (f) => ({ how: "tucked", f, w: 1, h: 1 });\n${code}\nreturn setType;`)();
   const w = (text, tuck) => ({ text, tuck, start: 0, end: 0.4 }), how = (...words) => setType(words, "chango", false).cuts[0].how;
   assert.equal(how(w("your", true)), "set", "with no big word to measure against, it would be a solid block");
   assert.equal(how(w("in", true), w("the", true)), "set");
