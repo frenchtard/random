@@ -15,6 +15,7 @@ const CORE = [
   "lyrics.js",
   "singing.js",
   "sense.js",
+  "moves.js",
   "rhyme.js",
   "tones.js",
   "tap.js",

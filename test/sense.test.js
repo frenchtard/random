@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { actOf, castWords, isSmall, signIn, colourIn } = require("../sense.js");
+const { actOf, castWords, isSmall, signIn, colourIn, starOf } = require("../sense.js");
 
 test("words, their forms and their accents find the right act", () => {
   for (const [word, act] of Object.entries({
@@ -10,7 +10,7 @@ test("words, their forms and their accents find the right act", () => {
 });
 
 test("ordinary words stay put", () => {
-  for (const word of ["the", "king", "thing", "staring", "bring", "during", "red", "", "...", "今日", "love", "string", "bed", "us"]) assert.equal(actOf(word), null, word);
+  for (const word of ["the", "king", "thing", "staring", "bring", "during", "red", "", "...", "今日", "string", "bed", "us"]) assert.equal(actOf(word), null, word);
 });
 
 test("a line gives out two parts at most, longest notes first", () => {
@@ -57,4 +57,32 @@ test("time, wind and cold act too, once they mean it", () => {
   for (const [word, act] of Object.entries({ hours: "tick", wind: "blow", swinging: "swing", secrets: "hide", knives: "cut", frozen: "cold", hiver: "cold" })) assert.equal(actOf(word), act, word);
   assert.equal(castWords([{ text: "time", start: 0, end: 0.2 }])[0].act, undefined);
   assert.equal(castWords([{ text: "time", start: 0, end: 0.9 }])[0].act, "tick");
+});
+
+test("everyday words act when they're sung like they mean it", () => {
+  for (const [word, act] of Object.entries({ love: "yearn", kissing: "yearn", lonely: "alone", "stop!": "stop", waiting: "stop", eyes: "look", never: "no", "won't": "no", knocking: "hit", died: "die", calling: "ring", walked: "walk", free: "open", drunk: "drunk", forever: "endless", heavy: "heavy", stoned: "drunk", pulled: "pull", slowly: "slow", talking: "talk", amour: "yearn", nunca: "no" })) assert.equal(actOf(word), act, word);
+  const act = (text, held) => castWords([{ text, start: 0, end: held }])[0].act;
+  for (const word of ["love", "never", "wait", "look"]) { assert.equal(act(word, 0.3), undefined, word); assert.ok(act(word, 0.8), word); }
+  for (const word of ["wall", "hat", "needle", "notice", "lover", "opera", "during"]) assert.equal(actOf(word), null, word);
+});
+
+test("a song's own word is the one it's built around", () => {
+  const song = (list) => list.map((text) => ({ words: text.split(" ").map((x, i) => ({ text: x, start: i, end: i + 0.4 })) }));
+  const verses = ["walking past the harbour", "paper lanterns on the water", "take my lantern, darling", "nothing ever changes here", "Lanterns in the morning", "yeah yeah yeah", "yeah oh yeah", "yeah you know"];
+  assert.equal(starOf(song(verses), "Something Else"), "lantern");
+  assert.equal(starOf(song(["harbour lights", "harbour nights", "harbour, harbour", "lantern one", "lantern two", "lantern three", "lantern four"]), "Harbour"), "harbour", "the title's word comes first");
+  assert.equal(starOf(song(["one of these", "is not like", "the other lines"]), "Untitled"), null);
+  assert.equal(starOf([], ""), null);
+});
+
+test("a song's own word always gets a part, with its own move or what it means, and both are marked", () => {
+  const line = (s) => s.split(" ").map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.3 }));
+  const cast = castWords(line("fire on the lanterns burning"), 1, "lantern", 2);
+  assert.deepEqual([cast[3].act, cast[3].star, cast[3].level], ["own", true, 2]);
+  assert.equal(cast.filter((w) => w.act).length, 2);
+  const literal = castWords(line("we burn tonight"), 1, "burn", 1)[1];
+  assert.deepEqual([literal.act, literal.star, literal.level], ["burn", true, 1]);
+  const quiet = castWords(line("we burn and fall tonight"), 0, "burn", 0);
+  assert.deepEqual(quiet.map((w) => w.act), [undefined, "own", undefined, undefined, undefined], "a quiet genre has only the one, and it never flickers");
+  assert.ok(quiet[1].gusto > 0.5);
 });

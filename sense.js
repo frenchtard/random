@@ -26,6 +26,23 @@
     swing: "swing swung sway swaying rock hang hanging hung balance balancer balancea",
     hide: "hide hid hidden secret secrets beneath under buried bury cache cacher secreto esconder",
     cut: "cut cuts knife knives blade razor slice scissors scar scars bleed couteau couper cuchillo cortar",
+    yearn: "love kiss miss want need desire crave amour aime aimer embrasse bisou veux amor quiero besame beso",
+    alone: "alone lonely loneliness lonesome empty solitude seul seule vide solo sola soledad vacio",
+    stop: "stop wait stay stuck arrete attends reste para espera quedate",
+    look: "look watch eye eyes blind blink stare regarde yeux mira ojos",
+    no: "no never nothing nobody nah nope cant wont jamais rien nunca nada nadie",
+    yes: "yes yeah yep alright oui",
+    hit: "hit knock punch fight slap pound beaten kick frappe golpe",
+    die: "die dead dying death mourir mort muero morir muerte",
+    ring: "ring call phone alarm bell buzz telephone sonne appelle llama llamame",
+    walk: "walk march step steps wander marche marcher camina caminar",
+    open: "open free freedom wide unlock ouvre libre liberte abre libertad",
+    drunk: "drunk drink drinking wasted stoned tipsy drug drugs poison ivre bourre borracho borracha",
+    endless: "forever always endless eternal eternity infinite toujours eternel siempre eterno",
+    heavy: "heavy weight stone pressure crush load lourd pesado",
+    pull: "pull drag stretch tug tire tirer",
+    slow: "slow slowly lazy tired sleepy lent lentement despacio lento",
+    talk: "talk speak chatter gossip parle parler habla hablar",
     cold: "cold ice icy freeze freezing froze frozen snow winter chill froid glace hiver neige frio hielo nieve invierno",
   };
 
@@ -33,11 +50,11 @@
   const KNOWN = new Map();
   for (const act in ACTS) for (const w of ACTS[act].split(" ")) if (!KNOWN.has(w)) KNOWN.set(w, act);
   // Mostly filler. These only act when they're sung like they mean it.
-  const FILLER = new Set("up down around round more hey away turn leave hold little high higher big roll drop light far close over run small arriba abajo time hour air under hang rock cut temps heure tiempo hora aire".split(" "));
+  const FILLER = new Set("up down around round more hey away turn leave hold little high higher big roll drop light far close over run small arriba abajo time hour air under hang rock cut temps heure tiempo hora aire love want need miss no never nothing cant wont yes yeah alright look watch stay wait call step hit open free always jamais rien nunca nada oui quiero veux para tire solo talk reste".split(" "));
   const MEANT = 0.6; // seconds
 
   // Look like a form of something above, but aren't.
-  const DECOYS = new Set(["stare", "stared", "stares", "staring", "upset", "lighter", "spaced", "holding", "downed", "moreover", "races", "heated", "heater", "hearing", "timed", "aired", "rocket"]);
+  const DECOYS = new Set(["stare", "stared", "stares", "staring", "upset", "lighter", "spaced", "holding", "downed", "moreover", "races", "heated", "heater", "hearing", "timed", "aired", "rocket", "looker", "needed", "missing", "paraded"]);
 
   // "burnin'" -> burn, "shining" -> shine, "dropped" -> drop
   function roots(w) {
@@ -61,11 +78,16 @@
 
   const isFiller = (text) => { const w = plain(text); return roots(w).some((r) => FILLER.has(r)); };
 
-  /** Give a line's words their parts: two at most, and the longest held come first. */
-  function castWords(words, gusto = 1) {
-    const chosen = words.map((w, i) => ({ i, act: actOf(w.text), held: w.end - w.start })).filter((x) => x.act && (x.held >= MEANT || !isFiller(words[x.i].text)))
-      .sort((a, b) => b.held - a.held || b.i - a.i).slice(0, 2);
+  /**
+   * Give a line's words their parts: two at most, and the longest held come first. The song's own word (`star`,
+   * from starOf) always gets one, bigger with every chorus (`level`). With no `gusto` at all, it's the only one.
+   */
+  function castWords(words, gusto = 1, star = null, level = 0) {
+    const own = star ? words.reduce((best, w, i) => (roots(name(w.text)).includes(star) && (best < 0 || w.end - w.start > words[best].end - words[best].start) ? i : best), -1) : -1;
+    const chosen = words.map((w, i) => ({ i, act: actOf(w.text), held: w.end - w.start })).filter((x) => gusto && x.i !== own && x.act && (x.held >= MEANT || !isFiller(words[x.i].text)))
+      .sort((a, b) => b.held - a.held || b.i - a.i).slice(0, own < 0 ? 2 : 1);
     return words.map((w, i) => {
+      if (i === own) return { ...w, act: (gusto && actOf(w.text)) || "own", gusto: Math.max(gusto, 0.8), star: true, level };
       const part = chosen.find((x) => x.i === i);
       return part ? { ...w, act: part.act, gusto } : w;
     });
@@ -108,7 +130,27 @@
     return best;
   }
 
-  const api = { actOf, colourIn, castWords, isSmall, signIn, acts: Object.keys(ACTS) };
+  // Sounds and fillers, which turn up in every song and say nothing about this one.
+  const NOISE = new Set("yeah ooh ohh whoa woah hey huh nah yah aah ahh mmm hmm la na da doo uh oh ah ay ayy ain aint gonna wanna gotta gon got get getting like know now all out cause cuz let lets make come take see say one way back right too only not dont cant wont never through thats some every about still off why things thing ever well much over put into long youll before even something here there how where think tell really theres going said more yes okay alright bout til till shit fuck fucking bitch nigga niggas im ive shes hes whats lets theyre weve theyve youd theyd hed shed hadnt wasnt didnt doesnt couldnt wouldnt isnt arent whos heres".split(" "));
+  // Any alphabet, unlike plain().
+  const name = (text) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^\p{L}]/gu, "");
+
+  /** The word a song is built around: one it keeps coming back to, above all if the title has it. Null if it hasn't got one. */
+  function starOf(lines, title = "") {
+    const seen = new Map(), named = new Set((title || "").replace(/\s*[([].*$|\s+-\s.*$/, "").split(/[\s-]+/).map(name)), all = lines.filter((l) => l.words && l.words.length);
+    all.forEach((l) => new Set(l.words.filter((w) => !isSmall(w.text)).map((w) => name(w.text)).filter((w) => w.length > 2 && !NOISE.has(w))).forEach((w) => seen.set(w, (seen.get(w) || 0) + 1)));
+    // "Lanterns" and "lantern" are one word, under its shorter name.
+    const count = new Map();
+    for (const [w, n] of seen) { const root = roots(w).filter((r) => seen.has(r)).sort((a, b) => a.length - b.length)[0] || w; count.set(root, (count.get(root) || 0) + n); }
+    const told = (w) => [...named].some((t) => roots(t).includes(w));
+    const list = [...count].filter(([w, n]) => n >= 3 && n >= all.length * 0.04).map(([w, n]) => ({ w, worth: Math.min(n, all.length * 0.3) * (told(w) ? 2.5 : 1) * (w.length > 3 ? 1 : 0.7) })).sort((a, b) => b.worth - a.worth);
+    return list.length ? list[0].w : null;
+  }
+
+  /** Moves for words so common that one alone shouldn't get the whole screen. */
+  const EVERYDAY = new Set("yearn alone stop look no yes hit die ring walk open drunk endless heavy pull slow talk".split(" "));
+
+  const api = { actOf, starOf, EVERYDAY, colourIn, castWords, isSmall, signIn, acts: Object.keys(ACTS) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Sense = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
