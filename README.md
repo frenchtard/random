@@ -6,7 +6,7 @@ Words that mean something act it out: *fall* slumps, *burn* burns, *heart* beats
 
 Sixty-one scenes are shared between the genres (they live in `scenes/`): words pile up, melt, shatter like glass, climb a flight of steps, bulge under a lens, stretch like taffy, stand as monoliths, fly past the camera, ripple on water. Each genre and each vibe has its own favourites. Every genre also has one signature scene that nobody else gets and that's in every one of its songs: fly-posters for Hip-hop, a forge for Heavy, a dragged photocopy for Punk, a lit paper cut-out for Quiet, painted planks for Country (`styles/loud.js`, `styles/warm.js`).
 
-Lettering fills the screen. Every shot is a camera move, cuts go up and down as well as across, and a held word grows taller as well as longer. On a phone held upright, one-row scenes turn on their side, and neon signs hang letter by letter.
+Lettering fills the screen. Every shot is a camera move, cuts go up and down as well as across, and a held word grows taller as well as longer. On a phone held upright, one-row scenes turn on their side, and neon signs hang letter by letter. Very long words are broken over a few rows there, and Japanese, Chinese and Korean run down the page with every character standing up.
 
 About ninety things you can picture (*moon*, *fire*, *rain*, *heart*) get a picture as big as the screen behind the line, from the bold cut of [Noto Emoji](https://github.com/googlefonts/noto-emoji). Any one picture comes up at most twice in a song, and never in "reduce motion".
 

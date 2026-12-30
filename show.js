@@ -350,6 +350,24 @@
 
   // A word as it's sung ("ruuuun"), which can be longer than how it's written.
   const says = (w) => w.sung ?? w.text;
+  // Characters that stand upright when a line of them runs down the page, and the marks among them that lie down with it.
+  const UPRIGHT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々〜、。！？!?…・「」『』（）\s]+$/u, LYING = /^[ー〜…「」『』（）、。]$/u;
+  /** What the show makes of the lines: a dash on its own isn't a word, and on a phone a very long word comes in pieces, broken after a vowel where it can be. */
+  function readable(lines, tall) {
+    const bare = (w) => !/[\p{L}\p{N}\p{S}\p{Extended_Pictographic}&@#%*♪]/u.test(w.text);
+    return lines.map((l) => {
+      let words = l.words || [];
+      if (words.some(bare) && !words.every(bare)) words = words.filter((w) => !bare(w));
+      if (tall) words = words.flatMap((w) => {
+        const s = graphemes(w.text), n = s.length < 14 || w.run || JOINED.test(w.text) || UPRIGHT.test(w.text) ? 1 : Math.ceil(s.length / 12);
+        if (n < 2) return w;
+        const cuts = [0];
+        for (let i = 1; i < n; i++) { const near = Math.round((s.length * i) / n); cuts.push([0, 1, -1, 2, -2].map((d) => near + d).find((k) => /[aeiouyäöüáéíóú]/i.test(s[k - 1]) && !/[aeiouyäöüáéíóú]/i.test(s[k])) ?? near); }
+        return cuts.map((c, i) => { const e = cuts[i + 1] ?? s.length, len = w.end - w.start, { act, ...own } = w; return { ...own, text: s.slice(c, e).join(""), start: w.start + (len * c) / s.length, end: w.start + (len * e) / s.length, space: i === n - 1 ? w.space : false }; });
+      });
+      return words === l.words ? l : { ...l, words };
+    });
+  }
   /** How long after its word starts letter `k` of `says(w)` arrives. The extra ones keep coming while the note is held. */
   function lag(w, k) {
     if (!w.run) return 0;
@@ -531,6 +549,9 @@
   // `landed` leaves out words still in the air. Scenes that move a finished row themselves draw it at the end of
   // time (1e9) and pass the real one as `held`, so the extra letters of a long note still come as they're sung.
   function draw(g, cut, w, h, t, enter, { stroke = 0, landed = false, held = t } = {}) {
+    // 1 when the line runs down the page, -1 when it runs up, for lettering that should then stand rather than lie.
+    let down = 0;
+    if (cut.upright ??= UPRIGHT.test(cut.text || cut.parts.map((p) => p.s).join(""))) { const m = g.getTransform(), lie = m.b / (Math.hypot(m.a, m.b) || 1); down = Math.abs(lie) > 0.9 ? Math.sign(lie) : 0; }
     g.save();
     g.scale(w / cut.w, h / cut.h);
     g.translate(cut.l - cut.w / 2, cut.a - cut.h / 2);
@@ -539,14 +560,14 @@
     if (stroke) { g.lineWidth = stroke; g.lineJoin = "round"; }
     const print = (s, x, y) => (stroke ? g.strokeText(s, x, y) : g.fillText(s, x, y));
     const put = !cut.track ? print : (s, x, y) => { for (const [c, dx] of spots(g, cut, s)) print(c, x + dx, y); };
-    if (Math.min(t, held) >= cut.done && cut.text !== null && !life && !cut.loose) put(cut.text, 0, 0);
+    if (Math.min(t, held) >= cut.done && cut.text !== null && !life && !cut.loose && !down) put(cut.text, 0, 0);
     else {
       const fx = ENTER[enter] || ENTER.slam, soft = enter === "drift", swell = life * (soft ? 1.3 : 1), up0 = cut.a * 0.45;
       for (const l of cut.parts) {
         const since = (l.trail ? held : t) - l.t, flight = soft ? 0.3 : FLIGHT, z = l.k || 1;
         if (since <= -flight || (landed && since < 0 && !soft)) continue;
-        const act = t < 1e8 && l.act; // a word that's printed on something stays put
-        if (act || !life) {
+        const act = !down && t < 1e8 && l.act; // a word that's printed on something stays put
+        if (act || (!life && !down)) {
           if (since >= SETTLE && !act) {
             if (l.k) { g.save(); g.translate(l.x, l.y); g.scale(l.k, l.k); put(l.s, 0, 0); g.restore(); } else put(l.s, l.x, 0);
             continue;
@@ -580,13 +601,14 @@
           hop += 0.021 * swell * calm * Math.sin(roll); tip += 0.019 * swell * calm * Math.cos(roll + 1);
           // A held word keeps growing for as long as it's sung, and lets go when the voice does.
           const v = l.reach ? t - l.reach.start : 0, reach = v > 0 && v < l.reach.held + 1.5 ? 1 + life * l.reach.by * out(v / l.reach.held) * Math.exp(-Math.max(0, v - l.reach.held) / 0.22) * (1 + 0.12 * Math.sin(v * 5 - c.x / EM)) : 1;
-          const up = up0 * z;
+          const up = up0 * z, across = (x) => (down < 0 ? cut.w - 2 * cut.l - x : x), mid = across(l.mid);
           g.save();
-          g.translate(l.mid + dx * EM, dy * EM - up + (l.y || 0));
+          g.translate(mid + dx * EM, dy * EM - up + (l.y || 0));
           if (turn) g.rotate(turn);
           g.scale(sx, sy);
           // Squashed from the feet up, so it lands on its line.
-          g.translate(c.x - l.mid, up + hop * EM * z); g.rotate(tip); g.scale((1 + give) * z, (1 - give) * z * reach);
+          g.translate(across(c.x) - mid, up + hop * EM * z); g.rotate(tip); g.scale((1 + give) * z, (1 - give) * z * reach);
+          if (down) { const lies = LYING.test(c.s); if (!lies || down < 0) { g.translate(0, -0.38 * EM); g.rotate(lies ? Math.PI : (-down * Math.PI) / 2); g.translate(0, 0.38 * EM); } }
           put(c.s, -c.wide / 2, 0);
           g.restore();
         }
@@ -1588,7 +1610,7 @@
   function direct(song, seed, calm, mood, tall, shape) {
     const roll = dice(seed);
     const shots = [];
-    const sung = song.lines || [], isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
+    const sung = readable(song.lines || [], tall), isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
     // One scene per phrase: a long line gets several.
     const lines = sung.flatMap((l, i) => (calm || !l.words.length ? [l.words] : window.Lyrics.phrases(l.words)).map((words, k) => ({
       line: i, label: l.text, chorus: isChorus[i], opens: !k && isChorus[i] && !isChorus[i - 1], last: i > lastChorus - 6 && i > sung.length * 0.6,
