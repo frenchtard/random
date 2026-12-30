@@ -20,7 +20,7 @@ No song uses all of them. `director.js` gives each one a small cast of scenes fo
 
 Eight of the scenes were made for quiet songs, which have the longest lines and the fewest places to hide: words wiped into a fogged window, pressed into thick paper, laid on tracing paper, hung from threads, thrown on a wall by late sun. Nothing in them shakes.
 
-It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe, which isn't safe for people with photosensitive epilepsy. It's off in the demo and on once you've signed in to Spotify; switch it off under **Adjust**, **Look**, and that's remembered.
+It moves fast. If you're sensitive to motion or flashing, turn on "reduce motion" on your device and it holds still. **Flash harder** makes choruses strobe and brings the lightning to the Until I Drown film, which isn't safe for people with photosensitive epilepsy. It's off in the demo and on once you've signed in to Spotify; switch it off under **Adjust**, **Look**, and that's remembered.
 
 ## Run it
 

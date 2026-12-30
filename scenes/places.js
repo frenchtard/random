@@ -12,7 +12,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
     const spare = env.mood.spot[0], gases = [vivid(way.a, spare, 0.7, 0.2), vivid(way.b, spare + 40, 0.76, 0.16), vivid(blend(way.hero, way.a, 0.5), spare, 0.8, 0.13)];
     const items = sets.map((b, i) => {
       // On a phone the signs hang down the wall, one letter under the other, like they do outside.
-      const alone = tall && b.length === 1 && /^[\p{Script=Latin}'’]{2,11}$/u.test(says(b[0])), spell = alone ? [...says(b[0]).toUpperCase().replace(/['’]/g, "")].map((s) => ({ ...b[0], text: s, sung: s, act: null })) : tall && b.length > 1 ? b : null, look = face(env, i);
+      const alone = tall && b.length === 1 && /^[\p{Script=Latin}'’]{2,11}$/u.test(says(b[0])), spell = alone ? [...says(b[0]).toUpperCase()].flatMap((s, k) => (/['’]/.test(s) ? [] : [{ ...b[0], start: b[0].start + lag(b[0], k), text: s, sung: s, act: null, run: undefined }])) : tall && b.length > 1 ? b : null, look = face(env, i);
       const type = setType(b, look, roll() < 0.6), f = spell ? { w: W * (alone ? 0.42 : 0.62), h: Math.min(H * 0.62, W * (alone ? 0.42 : 0.4) * spell.length) } : fit(type, W * (tall ? 0.7 : 0.68), H * (tall ? 0.34 : 0.44), 1.9), gas = gases[(i + env.lean) % 3], pad = m * (tall ? 0.075 : 0.13), k = 0.8, w = f.w + pad * 2, h = f.h + pad * 2;
       const cells = spell && spell.map((s) => fit(setType([{ ...s, tuck: false }], look, true), f.w, (f.h / spell.length) * 0.9, 2.2));
       const print = (lit) => {

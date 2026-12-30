@@ -17,7 +17,8 @@ Show.tailor((kit) => {
   // Arrives fast, goes a little too far, comes back: something heavy on a smooth floor.
   const glide = (u) => (u <= 0 ? 0 : 1 - Math.exp(-u * 5.2) * Math.cos(u * 4.4));
   const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-  const spell = (w) => (w.text || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘`]/g, "'").replace(/[^A-Z0-9'!?&-]/g, "") || "-";
+  // Spelt your way if you've respelt it. Words aren't stretched for you in here: the letters are props with places to be.
+  const spell = (w) => ((w.yours && w.sung) || w.text || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘`]/g, "'").replace(/[^A-Z0-9'!?&-]/g, "") || "-";
 
   /* ---------- Sums ---------- */
 
@@ -256,7 +257,8 @@ Show.tailor((kit) => {
 
   /* ---------- Ways of saying a line ---------- */
 
-  const find = (words, re) => words.findIndex((w) => re.test(spell(w)));
+  // The plot goes by the words as written, however you've spelt them on screen.
+  const written = (w) => spell({ text: w.text }), find = (words, re) => words.findIndex((w) => re.test(written(w)));
   // A wall of words `W` wide and up to `H` tall, in however many rows fill it best. Row 0 is the top one; the last stands on the floor.
   function stack(words, W, H, { most = thinnest < 0.9 ? 6 : 5, gap = 0.07 } = {}) {
     if (!words.length) return []; let best = null;
@@ -347,7 +349,7 @@ Show.tailor((kit) => {
     const k = Math.max(1, find(words, /^TAKE/)), a = stack(words.slice(0, k + 1), s.W, s.H), b = stack(words.slice(k + 1), s.W, s.H);
     return (t) => {
       const next = words[k + 1] ? words[k + 1].start : until, u = Math.max(0, t - next + 0.3), pull = u * u * 26; say(a, t, { z: -0.6, more: (q, r) => { const v = Math.max(0, u - (s.W / 2 - q.x) * 0.02); return { dx: 26 * v * v, skin: q.s === spell(words[k]) ? "red" : "black", o: { ry: 0.25 * clamp(v * 4), rz: -0.06 * clamp(v * 4) } }; } });
-      say(b, t, { z: -0.6, skin: "navy", more: (q) => { const g = /^GIVE/.test(q.s) ? ease((t - q.w.start - 0.25) / 0.6) : 0; return g ? { dz: -7 * g } : null; } });
+      say(b, t, { z: -0.6, skin: "navy", more: (q) => { const g = /^GIVE/.test(written(q.w)) ? ease((t - q.w.start - 0.25) / 0.6) : 0; return g ? { dz: -7 * g } : null; } });
       const c = facing(s, s.W, Math.max(a.high, b.high || 0), -0.4, { pad: 1.12 }); c.at[0] += 0.3 * drift(t) + 0.5 * clamp(pull / 6) * (1 - ease((u - 0.4) / 0.5)); return { cam: c };
     };
   }
@@ -371,7 +373,7 @@ Show.tailor((kit) => {
   }
   // The title. As big as the room gets, and dancing: every letter has the beat a moment after the one before it.
   function title(s, words, { shot, until }) {
-    const v = find(words, /^VIRTUAL/), e = words.findIndex((w, i) => i >= v && /^INSANITY/.test(spell(w))), core = v >= 0 && e >= v, before = core ? words.slice(0, v) : words, after = core ? words.slice(e + 1) : [], n = shot.n || 0, looks = [["black", "navy"], ["navy", "red"], ["red", "black"], ["black", "red"]][n % 4], W = s.W, H = s.H;
+    const v = find(words, /^VIRTUAL/), e = words.findIndex((w, i) => i >= v && /^INSANITY/.test(written(w))), core = v >= 0 && e >= v, before = core ? words.slice(0, v) : words, after = core ? words.slice(e + 1) : [], n = shot.n || 0, looks = [["black", "navy"], ["navy", "red"], ["red", "black"], ["black", "red"]][n % 4], W = s.W, H = s.H;
     const vs = core ? words.slice(v, e + 1) : [], tall = s.tall, side = (before.length ? 1 : 0) + (after.length ? 1 : 0), bh = (H - 0.1) * Math.min(tall ? 0.36 : 0.38, 0.78 / Math.max(1, vs.length)), rowsA = stack(before, W, (H - Math.max(1, vs.length) * bh) / Math.max(1, side) - 0.05, { most: tall ? 2 : 1 }), rowsB = stack(after, W, (H - Math.max(1, vs.length) * bh) / Math.max(1, side) - 0.05, { most: tall ? 2 : 1 });
     const full = stack(before, W, H * 0.8, { most: tall ? 4 : 2 }), flat_ = (rows) => new Map(rows.flatMap((r) => r.items.map((q) => [q.w, { ...q, r }]))), big = flat_(full), little = flat_(rowsA), sizes = vs.map((w) => Math.min(bh, W / (long(spell(w), 0) * thinnest)));
     return (t) => {
@@ -387,7 +389,7 @@ Show.tailor((kit) => {
     const g = find(words, /^GOVERNED/), boss = g >= 0 ? g : Math.floor(words.length / 2), top = stack(words.slice(0, boss), s.W, s.tall ? 1.2 : 0.72, { most: s.tall ? 2 : 1 }), low = stack(words.slice(boss + 1), s.W, s.tall ? 1.45 : 0.85, { most: s.tall ? 2 : 1 }), name = spell(words[boss]), size = Math.min(s.tall ? 1.6 : 1.15, s.W / (long(name, 0) * thinnest));
     return (t) => {
       const b = beatAt(t), step = Math.abs(Math.sin(b * Math.PI)), way = Math.floor(b) % 2 ? 1 : -1, big = words[boss], u = there(big, t, 0.22, 0.5), y = grown(low, t) + 0.03, up = (size + 0.1) * glide((t - big.start + 0.22) / 0.4);
-      say(low, t, { z: 0, more: (q, r) => ({ dy: 0.12 * step * clamp(since(q.w, t) * 4), skin: /^LOVE/.test(q.s) ? "red" : "navy", o: { rz: 0.07 * way * step, each: () => ({ ry: 0.3 * way * step }) } }) });
+      say(low, t, { z: 0, more: (q, r) => ({ dy: 0.12 * step * clamp(since(q.w, t) * 4), skin: /^LOVE/.test(written(q.w)) ? "red" : "navy", o: { rz: 0.07 * way * step, each: () => ({ ry: 0.3 * way * step }) } }) });
       if (u > 0) put(name, 0, y + (1 - u) * 4 + 0.03 * thump(t), -0.35, size, { fit: Math.min(s.W, size * long(name, 1) * 1.15), deep: 0.5, rx: 0.1 + 0.05 * Math.sin(t * 1.4), skin: "black" }); say(top, t, { z: -0.7, y: y + up, skin: "black" }); sag = s.tall ? 1.2 * (1 - clamp(grown(low, t) / (low.high || 1))) : 0;
       const c = facing(s, s.W, y + size + 0.1 + (top.high || 0), -0.1, { pad: 1.14 }); c.at[1] = lerp(c.at[1], 0.75, 0.55); c.at[0] += 0.35 * dance(t, [1, -1], 4); return { cam: c };
     };
@@ -397,20 +399,20 @@ Show.tailor((kit) => {
     const rows = stack(words, s.W, s.H), n = shot.n || 0;
     return (t) => {
       const go = away(t, words, until);
-      say(rows, t, { z: -0.6, more: (q, r) => { const v = Math.max(0, since(q.w, t) + 0.15), hard = /^TWIST/.test(q.s), len = Math.max(1, q.fit / r.size), a = (hard ? TAU * 1.5 : Math.PI) * Math.exp(-v * (hard ? 1.5 : 3.4)) + (hard ? 0.7 : 0.26) * Math.sin(t * 2.4 + q.x + r.i) + go * 5, d = r.dir * (n % 2 ? -1 : 1); return { skin: hard ? "red" : r.i % 2 ? "navy" : "black", o: { deep: 0.34, twist: [d * a * 0.18, (d * a) / len, 0.35 * Math.sin(t * 1.8 + r.i * 2) + (n === 2 ? 0.5 * Math.sin(t * 2.6) : 0), 0.5] } }; } });
+      say(rows, t, { z: -0.6, more: (q, r) => { const v = Math.max(0, since(q.w, t) + 0.15), hard = /^TWIST/.test(written(q.w)), len = Math.max(1, q.fit / r.size), a = (hard ? TAU * 1.5 : Math.PI) * Math.exp(-v * (hard ? 1.5 : 3.4)) + (hard ? 0.7 : 0.26) * Math.sin(t * 2.4 + q.x + r.i) + go * 5, d = r.dir * (n % 2 ? -1 : 1); return { skin: hard ? "red" : r.i % 2 ? "navy" : "black", o: { deep: 0.34, twist: [d * a * 0.18, (d * a) / len, 0.35 * Math.sin(t * 1.8 + r.i * 2) + (n === 2 ? 0.5 * Math.sin(t * 2.6) : 0), 0.5] } }; } });
       const c = facing(s, s.W, rows.high, -0.4, { pad: 1.17 }); c.at[0] += 0.5 * Math.sin(t * 0.9); return { cam: { ...c, roll: 0.03 * Math.sin(t * 1.1) } };
     };
   }
   // "Now there is no sound": it all stops dead, and the lights go. "We all live underground": down through the floor.
   function hush(s, words, { shot }) {
-    const d = words.findIndex((w) => /^FOR$|^IF$/.test(spell(w))), cut = d >= 0 ? d : words.length, up = words.slice(0, cut), down = words.slice(cut), a = stack(up, s.W, s.H), b = stack(down, s.W, s.H), q0 = up.find((w) => /^SOUND/.test(spell(w))) || { start: 1e9 }, off = q0.start + 0.12;
+    const d = words.findIndex((w) => /^FOR$|^IF$/.test(written(w))), cut = d >= 0 ? d : words.length, up = words.slice(0, cut), down = words.slice(cut), a = stack(up, s.W, s.H), b = stack(down, s.W, s.H), q0 = up.find((w) => /^SOUND/.test(written(w))) || { start: 1e9 }, off = q0.start + 0.12;
     return (t) => {
       const deep = down.length ? clamp((t - down[0].start + 0.42) / 0.34) : 0, under = down.length ? t - down[0].start + 0.08 : -1;
       if (under < 0) {
         const T = Math.min(t, off), dead = ease((t - off) / 0.07); say(a, Math.min(t, off + 0.3), { z: -0.6, more: (q, r) => ({ dx: 0.2 * r.dir * dance(T, [1, -1]), skin: q.s === "NO" || q.s === "SOUND" ? "red" : "black", o: { glow: dead * (q.s === "NO" || q.s === "SOUND" ? 1.2 : 0) } }) });
         const c = facing(s, s.W, a.high || 1.5, -0.4, { pad: 1.14 }); c.at[0] += 0.4 * drift(T); const f = deep * deep; return { cam: { at: [c.at[0], lerp(c.at[1], 0.06, f), c.at[2]], to: [0, lerp(c.to[1], 0.35, f), c.to[2]] }, light: 1 - 0.93 * dead, glow: 1 - 0.985 * dead, hue: mix([1, 1, 1], [0.6, 0.72, 1.3], dead) };
       }
-      const u = land(under / 0.5), f = 0.86 + 0.14 * Math.sin(t * 37) * Math.exp(-under * 2); say(b, t, { still: true, z: -0.7, from: 0, lead: 0.12, more: (q, r, k) => ({ dy: (1 - clamp(k, 0, 1.2)) * 3.4, skin: /^UNDER/.test(q.s) ? "red" : "white", o: { each: (i) => ({ dy: 0.03 * Math.sin(t * 1.6 + i) }), glow: 0.1 } }) });
+      const u = land(under / 0.5), f = 0.86 + 0.14 * Math.sin(t * 37) * Math.exp(-under * 2); say(b, t, { still: true, z: -0.7, from: 0, lead: 0.12, more: (q, r, k) => ({ dy: (1 - clamp(k, 0, 1.2)) * 3.4, skin: /^UNDER/.test(written(q.w)) ? "red" : "white", o: { each: (i) => ({ dy: 0.03 * Math.sin(t * 1.6 + i) }), glow: 0.1 } }) });
       const c = facing(s, s.W, b.high, -0.5, { pad: 1.14 }); return { cam: { at: [0.3 * Math.sin(t * 0.7), lerp(4.6, c.at[1], u), c.at[2]], to: [0, lerp(3.4, c.to[1], u), c.to[2]] }, level: true, light: 0.3 * f, glow: 0.16 * f, hue: [0.62, 0.74, 1.25] };
     };
   }
@@ -437,7 +439,7 @@ Show.tailor((kit) => {
     const rows = stack(words, s.W, s.H), all = Math.max(0, find(words, /^COLO|^CHILD/));
     return (t) => {
       const b = Math.floor(beatAt(t) * 2), on = t > words[all].start - 0.05;
-      say(rows, t, { z: -0.6, more: (q, r) => { const pick = /^COLO|^CHILD/.test(q.s), since_ = Math.floor(Math.max(0, t - q.w.start) * 12); return { skin: "black", o: { each: (i) => ({ skin: pick ? DYES[(i + (since_ < 10 ? since_ : 10 + b)) % 6] : on ? DYES[(i * 2 + b + r.i) % 6] : "black", sy: 1, rx: pick || on ? 0.9 * Math.exp(-fract(beatAt(t) * 2) * 7) * ((i + b) % 3 === 0 ? 1 : 0) : 0, dy: pick ? 0.06 * Math.max(0, Math.sin(t * 9 - i)) : 0 }) } }; } });
+      say(rows, t, { z: -0.6, more: (q, r) => { const pick = /^COLO|^CHILD/.test(written(q.w)), since_ = Math.floor(Math.max(0, t - q.w.start) * 12); return { skin: "black", o: { each: (i) => ({ skin: pick ? DYES[(i + (since_ < 10 ? since_ : 10 + b)) % 6] : on ? DYES[(i * 2 + b + r.i) % 6] : "black", sy: 1, rx: pick || on ? 0.9 * Math.exp(-fract(beatAt(t) * 2) * 7) * ((i + b) % 3 === 0 ? 1 : 0) : 0, dy: pick ? 0.06 * Math.max(0, Math.sin(t * 9 - i)) : 0 }) } }; } });
       const c = facing(s, s.W, rows.high, -0.4, { pad: 1.15 }); c.at[0] += 0.6 * Math.sin(t * 0.8 + shot.n * 2); return { cam: c };
     };
   }
@@ -446,7 +448,7 @@ Show.tailor((kit) => {
     const W = s.tall ? 2.6 : s.W * 0.9, H = s.tall ? s.H : 2.6, rows = stack(words, W, H), way = shot.n % 2 ? -1 : 1;
     return (t, age) => {
       const spin = way * (0.1 - 0.05 * age) + 0.03 * Math.sin(t), on = mul(stand(0, 0.12, -1.2 + rows.high / 2, { ry: spin }), stand(0, 0, 0, { rx: -Math.PI / 2 }));
-      say(rows, t, { on, still: true, z: 0.1, flip: way, deep: 0.24, more: (q, r, u, hit) => ({ dx: 0.08 * r.dir * dance(t, [1, -1]), dz: 0.5 * hit, skin: /^PRAY|^RELIGION/.test(q.s) ? "red" : r.i % 2 ? "navy" : "black" }) });
+      say(rows, t, { on, still: true, z: 0.1, flip: way, deep: 0.24, more: (q, r, u, hit) => ({ dx: 0.08 * r.dir * dance(t, [1, -1]), dz: 0.5 * hit, skin: /^PRAY|^RELIGION/.test(written(q.w)) ? "red" : r.i % 2 ? "navy" : "black" }) });
       thing("hat", s.tall ? 0.8 : s.W * 0.5, 0, s.tall ? 1.75 : 0.35, { ry: t * 0.7 }); return { cam: { at: [0.25 * Math.sin(t * 0.6), 4.25, -1.2 + 0.2 * Math.cos(t * 0.5)], to: [0, 0, -1.2], up: [0, 0, -1], fov: s.tall ? 0.8 : 0.84 }, level: true, light: 0.9, glow: 1.25, hue: [1.04, 1.01, 0.96], area: [0, -1.2, 4.2] };
     };
   }
@@ -473,7 +475,7 @@ Show.tailor((kit) => {
     const rows = stack(words, s.W, s.H), n = shot.n || 0;
     return (t) => {
       const go = away(t, words, until);
-      say(rows, t, { z: -0.6, flip: n % 2 ? -1 : 1, more: (q, r) => { const live = clamp(since(q.w, t) * 2.5), hard = /^CHANGE|^SAME|^NEVER|^ON$/.test(q.s); return { dx: go * r.dir * 8, skin: hard ? "red" : r.i % 2 ? "navy" : "black", o: { wave: (i) => live * 0.5 * Math.sin(t * 3.4 - i * 1.1 + r.i * 2), each: (i) => ({ sy: 1 + (r.i ? 0.06 : 0.22) * live * Math.max(0, Math.sin(t * 3.4 - i * 1.1 + r.i * 2 + 2)), dz: 0.12 * live * Math.sin(t * 2.5 - i * 0.8) }) } }; } }); sofa(t, n, -3.6);
+      say(rows, t, { z: -0.6, flip: n % 2 ? -1 : 1, more: (q, r) => { const live = clamp(since(q.w, t) * 2.5), hard = /^CHANGE|^SAME|^NEVER|^ON$/.test(written(q.w)); return { dx: go * r.dir * 8, skin: hard ? "red" : r.i % 2 ? "navy" : "black", o: { wave: (i) => live * 0.5 * Math.sin(t * 3.4 - i * 1.1 + r.i * 2), each: (i) => ({ sy: 1 + (r.i ? 0.06 : 0.22) * live * Math.max(0, Math.sin(t * 3.4 - i * 1.1 + r.i * 2 + 2)), dz: 0.12 * live * Math.sin(t * 2.5 - i * 0.8) }) } }; } }); sofa(t, n, -3.6);
       const c = facing(s, s.W, rows.high * 1.05, -0.4, { pad: 1.16 }); c.at[0] += 0.6 * drift(t); return { cam: c };
     };
   }

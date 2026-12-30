@@ -108,7 +108,7 @@
       const chosen = new Set(wants.map((n, i) => [n, i]).filter(([n]) => n).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, l.words.length > 5 ? 2 : 1).map(([, i]) => i));
       if (!chosen.size && own.every((x) => x == null)) return l;
       return { ...l, words: l.words.map((w, i) => {
-        if (own[i] != null) { const run = runIn(own[i]); return own[i] === w.text ? w : { ...w, sung: own[i], ...(run && { run }) }; }
+        if (own[i] != null) { const run = runIn(own[i]); return own[i] === w.text ? w : { ...w, sung: own[i], yours: true, ...(run && { run }) }; }
         const s = chosen.has(i) && stretch(w.text, wants[i], lang);
         return s ? { ...w, ...s } : w;
       }) };

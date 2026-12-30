@@ -31,6 +31,7 @@ test("every chorus goes further than the one before, and verses keep back", () =
   assert.deepEqual([20, 60, 100].map(arc.rise), [0, 0, 0]); assert.ok(arc.rise(40) < arc.rise(80) && arc.rise(80) < arc.rise(120));
   for (let t = 0; t < 140; t += 0.05) assert.ok(arc.at(t) >= 0 && arc.at(t) < 1.3);
   const plain = D.climb([part("verse", 10), part("verse", 60), part("verse", 100)], 130); assert.ok(plain.at(120) > plain.at(20), "without a chorus it grows");
+  const one = D.climb([{ ...part("verse", 1), to: 24 }], 26), v = [4, 13, 22].map((t) => one.at(t)); assert.ok(v[1] > v[0] + 0.1 && v[2] > v[1] + 0.1 && v[2] < 0.8, `even inside one long verse: ${v}`); assert.equal(one.rise(13), 0);
   assert.ok(Number.isFinite(D.climb([], 100).at(50)));
 });
 

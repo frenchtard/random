@@ -19,7 +19,8 @@ Show.tailor((kit) => {
   const surge = (u) => (u <= 0 ? 0 : 1 - Math.exp(-u * 4.6) * Math.cos(u * 5.2));
   const mix = (a, b, u) => a.map((x, i) => lerp(x, b[i], u));
   const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-  const spell = (w) => (w.text || "").toUpperCase().replace(/[’‘`]/g, "'").replace(/[^\p{L}\p{N}'!?&-]/gu, "") || "-";
+  // Spelt your way if you've respelt it. Words aren't stretched for you in here: the letters are props with places to be.
+  const spell = (w) => ((w.yours && w.sung) || w.text || "").toUpperCase().replace(/[’‘`]/g, "'").replace(/[^\p{L}\p{N}'!?&-]/gu, "") || "-";
 
   /* ---------- Sums ---------- */
 
@@ -227,7 +228,8 @@ Show.tailor((kit) => {
   };
   let narrow = false;
   const front = (t, { x = 0, y = 0, z = FAR, sway = 0.22, look = 0, roll = 0 } = {}) => ({ at: [(narrow ? 0.2 : 1) * x + (narrow ? 0.6 : 1) * sway * Math.sin(t * 0.43), y, z], to: [(narrow ? 0.2 : 1) * x * 0.4, look, 0], roll: roll + 0.006 * Math.sin(t * 0.61) });
-  const find = (words, re) => words.findIndex((w) => re.test(spell(w)));
+  // The plot goes by the words as written, however you've spelt them on screen.
+  const written = (w) => spell({ text: w.text }), find = (words, re) => words.findIndex((w) => re.test(written(w)));
   const depth = (s, dip) => lerp(s.ground, s.roof, dip);
   // A plain stroke on the sheet, for things that aren't letters.
   function bar(x, y, w, h, rot = 0, ch = 0, glow = 0, alpha = 1) { const k = sheet.k, a = Math.cos(rot), b = -Math.sin(rot); pen.setTransform(a * k, b * k, -b * k, a * k, (x + sheet.w / 2) * k, (sheet.h / 2 - y) * k); pen.globalAlpha = clamp(alpha); pen.fillStyle = ch ? `rgb(0,255,${Math.round(glow * 255)})` : `rgb(255,0,${Math.round(glow * 255)})`; pen.fillRect(-w / 2, -h / 2, w, h); }
@@ -304,7 +306,7 @@ Show.tailor((kit) => {
     const n = shot.n || 0, amp = [0.42, 0.62, 0.36][n] ?? 0.5, rows = block(words, s.W * 0.96, s.H * (s.tall ? 0.8 : 0.72), { most: s.tall ? 4 : 2 }), y = -rows.high / 2, under = n === 2;
     return (t, age) => {
       const rise = 1 - Math.exp(-age * 1.8), a = amp * rise, L = under ? s.roof + 0.7 : depth(s, 0.2 + 0.12 * n);
-      say(rows, t, { y, from: 0.9, more: (q, r) => { const loud = /^WAVE/.test(q.s) ? 1.35 : 0.8; return { o: { sy: 1 + 0.06 * Math.sin(t * 1.6 + r.i), each: under ? (i, m, x) => ({ dx: 0.16 * Math.sin(t * 1.5 + (y + r.y) * 0.9 + x * 0.4), dy: 0.13 * Math.sin(t * 1.9 - x * 1.6), rot: 0.22 * Math.sin(t * 1.5 + x * 1.1 + r.i) }) : afloat(q, t, a * loud, { lean: 0.55 }) } }; } });
+      say(rows, t, { y, from: 0.9, more: (q, r) => { const loud = /^WAVE/.test(written(q.w)) ? 1.35 : 0.8; return { o: { sy: 1 + 0.06 * Math.sin(t * 1.6 + r.i), each: under ? (i, m, x) => ({ dx: 0.16 * Math.sin(t * 1.5 + (y + r.y) * 0.9 + x * 0.4), dy: 0.13 * Math.sin(t * 1.9 - x * 1.6), rot: 0.22 * Math.sin(t * 1.5 + x * 1.1 + r.i) }) : afloat(q, t, a * loud, { lean: 0.55 }) } }; } });
       const c = front(t, { y: under ? -0.15 : L + (s.tall ? 0.75 : 0.5) + 0.55 * swell(0, FAR, t, a), z: FAR, sway: 0.4, roll: (under ? 0.05 : 0.09) * Math.sin(t * 1.15) });
       return { cam: c, level: L, amp: under ? 0.3 : a, chop: 0.9, foam: 1, bed: L - 6, rings: under ? [] : rings(rows, t, { k: 0.14 }), moon: { at: [0.3 - 0.5 * n, 0.4 + 0.1 * n, -1], size: 0.1, phase: 0.5, light: 1.1 }, fog: under ? 0.11 : 0.16 };
     };
@@ -325,6 +327,8 @@ Show.tailor((kit) => {
       return { cam: front(t, { y: end ? lerp(0.35, 0.75, quiet) : lerp(0.25, 0.02, climb), z: FAR + 0.55 * back, look: end ? lerp(0, 0.35, quiet) : 0.05 * climb, sway: 0.25 }), level: L, amp: end ? 0.07 * (1 - 0.7 * quiet) : 0.10 + 0.05 * climb, chop: lerp(0.7, 0.3, quiet), foam: 0.7, bed: Math.min(L, s.ground) - 6, a: { at: [0, 0, -2.1 * back] }, b: u > 0 ? { at: [0, 0, 0.15], thick: 0.34 } : null, rings: drops, moon: { at: [n % 2 ? -0.32 : 0.32, end ? 0.46 : 0.5, -1], size: lerp(0.11, 0.14, back), phase: lerp(0.4, end ? 3.05 : 0.7, end ? quiet : climb), light: 1.1 }, fog: 0.12, dim: 0.2 };
     };
   }
+  // Lightning is a flash like any other, so it goes by Flash harder and stays out of clips.
+  const lively = () => Boolean(kit.screen.bold && !kit.screen.film);
   // "System's on overload": too much power, too much water.
   function overload(s, words) {
     const rows = block(words, s.W * 0.95, s.H * 0.86), k = Math.max(0, find(words, /^OVER/)), over = words[k], size = 0.52, name = spell(over), many = Math.ceil(s.H / (size + 0.07)) + 1;
@@ -332,7 +336,7 @@ Show.tailor((kit) => {
       const v = t - over.start, on = clamp((v - 0.25) / 1.1), f = Math.floor(t * 22), jag = kit.dice(f + 7)(), buzz = v < 0 ? (jag > 0.86 ? 0.5 : 1) : jag > 0.42 ? 1 : jag > 0.2 ? 0.45 : 0.08, L = depth(s, 0.2);
       if (on <= 0.02) say(rows, t, { y: -rows.high / 2, o: 0, more: (q) => ({ o: { glow: 1 } }) });
       else for (let i = 0; i < many; i++) { const born = i / many; if (born > on * 1.15) continue; const r = kit.dice(f * 13 + i)(), slip = r > 0.8 ? (r - 0.9) * 2.4 : 0; word(name, slip + 0.02 * Math.sin(t * 40 + i), s.ground - 0.1 + i * (size + 0.07), size, { fit: s.W * 1.04, glow: kit.dice(f + i * 5)() > 0.3 ? 1 : 0.12 }); }
-      const crack = v > 0 && kit.dice(Math.floor(t * 9) + 3)() > 0.72 ? 1 - fract(t * 9) : 0;
+      const crack = lively() && v > 0 && kit.dice(Math.floor(t * 9) + 3)() > 0.72 ? 1 - fract(t * 9) : 0;
       return { cam: front(t, { y: L + (s.tall ? 1 : 0.6), sway: 0.3, roll: v > 0 ? 0.02 * (jag - 0.5) : 0 }), level: L, amp: 0.08, chop: 1.1, glow: 1.5 * buzz, glowInk: mix(lin("#ff2a1f"), lin("#ff8a5a"), on * jag), ink: lin("#2a1512"), flash: 0.7 * crack, moon: { at: [0.4, 0.42, -1], size: 0.09, light: 0.25 }, high: lin("#070608"), low: lin("#180d10"), deep: lin("#2a1012"), rings: rows.flatMap((r) => r.items).length ? rings(rows, t, { k: 0.12 }) : [] };
     };
   }
@@ -341,7 +345,7 @@ Show.tailor((kit) => {
     const rows = block(words, s.W * 0.95, s.H * 0.86), y = -rows.high / 2, k = find(words, /^(WAKES?|BUT)/), c = find(words, /^COLD/), a = words[k < 0 ? words.length >> 1 : k].start, b = words[c < 0 ? words.length - 1 : c].start;
     return (t, age) => {
       const u = ease((t - a) / Math.max(0.5, b - a)), ice = ease((t - b + 0.05) / 0.7), L = depth(s, 0.24), stop = b + 0.35, time = t < b - 0.6 ? t : Math.min(stop, b - 0.6 + (1 - Math.exp(-(t - b + 0.6) * 1.05)) / 1.05);
-      say(rows, t, { y, more: (q, r) => ({ o: { glow: 0.8 * (1 - u) * (/^WARM|^BED/.test(q.s) ? 1 : 0.35), each: (i) => ({ dy: 0.03 * (1 - ice) * Math.sin(time * 1.6 + i * 0.8 + r.i), rot: 0.02 * (1 - ice) * Math.sin(time * 1.3 + i) + 0.004 * ice * Math.sin(t * 38 + i * 2) }) } }) });
+      say(rows, t, { y, more: (q, r) => ({ o: { glow: 0.8 * (1 - u) * (/^WARM|^BED/.test(written(q.w)) ? 1 : 0.35), each: (i) => ({ dy: 0.03 * (1 - ice) * Math.sin(time * 1.6 + i * 0.8 + r.i), rot: 0.02 * (1 - ice) * Math.sin(time * 1.3 + i) + 0.004 * ice * Math.sin(t * 38 + i * 2) }) } }) });
       const warm = lin("#ffb066"), cool = lin("#bcdcff"); return { clock: time, cam: front(t, { x: -0.5, y: L + (s.tall ? 0.95 : 0.6), z: FAR - 0.06 * age }), level: L, amp: 0.08, glow: 0.6 * (1 - u), glowInk: lin("#ff9a3c"), ice, moonInk: mix(warm, cool, u), high: mix(lin("#2a130a"), lin("#0c1a2a"), u), low: mix(lin("#6b3012"), lin("#35566c"), u), deep: mix(lin("#4a2a14"), lin("#124458"), u), ink: mix(lin("#f0cf9c"), lin(FROST), u), rings: ice > 0.5 ? [] : rings(rows, t), moon: { at: [0.42, 0.42, -1], size: 0.11, phase: 0.45, light: 1.1 } };
     };
   }
@@ -381,7 +385,7 @@ Show.tailor((kit) => {
     const n = shot.n || 0, rows = block(words, s.W * (s.tall ? 0.92 : 0.8), s.H * (s.tall ? 0.6 : 0.72), { most: s.tall ? 4 : 2 }), y = -rows.high / 2, wane = words[Math.max(0, find(words, /^WANE/))], full = wane.start - 0.1, under = n > 0;
     return (t, age) => {
       const u = clamp((t - from) / Math.max(0.6, full - from)), v = clamp((t - full) / Math.max(1.2, until - full - 0.2)), phase = v > 0 ? lerp(0, 2.9, ease(v)) : lerp(-2.6, 0, ease(u)), lit = Math.max(0, Math.cos(phase / 2)) ** 1.5, tide = 0.16 * Math.sin(ease(u) * Math.PI / 2) - 0.2 * v, L = under ? s.roof + 1.1 : depth(s, 0.2) + tide;
-      say(rows, t, { y, more: (q, r) => ({ o: { sy: /^WAX/.test(q.s) ? 1 + 0.16 * ease((t - q.w.start) / 0.9) : /^WANE/.test(q.s) ? 1 - 0.14 * v : 1, each: (i) => ({ dy: 0.02 * Math.sin(t * 1.4 + i + r.i), dx: under ? 0.06 * Math.sin(t * 1.2 + i * 0.6 + r.i) : 0, rot: under ? 0.05 * Math.sin(t + i) : 0 }) } }) });
+      say(rows, t, { y, more: (q, r) => ({ o: { sy: /^WAX/.test(written(q.w)) ? 1 + 0.16 * ease((t - q.w.start) / 0.9) : /^WANE/.test(written(q.w)) ? 1 - 0.14 * v : 1, each: (i) => ({ dy: 0.02 * Math.sin(t * 1.4 + i + r.i), dx: under ? 0.06 * Math.sin(t * 1.2 + i * 0.6 + r.i) : 0, rot: under ? 0.05 * Math.sin(t + i) : 0 }) } }) });
       return { cam: front(t, { y: under ? -0.35 : L + (s.tall ? 0.8 : 0.5), look: under ? 0.45 : 0.1, z: FAR, sway: 0.5 }), level: L, amp: under ? 0.16 : 0.05, chop: 0.55, bed: L - 6, moon: { at: [0, s.tall ? 0.22 : 0.16, -1], size: s.tall ? 0.36 : 0.33, phase, light: 0.25 + 0.95 * lit }, ink: mix(lin("#8f9a92"), lin(MOON), 0.35 + 0.65 * lit), clouds: 0.5, fog: 0.10, rings: under ? [] : rings(rows, t) };
     };
   }
@@ -395,7 +399,7 @@ Show.tailor((kit) => {
     if (kind === "window") { const rows = block(as(list.slice(-3)), s.W * 0.9, s.H * 0.8); return (t, age) => { // looking up at what floats
       say(rows, t, { y: -rows.high / 2, more: (q, r) => ({ o: { each: (i) => ({ dx: 0.04 * Math.sin(t * 1.1 + i), dy: 0.06 * Math.sin(t * 1.4 + i * 0.9 + r.i), rot: 0.06 * Math.sin(t * 0.9 + i * 1.4 + r.i) }) } }) }); const a = 0.35 * Math.sin(t * 0.21), far = FAR - 0.6 + 0.22 * age; return { cam: { at: [0.5 * Math.sin(t * 0.3), -far, 0.5], to: [0, 0, 0], up: [Math.sin(a), 0, Math.cos(a)] }, level: 0, amp: 0.15, chop: 1, bed: -12, fog: 0.09, a: { at: [0, 0.02, 0], turn: [0, Math.PI / 2, 0], thick: 0.2 }, high: lin("#2a4f4b"), low: lin("#4b7768"), moon: { at: [0.1, 1, -0.15], size: 0.24, light: 1.25, phase: 0.3 } }; }; }
     if (kind === "storm") { const rows = block(as(list.slice(0, s.tall ? 4 : 3)), s.W * 0.95, s.H * 0.7), y = -rows.high / 2; return (t, age) => { // and the weather
-      const a = 0.55, L = depth(s, 0.3), beat = 60 / 109.05, b = (t - from) / beat, hit = Math.floor(b), lash = kit.dice(hit * 3 + 1)() > 0.55 ? Math.exp(-fract(b) * 5) * (0.6 + 0.4 * Math.sin(fract(b) * 60)) : 0; say(rows, t, { y, more: (q) => ({ o: { each: afloat(q, t, a, { lean: 0.8 }) } }) });
+      const a = 0.55, L = depth(s, 0.3), beat = 60 / 109.05, b = (t - from) / beat, hit = Math.floor(b), lash = lively() && kit.dice(hit * 3 + 1)() > 0.55 ? Math.exp(-fract(b) * 5) * (0.6 + 0.4 * Math.sin(fract(b) * 60)) : 0; say(rows, t, { y, more: (q) => ({ o: { each: afloat(q, t, a, { lean: 0.8 }) } }) });
       return { cam: front(t, { y: L + 0.55 + 0.6 * swell(0, FAR, t, a), roll: 0.13 * Math.sin(t * 1.05), sway: 0.6 }), level: L, amp: a, chop: 1.3, foam: 1.6, bed: L - 8, flash: 0.75 * lash, clouds: 1, moon: { at: [0.5, 0.4, -1], light: 0.55, size: 0.08 } }; }; }
     const rows = block(as(list.slice(0, s.tall ? 5 : 4)), s.W * 0.96, s.H * 0.86); return (t, age) => { // where it all ends up
       const low = 1.1; say(rows, t, { y: -rows.high / 2, more: (q, r) => ({ o: { each: (i) => ({ rot: 0.10 * Math.sin(i * 2.3 + r.i * 1.7), dy: 0.05 * Math.sin(i * 3.1 + r.i) }) } }) }); const a = 0.06 * age - 0.2; return { cam: { at: [0.5 * Math.sin(age * 0.2 - 0.6), FAR - low - 0.25 * Math.sin(age * 0.2), 0.7], to: [0, -low, 0], up: [Math.sin(a), 0, -Math.cos(a)] }, level: 0, amp: 0.10, chop: 0.9, bed: -low - 0.09, fog: 0.07, dim: 0.22, a: { at: [0, -low, 0], turn: [0, -Math.PI / 2, 0], thick: 0.2 }, sunk: lin("#6f8f84"), rings: [[0.8, -0.6, fract(age / 3.3) * 3.3, 0.12], [-1.2, 0.9, fract(age / 3.3 + 0.5) * 3.3, 0.10]], moon: { at: [0.4, 0.8, -0.5], light: 1.2, size: 0.1 } }; };

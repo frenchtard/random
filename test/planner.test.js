@@ -1,0 +1,109 @@
+// The whole show, minus the page and the drawing: what gets planned for a song, and when its words are asked for.
+const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), files = [...read("index.html").matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).filter((f) => f !== "app.js");
+
+function board(said = []) {
+  const slope = () => ({ addColorStop() {} });
+  const g = new Proxy({ fillText: (s) => said.push(s), measureText: (s) => ({ width: s.length * 100, actualBoundingBoxLeft: 0, actualBoundingBoxRight: s.length * 100, actualBoundingBoxAscent: 140, actualBoundingBoxDescent: 20 }), createLinearGradient: slope, createRadialGradient: slope, createPattern: () => ({}),
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+  return (g.canvas = { width: 1, height: 1, getContext: (kind) => (kind === "2d" ? g : null) });
+}
+/** A page with the show on it. `edit` may change a file on its way in. */
+function page({ films = false, w = 405, h = 720, edit = (f, code) => code } = {}) {
+  const env = { console, performance, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} bezierCurveTo() {} closePath() {} rect() {} arc() {} }, requestIdleCallback() {} };
+  env.window = env; vm.createContext(env);
+  for (const f of files) if (films || !f.startsWith("songs/")) vm.runInContext(edit(f, f === "show.js" ? read(f).replace("window.Show = {", "window.inside = { suits, direct, MOODS }; window.Show = {") : read(f)), env, { filename: f });
+  return env;
+}
+const line = (text, start, each = 0.36) => { const words = text.split(" ").map((t, j) => ({ text: t, start: start + j * each, end: start + (j + 1) * each, space: true })); return { text, words, start, end: words.at(-1).end }; };
+function plan(env, mood, texts, { key = "test0", gap = 3, look = 0 } = {}) {
+  const show = env.Show.create(board()), lines = texts.map((t, i) => line(t, 1 + i * gap));
+  show.load({ key, look, title: "Sequence", artists: ["Tester"], duration: lines.at(-1).end + 2, mood, style: null, lines });
+  return [...show.shots];
+}
+const often = (n, block) => Array.from({ length: n }, () => block).flat();
+
+test("a line that comes back without its second voice doesn't get the duet back", () => {
+  const env = page();
+  for (const key of ["test0", "b", "c"]) for (const s of plan(env, "pop", often(5, ["Ping (pong) time", "Square", "Ping pong time", "Twelve"]), { key })) if (s.scene === "reply") assert.ok(s.words.some((w) => w.back) && s.words.some((w) => !w.back), s.label);
+});
+
+test("a thing is drawn twice at most, however often its line comes round", () => {
+  const env = page();
+  for (const mood of ["haze", "pop", "hush"]) { const n = plan(env, mood, often(5, ["coffee", "sample", "Never the same", "Nineteen forty seven"])).filter((s) => s.scene === "emblem" && s.label === "coffee").length; assert.ok(n <= 2, `${mood}: ${n}`); }
+});
+
+test("every song in a genre shows that genre's own scene", () => {
+  const env = page(), song = often(3, ["Walking down the river road", "Nothing ever stays the same", "Counting every passing car", "Leave a little light for me", "Somebody told me yesterday", "All the numbers on the wall", "Over and over again"]);
+  for (const [id, m] of Object.entries(env.inside.MOODS)) if (m.star) for (let i = 0; i < 24; i++) {
+    const key = `song ${i}`;
+    const shots = plan(env, id, song, { key }), fits = shots.some((s) => s.words.length > 1 && s.scene === m.star);
+    assert.ok(fits, `${id} never shows ${m.star} (${key})`);
+  }
+});
+
+test("a rhyme keeps its colour for as long as the wall of bars stands", () => {
+  const env = page(), rap = ["sign mine line", "might light bright", "stone phone tone", "heat beat seat", "town brown clown", "night flight light", "north work fork", "bread head thread", "chain rain pain", "floor store more", "king ring wing", "wheel steel peel"];
+  const walls = plan(env, "street", rap, { gap: 1.35 }).filter((s) => s.scene === "bars"); let kept = 0;
+  walls.forEach((s, i) => {
+    assert.equal(new Set(s.words.map((w) => s.slots.get(w.rhyme))).size, new Set(s.words.map((w) => w.rhyme)).size);
+    if (s.wall < 2) return;
+    // The last three lines are the ones you can still read.
+    const near = new Set(s.prior.slice(-3).flat().map((w) => w.rhyme)); for (const [f, c] of walls[i - 1].slots) if (near.has(f)) { assert.equal(s.slots.get(f), c); kept++; }
+    const now = new Set(s.words.map((w) => w.rhyme)); for (const f of near) if (!now.has(f)) for (const x of now) assert.notEqual(s.slots.get(f), s.slots.get(x), "neighbours differ");
+  });
+  assert.ok(kept > 4);
+});
+
+test("what Remix learns about a scene counts in every genre, once", () => {
+  const env = page(), { Mind } = env, l = { ...line("Pencil paper teapot kettle", 0, 0.5), energy: 0.5 };
+  for (const [genre, scene] of [["pop", "water"], ["haze", "water"], ["hush", "water"], ["silk", "lens"], ["indie", "film"], ["jazz", "sleeve"], ["pop", "panels"]]) {
+    const at = Mind.about({ genre }), taste = Mind.open(null), odds = () => env.inside.suits(l, { ...env.inside.MOODS[genre], at, taste }, true).odds[scene], before = odds();
+    for (let n = 0; n < 8; n++) Mind.learn(taste, `scene:${scene}`, at, -0.25);
+    assert.ok(Math.abs(odds() / before - Mind.taste(taste, `scene:${scene}`, at)) < 1e-6, `${genre} ${scene}`);
+  }
+});
+
+test("a neon sign hung upright lights its letters when a level one does", () => {
+  const times = (w, h) => {
+    const env = page({ w, h, edit: (f, code) => (f === "scenes/places.js" ? "" : code) }), seen = []; let scenes, kit; const share = env.Show.share;
+    env.Show.share = (make) => share((k) => { kit = k; const made = make({ ...k, face: () => "anton", draw: (g, cut) => cut.parts.forEach((p) => seen.length < 6 && seen.push([p.s.toLowerCase(), +p.t.toFixed(3)])) }); scenes = made.scenes; return made; });
+    vm.runInContext(read("scenes/places.js"), env);
+    scenes.signs({ W: w, H: h, roll: kit.dice(615), lean: 0, mood: { spot: [40] }, way: { a: "#ffcb40", b: "#ce64ee", ground: "#160c12", hero: "#fefefe" } }, [{ text: "signal", start: 1, end: 3.4, over: 1.6, space: true }, { text: "echo", start: 3.4, end: 4.4, over: 0, space: true }]);
+    return seen;
+  };
+  const want = [..."signal"].map((s, i) => [s, +(1 + i * 0.32).toFixed(2)]);
+  assert.deepEqual(times(844, 390), want); assert.deepEqual(times(390, 844), want);
+});
+
+test("Louise hears out the last word before the credits, and drops them if there's no time", () => {
+  const texts = ["Aqua sample", "Repeated pair", "Blue sample", "Orange sample", "Repeated pair", "Copper", "Violet", "Last"], lines = texts.map((t, i) => line(t, [1, 4, 7, 10, 13, 16, 19, 23][i]));
+  for (const duration of [25, 35]) {
+    const said = [], env = page({ edit: (f, code) => code }), tailor = env.Show.tailor; let style;
+    env.Show.tailor = (make) => tailor((kit) => (style = make({ ...kit, fit: (q) => ({ cut: q[0].text }), setType: (q) => q, draw: (g, s) => said.push(s), place() {}, plate() {} })));
+    vm.runInContext(read("songs/louise.js"), env);
+    const shot = env.inside.direct({ title: "Louise", artists: ["TV Girl"], lines, duration }, 7, false, style, true, null).findLast((s) => s.from <= 23); assert.equal(shot.scene, "leaving");
+    const act = style.scenes.leaving({ W: 390, H: 844, cast: { loud: ["anton"] } }, shot.words, { shot, until: shot.until }), g = board(said).getContext("2d"), at = (t) => { said.length = 0; act(g, t, t - shot.from); return said.join(" "); };
+    for (let t = 23; t < 24; t += 0.1) assert.match(at(t), /Last/);
+    assert.equal(/FIN/.test(at(duration - 0.5)), duration > 30);
+  }
+});
+
+test("Until I Drown and Virtual Insanity show your spelling, and don't stretch words by themselves", () => {
+  const said = [], env = page({ films: true }), { Trail, inside } = env, l = { ...line("Color", 1, 1.6) }, g = board(said).getContext("2d");
+  for (const id of ["drown", "insanity"]) for (const [edits, want] of [[{}, "COLOR"], [{ [Trail.keyOf(l, 0)]: "Colour" }, "COLOUR"]]) {
+    const film = inside.MOODS[id], shot = inside.direct({ title: film.name, lines: Trail.sing([l], { auto: true, edits }), duration: 4 }, 7, false, film, true, null).find((s) => s.words.length);
+    said.length = 0; film.scenes[shot.scene]({ W: 390, H: 844 }, shot.words, { shot, until: shot.until, from: shot.from })(g, 2.4, 2.4 - shot.from); assert.ok(said.includes(want), `${id}: ${said}`);
+  }
+});
+
+test("lightning goes by Flash harder, and stays out of clips", () => {
+  for (const [bold, film, want] of [[false, null, 0], [true, { w: 405, h: 720, sharp: true }, 0], [true, null, 1]]) {
+    const flashes = []; let screen, style; const env = page(), tailor = env.Show.tailor;
+    env.gl = { c: {}, at: { more: "more" }, l: new Proxy({ uniform4f: (k, glow, flash) => k === "more" && flashes.push(flash) }, { get: (o, k) => o[k] || (() => {}) }) }; env.performance = { now: () => 30 };
+    env.Show.tailor = (make) => tailor((kit) => { screen = kit.screen; return (style = make(kit)); });
+    const code = read("songs/drown.js"); assert.ok(code.includes("function machine() {")); vm.runInContext(code.replace("function machine() {", "function machine() { G = window.gl; return true;"), env);
+    Object.assign(screen, { h: 720, bold, film });
+    for (const scene of ["overload", "wreck"]) { flashes.length = 0; const paint = style.scenes[scene]({ W: 405, H: 720, mood: {} }, scene === "wreck" ? [] : [{ text: "overload", start: 0.1, end: 3 }], { shot: { from: 0, until: 6, kind: "storm", debris: ["TEST"] }, until: 6, from: 0 }); for (let i = 0; i < 180; i++) paint(board().getContext("2d"), i / 30, i / 30); assert.equal(flashes.length, 180); assert.equal(flashes.some((x) => x > 0), Boolean(want), `${scene}, ${bold}, ${Boolean(film)}`); }
+  }
+});

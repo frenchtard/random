@@ -22,14 +22,14 @@ Show.share(({ clamp, lerp, inOut, setType, face, blend, vivid, flood, inkOn, leg
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = quiet(env), most = tall ? 10 : 20, ground = way.ground, dark = light(ground) < 0.5, plain = legible(inkOn(way, ground), ground, dark ? "#ffffff" : "#000000", 0.5);
     let family = face(env, 0); if (FRAIL.has(family)) family = "any";
     const old = (shot.prior || []).flatMap((ws) => rowsOf(ws, most)).slice(-9).map((ws) => ({ ws, gone: true })), rows = [...old, ...rowsOf(words, most).map((ws) => ({ ws, gone: false }))];
-    // Families get their colours in the order they turn up, the strongest first.
-    const inks = [vivid(way.a, 20, 0.7, 0.2), vivid(way.b, 200, 0.72, 0.18), blend(way.hero, ground, 0.06), vivid(blend(way.a, way.b, 0.5), 120, 0.78, 0.15), vivid(way.a, 300, 0.5, 0.2)].map((c) => legible(c, ground, dark ? "#ffffff" : "#000000", 0.24)), order = [];
+    // A family keeps its colour for as long as the wall stands (see barsOf in show.js).
+    const inks = [vivid(way.a, 20, 0.7, 0.2), vivid(way.b, 200, 0.72, 0.18), blend(way.hero, ground, 0.06), vivid(blend(way.a, way.b, 0.5), 120, 0.78, 0.15), vivid(way.a, 300, 0.5, 0.2)].map((c) => legible(c, ground, dark ? "#ffffff" : "#000000", 0.24)), slots = shot.slots || new Map(), order = [];
     for (const r of [...rows].reverse()) for (const w of r.ws) if (w.rhyme >= 0 && !order.includes(w.rhyme)) order.push(w.rhyme);
     const kin = new Map(order.map((f) => [f, words.filter((w) => w.rhyme === f).map((w) => w.start)]));
     for (const r of rows) {
       r.t = r.gone ? -1e9 : r.ws[0].start; r.stout = clamp(1.3 - r.ws.reduce((n, w) => n + size(w), 0) * (tall ? 0.055 : 0.025), 0.72, 1.15);
       r.cells = r.ws.map((w) => {
-        const type = setType([r.gone ? { ...w, start: -9, end: -8.8, run: undefined, act: undefined } : { ...w, tuck: false, act: undefined }], family, true), k = order.indexOf(w.rhyme), bg = k >= 0 ? inks[k % inks.length] : null;
+        const type = setType([r.gone ? { ...w, start: -9, end: -8.8, run: undefined, act: undefined } : { ...w, tuck: false, act: undefined }], family, true), k = order.indexOf(w.rhyme), bg = k >= 0 ? inks[(slots.get(w.rhyme) ?? k) % inks.length] : null;
         return { type, t: r.gone ? -1e9 : w.start, wide: Math.max(type.text.length < 2 ? 0.3 : 0.6, Math.min(9, type.cut(tall ? 1.4 : 1.8).w / type.cut(tall ? 1.4 : 1.8).h)), held: r.gone ? 0 : clamp(w.end - w.start - 0.45), end: w.end, rhyme: w.rhyme, bg, ink: bg ? inkOn(way, bg) : plain };
       });
     }
@@ -43,7 +43,7 @@ Show.share(({ clamp, lerp, inOut, setType, face, blend, vivid, flood, inkOn, leg
       const ins = rows.map((r) => (r.gone ? 1 : clamp(grow(t - r.t), 0, 1.3))), heights = rows.map((r, i) => { let age = 0; for (let k = i + 1; k < rows.length; k++) age += clamp(ins[k]); const a = Math.min(ages.length - 1.001, age), lo = Math.floor(a); return ins[i] * lerp(ages[lo], ages[lo + 1], a - lo) * r.stout * (1 + 0.05 * Math.sin(t * 1.3 + r.ws[0].start * 1.8)); });
       const all = heights.reduce((a, b) => a + b, 0) || 1, zoom = 1.09, high = H * zoom, wide = W * 1.0;
       g.save(); g.translate(W / 2, H / 2); g.rotate(tilt * (1 + 0.25 * Math.sin(t * 0.5))); g.translate(-wide / 2, -high / 2);
-      let y = 0;
+      let y = 0; const floor = high / 2 + H / 2 - Math.abs(tilt) * 1.25 * (W / 2) - m * 0.045; // the wall runs off the bottom, the line being sung doesn't
       rows.forEach((r, i) => {
         const h = (heights[i] / all) * high; if (h < 2) { y += h; return; }
         // Words shoulder their way in, and the ones already there make room.
@@ -52,8 +52,8 @@ Show.share(({ clamp, lerp, inOut, setType, face, blend, vivid, flood, inkOn, leg
         r.cells.forEach((c, k) => {
           const w = (share[k] / sum) * full, rung = c.rhyme >= 0 ? ring.get(c.rhyme) || 0 : 0; if (w < 1.5) { x += w; return; }
           if (c.bg) { g.fillStyle = blend(c.bg, dark ? "#ffffff" : "#000000", 0.35 * rung); g.fillRect(k ? x : -W, y, w + 0.6 + (k ? 0 : W + x) + (k === r.cells.length - 1 ? W : 0), h + 0.6); }
-          const left = c.bg || (k && r.cells[k - 1].bg) ? air * 0.7 : k ? air / 2 : 0, right = c.bg || (r.cells[k + 1] || {}).bg ? air * 0.7 : k < r.cells.length - 1 ? air / 2 : 0, room = Math.max(2, w - left - right), hh = Math.max(2, h - gap * 2.4), cut = c.type.cut(room / hh), tw = Math.min(room, (cut.w / cut.h) * hh * (c.type.text.length < 2 ? 1 : 3.2), c.type.text.length < 2 ? hh * 0.75 : 1e9);
-          g.save(); g.translate(x + left + (c.type.text.length < 2 && !c.bg ? tw : room) / 2, y + h / 2); g.fillStyle = c.bg ? c.ink : blend(plain, ground, 0.32 * clamp(ins.slice(i + 1).reduce((a, b) => a + b, 0))); draw(g, cut, tw, hh, r.gone ? 1e6 + t : t + 0.24, calm ? "drift" : "rise"); g.restore();
+          const left = c.bg || (k && r.cells[k - 1].bg) ? air * 0.7 : k ? air / 2 : 0, right = c.bg || (r.cells[k + 1] || {}).bg ? air * 0.7 : k < r.cells.length - 1 ? air / 2 : 0, room = Math.max(2, w - left - right), foot = Math.min(y + h - gap * 1.2, floor), hh = Math.max(2, foot - y - gap * 1.2), cut = c.type.cut(room / hh), tw = Math.min(room, (cut.w / cut.h) * hh * (c.type.text.length < 2 ? 1 : 3.2), c.type.text.length < 2 ? hh * 0.75 : 1e9);
+          g.save(); g.translate(x + left + (c.type.text.length < 2 && !c.bg ? tw : room) / 2, foot - hh / 2); g.fillStyle = c.bg ? c.ink : blend(plain, ground, 0.32 * clamp(ins.slice(i + 1).reduce((a, b) => a + b, 0))); draw(g, cut, tw, hh, r.gone ? 1e6 + t : t + 0.24, calm ? "drift" : "rise"); g.restore();
           x += w;
         });
         y += h;
