@@ -87,7 +87,7 @@ def words_for(some, steps=400):  # -> the words that matter in these songs, and 
 
 Y = np.array([wanted(s) for s in learn])
 if "--check" in sys.argv:  # five rounds, each leaving out a fifth of the singers, who have no say in which words are kept either
-    fold = np.array([sum(map(ord, s["artist"])) % 5 for s in learn]); P = np.zeros((len(learn), 10))
+    fold = np.array([sum(map(ord, s["artist"].casefold())) % 5 for s in learn]); P = np.zeros((len(learn), 10))
     for k in range(5):
         rest = [s for s, f in zip(learn, fold) if f != k]; some, weight = words_for(rest, 250); some = set(some)
         P[fold == k] = np.array([row(s, some, weight) for s, f in zip(learn, fold) if f == k]) @ train(np.concatenate([np.array([row(s, some, weight) for s in rest]), hints]), np.concatenate([Y[fold != k], meant]), 250)

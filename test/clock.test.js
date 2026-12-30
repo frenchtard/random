@@ -90,3 +90,58 @@ test("the log measures each report against the stretch it belongs to, and says w
   assert.ok(late.every((x) => Math.abs(x) < 0.7), String(late));
   assert.deepEqual(clock.log.slice(4, 6).map((r) => r.moved.toFixed(3)), did.map((x) => x.toFixed(3)));
 });
+
+// One slow answer, and all its delay on the way out.
+function simulate(at, ms, jump = 0) {
+  let now = 0;
+  const clock = create(() => now);
+  const errors = [];
+  for (let i=0; i<10; i++) {
+    const sent = now;
+    now += i === at ? ms : 50;
+    const truth = 10 + now/1000 + (i >= at ? jump : 0);
+    // The slow request spends all of its time outbound. The server sees
+    // the current position at the end of the trip. The others are symmetric.
+    const pos = i === at ? truth : truth - 0.025;
+    clock.sync(pos,sent,now,true,360,i===0);
+    errors.push(Math.round(1000*(clock.now()-truth)));
+    now += 1200;
+  }
+  return errors;
+}
+
+test('A slow first response is corrected by the first fast report', () => {
+  assert.deepEqual(simulate(0,1600).slice(1),Array(9).fill(0));
+});
+test('A slow second response cannot pull the lyrics ahead by 800 ms', () => {
+  assert.deepEqual(simulate(1,1600),Array(10).fill(0));
+});
+test('A slow second response cannot masquerade as a 1.2 s skip', () => {
+  assert.deepEqual(simulate(1,2400),Array(10).fill(0));
+});
+test('A real large seek on a slow request still takes effect immediately', () => {
+  for (const jump of [30,-4]) {
+    const errors = simulate(1,2400,jump);
+    assert.ok(Math.abs(errors[1]) <= 1200);
+    assert.deepEqual(errors.slice(2),Array(8).fill(0));
+  }
+});
+
+test('One fast but stale position cannot outweigh 59 subsequent accurate samples', () => {
+  let ms = 0;
+  const clock = create(() => ms);
+  const errors = [];
+  for (let i=0; i<70; i++) {
+    // Smooth playback starting at 10 s. All samples taken at request midpoint.
+    // The eleventh response is fast but its position is stale by 800 ms.
+    const sent = ms;
+    ms += i===10 ? 50 : 400;
+    const pos = 10 + (sent + ms)/2000 - (i===10 ? 0.8 : 0);
+    clock.sync(pos,sent,ms,true,360,i===0);
+    errors.push(clock.now() - (10 + ms/1000));
+    ms += clock.reports.length < 8 || clock.unsure ? 1200 : 3000;
+  }
+  assert.ok(Math.abs(errors[9]) < 0.001);
+  assert.ok(Math.abs(errors.at(-1)) < 0.15,
+    'Still off by '+Math.round(errors.at(-1)*1000)+' ms after 59 accurate reports');
+});

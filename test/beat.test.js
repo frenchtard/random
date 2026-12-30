@@ -168,3 +168,17 @@ test("taps made while the clock is still settling keep the tempo they were tappe
   near(60 / steady.period, 120, 0.01);
   assert.ok(moved.why || Math.abs(60 / moved.period - 120) > 0.5, "without that, the tempo comes out wrong");
 });
+
+test("lining words up never swaps neighbours, and leaves voices that overlap to overlap", () => {
+  const beat = Beat.heard(Array.from({ length: 200 }, (_, i) => i / 2), 120);
+  const line = (...ts) => ({ text: ts.map(() => "a").join(" "), start: ts[0], end: ts.at(-1) + 0.3, words: ts.map((start, i) => ({ text: "a", space: true, start, end: ts[i + 1] ?? start + 0.3 })) });
+  let turn = 11; const roll = () => (turn = (turn * 48271) % 2147483647) / 2147483647;
+  for (const move of [Beat.snap, Beat.tighten]) for (let n = 0; n < 400; n++) {
+    let t = 5 + roll();
+    const lines = Array.from({ length: 5 }, () => line(...Array.from({ length: 1 + Math.floor(roll() * 5) }, () => (t += 0.03 + roll() ** 2 * 0.6))));
+    const all = move(lines, beat).flatMap((l) => l.words.map((w) => w.start));
+    all.forEach((x, i) => assert.ok(!i || x > all[i - 1], `${move.name} ${n}: ${all[i - 1]} then ${x}`));
+  }
+  const both = [line(10.02, 10.51, 11.03, 11.49), line(10.52, 11.01), { text: "", start: 12, end: 12, words: [] }, line(12.49)];
+  assert.deepEqual(Beat.tighten(both, beat).flatMap((l) => l.words.map((w) => w.start)), [10, 10.5, 11, 11.5, 10.5, 11, 12.5]);
+});

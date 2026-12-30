@@ -44,6 +44,19 @@
     return out;
   }
 
+  // A line that came without any time still gets sung, somewhere between its neighbours.
+  function placeAll(lines) {
+    if (!lines.some((l) => l.start !== null)) return [];
+    lines.forEach((l, i) => {
+      if (l.start !== null) return;
+      const was = lines[i - 1], ahead = lines.slice(i).findIndex((x) => x.start !== null), next = ahead < 0 ? null : lines[i + ahead], n = next ? ahead : lines.length - i;
+      if (!was) { l.start = Math.max(0, next.start - 3 * n); return; }
+      const free = Math.max(was.start + 0.3, was.end ?? was.start + 3);
+      l.start = next ? Math.max(was.start, Math.min(free, next.start - (next.start - was.start) * (n / (n + 1)))) : free;
+    });
+    return lines;
+  }
+
   // `doc` is the already-parsed YAML of an LRCLIB "lyricsfile".
   function parseLyricsfile(doc) {
     const out = [];
@@ -51,9 +64,9 @@
       if (!line) continue;
       const timed = timeAll((Array.isArray(line.words) ? line.words : []).filter((w) => w && w.text != null), line.start_ms, line.end_ms);
       const start = Number.isFinite(line.start_ms) ? line.start_ms : timed.length ? timed[0].start_ms : null;
-      if (start === null) continue;
       const text = String(line.text ?? timed.map((w) => w.text).join("")).replace(/\s+/g, " ").trim();
-      const item = { text, start: start / 1000 };
+      if (start === null && !text) continue;
+      const item = { text, start: start === null ? null : start / 1000 };
       if (Number.isFinite(line.end_ms)) item.end = line.end_ms / 1000;
       if (timed.length) {
         item.words = timed.map((w) => ({
@@ -64,7 +77,7 @@
       }
       out.push(item);
     }
-    return out.sort((a, b) => a.start - b.start);
+    return placeAll(out).sort((a, b) => a.start - b.start);
   }
 
   // -> [{ text, space }] where `space` says a gap follows the word.
@@ -187,7 +200,8 @@
           words.forEach((w, j) => { w.space = spaced[j] ? spaced[j].space : true; });
         }
       }
-      if (words && rushed(words, limit)) words = null;
+      // Not to be trusted: words piled up, in the wrong order, or fewer than the line has.
+      if (words && (rushed(words, limit) || words.some((w, j) => j && w.start < words[j - 1].start) || fold(words.map((w) => w.text).join("")).length < fold(line.text).length)) words = null;
       // Word files say when a line ends, not when its last word does. Same thing,
       // unless the end is only a copy of the next line's start.
       const last = words && words[words.length - 1];
@@ -243,11 +257,11 @@
   function pickBest(records, track, read) {
     let best = null, bestScore = -Infinity;
     for (const r of records) {
-      const words = r && (read ? wordy(r, read) : r.hasWordSync);
-      if (!r || !(r.syncedLyrics || words || r.instrumental || r.plainLyrics)) continue;
       if (!sameSong(r, track)) continue;
+      const words = read ? wordy(r, read) : r.hasWordSync, timed = r.syncedLyrics && parseLrc(r.syncedLyrics).some((l) => l.text);
+      if (!(timed || words || r.instrumental || r.plainLyrics)) continue;
       const off = Math.abs((r.duration || 0) - track.duration);
-      const kind = words ? 30 : r.syncedLyrics ? 20 : r.instrumental ? 10 : 0;
+      const kind = words ? 30 : timed ? 20 : r.instrumental ? 10 : 0;
       // A recording even a second or two different drifts out of time, which costs more than word timing gains.
       const score = kind - off * 8 + (fold(r.albumName) === fold(track.album) ? 1 : 0);
       if (score > bestScore) { best = r; bestScore = score; }

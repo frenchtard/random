@@ -26,14 +26,15 @@
       sync(pos, sent, got, playing, length, fresh) {
         if (!Number.isFinite(pos)) return this.guess(playing, length, fresh);
         const now = tick(), mid = (sent + got) / 2;
-        const report = { start: mid / 1000 - pos, slack: (got - sent) / 1000 }; // start: when the song was at zero
+        const report = { start: mid / 1000 - pos, slack: (got - sent) / 1000, latest: got / 1000 - pos }; // start: when the song was at zero, and at the very latest
         const told = pos + (playing ? (now - mid) / 1000 : 0), ahead = told - this.now();
         this.unsure = false;
         if (fresh) this.log = [];
         const entry = { pos, start: report.start, slack: report.slack, moved: 0, reset: false, run: 0, best: report.start };
         this.log = [...this.log, entry].slice(-150);
-        // A new song, a pause, or a jump too big to be staleness: start over.
-        if (fresh || !playing || !this.playing || this.loop || ahead > 0.9 || ahead < -2.5) {
+        // A new song, a pause, or a jump too big to be staleness or a slow answer: start over.
+        const vague = report.slack / 2 + 0.05;
+        if (fresh || !playing || !this.playing || this.loop || ahead > Math.max(0.9, vague) || ahead < -Math.max(2.5, vague)) {
           entry.reset = true;
           this.reports = playing ? [report] : [];
           this.pin = null; entry.run = ++this.run;
@@ -74,7 +75,10 @@
       // The earliest start, near enough: not the very first, in case one report is a fluke.
       best() {
         if (this.pin !== null) return this.pin;
-        const quick = Math.min(...this.reports.map((r) => r.slack)) + 0.2;
+        // A song can't have started later than an answer allows, so a report that says it did was stale, however quick.
+        // Only the honest ones say how quick an answer can be.
+        const latest = this.reports.map((r) => r.latest).sort((a, b) => a - b)[Math.floor(this.reports.length * 0.12)];
+        const quick = Math.min(...this.reports.filter((r) => r.start <= latest).map((r) => r.slack)) + 0.2;
         const starts = this.reports.filter((r) => r.slack <= quick).map((r) => r.start).sort((a, b) => a - b);
         return starts[Math.floor(starts.length * 0.12)];
       },

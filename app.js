@@ -3,9 +3,14 @@
 const $ = (id) => document.getElementById(id);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+// What the browser has no room for is remembered for as long as the page is open.
+const unsaved = new Map();
 const store = {
-  get(k) { try { return localStorage.getItem(`biglyrics.${k}`); } catch { return null; } },
-  set(k, v) { try { v == null ? localStorage.removeItem(`biglyrics.${k}`) : localStorage.setItem(`biglyrics.${k}`, v); } catch {} },
+  get(k) { if (unsaved.has(k)) return unsaved.get(k); try { return localStorage.getItem(`biglyrics.${k}`); } catch { return null; } },
+  /** Did it fit? */
+  set(k, v) {
+    try { v == null ? localStorage.removeItem(`biglyrics.${k}`) : localStorage.setItem(`biglyrics.${k}`, v); unsaved.delete(k); return true; } catch { unsaved.set(k, v == null ? null : String(v)); return false; }
+  },
 };
 
 /* ---------- What's playing, and where in it we are ---------- */
@@ -36,13 +41,14 @@ function stageSong(s, img) {
   if (s === song) { markSnap(); markLetters(); }
 }
 
-let slow = 0, lastFrame = 0, painted = {};
+let slow = 0, lastFrame = 0, painted = {}, busy = false; // busy: the last frame had something to paint
 function frame(stamp) {
   requestAnimationFrame(frame);
   const took = stamp - lastFrame;
   lastFrame = stamp;
-  if (took < 200 && !(clipping && clipping.stop)) slow = clamp(slow + (took > 24 ? 1 : -0.5), 0, 60);
+  if (busy && took < 200 && !(clipping && clipping.stop)) slow = clamp(slow + (took > 24 ? 1 : -0.5), 0, 60);
   if (slow === 60) { slow = 0; show.soften(); }
+  busy = Boolean(clipping);
 
   if (clipping) return void followClip();
   if (tapping) return void followTaps();
@@ -52,6 +58,7 @@ function frame(stamp) {
   const at = real + (song ? offset + LEAD : 0);
   // Paused, there's nothing new to paint. Now and then is enough, for anything that was still loading.
   if (at === painted.at && show.version === painted.version && stamp - painted.stamp < 500) return;
+  busy = !song || clock.playing;
   const label = show.paint(at);
   painted = { at, version: show.version, stamp };
   if (frame.label !== label) $("stage").setAttribute("aria-label", (frame.label = label));
@@ -373,10 +380,10 @@ async function lrclib(path, params, wait) {
   return res.json();
 }
 
-function linesFrom(record, duration) {
-  if (L.wordy(record, (text) => jsyaml.load(text))) {
+function linesFrom(record, duration, read) {
+  if (L.wordy(record, read)) {
     try {
-      const lines = L.buildTimeline(L.parseLyricsfile(jsyaml.load(record.lyricsfile)), duration);
+      const lines = L.buildTimeline(L.parseLyricsfile(read(record.lyricsfile)), duration);
       if (lines.length) return lines;
     } catch {}
   }
@@ -392,12 +399,17 @@ async function findLyrics(track) {
   const search = lrclib("search", { track_name: L.cleanTitle(track.title), artist_name }, 25000).catch(without);
   const exact = await exactly;
   // With one good answer in hand, the others get a few more seconds to turn up.
-  const found = await (exact && exact.syncedLyrics ? Promise.race([search, new Promise((r) => setTimeout(r, 8000)).then(() => without(new Error("LRCLIB is slow")))]) : search);
+  let late;
+  const found = await (exact && exact.syncedLyrics ? Promise.race([search, new Promise((r) => { late = setTimeout(r, 8000); }).then(() => without(new Error("LRCLIB is slow")))]) : search);
+  clearTimeout(late);
   if (!exact && !(found && found.length) && missed) throw missed;
-  const all = [exact, ...(found || [])].filter(Boolean), read = (text) => jsyaml.load(text), partial = !!missed;
+  const all = [exact, ...(found || [])].filter(Boolean), partial = !!missed, files = new Map();
+  // Reading a file is slow, and several steps want the same ones.
+  const read = (text) => { if (!files.has(text)) { let doc = null; try { doc = jsyaml.load(text); } catch {} files.set(text, doc); } return files.get(text); };
+  let gap = null;
   // A search stops at twenty, which on a popular song can leave out the ones with a time for every word. Asked another way, it finds others.
   if (!all.some((r) => L.wordy(r, read) && L.sameTitle(r, track) && Math.abs(r.duration - track.duration) <= 1)) {
-    const more = await lrclib("search", { q: `${L.cleanTitle(track.title)} ${artist_name}` }, 6000).catch(() => null), had = new Set(all.map((r) => r.id));
+    const more = await lrclib("search", { q: `${L.cleanTitle(track.title)} ${artist_name}` }, 6000).catch((e) => { gap = e; return null; }), had = new Set(all.map((r) => r.id));
     all.push(...(more || []).filter((r) => r && !had.has(r.id)));
   }
   const timed = (lines) => { try { return Singing.follow(lines, all, track, read); } catch { return lines; } };
@@ -407,10 +419,12 @@ async function findLyrics(track) {
     if (lines.length) return { lines, note: "", about: agreed.about, partial };
   }
   const best = L.pickBest(all, track, read) || exact;
+  // Only a search that got an answer can say there's nothing.
+  if (!best && (gap || missed)) throw gap || missed;
   if (!best) return { lines: [], note: "No lyrics found for this one", partial };
   if (best.instrumental) return { lines: [], note: "Instrumental", partial };
-  const lines = timed(linesFrom(best, track.duration));
-  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet. You can, with Tap timing.", plain: lines.length ? "" : best.plainLyrics, about: { id: best.id, machine: L.wordy(best, read), versions: all.length }, partial };
+  const lines = timed(linesFrom(best, track.duration, read));
+  return { lines, note: lines.length ? "" : "Lyrics exist, but nobody has timed them yet. You can, with Tap timing.", plain: lines.length ? "" : best.plainLyrics, about: { id: best.id, machine: L.wordy(best, read), versions: all.length }, partial: partial || Boolean(gap && !lines.length) };
 }
 
 // One lookup per song, shared by whoever asks. Failures and half answers are forgotten so they can be tried again.
@@ -474,36 +488,53 @@ class Stale extends Error {} // the answer to a question nobody is asking any mo
 let session = 0; // goes up with every connect and disconnect, so answers from before can be told apart
 let quiet = 0; // Spotify has asked not to be called before this moment
 
-async function token(params) {
+async function token(params, spent) {
   const mine = session;
   // Patient, because a new key that gets lost on the way back can't be asked for twice.
   const res = await fetch(`${ACCOUNTS}/api/token`, {
     method: "POST", body: new URLSearchParams({ client_id: store.get("client"), ...params }), signal: AbortSignal.timeout(30000),
   });
-  if (mine !== session) throw new Stale();
+  const t = res.ok ? await res.json() : null;
+  // Another tab may have disconnected, or signed in afresh, in the meantime. What it left behind stands.
+  if (mine !== session || (spent && store.get("refresh") !== spent)) throw new Stale();
   if (res.status === 400 || res.status === 401) throw new SignedOut();
   if (!res.ok) throw new Error(`Spotify sign-in ${res.status}`);
-  const t = await res.json();
-  if (mine !== session) throw new Stale();
   store.set("access", t.access_token);
   store.set("expires", Date.now() + (t.expires_in - 60) * 1000);
   if (t.refresh_token) store.set("refresh", t.refresh_token);
 }
 
-// A refresh token may only be good for one use, so whoever needs a new key waits for the same one.
+// A refresh token may only be good for one use, so whoever needs a new key waits for the same one, in other tabs too.
 let renewing = null;
+async function inTurn(job) {
+  if (!navigator.locks) return job();
+  let begun = false;
+  try { return await navigator.locks.request("biglyrics.key", { signal: AbortSignal.timeout(10000) }, () => { begun = true; return job(); }); }
+  catch (e) { if (begun) throw e; return job(); } // a tab the phone put to sleep may never let go
+}
 function renew() {
   if (!renewing) {
-    const job = (renewing = token({ grant_type: "refresh_token", refresh_token: store.get("refresh") }).finally(() => { if (renewing === job) renewing = null; }));
+    const mine = session, old = store.get("access");
+    const job = (renewing = inTurn(async () => {
+      if (mine !== session) throw new Stale();
+      if (store.get("access") !== old && Date.now() < Number(store.get("expires"))) return; // another tab just did it
+      const spent = store.get("refresh");
+      if (!spent) throw new SignedOut();
+      await token({ grant_type: "refresh_token", refresh_token: spent }, spent);
+    }).finally(() => { if (renewing === job) renewing = null; }));
   }
   return renewing;
 }
+// Disconnecting in one tab disconnects them all.
+addEventListener("storage", (e) => { if (connected && (e.key === null || e.key === "biglyrics.refresh") && !store.get("refresh")) disconnect("Disconnected in another tab."); });
 
 // -> { status, body, sent, got }: the answer, and when the question that got it was sent. Fetching a new key first doesn't count.
 async function spotify(path, signal, retried) {
   const mine = session, key = store.get("access");
   if (retried || Date.now() > Number(store.get("expires"))) await renew();
   if (mine !== session || (signal && signal.aborted)) throw new Stale();
+  // We may have been asked to be quiet while the new key was on its way.
+  if (Date.now() < quiet) return { status: 429, body: null };
   const stop = new AbortController(), late = setTimeout(() => stop.abort(), 12000), quit = () => stop.abort();
   if (signal) signal.addEventListener("abort", quit, { once: true });
   try {
@@ -573,8 +604,7 @@ function leaveSong() {
 function hear(state, sent, got) {
   const item = state && state.item;
   if (!item || state.currently_playing_type !== "track") {
-    leaveSong();
-    setSong(null);
+    if (song) { leaveSong(); setSong(null); }
     clock.playing = false;
     const kind = state && state.currently_playing_type;
     say(kind === "ad" ? "Ad break. Lyrics resume after it." : kind === "episode" ? "Podcasts don't come with lyrics" : "");
@@ -619,7 +649,8 @@ async function poll() {
       mended();
       hear(state, sent, got);
       // Check in quickly at the start of a song to pin the timing down, then settle.
-      if (state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 8 || clock.unsure ? 1.2 : 3);
+      if (state.currently_playing_type === "ad") wait = 2;
+      else if (song && state.is_playing) wait = clamp(clock.length - clock.now() + 0.25, 0.8, clock.reports.length < 8 || clock.unsure ? 1.2 : 3);
       lookAhead();
     } else if (status === 204) {
       mended();
@@ -634,6 +665,7 @@ async function poll() {
   } catch (e) {
     if (asker !== me) return;
     if (e instanceof SignedOut) return disconnect("Spotify signed you out. Connect again to carry on.");
+    if (e instanceof Stale) { asker = null; return again(1); } // another tab has newer keys
     warn("Can't reach Spotify. Trying again.");
   }
   asker = null;
@@ -655,6 +687,7 @@ function connect() {
 
 function disconnect(note = "") {
   connected = false;
+  letSleep();
   session++;
   renewing = null;
   trouble = "";
@@ -855,11 +888,11 @@ function endBeat(keep, leaving) {
   const now = mine[mine.length - 1].run, here = !leaving && now === runId(s, saved);
   const all = [...(found.alone ? [] : saved), ...(found.alone ? mine.slice(-1) : mine).map((r) => (here && r.run === now ? { run: r.run, taps: r.taps.map((t) => t + nudge) } : r))];
   const text = Beat.pack(all.length > 12 ? [all[0], ...all.slice(-11)] : all, found.measured ? bpm : 0);
-  store.set(`beat.${s.key}`, text);
+  const fits = store.set(`beat.${s.key}`, text);
   if (here) clock.shift(nudge);
   if (!leaving) stageSong(s);
   const moved = here && Math.abs(nudge) >= 0.03 ? ` Lyrics now come ${Math.abs(nudge).toFixed(2)} s ${nudge > 0 ? "earlier" : "later"}.` : "";
-  tell(s, store.get(`beat.${s.key}`) === text ? `Saved the beat of ${s.title}.${moved}` : "This browser is out of room, so the beat will be lost when you close the page.");
+  tell(s, fits ? `Saved the beat of ${s.title}.${moved}` : "This browser is out of room, so the beat will be lost when you close the page.");
 }
 
 $("beat").onclick = startBeat;
@@ -956,9 +989,9 @@ function endFeel(keep, leaving) {
   $("feeler").close();
   if (!keep || !touched) return;
   const text = drawing.pack();
-  store.set(`energy.${s.key}`, text);
+  const fits = store.set(`energy.${s.key}`, text);
   if (!leaving) stageSong(s);
-  tell(s, store.get(`energy.${s.key}`) === text ? `Saved the energy of ${s.title}.` : "This browser is out of room, so your drawing will be lost when you close the page.");
+  tell(s, fits ? `Saved the energy of ${s.title}.` : "This browser is out of room, so your drawing will be lost when you close the page.");
 }
 
 $("feel").onclick = startFeel;
@@ -1015,6 +1048,7 @@ function chooseClip() {
 }
 
 const chorusAfter = (c) => { const starts = show.shots.filter((s) => s.drop && s.words.length).map((s) => c.lines.findIndex((l) => l.end > s.words[0].start)).filter((i) => i >= 0); return starts.find((i) => i > c.line) ?? starts[0]; };
+const exactly = (t) => { const s = Math.round(t * 100) / 100; return minutes(s) + (s % 1).toFixed(2).slice(1); };
 function clipButtons() {
   const c = clipping, busy = !!c.stop, line = c.lines[c.line];
   $("clip-from").value = c.line;
@@ -1029,7 +1063,7 @@ function clipButtons() {
   $("clip-share").hidden = !c.file || !navigator.canShare?.({ files: [c.file] });
   $("clip-done").hidden = !busy;
   $("clip-where").hidden = busy;
-  $("clip-hint").textContent = c.note || (c.file ? `Your clip is ready. It has no sound, so add the song where you post it and start it at ${minutes(c.from)}.`
+  $("clip-hint").textContent = c.note || (c.file ? `Your clip is ready. It has no sound, so add the song where you post it and start it at ${exactly(c.from)}.`
     : busy ? "Making your clip. Keep this page open." : `${Math.round(c.to - c.from)} seconds, from ${minutes(c.from)} to ${minutes(c.to)}. The video has no sound.`);
 }
 
@@ -1085,7 +1119,7 @@ function endClip() {
   if (c.url) setTimeout(() => URL.revokeObjectURL(c.url), 60000);
   clipping = null;
   $("clipper").close();
-  show.film(null);
+  show.film(null, false);
   stageSong(song || nothing, stagedCover);
 }
 
@@ -1113,7 +1147,7 @@ function sungLines(s, beat) {
 
 function startSpelling() {
   if (!canSpell(song)) return;
-  spelling = { song, edits: editsOf(song), picked: null, changed: false, lang: Trail.tongue(song.lines) };
+  spelling = { song, edits: editsOf(song), picked: null, buttons: null, changed: false, lang: Trail.tongue(song.lines) };
   $("spell-title").textContent = `Spelling: ${song.title}`;
   $("spell-auto").checked = stretches();
   $("spell-note").textContent = "";
@@ -1126,18 +1160,21 @@ function startSpelling() {
   if (row) { row.scrollIntoView({ block: "center" }); row.querySelector("button").focus({ preventScroll: true }); }
 }
 
+// Builds the list the first time, and after that only changes what's written on it.
 function listWords() {
-  const { song: s, edits } = spelling, seen = new Set(), picked = spelling.picked && spelling.picked.key, rows = [];
+  const { song: s, edits, buttons: had } = spelling, buttons = had || new Map(), seen = new Set(), picked = spelling.picked && spelling.picked.key, rows = [];
   for (const l of Trail.sing(s.lines, { auto: stretches(), edits })) {
     if (seen.has(l.text)) continue;
     seen.add(l.text);
-    const li = document.createElement("li");
-    li.dataset.line = l.text;
+    const li = had ? null : document.createElement("li");
+    if (li) li.dataset.line = l.text;
     l.words.forEach((w, i) => {
-      const b = document.createElement("button"), key = Trail.keyOf(l, i);
-      b.type = "button";
-      b.textContent = w.sung ?? w.text;
+      const key = Trail.keyOf(l, i), b = buttons.get(key) || document.createElement("button"), said = w.sung ?? w.text;
+      if (b.textContent !== said) b.textContent = said;
       b.classList.toggle("mine", key in edits);
+      if (had) return;
+      buttons.set(key, b);
+      b.type = "button";
       b.setAttribute("aria-pressed", key === picked);
       b.onclick = () => pickWord(key, w.text, b);
       if (key === picked) spelling.picked.button = b;
@@ -1145,9 +1182,9 @@ function listWords() {
     });
     rows.push(li);
   }
-  const top = $("spell-lines").scrollTop;
+  if (had) return;
+  spelling.buttons = buttons;
   $("spell-lines").replaceChildren(...rows);
-  $("spell-lines").scrollTop = top;
 }
 
 function pickWord(key, said, button) {
@@ -1167,8 +1204,7 @@ function respell(text, typing) {
   if (text === null) delete edits[picked.key]; else edits[picked.key] = text;
   spelling.changed = true;
   const saved = Object.keys(edits).length ? JSON.stringify(edits) : null;
-  store.set(`spell.${s.key}`, saved);
-  $("spell-note").textContent = (store.get(`spell.${s.key}`) || null) === saved ? "" : "This browser is out of room, so this won't be saved.";
+  $("spell-note").textContent = store.set(`spell.${s.key}`, saved) ? "" : "This browser is out of room, so this will be lost when you close the page.";
   listWords();
   if (!typing) $("spell-text").value = picked.button.textContent;
   $("spell-reset").disabled = !(picked.key in edits);
@@ -1273,8 +1309,7 @@ function endTaps(keep) {
   if (!lines.length || !lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)))) return tell(s, "Those taps couldn't be saved. What you had before is untouched.");
   const text = Tap.pack(lines, taps.rest());
   Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true });
-  store.set(`taps.${s.key}`, text);
-  const note = store.get(`taps.${s.key}`) === text ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
+  const note = store.set(`taps.${s.key}`, text) ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
   if (song === s) { stageSong(s); offerTaps(); }
   tell(s, note);
 }
@@ -1430,7 +1465,18 @@ function stir() {
 for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(type, stir);
 
 // Keep the screen on while connected.
-const stayAwake = () => { if (connected && !document.hidden) navigator.wakeLock?.request("screen").catch(() => {}); };
+let awake = null;
+async function stayAwake() {
+  if (!connected || document.hidden || !navigator.wakeLock || (awake && !awake.released)) return;
+  try {
+    const hold = await navigator.wakeLock.request("screen");
+    if (connected && (!awake || awake.released)) awake = hold; else hold.release().catch(() => {});
+  } catch {}
+}
+function letSleep() {
+  if (awake) awake.release().catch(() => {});
+  awake = null;
+}
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); stayAwake(); } });
 
 /* ---------- Start ---------- */
