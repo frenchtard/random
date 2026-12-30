@@ -20,7 +20,7 @@ const scenesExist = (style, shots, shared) => shots.forEach((s, i) => {
 test("every photo a song uses exists, is stored for offline use and is credited", () => {
   const fs = require("node:fs"), path = require("node:path"), root = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const files = fs.readdirSync(path.join(root, "photos")).filter((f) => f.endsWith(".webp")), stored = read("sw.js"), credits = read("photos/credits.html"), used = new Set();
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here"]) {
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity"]) {
     const code = read(`songs/${song}.js`), { photos } = load(`../songs/${song}.js`);
     for (const p of photos) { used.add(`${p}.webp`); assert.ok(code.split(`"${p}"`).length > 2, `${song} lists ${p} but never shows it`); }
     for (const [, p] of code.matchAll(/\b(?:plate|beast|lit|onto)\("(\w+)"|\bshoot\(c, "(\w+)"/g)) if (p) assert.ok(photos.includes(p), `${song} shows ${p} without listing it`);
@@ -142,7 +142,7 @@ test("no song's own scene takes the name of a shared one", () => {
   const fs = require("node:fs"), root = require("node:path").join(__dirname, ".."), read = (f) => fs.readFileSync(`${root}/${f}`, "utf8");
   const shared = [read("show.js").match(/const SCENES = \{(.*)\};/)[1], ...fs.readdirSync(`${root}/scenes`).map((f) => read(`scenes/${f}`).match(/scenes: \{([^}]*)\}/)[1])].flatMap((s) => s.match(/\b[a-zA-Z]+\b/g));
   assert.ok(shared.includes("slam") && shared.includes("swell"));
-  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
+  for (const song of ["godzilla", "louise", "fever", "spell", "heart", "taking", "mirrors", "here", "insanity"]) for (const name of Object.keys(load(`../songs/${song}.js`).scenes)) assert.ok(!shared.includes(name), `${song}: ${name}`);
 });
 
 test("Taking What's Not Yours is TV Girl's, with either apostrophe or none", () => {
@@ -200,4 +200,35 @@ test("it's like i'm not even here shows every word once, with views before and a
   }
   // Two lines that share a view share a shot.
   assert.equal(style.script({ lines, duration: 60 }).filter((s) => s.scene === "wind").length, 1);
+});
+
+test("Virtual Insanity is Jamiroquai's, remastered or not", () => {
+  const { match } = load("../songs/insanity.js");
+  for (const t of ["Virtual Insanity", "Virtual Insanity - Remastered", "virtual insanity (edit)"]) assert.ok(match(L.cleanTitle(t), ["Jamiroquai"]), t);
+  assert.ok(!match("Virtual Insanity", ["Somebody Else"]) && !match("Cosmic Girl", ["Jamiroquai"]));
+});
+
+test("Virtual Insanity shows every word once, and the furniture dances while nobody sings", () => {
+  const style = load("../songs/insanity.js"), chorus = (t) => [line(t, "futures made of plastic"), line(t + 3, "governed by a kettle"), line(t + 6, "twisting of my shoelace"), line(t + 9, "there is no sound"), line(t + 12, "for we live underground")];
+  const all = [line(20, "hello there you lot"), line(23, "a second plain line"), line(26, "a third plain line"), line(29, "it should be small"), line(32, "magic spells galore"), line(35, "and you can't breathe"), line(38, "you take but never give"), line(41, "it's a crazy world"), line(43, "immersed in jelly"), ...chorus(45), line(60, "oh what a mess"), line(63, "slip the lid"),
+    line(66, "any colour you like"), line(69, "a new religion"), line(72, "another strain of it"), line(75, "your virtual reality"), ...chorus(95), line(110, "it's got to change"), line(113, "(plastic) now and then"), line(116, "well it's alright")];
+  const halves = all.flatMap((l, i) => [{ ...l, line: i, words: l.words.slice(0, 2) }, { ...l, line: i, words: l.words.slice(2) }]).filter((l) => l.words.length);
+  for (const lines of [all, halves]) {
+    const shots = style.script({ lines, duration: 130 });
+    assert.deepEqual(shots.flatMap((s) => s.words).map((w) => w.start), all.flatMap((l) => l.words).map((w) => w.start));
+    scenesExist(style, shots, []);
+    for (const s of shots) assert.ok(s.until > s.from, `${s.scene} lasts`);
+    assert.equal(shots[0].scene, "floorshow"); assert.ok(shots[0].first); assert.equal(shots.at(-1).scene, "alone");
+    assert.ok(shots.some((s) => s.scene === "floorshow" && s.from > 76 && s.until < 96));
+    assert.deepEqual(Object.keys(style.scenes).filter((k) => !shots.some((s) => s.scene === k)), ["title"]);
+  }
+});
+
+test("the room Virtual Insanity is set in is all there, and kept for offline use", () => {
+  const fs = require("node:fs"), root = `${__dirname}/..`, stored = fs.readFileSync(`${root}/sw.js`, "utf8"), files = fs.readdirSync(`${root}/room`).filter((f) => /\.(webp|bin)$/.test(f));
+  assert.equal(files.length, 7);
+  for (const f of files) assert.ok(stored.includes(`"room/${f}"`), f);
+  const buf = fs.readFileSync(`${root}/room/letters.bin`), letters = new Set(); let at = 6;
+  for (let i = 0; i < buf.readUInt16LE(4); i++) { const [code, , , rings, n, a, b, c] = Array.from({ length: 8 }, (_, k) => buf.readUInt16LE(at + k * 2)); letters.add(String.fromCharCode(code)); at += 16 + rings * 2 + n * 20 + (a + b + c) * 3; at += at % 2; }
+  assert.equal(at, buf.length); for (const l of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'-?!&") assert.ok(letters.has(l), l);
 });

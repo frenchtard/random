@@ -3,7 +3,7 @@
 
 const PREFIX = "big-lyrics-";
 // Raise the number when something in KEPT changes.
-const CACHE = `${PREFIX}5`;
+const CACHE = `${PREFIX}6`;
 
 // Checked for a newer version every time the app opens.
 const CORE = [
@@ -65,6 +65,7 @@ const CORE = [
   "songs/taking.js",
   "songs/mirrors.js",
   "songs/here.js",
+  "songs/insanity.js",
   "style.css",
   "photos/credits.html",
   "manifest.webmanifest",
@@ -72,6 +73,13 @@ const CORE = [
 // Downloaded once.
 const KEPT = [
   "vendor/js-yaml.min.js",
+  "room/back.webp",
+  "room/ceiling.webp",
+  "room/floor.webp",
+  "room/left.webp",
+  "room/letters.bin",
+  "room/over.webp",
+  "room/sofa.bin",
   "balloons/a.webp",
   "balloons/b.webp",
   "balloons/c.webp",
