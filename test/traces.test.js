@@ -42,10 +42,11 @@ test("how deep the mark is depends on the time and on nothing else", () => {
   assert.ok(Traces.state(p, at[3]).last);
 });
 
-test("genre and vibe decide what it's left in, and what time does to it", () => {
+test("genre and vibe decide what it's left in, and Remix can change it", () => {
   const most = (genre, vibe) => { const n = {}; for (let i = 0; i < 200; i++) { let k = i / 200; const id = Traces.material(genre, vibe, () => (k = (k * 7.13 + 0.31) % 1)); n[id] = (n[id] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; };
   assert.equal(most("country", "tender"), "paper"); assert.equal(most("haze", "sad"), "glass"); assert.equal(most("neon", "party"), "light");
-  const keep = (vibe) => Traces.keeping(vibe); assert.ok(keep("sad")(60) < 0.4, "heartbreak fades"); assert.equal(keep("fierce")(60), keep("fierce")(0), "anger never heals"); assert.ok(keep(null)(60) > keep("sad")(60));
+  // The mark has scenes of its own. Left faintly behind other lyrics it reads as a hidden message.
+  assert.doesNotMatch(read("show.js") + read("scenes/traces.js"), /\blinger\(/);
   // Remix can teach it otherwise.
   assert.equal(Traces.material("country", "tender", () => 0.5, (id) => (id === "light" ? 50 : 1)), "light");
 });
@@ -76,4 +77,10 @@ test("only a real silence leaves an empty place, twice at most", () => {
 test("two vibes make a pair only when both are really there", () => {
   assert.equal(Traces.pair({ flirty: 0.4, party: 0.3 }, "flirty").scene, "booth"); assert.deepEqual(Traces.pair({ flirty: 0.3, party: 0.4 }, "party"), { scene: "booth", lead: "party", other: "flirty" });
   assert.equal(Traces.pair({ flirty: 0.8, party: 0.1 }, "flirty"), null); assert.equal(Traces.pair({ sultry: 0.4, party: 0.35 }, "sultry"), null); assert.equal(Traces.pair(null, null), null);
+});
+
+test("a place remembers how often a line has been there, and who else was there last", () => {
+  const at = (key, seed) => ({ key, seed, words: [key] }), shots = Traces.visits([at("a", 1), at("b", 2), at("a", 1), at("c", 3), at("b", 2), at("a", 1)], (s) => s.key);
+  assert.deepEqual(shots.map((s) => s.visits), [0, 0, 1, 0, 1, 2]);
+  assert.deepEqual(shots.map((s) => s.past.map((p) => p.words[0]).join("")), ["", "a", "b", "ba", "ac", "cb"]);
 });

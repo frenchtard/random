@@ -65,7 +65,7 @@
     const n = best.list.length, marks = best.list.map((m, k) => ({ line: sung[m.line].i, word: m.word, at: m.at, v: 0.12 + (0.88 * k) / (n - 1), last: k === n - 1 }));
     const depth = (t) => marks.reduce((v, m) => (m.at <= t ? m.v : v), 0);
     const first = sung.find((l) => l.i === marks[0].line).words[marks[0].word].text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-    return { story: "grow", word: best.w, text: first, moments: marks, rests: rests(depth, marks[0].at), hits: returns(sung, best.w).map((m) => m.at) };
+    return { story: "grow", word: best.w, text: first, moments: marks, rests: rests(depth, marks[0].at) };
   }
 
   /* ---------- The same line, one word different ---------- */
@@ -162,23 +162,29 @@
   const GAP = { neon: "tube", hyper: "tube", retro: "tube", street: "tube", groove: "tube", haze: "cloth", silk: "cloth", jazz: "cloth" };
   const sheet = (genre, vibe) => (vibe === "party" && SHEET[genre] !== "foil" ? "glow" : SHEET[genre] || "ink");
   const gapIn = (genre, vibe) => (vibe === "party" || (vibe === "sultry" && genre === "pop") ? "tube" : vibe === "tender" && GAP[genre] !== "tube" ? "cloth" : GAP[genre] || "wall");
-  /** What time does to it: heartbreak fades, and anger never heals. -> how much is left, so many seconds after it was last touched. */
-  const keeping = (vibe) => (vibe === "sad" ? (u) => 0.3 + 0.8 * Math.exp(-u / 16) : vibe === "fierce" ? () => 1.35 : vibe === "dreamy" ? (u) => 0.8 + 0.25 * Math.sin(u * 0.5) : (u) => 0.75 + 0.35 * Math.exp(-u / 30));
   // It takes a fat letter to cut anything into.
   const FAT = new Set("any anton slab chango bowlby dela unbounded climate modak gravitas shrikhand shoulders bungee bagel ultra holtwood abril gloock rubik".split(" "));
   const HEAVY = { haze: ["abril", "gloock"], silk: ["abril", "gloock"], jazz: ["abril", "gravitas"], hush: ["gloock", "abril"], country: ["slab", "ultra"], heavy: ["anton", "bowlby"], punk: ["anton", "slab"], retro: ["gravitas", "unbounded"], indie: ["dela", "abril"], neon: ["unbounded", "anton"] };
   /** The typeface it's left in: the song's own if that's heavy enough. `slim`: how many letters have to stand side by side on an upright phone. */
   const typeface = (cast, genre, roll, slim = 0) => { if (slim > 4) return slim > 6 ? "sixcaps" : "anton"; const own = [...cast.loud, cast.odd].filter((f) => FAT.has(f)), more = HEAVY[genre] || ["anton", "slab", "bowlby"]; return own.length ? own[0] : more[Math.floor(roll() * more.length)]; };
-  /** The mark answers whenever its word is sung, wherever that is: 1, dying away. */
-  function heard(plan, t) { let v = 0; for (const at of plan.hits || []) if (t >= at) v = Math.exp(-(t - at) / 0.7) * clamp((t - at) / 0.08); return v; }
-
-  /** How deep the mark is at time t, and when it was last touched: { v, since, k, last }. */
+  /** How deep the mark is at time t, and how long ago it was last touched: { v, since, k, last }. */
   function state(plan, t) {
     let now = null, k = -1; for (const m of plan.moments) if (t >= m.at) { now = m; k++; }
-    return now ? { v: now.v, since: t - now.at, k, last: now.last } : { v: 0, since: 0, k: -1, last: false };
+    if (!now) return { v: 0, since: 0, k: -1, last: false };
+    return { v: now.v, since: t - now.at, k, last: now.last };
   }
 
-  const api = { plan, state, material, keeping, typeface, heard, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
+  /** Tells every shot of a place that remembers how often its own line has been there (`visits`), and which two others were there last (`past`). */
+  function visits(shots, keyOf) {
+    const had = [];
+    for (const s of shots) {
+      const key = keyOf(s), others = new Map(); for (const x of had) if (x.key !== key) { others.delete(x.key); others.set(x.key, { words: x.words, seed: x.seed }); }
+      s.visits = had.filter((x) => x.key === key).length; s.past = [...others.values()].slice(-2); had.push({ key, words: s.words, seed: s.seed });
+    }
+    return shots;
+  }
+
+  const api = { plan, state, visits, material, typeface, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Traces = api;
 })(typeof window !== "undefined" ? window : globalThis);
