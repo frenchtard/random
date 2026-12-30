@@ -1,6 +1,6 @@
 // Places that remember who has been there. Nothing in here ever writes an old word again: what stays is where it was.
 "use strict";
-Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, gather, bites, face, blend, spring, over, flood, light, board, legible, glow, lamp, rgb, lag }) => {
+Show.share(({ meant, screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, gather, bites, face, blend, spring, over, flood, light, board, legible, glow, lamp, rgb, lag }) => {
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   const inksOf = (way) => [way.a, way.b, way.hero, way.ground], palest = (way) => inksOf(way).reduce((x, c) => (light(c) > light(x) ? c : x)), darkest = (way) => inksOf(way).reduce((x, c) => (light(c) < light(x) ? c : x));
   const nightOf = (way, dark) => { let c = blend(darkest(way), "#07070d", dark); for (let k = 0; light(c) > 0.1 && k < 9; k++) c = blend(c, "#04040a", 0.35); return c; };
@@ -113,7 +113,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
   /* ---------- The crowd ---------- */
 
   // The word a whole hall would shout: the one held longest, small ones aside.
-  const loudest = (words) => { const S = window.Sense, bare = (w) => (w.part || w.text).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""), big = words.filter((w) => !w.back && !S.isSmall(w.part || w.text) && bare(w).length > 1), pool = big.length ? big : words; const w = pool.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)); return { text: bare(w), start: w.start, end: w.end }; };
+  const loudest = (words) => { const S = window.Sense, bare = (w) => meant(w).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""), big = words.filter((w) => !w.back && !S.isSmall(meant(w)) && bare(w).length > 1), pool = big.length ? big : words; const w = pool.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)); return { text: bare(w), start: w.start, end: w.end }; };
   // An arena seen from the stage, with the lights off. The first time a line is sung, every word gets another block of seats
   // to hold their phones up. They keep them up. So when the line comes back they already know it, and they spell its
   // biggest word themselves.

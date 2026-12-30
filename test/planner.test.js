@@ -209,3 +209,20 @@ test("what a silence or a pair looks back on is always a whole word, whichever w
   }
   assert.ok(places[0].length > 1); assert.deepEqual(places[0], places[1]);
 });
+
+test("the crowd spells a line's word the way the listener corrected it, and only when that's what was sung before", () => {
+  const T = require("../trail.js"), env = page(), texts = ["Brass lantern", "New places", "Brass lantern!", "Old numbers"], spelt = []; let scenes, kit; const share = env.Show.share;
+  env.Show.share = (make) => share((k) => { kit = k; const made = make({ ...k, setType: (words, ...rest) => { if (words[0].text.includes("\u200a") || words[0].start === 0) spelt.push(words[0].text.replace(/\u200a/g, "")); return k.setType(words, ...rest); } }); scenes = made.scenes; return made; });
+  vm.runInContext(read("scenes/returns.js").replaceAll("arena", "hall").replaceAll("downpour", "pour"), env);
+  env.inside.MOODS.pop.choose = () => "arena";
+  const run = (edits) => {
+    const lines = T.sing(texts.map((t, i) => ({ ...line(t, 1 + i * 3, 0.4), end: 3 + i * 3 })).map((l) => ({ ...l, words: l.words.map((w, k) => (k ? { ...w, end: l.end } : w)) })), { auto: false, edits: Object.fromEntries(edits.map(([i, k, w]) => [T.keyOf({ text: texts[i] }, k), w])) }), show = env.Show.create(board());
+    show.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 14, mood: "pop", style: null, lines }); const shots = [...show.shots].filter((s) => s.scene === "arena" && s.words.length), third = shots.find((s) => s.words.some((w) => w.start >= 7 && w.start < 9));
+    assert.ok(third, shots.map((s) => s.label).join()); spelt.length = 0; scenes.hall({ W: 390, H: 844, roll: kit.dice(6), lean: 0, mood: { ...env.inside.MOODS.pop }, cast: { loud: ["anton"], voice: "anton", odd: "anton" }, way: { a: "#ffcb40", b: "#ce64ee", ground: "#160c12", hero: "#fefefe" } }, third.words, { shot: { visits: 1 } });
+    return [third.visits, spelt.at(-1)];
+  };
+  assert.deepEqual(run([]), [1, "LANTERN"]);
+  assert.deepEqual(run([[2, 1, "beacon!"]]), [0, "BEACON"], "a word nobody has sung yet");
+  assert.deepEqual(run([[0, 1, "beacon"], [2, 1, "beacon!"]]), [1, "BEACON"], "corrected both times");
+  assert.deepEqual(run([[2, 1, "lanteeeern!"]]), [1, "LANTERN"], "only drawn out");
+});

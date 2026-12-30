@@ -365,6 +365,13 @@
   const UPRIGHT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー々〜、。！？!?…・「」『』（）\s]+$/u, LYING = /^[ー〜…「」『』（）、。]$/u;
   /** What the show makes of the lines: a dash on its own isn't a word, and on a phone a very long word comes in pieces, broken after a vowel where it can be. */
   const whole = (w) => w.part || w.text; // the word as it was, before a narrow screen broke it in two
+  /** The word that's meant, for spelling it out or telling lines apart: the listener's own if they corrected it, but as it's written if it was only drawn out. */
+  function meant(w) {
+    if (w.part || !w.yours || w.sung == null) return w.part || w.text;
+    if (!w.run) return w.sung;
+    const [at, more] = w.run, like = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), short = [more, more - 1].map((n) => w.sung.slice(0, at) + w.sung.slice(at + n)).find((s) => like(s) === like(w.text));
+    return short === undefined ? w.sung : w.text;
+  }
   function readable(lines, tall) {
     const bare = (w) => !/[\p{L}\p{N}\p{S}\p{Extended_Pictographic}&@#%*♪]/u.test(w.text);
     return lines.map((l) => {
@@ -2121,7 +2128,7 @@
     // To the camera, everything on one wall is one shot.
     shots.forEach((s, i) => { if (s.wall !== 1) return; let k = i; while (shots[k + 1] && shots[k + 1].wall > 1) k++; const until = shots[k].next ? shots[k].next.from : shots[k].from + 4; for (let j = i; j <= k; j++) { shots[j].since = s.from; shots[j].until = until; } });
     // Some places remember who has been there (scenes/returns.js): how often this line was, and which others were last.
-    for (const k of ["downpour", "arena"]) window.Traces.visits(shots.filter((s) => s.scene === k && s.words.length), (s) => fold(s.words.map(whole).join(" ")));
+    for (const k of ["downpour", "arena"]) window.Traces.visits(shots.filter((s) => s.scene === k && s.words.length), (s) => fold(s.words.map(meant).join(" ")));
     if (mood.stage && !calm) mood.stage(shots, end || (last ? last.end : 0), roll);
     // Once it has broken through, that's where the song is: the colour behind the last layer is the one everything else happens in.
     if (story) {
@@ -2733,7 +2740,7 @@
   const print = (type, w, h, colour, pad = 0, sharp = Math.min(2, screen.dpr || 1)) => { const f = fit(type, w, h, 99), c = board((f.w + pad * 2) * sharp, (f.h + pad * 2) * sharp), z = c.getContext("2d"); z.scale(sharp, sharp); z.translate(f.w / 2 + pad, f.h / 2 + pad); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return Object.assign(c, { wide: f.w + pad * 2, high: f.h + pad * 2 }); };
   /** Prepares something late, exactly as it would have come out at time `t`. */
   const asSet = (t, make) => { const live = now, had = living.length; now = t; baking++; try { return make(); } finally { baking--; now = live; if (!baking) for (const p of living.slice(had)) fill(p, live); } };
-  const kit = { packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, lag, lettersOf };
+  const kit = { packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, meant, lag, lettersOf };
 
   window.Show = {
     create: createShow,
