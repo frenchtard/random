@@ -9,7 +9,7 @@ function film() {
   const seen = [];
   const gradient = () => ({ addColorStop() {} });
   const g = new Proxy({
-    fillText: (x) => seen.push(x), strokeText: (x) => seen.push(x),
+    fillText: (x) => seen.push(x), strokeText: (x) => seen.push(x), getTransform: () => ({ a: 1 }),
     measureText: (x) => ({ width: x.length * 52, actualBoundingBoxAscent: 73, actualBoundingBoxDescent: 10 }),
     createLinearGradient: gradient, createRadialGradient: gradient,
   }, { get: (o, k) => k in o ? o[k] : () => {} });
@@ -86,18 +86,21 @@ test("a second plan cannot change the pulse of a playing film or an open export"
 
 test("the live layer respects word onsets and corrections after a seek on every set", () => {
   const { style, seen, g } = film();
-  for (const [scene, make] of Object.entries(style.scenes)) {
+  // Around a ring the letters are set one by one; everywhere else words stay whole.
+  const has = (text, word) => text.includes(word) || [...word].every((c) => text.split(" ").includes(c));
+  for (const [scene, make] of Object.entries(style.scenes)) for (const take of [0, 1, 2, 3]) {
     for (const [W, H] of [[390,844], [844,390]]) {
       const words = line(1, "rose moth", 0.4).words;
       Object.assign(words[1], { sung: "Étain", yours: true });
-      const draw = make({ W, H }, words, { shot: { scene, round: 1, k: 2, from: 0, until: 2 } });
+      const draw = make({ W, H }, words, { shot: { scene, take, round: 1, k: 2, from: 0, until: 2 } });
+      const where = `${scene} ${take} ${W}x${H}`;
       const calls = (fn, t) => { seen.length = 0; fn(g, t); return seen.join(" ").toLowerCase(); };
-      assert.equal(calls(draw.art, 1.62), "", scene);
-      assert.match(calls(draw.lyrics, 1.72), /étain/, scene);
-      assert.equal(calls(draw.lyrics, 0.99), "", scene);
+      assert.equal(calls(draw.art, 1.62), "", where);
+      assert.ok(has(calls(draw.lyrics, 1.72), "étain"), where);
+      assert.equal(calls(draw.lyrics, 0.99), "", where);
       const first = calls(draw.lyrics, 1.32);
-      assert.match(first, /rose/, scene);
-      assert.doesNotMatch(first, /étain|moth/, scene);
+      assert.ok(has(first, "rose"), where);
+      assert.ok(!has(first, "étain") && !has(first, "moth"), where);
     }
   }
 });
@@ -110,7 +113,7 @@ test("the imprint waits for a stretched mark to finish spelling itself", () => {
   const draw = style.scenes.permanent({ W: 390, H: 844 }, cue.words, { shot });
   let clips = 0, unmasked = 0;
   g.clip = () => ++clips;
-  g.strokeText = () => { if (!clips) ++unmasked; };
+  g.fillText = () => { if (!clips) ++unmasked; };
   draw.lyrics(g, 1.61);
   assert.equal(clips, 1);
   assert.equal(unmasked, 0);
@@ -134,4 +137,25 @@ test("glass breaks on a late cue and still hits during a short one", () => {
   assert.equal(checkFrame(late, 2, 1.48), 0);
   assert.ok(checkFrame(late, 2, 1.95) > 0);
   assert.ok(checkFrame(line(0, "dropped", 0.1).words, 0.1, 0.09) > 0);
+});
+
+test("a line that returns to the same set is staged another way each time", () => {
+  const { style } = film();
+  const lines = Array.from({ length: 6 }, (_, i) => line(i * 1.7, i % 2 ? "forest scars" : "velvet permanent"));
+  const shots = Array.from(check(style, lines, 11)).filter((s) => s.words.length);
+  for (const scene of ["scars", "permanent"]) assert.equal(new Set(shots.filter((s) => s.scene === scene).map((s) => s.take)).size, 3, scene);
+});
+
+test("the prints of a permanent word are solid, never faint leftovers", () => {
+  const { style, g } = film();
+  let alpha = 1, faint = 0, drawn = 0; const stack = [];
+  g.save = () => stack.push(alpha); g.restore = () => { alpha = stack.pop(); };
+  Object.defineProperty(g, "globalAlpha", { get: () => alpha, set: (v) => { alpha = v; } });
+  g.fillText = g.strokeText = () => { drawn++; if (alpha < 0.99) faint++; };
+  for (const take of [0, 1, 2]) for (const [W, H] of [[390, 844], [844, 390]]) {
+    const words = line(0.2, "velvet permanent rose", 0.4).words, draw = style.scenes.permanent({ W, H }, words, { shot: { scene: "permanent", take, round: 0, k: 3, from: 0, until: 2.4 } });
+    for (let t = 0; t < 2.4; t += 0.05) draw.lyrics(g, t);
+  }
+  assert.ok(drawn > 100);
+  assert.equal(faint, 0);
 });

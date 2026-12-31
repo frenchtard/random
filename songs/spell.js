@@ -3,7 +3,7 @@
 // playback time. A seek can land in the middle of any exposure or refrain.
 Show.tailor((kit) => {
   "use strict";
-  const { TAU, clamp, plate, board } = kit;
+  const { TAU, clamp, lerp, plate, board } = kit;
   const { abs, sin, cos, exp, PI, min, max, pow, sqrt } = Math;
   const ink = "#080512", pearl = "#fff8ec", ice = "#bdedff", pink = "#ff4488";
   const smooth = (v) => (v = clamp(v), v * v * (3 - 2 * v));
@@ -1000,7 +1000,14 @@ Show.tailor((kit) => {
   function morning(g, W, H, t, u, last) {
     const p = plate("backlit", ["#0b0818", "#18102e", "#dd6a74", "#ffe2ac", "#c4e7fd"], { contrast: 1.15 });
     rect(g, "#130a1b", 0, 0, W, H);
-    if (p) {
+    if (p && H > W * 1.1) {
+      // The photo is wide. Upright, it stands on the bottom edge and the blinds carry on above it, so the head keeps its shoulders.
+      const z = (W / p.width) * (2.05 - 0.2 * u), h = p.height * z, w = p.width * z, y = H - h * 0.985;
+      g.drawImage(p, 0, 0, p.width, p.height * 0.03, W / 2 - w / 2, -2, w, y + 4);
+      g.drawImage(p, W / 2 - w / 2, y, w, h);
+      for (let i = 0; i < 6; i++) { const v = H * 0.075 * i + 8 * sin(t * 0.8 + i); rect(g, shade(g, v, H * 0.06, "#ffb27a00", i % 2 ? "#dd6a7499" : "#ffd59aaa", "#ffb27a00"), 0, v, W, H * 0.06); }
+      halo(g, W * 0.46, y - h * 0.12, W * 0.44, "#ffe6b4cc");
+    } else if (p) {
       const z = max(W / p.width, H / p.height) * (1.16 - 0.14 * u);
       g.drawImage(p, W * 0.5 - p.width * z * 0.5, (H - p.height * z) * 0.5, p.width * z, p.height * z);
     }
@@ -1037,13 +1044,15 @@ Show.tailor((kit) => {
   const minor = /^(i|an?|was|you|to|of|my|as|is|it|or|the|and|like|that|if|me|this|on|in|your|for)$/i;
   const splitter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
   let ruler;
-  function fit(words, box, kind) {
+  // The word the line is about: what the set was chosen for, or else the last one with any weight.
+  const telling = /^\W*(spell|waited|scars?|innocent|perman\w*|imprint|tattoos?|time|forever|clothes|dropped|phone|flames?|dance|morning)\W*$/i;
+  const subjectOf = (words) => words.findLast((w) => telling.test(meant(w))) || words.findLast((w) => !minor.test(meant(w))) || words.at(-1);
+  function fit(words, box, kind, main = subjectOf(words), stretch) {
     if (!words.length) return [];
     ruler ??= board(1, 1).getContext("2d");
     const [regular, feature, finish] = editions[kind];
-    const main = max(0, words.findLastIndex((w) => !minor.test(meant(w))));
     const measured = words.map((w, index) => {
-      const subject = index === main, face = subject ? feature : regular;
+      const subject = w === main, face = subject ? feature : regular;
       const font = '100px "' + face + '", "any100", sans-serif';
       ruler.font = font;
       let text = says(w);
@@ -1094,7 +1103,7 @@ Show.tailor((kit) => {
       const widths = rows.map((r) => min(r.target, least * 2.8) * r.weight);
       const total = rows.reduce((a, r, i) => a + widths[i] * r.height, 0);
       const factor = min(1, box.h / total);
-      const aspect = min(finish === "lens" || finish === "scar" ? 1.6 : 1.24, box.h / (total * factor));
+      const aspect = min(stretch || (finish === "lens" || finish === "scar" ? 1.6 : 1.24), box.h / (total * factor));
       const area = rows.reduce((a, r, i) => a + r.width * r.height * (widths[i] * factor) ** 2 * aspect, 0);
       const score = (0.25 + area / (box.w * box.h)) * (least * factor) ** 0.39;
       if (!best || score > best.score) best = { score, factor, total, aspect, widths, rows };
@@ -1116,15 +1125,33 @@ Show.tailor((kit) => {
     return measured;
   }
 
-  function write(g, p, t, k, finish, layers) {
-    const age = t - p.w.start;
+  // How a word comes in: from the chain above, into focus, across the floor, on the air, under a blade.
+  const arrive = {
+    silver: (u, i) => [0, -70 * u, (i % 2 ? 0.16 : -0.16) * u, 1, 1 + 0.5 * u],
+    lens: (u) => [0, 0, 0, 1 + 0.55 * u, 1 + 0.55 * u],
+    laser: (u, i) => [(i % 2 ? 110 : -110) * u, 0, 0, 1 + 0.35 * u, 1 - 0.3 * u],
+    petal: (u, i) => [(i % 2 ? 26 : -26) * u, -46 * u, (i % 2 ? -0.3 : 0.3) * u, 1, 1],
+    scar: (u, i) => [(i % 2 ? 34 : -34) * u, (i % 2 ? -30 : 30) * u, -0.1 * u, 1 + 0.2 * u, 1 + 0.2 * u],
+    stamp: (u) => [0, 0, 0.05 * u, 1 + 0.7 * u, 1 + 0.7 * u],
+    wave: (u) => [0, -58 * u, 0, 1, 1 + 0.55 * u],
+    gold: (u) => [0, 0, -0.4 * u, 1 - 0.25 * u, 1 - 0.25 * u],
+    amber: (u) => [0, 40 * u, 0, 1, 1 - 0.35 * u],
+    chalk: (u) => [-20 * u, 0, 0, 1, 1],
+  };
+  const stains = ["#100522", "#e80056", "#1d36e0", "#7a10b8"];
+  function write(g, p, t, k, finish, layers, group, last) {
+    const age = t - p.w.start - (p.lag || 0);
     if (age < 0) return;
     const held = max(0.06, p.w.end - p.w.start), v = clamp(age / held), on = v < 1;
     const dt = age / min(0.23, held * 0.65);
     const settle = exp(-4.2 * dt), ring = settle * cos(dt * 6.7);
     const sway = sin(t * 2.49 + p.x / 110 + p.row);
     g.save();
-    g.translate(p.x, p.y); g.scale(p.sx, p.sy);
+    g.translate(p.x, p.y); if (p.rot) g.rotate(p.rot); g.scale(p.sx, p.sy);
+    // There from the first frame, home within a tenth of a second.
+    if (arrive[finish] && !group?.thud) { const u = (1 - clamp((age + 0.012) / min(0.13, held * 0.8 + 0.03))) ** 2.6; if (u > 0.002) { const [x, y, a, sx, sy] = arrive[finish](u, p.row + (p.x > 0 ? 1 : 0)), room = p.wide ? clamp(1.25 - (p.width * p.sx) / p.wide, 0.25, 1) : 1; g.translate(x * room, y * room - p.up * 0.4); g.rotate(a * room); g.scale(1 + (sx - 1) * room, 1 + (sy - 1) * room); g.translate(0, p.up * 0.4); } }
+    // The one being sung swells while it's held.
+    if (on && held > 0.24) { const z = 1 + 0.05 * sin(PI * v); g.scale(z, z); }
     if (finish === "silver") {
       g.translate(0, 9 * ring - 1.8 * sway); g.rotate(-0.035 * ring);
       g.scale(1 - 0.082 * ring, 1 + 0.07 * ring);
@@ -1164,16 +1191,20 @@ Show.tailor((kit) => {
       stroke("#640217cc", 2);
       fill("#5e0422", -1.8, 2.3); fill(on ? "#ffffff" : "#fff3de");
     } else if (finish === "scar") {
-      stroke("#210215", 4); fill("#f30c33", -2.4, 3);
-      fill(on ? "#ffe8d9" : "#fffaff");
+      const cut = (dx) => { stroke("#210215", 4); fill("#f30c33", -2.4 + dx, 3 + dx * 0.3); fill(on ? "#ffe8d9" : "#fffaff", dx, dx * 0.3); };
+      const open = p.slash ? 3.4 * smooth((age - 0.05) / 0.09) : 0, w = p.width, lo = -p.up * 0.22, hi = -p.up * 0.66;
+      if (!open) cut(0);
+      else for (const dir of [-1, 1]) {
+        g.save(); g.beginPath(); g.moveTo(-w, lo + (lo - hi) * 0.5); g.lineTo(w, hi - (lo - hi) * 0.5); g.lineTo(w, dir * 400); g.lineTo(-w, dir * 400); g.closePath(); g.clip(); cut(dir * open); g.restore();
+      }
+      // The blade itself, there and gone.
+      const swipe = p.slash ? (age - 0.02) / 0.13 : 2;
+      if (swipe > 0 && swipe < 1) { const at = (q) => [(q - 0.5) * w * 1.5, lerp(lo, hi, q)]; wire(g, "#ffffff", 4 * (1 - swipe) + 1, ...at(max(0, swipe * 1.6 - 0.6)), ...at(min(1, swipe * 1.6))); }
     } else if (finish === "stamp") {
       // The dry impressions accrue only after the actual word is struck.
-      for (let j = 0; j < min(layers, 3); j++) {
-        g.save(); g.globalAlpha = 0.49 - 0.083 * j;
-        fill(j % 2 ? "#243df1" : "#ff005e", (4 + 0.5 * sway) * (j + 1), -5 * (j + 1));
-        g.restore();
-      }
-      stroke("#fff4fb", 2.3); fill(on ? "#960439" : "#100522");
+      const marked = group?.mark !== undefined;
+      if (!marked) for (let j = min(layers, 3); j > 0; j--) fill(stains[j], (4 + 0.5 * sway) * j, -5 * j);
+      stroke("#fff4fb", marked ? 5 : 2.3); fill(marked ? stains[group.mark % 4] : on ? "#960439" : "#100522");
     } else if (finish === "lcd") {
       fill("#5fdb9c", 1.5, 2.7); fill(on ? "#171652" : "#084743");
       if (on) rect(g, "#174440", x - 1, 9, p.width * v, 3);
@@ -1192,108 +1223,318 @@ Show.tailor((kit) => {
     }
     g.restore();
   }
-  function scene({ W, H }, words, { shot: s, until }) {
-    const kind = s.scene, wide = W > H * 1.13, empty = !words.length;
-    const finish = editions[kind][2], n = (s.round || 0) % 3;
-    const start = s.from || 0, end = until ?? s.until ?? start + 3;
-    const loop = s.loop || standard;
-    function area(x, y, w, h, angle = 0) {
-      return { x: W * x, y: H * y, w: W * w, h: H * h, angle };
+  // One object, drawn for whatever size of window it's given.
+  function prop(g, kind, W, H, t, k, n, empty, more = {}) {
+    switch (kind) {
+      case "locket": return pendant(g, W, H, t, k, n, empty);
+      case "glance": return gaze(g, W, H, t, k, n, empty);
+      case "innocent": return bloom(g, W, H, t, k, n, empty);
+      case "ballroom": return club(g, W, H, t, k, n, empty);
+      case "forever": return dial(g, W, H, t, k);
+      case "moths": return vigil(g, W, H, t, k, n, empty);
+      case "dropped": return handset(g, W, H, t, more.fall ?? 0.39 + t % 9, k);
+      case "permanent": return binding(g, W, H, t, k, more.count || 0, false);
+      case "scars": return binding(g, W, H, t, k, 1, true);
+      case "lights": return morning(g, W, H, t, more.u || 0, more.last);
+      default: return silk(g, W, H, t, k);
     }
-    function bounds() {
-      switch (kind) {
-        case "locket": return wide ? area(0.747, 0.53, 0.431, 0.694, -0.07) : area(0.5, 0.721, 0.865, 0.392, -0.062);
-        case "glance": return area(0.5, wide ? 0.762 : 0.718, 0.856, wide ? 0.345 : 0.348, -0.026);
-        case "innocent": return wide ? area(0.289, 0.459, 0.484, 0.71, -0.106) : area(0.52, 0.69, 0.837, 0.361, -0.108);
-        case "ballroom": return wide ? area(0.297, 0.579, 0.48, 0.65, -0.097) : area(0.5, 0.692, 0.814, 0.407, -0.117);
-        case "forever": return area(0.5, 0.5, wide ? 0.709 : 0.848, wide ? 0.535 : 0.46, 0.029);
-        case "moths": return area(0.5, 0.671, 0.826, 0.409, -0.051);
-        case "dropped": return { x: 0, y: -7, w: 261, h: 195, angle: 0 };
-        case "permanent": return area(0.5, 0.493, 0.845, 0.52, -0.104);
-        case "scars": return area(0.5, 0.51, 0.821, 0.587, 0.057);
-        case "lights": return area(0.5, 0.673, 0.817, 0.359, -0.06);
-        default: return area(0.5, 0.5, 0.8, 0.694, -0.092);
+  }
+  const boards = new Map();
+  function spare(id, w, h) {
+    w = max(1, Math.ceil(w)); h = max(1, Math.ceil(h));
+    let c = boards.get(id);
+    if (!c) boards.set(id, c = board(w, h));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return c;
+  }
+
+  // How each set can be played. x and y are where the camera looks, as shares of the frame, then how close and how far it leans: first at
+  // the start of the shot, then at the end. `lay` is what the words do about it. A line that returns gets the next one, never the same twice.
+  const takes = {
+    locket: [
+      { view: [[0.5, 0.46, 1, 0], [0.5, 0.4, 1.12, 0]], lay: "block" },
+      { view: [[0.5, 0.5, 1.5, -0.12], [0.5, 0.5, 5.4, 0.1]], centred: 1, lay: "hero", veil: "#1a0319", dive: 1 },
+      { view: [[0.5, 0.5, 1.02, 0.03], [0.5, 0.5, 1.1, -0.03]], centred: 1, lay: "split" },
+      { view: [[0.38, 0.5, 2.5, 0.2], [0.62, 0.46, 2.1, -0.08]], centred: 1, lay: "tower", veil: "#12021e" },
+    ],
+    glance: [
+      { view: [[0.5, 0.45, 1.04, 0], [0.5, 0.4, 1.16, 0]], lay: "block" },
+      { view: [[0.5, 0.5, 1.12, 0.05], [0.5, 0.5, 1.4, -0.04]], centred: 1, lay: "ring" },
+      { view: [[0.5, 0.5, 2.1, 0], [0.5, 0.5, 2.5, 0.03]], centred: 1, lay: "cards", veil: "#04061d", lids: 1 },
+      { view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1.12, 0]], centred: 1, lay: "split" },
+    ],
+    ballroom: [
+      { view: [[0.5, 0.4, 1, 0], [0.5, 0.42, 1.1, 0]], lay: "floor" },
+      { view: [[0.5, 0.45, 1.7, -0.1], [0.5, 0.45, 2.3, 0.12]], centred: 1, lay: "tower", veil: "#0d0540" },
+      { view: [[0.5, 0.36, 1.05, 0.03], [0.5, 0.42, 1.16, -0.03]], lay: "block" },
+    ],
+    innocent: [
+      { view: [[0.5, 0.42, 1, 0], [0.5, 0.4, 1.12, 0]], lay: "block" },
+      { view: [[0.42, 0.44, 2.4, 0.18], [0.55, 0.52, 1.9, -0.05]], centred: 1, lay: "hero", veil: "#560016" },
+      { view: [[0.5, 0.5, 1.1, 0.08], [0.5, 0.5, 1, 0]], centred: 1, lay: "split" },
+    ],
+    scars: [
+      { view: [[0.5, 0.5, 1.42, 0], [0.5, 0.5, 1.3, 0.03]], lay: "block" },
+      { view: [[0.2, 0.3, 2.6, 0.2], [0.34, 0.36, 2.2, 0.06]], lay: "tower", slash: 1, veil: "#22020f" },
+      { view: [[0.72, 0.4, 2, -0.14], [0.62, 0.5, 1.7, 0]], lay: "hero", slash: 1, veil: "#22020f" },
+    ],
+    permanent: [
+      { view: [[0.5, 0.5, 1.36, 0], [0.5, 0.5, 1.28, 0.02]], lay: "stamp" },
+      { view: [[0.5, 0.5, 2.6, 0.1], [0.5, 0.46, 2.3, 0.04]], lay: "sheet" },
+      { view: [[0.5, 0.42, 1.9, -0.16], [0.5, 0.5, 1.7, -0.04]], lay: "spine" },
+    ],
+    forever: [
+      { view: [[0.5, 0.5, 1.06, 0], [0.5, 0.5, 1.2, 0.06]], lay: "ring" },
+      { view: [[0.5, 0.5, 1.5, 0.1], [0.5, 0.5, 1.9, -0.1]], lay: "block", veil: "#0a0527" },
+      { view: [[0.5, 0.5, 2.3, 0], [0.5, 0.5, 1.3, 0.2]], lay: "cards", veil: "#0a0527" },
+    ],
+    veil: [
+      { view: [[0.5, 0.4, 1.3, 0.06], [0.5, 0.6, 1.3, -0.06]], lay: "drape" },
+      { view: [[0.4, 0.5, 1.6, -0.1], [0.6, 0.5, 1.4, 0.05]], lay: "block" },
+      { view: [[0.5, 0.6, 1.5, 0.3], [0.5, 0.4, 1.5, 0.1]], lay: "hero" },
+    ],
+    moths: [
+      { view: [[0.5, 0.46, 1, 0], [0.5, 0.5, 1.14, 0]], lay: "block" },
+      { view: [[0.5, 0.5, 1.7, 0.05], [0.5, 0.44, 1.35, -0.04]], centred: 1, lay: "hero", veil: "#170308" },
+      { view: [[0.5, 0.5, 1.1, 0], [0.5, 0.5, 1.2, 0]], centred: 1, lay: "split" },
+    ],
+    dropped: [{ view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1, 0]], lay: "screen" }],
+    lights: [{ view: [[0.5, 0.5, 1.02, 0], [0.5, 0.5, 1.1, 0]], lay: "block" }],
+  };
+  // Without words the picture has the floor to itself. These keep to the loop too.
+  const forms = {
+    push: [[0.5, 0.5, 1, -0.05], [0.5, 0.5, 1.6, 0.07]],
+    pull: [[0.5, 0.5, 3.4, 0.24], [0.5, 0.5, 1.1, 0]],
+    pan: [[0.3, 0.46, 2.3, -0.1], [0.7, 0.54, 2.3, 0.1]],
+    fallIn: [[0.5, 0.5, 1.2, -0.05], [0.5, 0.5, 4.6, 0.16]],
+  };
+  function scene({ W, H }, words, { shot: s, until }) {
+    const kind = s.scene, tall = H >= W, wide = W > H * 1.13, empty = !words.length, m = min(W, H);
+    const finish = editions[kind][2], n = (s.round || 0) % 3, list = takes[kind], take = list[(s.take || 0) % list.length];
+    const start = s.from || 0, end = until ?? s.until ?? start + 3, span = max(0.01, end - start), loop = s.loop || standard;
+    const main = subjectOf(words);
+    const groups = [];
+    /** Set some words to fill a box, given as shares of the frame. Turned, they run up it. */
+    function put(ws, x, y, w, h, angle = 0, more = {}) {
+      if (!ws.length) return null;
+      const up = more.turned, box = { w: up ? H * h : W * w, h: up ? W * w : H * h };
+      const group = { x: W * x, y: H * y, angle: angle + (up ? -PI / 2 : 0), box, items: fit(ws, box, kind, main, more.stretch), ...more };
+      for (const p of group.items) { p.slash = take.slash; p.wide = box.w; }
+      groups.push(group); return group;
+    }
+    const at = words.indexOf(main), before = words.slice(0, max(0, at)), after = words.slice(at + 1);
+    // Small things share a card, so that each one stays up long enough to read.
+    function cards(least) {
+      const out = [];
+      for (const w of words) {
+        const c = out.at(-1);
+        if (c && w.start - c[0].start < least) c.push(w); else out.push([w]);
+      }
+      if (out.length > 1 && end - out.at(-1)[0].start < least * 0.8) out.at(-2).push(...out.pop());
+      return out;
+    }
+    function rings() {
+      ruler ??= board(1, 1).getContext("2d");
+      const face = editions[kind][0], text = words.map((w) => { const x = says(w); return lower.has(face) ? x : x.toUpperCase(); });
+      // Joined and right-to-left scripts can't be taken apart letter by letter.
+      if (text.some((x) => kit.RTL?.test(x))) return put(words, 0.5, 0.5, 0.8, 0.5);
+      const font = '100px "' + face + '", "any100", sans-serif'; ruler.font = font;
+      const set = words.map((w, i) => ({ w, gap: w.space === false ? 6 : 58, chars: splitter ? [...splitter.segment(text[i])].map((c) => c.segment) : Array.from(text[i]) }));
+      for (const c of set) { c.wide = c.chars.map((x) => ruler.measureText(x).width + 7); c.all = c.wide.reduce((a, b) => a + b, 0); }
+      const total = set.reduce((a, c) => a + c.all + c.gap, 0);
+      const reach = min(W * 0.485, H * 0.47), stretched = 1.24, most = m * 0.0021;
+      let size = most, R = reach;
+      for (let i = 0; i < 6; i++) { R = reach - size * 78 * stretched; size = min((2 * PI * R) / max(total, 900), most); }
+      const items = [];
+      let a = -PI / 2 - min(PI, (total * size) / R / 2);
+      for (const c of set) {
+        c.chars.forEach((x, i) => {
+          const turn = a + (c.wide[i] * size) / R / 2; a += (c.wide[i] * size) / R;
+          items.push({ w: c.w, text: x, font, face, width: c.wide[i], left: 0, up: 74, down: 5, sx: size, sy: size * stretched, x: cos(turn) * R, y: sin(turn) * R, rot: turn + PI / 2, lag: kit.lag ? min(kit.lag(c.w, i), max(0, c.w.end - c.w.start) * 0.96) : 0, row: i, subject: c.w === main, steps: [] });
+        });
+        a += (c.gap * size) / R;
+      }
+      groups.push({ x: W / 2, y: H / 2, angle: 0, items, box: { w: R * 2, h: R * 2 }, spin: 1 });
+    }
+    let sheet = null;
+    const lay = !words.length ? "" : take.lay === "tower" && wide ? "block" : take.lay === "hero" && words.length < 2 ? "one" : (take.lay === "stamp" || take.lay === "sheet" || take.lay === "spine") && !main ? "block" : take.lay;
+    const under = { locket: [0.721, 0.392, -0.062], glance: [0.718, 0.348, -0.026], innocent: [0.69, 0.361, -0.108], ballroom: [0.692, 0.407, -0.117], moths: [0.671, 0.409, -0.051], lights: [0.673, 0.359, -0.06], scars: [0.5, 0.66, 0.057], permanent: [0.493, 0.6, -0.104], forever: [0.5, 0.56, 0.029], veil: [0.5, 0.72, -0.092] }[kind];
+    if (lay === "block") {
+      if (wide && kind === "locket") put(words, 0.747, 0.53, 0.431, 0.694, -0.07);
+      else if (wide && kind === "innocent") put(words, 0.27, 0.459, 0.46, 0.71, -0.09);
+      else if (wide && kind === "ballroom") put(words, 0.297, 0.55, 0.48, 0.65, -0.097);
+      else put(words, 0.5, wide && kind === "glance" ? 0.762 : under[0], wide ? 0.78 : 0.86, under[1], under[2]);
+    } else if (lay === "one") put(words, 0.5, 0.5, tall ? 0.8 : 0.84, tall ? 0.84 : 0.7, 0, { stretch: 1.7, turned: tall && says(words[0]).length > 4 });
+    else if (lay === "hero") {
+      const long = tall && says(main).length > 5, a = before.length ? (tall ? 0.2 : 0.24) : 0.03, b = after.length ? (tall ? 0.17 : 0.22) : 0.03;
+      put(before, 0.5, a / 2 + 0.035, 0.86, a - 0.05, -0.03);
+      put([main], 0.5, a + 0.02 + (1 - a - b) / 2 - 0.02, tall ? (long ? 0.74 : 0.9) : 0.86, 1 - a - b - 0.07, -0.03, { stretch: 2.5, turned: long, lead: 1 });
+      put(after, 0.5, 1 - b / 2 - 0.035, 0.86, b - 0.05, -0.03);
+    } else if (lay === "split") {
+      const half = max(1, min(words.length - 1, at > 0 ? at : Math.ceil(words.length / 2)));
+      if (words.length < 2) put(words, 0.5, 0.8, 0.86, 0.26);
+      else if (wide) { put(words.slice(0, half), 0.16, 0.5, 0.27, 0.74, -0.06); put(words.slice(half), 0.84, 0.5, 0.27, 0.74, 0.06); }
+      else {
+        put(words.slice(0, half), 0.5, 0.155, 0.88, 0.22, -0.035);
+        if (at === half && after.length) { put([main], 0.5, 0.79, 0.9, 0.17, -0.035, { stretch: 1.7 }); put(after, 0.5, 0.925, 0.7, 0.085, -0.035); }
+        else put(words.slice(half), 0.5, 0.845, 0.88, 0.21, -0.035, { stretch: 1.7 });
+      }
+    } else if (lay === "tower") {
+      // A row each, edge to edge, small words together.
+      const rows = [];
+      for (const w of words) { const last = rows.at(-1); const chars = (last || []).concat(w).reduce((n, x) => n + says(x).length, 0); if (last && !last.includes(main) && w !== main && (chars < 8 || rows.length > 4)) last.push(w); else rows.push([w]); }
+      const tallness = rows.map((r) => (r.includes(main) ? 1.7 : 1)), sum = tallness.reduce((a, b) => a + b, 0);
+      let y = 0.055;
+      rows.forEach((r, i) => { const h = (0.89 * tallness[i]) / sum; put(r, 0.5, y + h / 2, 0.87, h * 0.9, -0.045, { stretch: 2.4 }); y += h; });
+    } else if (lay === "floor") {
+      // Cast down from the ball: the nearer the row, the bigger.
+      const top = wide ? 0.3 : 0.52, rows = [], per = Math.ceil(words.length / (wide ? 3 : 4)); for (let i = 0; i < words.length; i += per) rows.push(words.slice(i, i + per));
+      const q = rows.map((_, i) => 1.42 ** i), sum = q.reduce((a, b) => a + b, 0); let y = top;
+      rows.forEach((r, i) => { const h = ((0.965 - top) * q[i]) / sum; put(r, wide ? 0.29 : 0.5, y + h / 2, (wide ? 0.5 : 0.9) * lerp(0.62, 1, rows.length < 2 ? 1 : i / (rows.length - 1)), h * 0.88, 0, { stretch: 2 }); y += h; });
+    } else if (lay === "cards") {
+      const cs = cards(0.4);
+      cs.forEach((c, i) => put(c, 0.5, 0.5, tall ? 0.88 : 0.84, tall ? 0.52 : 0.72, i % 2 ? 0.045 : -0.045, { stretch: 2.2, from: i ? c[0].start : -Infinity, until: cs[i + 1]?.[0].start ?? Infinity }));
+    } else if (lay === "ring") rings();
+    else if (lay === "drape") {
+      // Hung up like cloth. They slip off the rail one by one.
+      const cols = tall ? 3 : 0;
+      if (!cols) put(words, 0.5, 0.48, 0.84, 0.74, -0.05);
+      else { const per = Math.ceil(words.length / cols); for (let i = 0, c = 0; i < words.length; i += per, c++) put(words.slice(i, i + per), 0.19 + c * 0.31, 0.5 + 0.02 * (c - 1), 0.27, 0.86, 0, { turned: 1, stretch: 2 }); }
+    } else if (lay === "screen") groups.push({ x: 0, y: -7, angle: 0, box: { w: 261, h: 195 }, items: fit(words, { w: 261, h: 195 }, kind, main), screen: 1 });
+    else if (lay) {
+      // It's permanent, the rest isn't: the words around it get rubbed out, all the way.
+      const rub = { rub: 1 }, count = tall ? 3 + min(3, s.k || 0) : 4;
+      if (lay === "stamp") { put(before, 0.5, 0.2, 0.7, 0.13, -0.09, rub); put([main], 0.5, 0.47, 0.92, tall ? 0.32 : 0.42, -0.1, { stretch: 2.4, thud: 1 }); put(after, 0.5, 0.77, 0.78, 0.17, -0.09, rub); }
+      else {
+        const free = lay === "sheet" ? 1 : 0;
+        put(before, 0.5, 0.5, 0.86, 0.4, -0.06, { until: main.start, stretch: 2 });
+        sheet = { step: min(0.1, (max(0.05, main.end - main.start) * 0.62) / count), marks: [] };
+        const room = after.length ? (tall ? 0.8 : 0.7) : 0.97;
+        for (let i = 0; i < count; i++) {
+          const g0 = free && tall ? put([main], 0.5, 0.03 + (room - 0.03) * ((i + 0.5) / count), 0.93, ((room - 0.03) / count) * 0.88, i % 2 ? 0.02 : -0.03, { stretch: 2.6 })
+            : tall ? put([main], 0.06 + 0.88 * ((i + 0.5) / min(count, 4)), room / 2 + 0.01, (0.88 / min(count, 4)) * 0.94, room - 0.05, i % 2 ? 0.012 : -0.014, { turned: 1, stretch: 2.6 })
+              : put([main], i % 2 ? 0.74 : 0.26, 0.03 + (room - 0.03) * (i < 2 ? 0.25 : 0.75), 0.46, (room - 0.03) * 0.46, free ? (i % 2 ? 0.05 : -0.05) : 0, { stretch: 2.6 });
+          if (!free && tall && i >= 4) { groups.pop(); break; }
+          g0.mark = i; g0.thud = 1;
+        }
+        put(after, 0.5, (room + 1) / 2, 0.8, (1 - room) * 0.66, -0.03, { ...rub, plate: 1 });
       }
     }
-    const box = bounds(), items = fit(words, box, kind);
-    // Map the physical impact to the drop cue itself. Short shots still have
-    // time for a cracked frame. The glass and the type use the same clock.
+    const items = groups.flatMap((o) => o.items);
+    // The phone hits the ground when the voice says so.
     const impact = words.find((w) => /\bdropped\b/i.test(meant(w))) || words[0];
     const hit = min(start + 0.84 * (end - start), impact ? impact.start + min(0.24, max(0, impact.end - impact.start) * 0.45) : start + 0.39);
     const fall = (t) => t >= hit ? 0.39 + (t - hit) : 0.39 * clamp(1 - (hit - t) / clamp(hit - start, 0.001, 0.39));
-    const mark = kind === "permanent" ? items.find((p) => /perman|imprint|tattoo/i.test(meant(p.w))) : null;
-    // A held word remains in the same place. Its impressions travel in pairs
-    // above and below, like a bad copy slipping back through the printer.
-    function stains(g, t) {
-      if (!mark || !s.k) return;
-      const seen = mark.w.start + (mark.steps.at(-1)?.lag || 0);
-      if (t < seen) return;
-      const n = min(4, s.k), m = min(W, H);
-      g.save(); g.font = mark.font; g.textAlign = "left"; g.textBaseline = "alphabetic";
-      for (let j = 0; j < n; j++) {
-        const dir = j % 2 ? 1 : -1;
-        const u = smooth((t - seen) / min(0.52, max(0.1, mark.w.end - seen)));
-        const z = min(W * 0.81 / mark.width, m * 0.154 / (mark.up + mark.down));
-        g.save(); g.translate(W * 0.5, H * (0.5 + dir * (0.315 + 0.088 * Math.floor(j / 2)) * (0.78 + 0.22 * u)));
-        g.rotate(-0.066 * dir); g.scale(z, z);
-        g.globalAlpha *= (0.45 - j * 0.055) * u;
-        g.lineWidth = 1.65; g.strokeStyle = dir < 0 ? "#710446" : "#031462";
-        g.strokeText(mark.text, mark.left - mark.width / 2, (mark.up - mark.down) / 2);
-        g.restore();
-      }
-      g.restore();
-    }
+
+    const beatAt = (t) => (4 * (t - loop.at)) / loop.p, thump = (t) => exp(-fract(beatAt(t)) * 5);
     function intensity(t) {
-      const beat = 4 * (t - loop.at) / loop.p;
       let hit = 0;
       for (const w of words) if (t >= w.start) hit = max(hit, exp((w.start - t) * 9));
-      return empty ? 0.23 + 0.59 * exp(-fract(beat) * 3.2) : 0.74 * hit + 0.26 * exp(-fract(beat) * 3.2);
+      const beat = exp(-fract(beatAt(t)) * 3.2);
+      return empty ? 0.23 + 0.59 * beat : 0.74 * hit + 0.26 * beat;
+    }
+    // Look somewhere in the picture without ever seeing past its edges.
+    function look(g, [ax, ay, az, ar], [bx, by, bz, br], u, kick) {
+      const z = az * pow(bz / az, u) * (1 + kick), a = lerp(ar, br, u), need = cos(a) + abs(sin(a)) * max(W / H, H / W), zoom = max(z, need), q = (0.5 * need) / zoom;
+      const x = clamp(lerp(ax, bx, u), q, max(q, 1 - q)), y = clamp(lerp(ay, by, u), q, max(q, 1 - q));
+      g.translate(W / 2, H / 2); g.rotate(a); g.scale(zoom, zoom); g.translate(-W * x, -H * y);
+    }
+    const eased = (u) => 1 - (1 - u) ** 2.2;
+    function montage(g, t, k, u) {
+      const form = s.form || "push", beat = Math.floor(beatAt(t) + 1e-6);
+      if (form === "bands") {
+        // Three windows on the same night. They slide against each other.
+        const kinds = s.mix || [kind, "glance", "innocent"], w = tall ? W : W / 3, h = tall ? H / 3 : H, edge = m * 0.012;
+        kinds.forEach((other, i) => {
+          const near = 1 + 0.9 * (1 - smooth(u * 2.4 - i * 0.34)), slide = (i % 2 ? -1 : 1) * (tall ? W : H) * pow(1 - clamp((t - start - i * loop.p / 16) / 0.2), 3);
+          g.save(); g.beginPath(); g.rect(tall ? 0 : i * w, tall ? i * h : 0, w, h); g.clip();
+          g.translate(tall ? slide : i * w, tall ? i * h : slide);
+          g.translate(w / 2, h / 2); g.scale(near * (1 + 0.05 * thump(t)), near * (1 + 0.05 * thump(t))); g.translate(-w / 2, -h / 2);
+          prop(g, other, w, h, t + i, k, (n + i) % 3, true); g.restore();
+          if (i) rect(g, ink, tall ? 0 : i * w - edge / 2, tall ? i * h - edge / 2 : 0, tall ? W : edge, tall ? edge : H);
+        });
+        return;
+      }
+      if (form === "mirror" || form === "wall") {
+        const d = abs(g.getTransform ? g.getTransform().a || 1 : 1), mirror = form === "mirror", cols = mirror ? 2 : tall ? 2 : 4, rows = mirror ? 2 : tall ? 4 : 2, w = W / cols, h = H / rows;
+        const c = spare(form, w * d, h * d), b = c.getContext("2d");
+        b.setTransform?.(c.width / w, 0, 0, c.height / h, 0, 0); b.save();
+        if (mirror) { const a = 0.3 * sin(u * 2.2 + n * 2), z = 2.06 * (cos(a) + abs(sin(a)) * max(w / h, h / w)) * (1 + 0.35 * u + 0.05 * thump(t)); b.translate(w, h); b.rotate(a); b.scale(z, z); b.translate(-w * 0.5, -h * 0.5); }
+        else { b.translate(w / 2, h / 2); b.scale(1.08, 1.08); b.translate(-w / 2, -h / 2); }
+        prop(b, kind, w, h, t, k, n, true); b.restore();
+        if (mirror) {
+          for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { g.save(); g.translate(2 * i * w, 2 * j * h); g.scale(i ? -1 : 1, j ? -1 : 1); g.drawImage(c, 0, 0, w + 0.5, h + 0.5); g.restore(); }
+          return;
+        }
+        // The columns travel opposite ways, a tug on every beat, and one window after another lights up.
+        const roll = beat + 1 - thump(t) - beatAt(start);
+        for (let i = 0; i < cols; i++) {
+          const shift = roll * (i % 2 ? 0.2 : -0.2), whole = Math.floor(shift);
+          for (let j = -1; j < rows; j++) {
+            const id = (((j - whole) % 6) + 6) % 6, flip = (i + id) % 2;
+            g.save(); g.translate((i + flip) * w, (j + shift - whole) * h); g.scale(flip ? -1 : 1, 1);
+            g.drawImage(c, 0, 0, w + 0.5, h + 0.5); if ((i + id * cols + beat) % 3) rect(g, "#070316b8", 0, 0, w + 0.5, h + 0.5); g.restore();
+          }
+        }
+        return;
+      }
+      const [a, b] = forms[form] || forms.push;
+      look(g, a, b, form === "pull" ? 1 - (1 - u) ** 3 : form === "fallIn" ? u ** 1.8 : eased(u), 0.075 * thump(t));
+      prop(g, kind, W, H, t, k, n, true, { u, last: s.lastLight });
     }
     function art(g, t) {
-      const k = intensity(t), age = max(0, t - start), u = clamp(age / max(0.01, end - start));
+      const k = intensity(t), age = max(0, t - start), u = clamp(age / span);
       g.save();
-      switch (kind) {
-        case "locket": pendant(g, W, H, t, k, n, empty); break;
-        case "glance": gaze(g, W, H, t, k, n, empty); break;
-        case "innocent": bloom(g, W, H, t, k, n, empty); break;
-        case "ballroom": club(g, W, H, t, k, n, empty); break;
-        case "forever": dial(g, W, H, t, k); break;
-        case "moths": vigil(g, W, H, t, k, n, empty); break;
-        case "dropped": handset(g, W, H, t, fall(t), k); break;
-        case "permanent": binding(g, W, H, t, k, s.k || 0, false); break;
-        case "scars": binding(g, W, H, t, k, 1, true); break;
-        case "lights": morning(g, W, H, t, u, s.lastLight); break;
-        default: silk(g, W, H, t, k);
+      if (empty && kind !== "lights") montage(g, t, k, u);
+      else {
+        let [a, b] = take.view, v = eased(u);
+        // Into the keyhole, on the word itself.
+        if (take.dive && main) v = 0.12 * u + 0.88 * smooth((t - main.start) / max(0.16, min(0.6, end - main.start))) ** 0.8;
+        g.save();
+        if (kind !== "dropped") look(g, a, b, v, 0.022 * thump(t) + (sheet || lay === "stamp" ? 0.05 * exp(-max(0, t - (main?.start ?? 0)) * 13) * (t >= main?.start) : 0));
+        prop(g, kind, W, H, t, k, n, !!take.centred, { u, fall: fall(t), last: s.lastLight, count: s.k || 0 });
+        g.restore();
+        if (take.veil && !empty) { g.save(); g.globalAlpha *= 0.62 * smooth((t - words[0].start + 0.1) / 0.16); rect(g, take.veil, 0, 0, W, H); g.restore(); }
+        // Every new pair of words is a blink.
+        if (take.lids && lay === "cards") for (const o of groups) if (o.until < Infinity) {
+          const shut = 1 - clamp(abs(t - o.until) / 0.075);
+          if (shut > 0) for (const dir of [-1, 1]) { const y = H / 2 + dir * H * 0.62 * (1 - shut * 0.97); g.beginPath(); g.moveTo(-9, y); g.quadraticCurveTo(W / 2, y + dir * H * 0.22 * (1 - shut), W + 9, y); g.lineTo(W + 9, dir < 0 ? -9 : H + 9); g.lineTo(-9, dir < 0 ? -9 : H + 9); g.closePath(); paint(g, "#05030f"); }
+        }
       }
+      g.restore();
+      g.save();
       // A leaking edge of film, confined to the first fraction of a cut.
       if (age < 0.37 && (kind === "locket" || kind === "ballroom" || kind === "glance")) {
-        const u = age / 0.37, span = min(W, H) * 0.73;
-        const x = n % 2 ? W * (1.07 - 0.21 * u) : W * (0.21 * u - 0.07);
+        const u = age / 0.37, span = m * 0.73, x = n % 2 ? W * (1.07 - 0.21 * u) : W * (0.21 * u - 0.07);
         g.globalAlpha *= 0.55 * (1 - u) ** 2;
         rect(g, side(g, x - span, 2 * span, "#ff3a2800", "#ff251c74", "#ffd9ad", "#ff426764", "#27014200"), 0, 0, W, H);
       }
+      // Somebody takes a picture: only when a verse, the drop or the chorus begins.
+      if (s.flash && age < 0.3) { g.globalAlpha = 0.72 * (1 - age / 0.3) ** 2.4; rect(g, "#fff6ff", 0, 0, W, H); }
       g.restore();
     }
     function lyrics(g, t) {
       if (!items.length) return;
-      const k = intensity(t);
+      const k = intensity(t), beat = thump(t);
       g.save();
-      if (kind === "dropped") {
-        const pose = phonePose(W, H, fall(t));
-        g.translate(pose.x, pose.y); g.rotate(pose.turn); g.scale(pose.z, pose.z);
-      }
-      stains(g, t);
-      g.translate(box.x, box.y); g.rotate(box.angle);
-      if (kind === "forever") g.rotate(0.074 * sin(t * 0.89));
-      if (kind === "locket") g.rotate(-0.027 * sin(t * 2.4));
-      if (kind === "ballroom") g.scale(1 + 0.031 * k, 1 + 0.043 * k);
-      for (const p of items) {
-        if (mark && p !== mark && t > p.w.end) {
-          const fade = smooth((t - p.w.end) / 0.94);
-          g.save(); g.globalAlpha *= 1 - fade * 0.92;
-          g.translate(0, -fade * box.h * 0.09);
-          write(g, p, t, k, finish, 0); g.restore();
-        } else write(g, p, t, k, finish, s.k || 0);
+      if (lay === "screen") { const pose = phonePose(W, H, fall(t)); g.translate(pose.x, pose.y); g.rotate(pose.turn); g.scale(pose.z, pose.z); }
+      const done = words.at(-1).end;
+      for (const o of groups) {
+        if (t < (o.from ?? -Infinity) || t >= (o.until ?? Infinity) || t < o.items[0].w.start + (o.mark || 0) * (sheet?.step || 0)) continue;
+        const since = t - o.items[0].w.start - (o.mark || 0) * (sheet?.step || 0);
+        g.save(); g.translate(o.x, o.y);
+        if (o.spin) g.rotate(kind === "forever" ? (Math.floor(beatAt(t)) + 1 - exp(-fract(beatAt(t)) * 9)) * 0.052 - beatAt(start) * 0.052 : 0.16 * (t - start) - 0.08);
+        g.rotate(o.angle + (o.screen || o.spin ? 0 : 0.012 * sin(t * 2.2 + o.x)));
+        // What's on screen keeps breathing with the kick; a landing word shoves its neighbours.
+        const z = 1 + (o.screen ? 0 : 0.014 * beat) + (o.lead ? 0.05 * clamp((t - main.start) / max(0.2, end - main.start)) : 0) + (o.thud ? 0.3 * exp(-since * 26) : 0); g.scale(z, z);
+        if (o.rub) {
+          const from = max(min(o.items.at(-1).w.end + 0.3, end - 0.35), o.items.at(-1).w.end + 0.06, main.end), u = clamp((t - from) / max(0.12, min(0.34, end - from - 0.08)));
+          if (u >= 1) { g.restore(); continue; }
+          if (u > 0) { g.beginPath(); for (let i = 0; i < 7; i++) { const h = o.box.h / 6, y = -o.box.h / 2 - h / 2 + i * h, v = clamp(u * 1.7 - i * 0.1); g.rect(-o.box.w * 0.6 + o.box.w * 1.2 * v, y, o.box.w * 1.2 * (1 - v), h + 0.5); } g.clip(); }
+        }
+        if (o.plate) { const w = o.box.w * 0.57 * clamp(since / 0.08), h = o.box.h * 0.66; rect(g, "#100522", -w, -h, 2 * w, 2 * h); }
+        for (const p of o.items) write(g, p, t, k, o.plate ? "chalk" : finish, o.mark ?? (o.thud ? min(3, s.k || 0) : 0), o, end);
+        g.restore();
       }
       g.restore();
     }
@@ -1320,7 +1561,8 @@ Show.tailor((kit) => {
   // The refrain moves from object to gaze to dance floor. A return to a
   // composition changes the stone, the contact lens, or the club lighting.
   const refrain = ["locket", "glance", "ballroom", "moths", "locket", "innocent", "glance", "veil", "ballroom", "forever"];
-  const breaks = ["ballroom", "glance", "moths", "innocent", "locket", "forever", "veil", "scars", "lights"];
+  const montages = ["push", "bands", "pull", "wall", "pan", "mirror", "fallIn"];
+  const breaks = ["ballroom", "glance", "moths", "innocent", "locket", "forever", "scars", "lights"];
   function script({ lines = [], duration = 0 }) {
     const parts = [];
     for (const l of lines) {
@@ -1335,20 +1577,30 @@ Show.tailor((kit) => {
     }
     const loop = findLoop(parts.map((l) => l.start)), length = max(duration, parts.at(-1)?.end || 0);
     const shots = [], uses = {};
-    let hooks = 0, run = 0, rest = 0, titleAt = -Infinity, change = -Infinity;
+    let hooks = 0, run = 0, rest = 0, cuts = 0, change = -Infinity;
     function add(scene, from, l, extra) {
       const round = (uses[scene] || 0) % 3;
       uses[scene] = (uses[scene] || 0) + 1;
-      shots.push({ scene, loop, from, round, way: 0, wipe: "cut", words: l?.words || [], label: l?.label || "", chorus: l?.chorus, ...extra });
+      const id = "/" + scene, nth = uses[id] || 0;
+      if (l) uses[id] = nth + 1;
+      shots.push({ scene, loop, from, round, take: nth % takes[scene].length, way: 0, wipe: "cut", words: l?.words || [], label: l?.label || "", chorus: l?.chorus, ...extra });
     }
-    function instrumental(a, b) {
-      let cursor = a;
+    // Cut on the loop. A long break opens with a flash, and hurries up before the voice comes back.
+    function instrumental(a, b, sung) {
+      const long = b - a > 7 * loop.p;
+      let cursor = a, first = true;
       while (b - cursor > 0.001) {
         let scene = breaks[rest++ % breaks.length];
         if (scene === shots.at(-1)?.scene) scene = breaks[rest++ % breaks.length];
-        add(scene, cursor);
-        const next = loop.at + (Math.floor((cursor - loop.at) / loop.p + 0.35) + 2) * loop.p;
-        if (b - next < loop.p * 1.12) break;
+        let form = first && long ? "mirror" : montages[cuts++ % montages.length]; const i = breaks.indexOf(scene);
+        // A clock face and a wire outline are empty up close, and a candle has nothing at its heart to mirror.
+        if (/scars|forever/.test(scene) && /pull|pan|fallIn/.test(form)) form = cuts % 2 ? "wall" : "push";
+        if (/moths|forever/.test(scene) && form === "mirror") form = "bands";
+        add(scene, cursor, null, { form: scene === "lights" ? "push" : form, flash: first && long, mix: [scene, breaks[(i + 2) % 7], breaks[(i + 5) % 7]] });
+        first = false;
+        const bars = sung && long && b - cursor < 3.2 * loop.p ? 0.5 : cuts % 4 === 0 ? 2 : 1;
+        const next = loop.at + (Math.floor((cursor - loop.at) / loop.p / 0.5 + 0.35) * 0.5 + bars) * loop.p;
+        if (b - next < loop.p * 0.45) break;
         cursor = next;
       }
     }
@@ -1357,8 +1609,9 @@ Show.tailor((kit) => {
     } else {
       for (let i = 0; i < parts.length; i++) {
         const l = parts[i], prev = parts[i - 1], from = max(0, l.start - 0.105, prev?.end ?? 0);
-        if (!prev && from > 2.37) instrumental(0, from);
-        if (prev && from - prev.end > 3.9) instrumental(prev.end + 0.72, from);
+        if (!prev && from > 2.37) instrumental(0, from, true);
+        const pause = prev ? from - prev.end : 0;
+        if (pause > 2.6) instrumental(prev.end + 0.42, from, true);
         const text = l.words.map(meant).join(" ").toLowerCase();
         let kind;
         if (/\b(perman\w*|imprint|tattoos?)\b/.test(text)) kind = "permanent";
@@ -1372,13 +1625,10 @@ Show.tailor((kit) => {
         else if (/\b(dance|floor|disco)\b/.test(text)) kind = "ballroom";
         else if (/\b(morning|dawn)\b/.test(text)) kind = "lights";
         else {
-          // A run of title phrases travels through the sets. When it starts
-          // again after a break, the pendant returns in its next colour.
-          if (/\bspell\b/.test(text)) {
-            if (l.start - titleAt > 4 * loop.p) hooks = 0;
-            titleAt = l.start;
-          }
+          // The title travels through the sets for the whole song, so it
+          // never comes back to where it just was.
           kind = refrain[hooks++ % refrain.length];
+          if (kind === shots.at(-1)?.scene) kind = refrain[hooks++ % refrain.length];
         }
         const previous = shots.at(-1);
         // Keep short pickups in one lighting setup. Give the imprint and
@@ -1388,7 +1638,7 @@ Show.tailor((kit) => {
         if (kind !== previous?.scene) change = from;
         if (kind !== "permanent" && kind !== "veil") run = 0;
         const k = kind === "permanent" ? run++ : 0;
-        add(kind, shots.length ? from : 0, l, { k });
+        add(kind, shots.length ? from : 0, l, { k, flash: pause > 4.5 });
       }
       const tail = parts.at(-1).end;
       if (length - tail > 2.4) {
