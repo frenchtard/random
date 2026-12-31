@@ -1474,19 +1474,22 @@
     const aside = (list) => (list.length ? gather(list, H > W ? 4 : 3, H > W ? 0.25 : 0.45).map((b, i) => ({ type: setType(b, i % 2 ? env.cast.voice : face(env, i + 1), false), enter: roll.pick(env.mood.hits) })) : []);
     const before = aside(words.slice(0, peak)), after = aside(words.slice(peak + 1));
     const seed = Math.floor(roll() * 999), scenery = SETS[word.act];
+    // What's left between the captions is the word's, with some over for how it moves.
+    const small = Math.min(H * clamp(0.27 / Math.max(1, before.length, after.length), 0.1, 0.16), W * 0.16), top = before.length ? H * 0.035 + small * before.length : 0, foot = after.length ? H * 0.965 - small * after.length : H;
+    const size = room * Math.min(1, (foot - top) / ((turned ? f.w * 1.08 : f.h * (word.act === "smile" || word.act === "sad" ? 1.36 : 1.1)) * room)), middle = before.length || after.length ? (top + foot) / 2 : H / 2;
     const rows = (g, list, t, y, h, wide) => list.forEach(({ type, enter }, i) => {
       const box = fit(type, W * wide, h * 0.86, 1.3);
       g.save(); g.translate(W / 2, y + h * (i + 0.5)); overprint(g, env, box.cut, box.w, box.h, t, enter, way.hero, joltAt(type.words, t)); g.restore();
     });
     return (g, t, age) => {
       const u = t - star.start, jolt = joltAt([word], t);
-      const up = before.length ? inOut((u + 0.2) / 0.2) : 1, big = H * 0.84 / Math.max(1, before.length), small = Math.min(H * clamp(0.27 / Math.max(1, before.length, after.length), 0.1, 0.16), W * 0.16);
+      const up = before.length ? inOut((u + 0.2) / 0.2) : 1, big = H * 0.84 / Math.max(1, before.length);
       if (u > 0) { if (scenery) scenery(g, env, u, jolt); else plateBehind(g, env, t, u, seed, 1.1); }
       rows(g, before, t, lerp(H * 0.08, H * 0.035, up), lerp(big, small, up), lerp(0.88, 0.8, up));
       if (u < -FLIGHT) return;
       const z = 1 + 0.05 * out(u / 2);
-      g.save(); g.translate(W / 2, H * (0.5 + 0.03 * (before.length - after.length) + ({ rise: 0.13, jump: 0.1, fall: -0.03 }[word.act] || 0))); g.rotate(turned ? -Math.PI / 2 : 0); g.scale(z, z);
-      overprint(g, env, f.cut, f.w * room, f.h * room, t, enter, way.hero, jolt); g.restore();
+      g.save(); g.translate(W / 2, middle + H * ({ rise: 0.13, jump: 0.1, fall: -0.03 }[word.act] || 0)); g.rotate(turned ? -Math.PI / 2 : 0); g.scale(z, z);
+      overprint(g, env, f.cut, f.w * size, f.h * size, t, enter, way.hero, jolt); g.restore();
       rows(g, after, t, H * 0.965 - small * after.length, small, 0.8);
     };
   }
