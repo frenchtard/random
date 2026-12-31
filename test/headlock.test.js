@@ -114,13 +114,13 @@ test("Headlock cuts into the lock before the title lands and holds across a join
 });
 
 test("The mascot returns and the title wall cannot print the next word early", () => {
-  const shots = check([line(0, "badge"), line(2, "delivery"), line(4, "blame again")], 6);
-  assert.deepEqual(shots.slice(0, 2).map(s => [s.scene, s.visit]), [["absent", 0], ["absent", 1]]);
+  const shots = check([line(0, "badge"), line(2, "window"), line(4, "delivery"), line(6, "blame again")], 8);
+  assert.deepEqual(shots.slice(0, 3).map(s => [s.scene, s.visit]), [["absent", 0], ["viewport", 0], ["absent", 1]]);
   const shot = shots.at(-1);
   assert.equal(shot.scene, "testimony");
   const canvas = surface();
   const draw = style.scenes.testimony({ W: 390, H: 844 }, shot.words, { shot });
-  draw.lyrics(canvas.getContext("2d"), 4.1);
+  draw.lyrics(canvas.getContext("2d"), 6.1);
   const wall = canvas.words.join("").replace(/\s/g, "");
   assert.match(wall, /blame/i);
   assert.doesNotMatch(wall, /again/i);
@@ -196,4 +196,12 @@ test("A held word keeps the singer's pace, letter by letter, in every room", () 
     assert.ok(letters(1.3) < 4, `${scene} ${take} spelled the word out at once`);
     assert.equal(letters(2.95), 4, `${scene} ${take} never finished the word`);
   }
+});
+
+test("Lines that each ask for the same room still don't show it twice running", () => {
+  const texts = ["watch the lamp by the pier", "her eyes are on the rope", "machines hum in the harbor", "warning on the dial", "alarm in the tower", "copper eye on us", "in a headlock", "watch the rope", "eyes on it now"];
+  const sung = check(Array.from({ length: 27 }, (_, i) => line(1 + i * 3.4, texts[i % 9], 0.42)), 100).filter((s) => s.words.length);
+  sung.forEach((s, i) => i && assert.notEqual(s.scene, sung[i - 1].scene, `shot ${i}`));
+  assert.ok(sung.some((s) => s.scene === "optic" && s.words.some((w) => /eye|watch/.test(w.text))), "the eye still answers its own words");
+  assert.ok(sung.some((s) => s.scene === "mayday"), "the warnings still appear");
 });

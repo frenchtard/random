@@ -2048,12 +2048,17 @@ Show.tailor((kit) => {
     }
     // A line that only fills in moves over when its room has just been seen, or is about to be.
     const near=i=>[program[i-3],program[i-2],program[i-1],program[i+1]].map(x=>x?.scene);
+    const move=i=>{
+      const seen=k=>program.slice(0,i).findLastIndex(o=>o.scene===k),free=trail.filter(k=>!near(i).includes(k));
+      program[i].scene=free.sort((a,b)=>seen(a)-seen(b))[0]||program[i].scene;
+    };
     program.forEach((x,i)=>{
       const clash=[program[i-1],program[i-2],program[i+1]].some(o=>o?.scene===x.scene);
       if(!x.loose||x.title||!clash)return;
-      const seen=k=>program.slice(0,i).findLastIndex(o=>o.scene===k),free=trail.filter(k=>!near(i).includes(k));
-      x.scene=free.sort((a,b)=>seen(a)-seen(b))[0]||x.scene;
+      move(i);
     });
+    // Two lines in a row can both ask for one room by name. The first keeps it, unless the second is the title.
+    program.forEach((x,i)=>{if(i&&x.scene===program[i-1].scene)move(x.title?i-1:i);});
     function add(scene,from,part){
       const key=part?scene:"rest-"+scene;
       let visit=uses[key]||0;
