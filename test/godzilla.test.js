@@ -111,10 +111,13 @@ test("the sprint starts where the voice stops easing off, and goes through four 
   assert.equal(shots.filter((s) => s.scene === "breath" && s.from < 160).length, 0);
 });
 
-test("a line that comes back is staged the way it was", () => {
+test("a line that comes back finds its set again, played another way", () => {
   const text = ["copper wire", "red moon", "ink for blood", "alley cat lamp"], lines = [...text, ...text].map((x, i) => ({ ...line(i, i * 2, x), chorus: i % 4 < 3, opens: i % 4 === 0 }));
   const shots = film.script({ lines, duration: 40 });
-  for (let i = 0; i < 3; i++) for (const k of ["scene", "lay", "home"]) assert.equal(shots[i + 4][k], shots[i][k], k + " of line " + i);
+  for (let i = 0; i < 3; i++) {
+    for (const k of ["scene", "home"]) assert.equal(shots[i + 4][k], shots[i][k], k + " of line " + i);
+    if (i) assert.notEqual(shots[i + 4].take, shots[i].take, "take of line " + i);
+  }
   assert.ok(shots[5].damage > shots[1].damage);
 });
 
@@ -140,8 +143,8 @@ test("a dense section never takes a chorus line into the sprint", () => {
 });
 
 test("the three wildlife prints each get an idle rehearsal slot", () => {
-  const lines = ["film", "screen", "paper"].map((x, i) => line(i, 1 + i * 2, x));
-  const prints = film.script({ lines, duration: 8 }).filter((s) => s.scene === "xerox");
+  const lines = ["film", "tin oak", "screen", "ash tile", "paper"].map((x, i) => line(i, 1 + i * 2, x));
+  const prints = film.script({ lines, duration: 12 }).filter((s) => s.scene === "xerox");
   assert.deepEqual(Array.from(prints, (s) => s.thing), [0, 1, 2]);
 });
 
@@ -159,4 +162,39 @@ test("a burst of tiny cues holds the backdrop", () => {
   const active = film.script({ lines, duration: 2 }).filter((s) => s.words.length);
   assert.equal(new Set(active.map((s) => s.scene)).size, 1);
   check(lines, 2);
+});
+
+test("no set follows itself, and no layout does either, all the way through a verse", () => {
+  const lines = Array.from({ length: 44 }, (_, i) => line(i, 1.6 * i, ["oak tin lamp " + "abc"[i % 3], "copper wheel on a hill tonight", "monster in the hallway"][i % 3]));
+  const shots = film.script({ lines, duration: 74 }).filter((s) => s.words.length && s.run == null);
+  assert.ok(shots.length > 30);
+  for (let i = 1; i < shots.length; i++) assert.notEqual(shots[i].scene, shots[i - 1].scene, "shot " + i);
+  const seen = new Set(shots.map((s) => [s.scene, s.take, s.tint].join()));
+  assert.ok(seen.size > shots.length * 0.8, seen.size + " different pictures in " + shots.length + " shots");
+});
+
+test("every way of playing a set shows each word on its own cue, two voices included", () => {
+  let written = [];
+  const g = new Proxy({
+    fillText: (s) => written.push(s), strokeText() {}, measureText: (text) => ({ width: text.length * 52 }), getTransform: () => ({ a: 1 }),
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+  }, { get: (o, k) => k in o ? o[k] : () => {} });
+  const original = ctx.document.createElement;
+  ctx.document.createElement = () => ({ getContext: () => g });
+  try {
+    const plain = line(0, 1, "TIN LAMP OF COPPER BY DUSK", 0.3).words;
+    // The second voice is written after the first, and comes in before it's done.
+    const both = [...line(0, 1, "TIN LAMP COPPER", 0.4).words, ...line(1, 1.2, "BY DUSK", 0.4).words];
+    for (const words of [plain, both, plain.slice(3, 4)]) for (const scene of Object.keys(film.scenes)) for (const [W, H] of [[390, 844], [844, 390]]) for (let take = 0; take < 6; take++) for (const leg of /breath|wall/.test(scene) ? [0, 1, 2, 3] : [0]) {
+      const shot = { scene, take, leg, from: 0.9, index: take, until: 4, tint: take % 3, was: "jaws" }, draw = film.scenes[scene]({ W, H }, words, { shot }), where = [scene, take, leg, W].join(" ");
+      const at = (t) => { written = []; draw.lyrics(g, t); return written.join(""); };
+      assert.equal(at(0.99), "", where + " before the first word");
+      for (const w of words) {
+        const now = at(w.start + 0.17);
+        for (const c of w.text) assert.ok(now.includes(c), `${where}: ${w.text} is missing "${c}"`);
+        assert.equal(at(w.start + 0.17), now, where + " after a rewind");
+      }
+      draw.art(g, 1);
+    }
+  } finally { ctx.document.createElement = original; }
 });
