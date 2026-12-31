@@ -1,478 +1,1418 @@
-// "Under Your Spell" by Snow Strippers, in the shades of the "April Mixtape 3" cover: a grey curtain
-// with morning behind it, filmed on a phone in the dark. Words are shadows on the cloth, and the light
-// breathes with the loop. "Permanent" stains the curtain for good; "I am not" is gone before you've read it.
+// Under Your Spell · FLASHBURN
+// Jewellery in direct flash, then the afterimage. All coordinates derive from
+// playback time. A seek can land in the middle of any exposure or refrain.
 Show.tailor((kit) => {
   "use strict";
-  const { plate, place, clamp, lerp, out, inOut, TAU, dice, setType, fit, draw, joltAt, stack, printRow } = kit;
-
-  // Measured from the cover.
-  const HAIR = "#100e0c", UMBER = "#362718", SHADE = "#6e6c66", CLOTH = "#90948e", LIGHT = "#a4a9a5", ROSE = "#74595b", BLUSH = "#a88f90", PLUM = "#4b3436";
-  const [DAY, NIGHT, DUSK] = [0, 1, 2];
-  const INKS = [
-    { ground: SHADE, hero: HAIR, a: ROSE, b: LIGHT, mode: "source-over" },
-    { ground: HAIR, hero: LIGHT, a: ROSE, b: UMBER, mode: "source-over" },
-    { ground: PLUM, hero: LIGHT, a: HAIR, b: ROSE, mode: "source-over" },
-  ];
-  const wide = (env) => env.W > env.H * 0.95;
-  const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-
-  /* ---------- The loop ---------- */
-
-  // How long four beats last and where they fall, worked out from when the lines come in.
-  const LOOP = 1.6553;
-  let loop = { p: LOOP, at: 0.22 };
-  function findLoop(starts) {
-    let best = { score: 0, p: LOOP, at: 0.22 };
-    for (let k = 0.8; k <= 1.26; k += 0.0002) {
-      let x = 0, y = 0; const p = LOOP * k;
-      for (const s of starts) { x += Math.cos((TAU * s) / p); y += Math.sin((TAU * s) / p); }
-      const score = Math.hypot(x, y) / starts.length;
-      if (score > best.score) best = { score, p, at: ((Math.atan2(y, x) / TAU) * p + p) % p };
-    }
-    return starts.length > 7 && best.score > 0.6 ? best : { p: LOOP, at: 0.22 };
+  const { TAU, clamp, plate, board } = kit;
+  const { abs, sin, cos, exp, PI, min, max, pow, sqrt } = Math;
+  const ink = "#080512", pearl = "#fff8ec", ice = "#bdedff", pink = "#ff4488";
+  const smooth = (v) => (v = clamp(v), v * v * (3 - 2 * v));
+  const fract = (x) => x - Math.floor(x);
+  const rand = (i) => fract(sin(72.14 * i + 1.21) * 51782);
+  const says = kit.says || ((w) => w.sung ?? w.text);
+  const meant = kit.meant || ((w) => w.yours ? says(w) : w.part || w.text);
+  function paint(g, fill, stroke, weight) {
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (stroke) { g.lineWidth = weight; g.strokeStyle = stroke; g.stroke(); }
   }
-  const beatAt = (t) => ((t - loop.at) / loop.p) * 4;
-  const pulse = (t) => { const b = beatAt(t); return Math.exp(-(b - Math.floor(b)) * 3.2); };
-
-  // Somebody's carrying the light about behind the curtain: across and back every eight beats.
-  const lamp = (t) => Math.sin(beatAt(t) * Math.PI / 4);
-
-  /* ---------- The curtain ---------- */
-
-  // How far the cloth stands out at `x`, 0 to 1 across. The words bend over the same folds.
-  const fold = (x) => 0.42 * Math.sin(x * 41 + 1) + 0.3 * Math.sin(x * 67.3 + 2.2) + 0.2 * Math.sin(x * 23.1 + 0.4) + 0.14 * Math.sin(x * 131 + 5);
-  const sway = (x, t) => 0.5 * Math.sin(x * 5 - t * 0.9) + 0.3 * Math.sin(x * 11 + t * 0.63) + 0.2 * Math.sin(x * 2.3 - t * 0.37);
-  const CW = 480, CH = 200;
-  let cloth = null, noise = null;
-  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-  function weave() {
-    if (cloth) return cloth;
-    cloth = canvas(CW, CH);
-    const g = cloth.getContext("2d"), pic = g.createImageData(CW, CH), ramp = [UMBER, "#514d47", SHADE, CLOTH, LIGHT].map(rgb), roll = dice(31);
-    const threads = Array.from({ length: CW }, () => (roll() - 0.5) * 0.05);
-    for (let y = 0, i = 0; y < CH; y++) for (let x = 0; x < CW; x++, i += 4) {
-      const u = x / CW, v = y / CH, lean = u + (v - 0.5) * 0.012 * Math.sin(u * 9), slope = (fold(lean + 0.004) - fold(lean - 0.004)) * 2.1;
-      const lit = clamp(0.8 + 0.2 * fold(lean) + 0.24 * slope + threads[x] - 0.3 * v ** 2.4 - 0.1 * (1 - v) ** 5) * (ramp.length - 1), k = Math.min(ramp.length - 2, Math.floor(lit));
-      for (let j = 0; j < 3; j++) pic.data[i + j] = lerp(ramp[k][j], ramp[k + 1][j], lit - k);
-      pic.data[i + 3] = 255;
-    }
-    g.putImageData(pic, 0, 0);
-    return cloth;
+  function rect(g, c, x, y, w, h) {
+    g.fillStyle = c; g.fillRect(x, y, w, h);
   }
-  // Painted small and scaled up: there was never any detail in it. `light` is how much gets through, `gust` how far the cloth moves.
-  let back = null;
-  const L0 = 0.08, T0 = 0.06, WIDE = 1.16, HIGH = 1.32; // it reaches past the edges, since the picture shakes
-  function curtain(g, env, t, { light = 1, gust = 1 } = {}) {
-    const { W, H } = env, tex = weave(), k = 460 / Math.max(W * WIDE, H * HIGH), w = Math.round(W * WIDE * k), h = Math.round(H * HIGH * k), n = 44, sw = CW / n, dw = w / n;
-    if (!back) back = canvas(w, h);
-    if (back.width !== w || back.height !== h) { back.width = w; back.height = h; }
-    const c = back.getContext("2d"); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
+  function frame(g, x, y, w, h, r, c, line, px) {
+    g.beginPath(); g.roundRect(x, y, w, h, r); paint(g, c, line, px);
+  }
+  function oval(g, x, y, w, h, a, fill, line, px) {
+    g.beginPath(); g.ellipse(x, y, w, h, a, 0, TAU);
+    paint(g, fill, line, px);
+  }
+  function disc(g, x, y, r, c) {
+    g.beginPath(); g.arc(x, y, r, 0, TAU); paint(g, c);
+  }
+  function wire(g, c, w, ...xy) {
+    g.beginPath(); g.moveTo(xy[0], xy[1]);
+    for (let i = 2; i < xy.length; i += 2) g.lineTo(xy[i], xy[i + 1]);
+    paint(g, null, c, w);
+  }
+  function palette(f, colors) {
+    colors.forEach((c, i) => Array.isArray(c) ? f.addColorStop(...c) : f.addColorStop(i / (colors.length - 1), c));
+    return f;
+  }
+  const shade = (g, y, h, ...c) => palette(g.createLinearGradient(0, y, 0, y + h), c);
+  const side = (g, x, w, ...c) => palette(g.createLinearGradient(x, 0, x + w, 0), c);
+  const pool = (g, x, y, r, ...c) => palette(g.createRadialGradient(x, y, 0, x, y, r), c);
+  const metal = ["#232036", "#f7faff", "#9aa7cf", "#4b476d", "#191734", "#d0e3ff", "#fffef8", "#605e88"];
+  function halo(g, x, y, r, c) {
+    if (r > 0) rect(g, pool(g, x, y, r, c, c.slice(0, 7) + "00"), x - r, y - r, r * 2, r * 2);
+  }
+  function glint(g, x, y, d, c = "#ffffff", a = 0, ratio = 0.64) {
+    if (d < 0.1) return;
+    g.save(); g.translate(x, y); g.rotate(a);
+    halo(g, 0, 0, d * 0.8, c + "61");
+    g.scale(d * ratio, d);
+    g.beginPath(); g.moveTo(0, -1);
+    g.bezierCurveTo(0.06, -0.084, 0.08, -0.048, 1, 0);
+    g.bezierCurveTo(0.08, 0.048, 0.06, 0.084, 0, 1);
+    g.bezierCurveTo(-0.06, 0.084, -0.08, 0.048, -1, 0);
+    g.bezierCurveTo(-0.08, -0.048, -0.06, -0.084, 0, -1);
+    paint(g, c); g.restore();
+  }
+  function dust(g, W, H, t, c, n = 67) {
+    const m = min(W, H);
     for (let i = 0; i < n; i++) {
-      c.setTransform(1, 0, sway(i / n, t) * 0.06 * gust * (W < H ? 0.5 : 1), 1, i * dw, 0);
-      c.drawImage(tex, i * sw, 0, Math.min(sw + 2, CW - i * sw), CH, 0, 0, dw * (1 + 2 / sw) + 1, h);
+      const x = W * fract(rand(i) + cos(t * 0.35 + i) * 0.039);
+      const y = H * fract(rand(i + 69) - t * (0.008 + 0.035 * rand(i + 2)));
+      const k = (1 + sin(i * 3.17 + t * (i % 3 + 1))) / 2;
+      if (i % 7 === 0) glint(g, x, y, m * 0.087 * k ** 3, c, 0.2 * sin(t));
+      else disc(g, x, y, m * (0.0007 + 0.003 * k), c + "a0");
     }
-    c.setTransform(k, 0, 0, k, W * L0 * k, H * T0 * k);
-    // The window behind it, brighter in the middle and on the beat.
-    const R = Math.hypot(W, H) * 0.62, dim = clamp(1 - light * (0.94 + 0.06 * pulse(t))), f = c.createRadialGradient(W * 0.5, H * 0.4, R * 0.1, W * 0.5, H * 0.4, R);
-    f.addColorStop(0, `rgba(16,14,12,${dim})`); f.addColorStop(0.55, `rgba(16,14,12,${dim + (1 - dim) * 0.08})`); f.addColorStop(1, `rgba(16,14,12,${dim + (1 - dim) * 0.5})`);
-    c.fillStyle = f; c.fillRect(-W, -H, W * 3, H * 3);
-    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.imageSmoothingEnabled = true; g.drawImage(back, -W * L0, -H * T0, W * WIDE, H * HIGH);
-  }
-  // What a phone makes up when there isn't enough light: green and pink blotches that never sit still.
-  let blotches = null, drawn = -1;
-  function murk(g, env, t, much = 1) {
-    const { W, H } = env;
-    if (!noise) {
-      noise = [0, 1, 2, 3].map((k) => {
-        const c = canvas(72, 72), q = c.getContext("2d"), pic = q.createImageData(72, 72), roll = dice(90 + k);
-        for (let i = 0; i < pic.data.length; i += 4) { const hue = roll(), v = roll(); const c3 = hue < 0.36 ? [70, 150, 96] : hue < 0.72 ? [186, 82, 118] : v < 0.5 ? [22, 20, 24] : [205, 210, 205]; for (let j = 0; j < 3; j++) pic.data[i + j] = c3[j]; pic.data[i + 3] = 34 * roll() ** 2; }
-        q.putImageData(pic, 0, 0); return c;
-      });
-      blotches = canvas(128, 128);
-    }
-    const k = Math.floor(t * 11), s = Math.max(W, H * 1.2);
-    if (k !== drawn) { // fine ones and coarse ones, eleven times a second
-      const c = blotches.getContext("2d"), roll = dice(k * 131 + 7); drawn = k; c.clearRect(0, 0, 128, 128); c.imageSmoothingEnabled = true;
-      c.globalAlpha = 0.62; c.drawImage(noise[((k % 4) + 4) % 4], -38 * roll(), -38 * roll(), 180, 180); c.globalAlpha = 0.45; c.drawImage(noise[(((k + 2) % 4) + 4) % 4], -220 * roll(), -220 * roll(), 360, 360);
-    }
-    g.save(); g.globalCompositeOperation = "source-over"; g.imageSmoothingEnabled = true; g.globalAlpha = Math.min(1, much); g.drawImage(blotches, -s * 0.06, -s * 0.06, s * 1.15, s * 1.15); g.restore();
   }
 
-  /* ---------- Words ---------- */
-
-  const row = (words, face, x, y, w, h, enter = "slam", shout = false, give = 1.25) => ({ type: setType(words, face, shout), enter, x, y, w, h });
-  const settle = (r) => ((r.f = fit(r.type, r.w, r.h, r.give || 1.25)), r);
-  const full = (env) => ({ x: env.W * 0.06, y: env.H * 0.09, w: env.W * 0.88, h: env.H * 0.82 });
-  const ENTERS = ["slam", "stamp", "slam", "whip"];
-
-  // Shadows. `paint(c)` draws the words on a sheet of their own, which is then laid over the folds.
-  // With `blur` they're further from the curtain, so out of focus: drawn tiny, and scaled up.
-  let sheet = null, bent = null, soft = null;
-  function sized(c, w, h) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const q = c.getContext("2d"); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, w, h); q.globalAlpha = 1; return q; }
-  function cast(g, env, t, paint, { alpha = 1, blur = 0, gust = 1 } = {}) {
-    if (alpha <= 0.01) return;
-    const { W, H } = env, far = blur > 0.02, k = (far ? lerp(500, 46, clamp(blur) ** 0.6) : 1000) / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
-    if (!sheet) { sheet = canvas(1, 1); bent = canvas(1, 1); soft = canvas(1, 1); }
-    const from = far ? soft : sheet, c = sized(from, w, h); c.setTransform(k, 0, 0, k, 0, 0); c.fillStyle = HAIR; c.save(); paint(c); c.restore();
-    let to = from;
-    if (!far) {
-      const b = sized(bent, w, h), step = Math.max(4, Math.round(w / 150)), deep = Math.min(w, h) * 0.019; to = bent;
-      for (let x0 = 0; x0 < w; x0 += step) {
-        const x = ((x0 + step / 2) / w + 0.08) / 1.16, at = Math.max(0, x0 - sway(x, t) * deep * 1.2 * gust), much = Math.min(step, w - x0, w - at);
-        if (much > 0) b.drawImage(from, at, 0, much, h, x0, fold(x) * deep, much, h);
-      }
-    }
-    g.save(); g.globalCompositeOperation = "source-over"; g.globalAlpha = alpha; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = far ? "low" : "medium"; g.drawImage(to, 0, 0, W, H); g.restore();
-  }
-  const set = (c, rows, t, z = 1) => rows.forEach((r) => { c.save(); c.translate(r.x, r.y); c.scale(z, z); draw(c, r.f.cut, r.f.w, r.f.h, t, r.enter); c.restore(); });
-  // Seconds since the last word of a line landed.
-  const since = (words, t) => (words.length ? Math.max(0, t - words[words.length - 1].start) : 0);
-  // Leaving the curtain: the shadow swells, softens and thins while nobody sings.
-  const leaving = (words, t, wait = 2.2, over = 2.6) => clamp((since(words, t) - wait) / over);
-
-  const letters = (s) => [...s.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, "")];
-  let ruler = null;
-  // A line of type bent round a circle, `turns` copies to fill it.
-  function around(g, text, R, size, turn, seen = 1) {
-    if (!ruler) ruler = new Map();
-    const face = `"bodoni", serif`, key = text;
-    if (!ruler.has(key)) { g.save(); g.font = `100px ${face}`; ruler.set(key, letters(text).map((s) => [s, g.measureText(s).width / 100 + 0.05])); g.restore(); }
-    const set = ruler.get(key), one = set.reduce((n, [, w]) => n + w, 0) * size, copies = Math.max(1, Math.round((TAU * R) / one)), k = (TAU * R) / (one * copies);
-    g.save(); g.font = `${size}px ${face}`; g.textAlign = "center"; g.textBaseline = "alphabetic";
-    let a = turn; const total = set.length * copies, limit = Math.ceil(total * seen); let i = 0;
-    for (let c = 0; c < copies; c++) for (const [s, w] of set) {
-      const half = (w * size * k) / R / 2; a += half;
-      if (i++ < limit && s !== " ") { g.save(); g.rotate(a); g.fillText(s, 0, -R); g.restore(); }
-      a += half;
+  // Draw only the visible stretch of a necklace. Individual links rotate
+  // about alternating axes. The last one stays inside the bail.
+  function chain(g, x, y, angle, length, size, t) {
+    g.save(); g.translate(x, y); g.rotate(angle);
+    const step = size * 0.73;
+    const silver = side(g, -size * 0.4, size * 0.8, ...metal);
+    for (let i = 0; i <= length / step; i++) {
+      const a = i * 0.28 + t * 1.6;
+      const r = size * (i % 2 ? 0.156 : 0.32) * (1 + 0.15 * sin(a));
+      const b = -i * step;
+      oval(g, 0, b, r, size * 0.55, 0.09 * cos(a), null, "#080413", size * 0.246);
+      oval(g, 0, b, r, size * 0.55, 0.09 * cos(a), null, silver, size * 0.184);
+      oval(g, -r * 0.93, b - 0.14 * size, size * 0.045, 0.21 * size, 0.24, "#ffffff");
+      if (cos(a) > 0.974) glint(g, 0, b, size * (cos(a) - 0.974) * 87, "#ffffff", angle);
     }
     g.restore();
   }
 
-  /* ---------- Photographs ---------- */
-
-  const candle = () => plate("candle", ["#000000", "#000000", PLUM, BLUSH, "#d9d6cf"], { contrast: 1.25 });
-  const panda = (way) => plate("panda", way === NIGHT ? [HAIR, UMBER, SHADE, LIGHT] : [HAIR, PLUM, ROSE, "#c9b9b8"], { contrast: 1.2 });
-  const moth = () => plate("moth", [HAIR, HAIR, UMBER, SHADE, LIGHT], { contrast: 1.35 });
-  const someone = () => plate("backlit", [HAIR, HAIR, "#3b352f", SHADE, LIGHT], { contrast: 1.15 });
-  const burn = (g, x, y, h) => { g.save(); g.globalCompositeOperation = "screen"; place(g, candle(), x, y, { h, ay: 1 }); g.restore(); };
-  // Candlelight, fluttering.
-  function glow(g, x, y, r, t, colour = "168,143,144", much = 0.5) {
-    const k = 1 + 0.05 * Math.sin(t * 11) + 0.04 * Math.sin(t * 17.3), f = g.createRadialGradient(x, y, 0, x, y, r * k);
-    f.addColorStop(0, `rgba(${colour},${much})`); f.addColorStop(0.35, `rgba(${colour},${much * 0.4})`); f.addColorStop(1, `rgba(${colour},0)`);
-    g.fillStyle = f; g.fillRect(x - r * 1.2, y - r * 1.2, r * 2.4, r * 2.4);
-  }
-  // The two halves of a moth, hinged at the body. `open` is 1 with the wings flat.
-  function flap(g, x, y, w, turn, open) {
-    const p = moth(); if (!p) return;
-    const k = w / p.width, h = p.height * k, mid = p.width / 2;
-    g.save(); g.translate(x, y); g.rotate(turn); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-    for (const s of [0, 1]) { g.save(); g.transform(open, (s ? -1 : 1) * 0.22 * (1 - open), 0, 1, 0, 0); g.drawImage(p, s * mid, 0, mid, p.height, s ? -0.5 : -w / 2, -h / 2, w / 2 + 0.5, h); g.restore(); }
-    g.restore();
-  }
-  const flight = (t, k) => [Math.sin(t * 1.7 + k * 2.1) * 0.6 + Math.sin(t * 4.3 + k) * 0.22, Math.cos(t * 1.3 + k * 1.7) * 0.6 + Math.sin(t * 5.1 + k * 3) * 0.2];
-
-  /* ---------- Scenes ---------- */
-
-  // The line as shadows on the curtain. Each time it comes back it stands a little closer.
-  function veil(env, words, { shot }) {
-    const { W, H, roll } = env, n = shot.n || 0, tall = !wide(env), last = words.length - 1, kind = last < 2 ? 2 : n % 4;
-    let rows;
-    if (kind === 1) {
-      const lead = words.slice(0, last), end = words.slice(last);
-      rows = tall
-        ? [...stack(env, lead, { x: W * 0.08, y: H * 0.1, w: W * 0.84, h: H * 0.38 }, { most: 3, quickest: 0.3, enters: ["stamp"] }), row(end, "pirata", W / 2, H * 0.68, W * 0.8, H * 0.36, "slam")]
-        : [row(lead, "bodoni", W / 2, H * 0.17, W * 0.8, H * 0.17, "stamp"), row(end, "pirata", W / 2, H * 0.61, W * 0.84, H * 0.66, "slam")];
-    } else if (kind === 0 && !tall) rows = [row(words, "bodoni", W / 2, H * 0.5, W * 0.86, H * 0.3, "slam")];
-    else rows = stack(env, words, full(env), { most: tall ? 5 : 3, quickest: 0.36, enters: ENTERS });
-    rows.forEach((r) => r.f || settle(r));
-    const echo = kind === 3 || shot.chorus;
-    return (g, t, age) => {
-      const j = joltAt(words, t), gone = leaving(words, t), z = 1 + 0.012 * pulse(t) + 0.1 * gone + 0.02 * Math.min(4, age);
-      curtain(g, env, t, { light: shot.light || 1, gust: 1 + j * 0.8 });
-      const l = lamp(t), low = 1 + (tall ? 0.16 : 0.07) * (0.5 - 0.5 * Math.cos(beatAt(t) * Math.PI / 4)); // the lower the light, the longer the shadows
-      const at = (dx, dy, s, far = 1) => (c) => { c.translate(W / 2 + dx + l * far * Math.min(W, H) * 0.022, H / 2 + dy); c.transform(1, 0, l * far * 0.09, low, 0, 0); c.scale(s, s); c.translate(-W / 2, -H / 2); set(c, rows, t); };
-      const m = Math.min(W, H);
-      // A second and third light throw their own shadows.
-      if (echo) { const a = 0.35 * (1 - gone); cast(g, env, t, at(-l * m * 0.12, m * 0.05, z * 1.1, -1.6), { alpha: a, blur: 0.75 }); }
-      cast(g, env, t, at(l * m * 0.045, m * 0.012, z * (1.04 + 0.05 * j), 1.7), { alpha: 0.45 * (1 - gone), blur: 0.6 + 0.4 * gone });
-      cast(g, env, t, at(0, 0, z), { alpha: 0.93 * (1 - gone) ** 1.5, blur: gone * 0.9 });
-      murk(g, env, t);
-    };
+  function pendant(g, W, H, t, k, n, empty) {
+    const wide = W > H * 1.13, m = min(W, H), d = max(W, H);
+    const red = ["#fa084f", "#003cff", "#d10724"][n];
+    const x = W * (wide && !empty ? 0.295 : 0.5);
+    const y = H * (wide || empty ? 0.514 : 0.348);
+    const w = min(W * (empty ? 0.91 : wide ? 0.548 : 0.893), H * (empty || wide ? 0.93 : 0.59));
+    rect(g, pool(g, x, y, d * 0.78, red, [0.37, n === 1 ? "#191050" : "#51052b"], [0.67, "#100719"], "#03020b"), 0, 0, W, H);
+    const angle = 0.069 * sin(t * 2.4) + 0.022 * k;
+    // Unfocused points reflected in the stones.
+    for (let i = 0; i < 21; i++) {
+      const r = (0.021 + 0.142 * rand(i) ** 3) * m;
+      const X = W * fract(rand(i + 36) + sin(i + t * 0.4) * 0.051);
+      const Y = H * fract(rand(i + 116) - t * 0.039);
+      disc(g, X, Y, r, pool(g, X, Y, r, "#ffc5ef00", [0.85, "#fff3ff0c"], "#ffbdd936"));
+    }
+    dust(g, W, H, t, "#fff8fd", 86);
+    g.save(); g.translate(x + m * angle * 0.33, y + m * 0.017 * sin(t * 2.7)); g.rotate(angle);
+    for (const dir of [-1, 1]) chain(g, 0, -w * 0.316, dir * 0.57 - angle * 0.61, H * 0.92, w * 0.036, t + dir);
+    halo(g, 0, 0, w * 0.65, red + "bb");
+    relic(g, 0, 0, w, t, k, n); g.restore();
+    // A lens streak slides off the right bevel on a struck word.
+    const sx = x + w * (0.25 + 0.04 * sin(t * 2.4)), sy = y - w * 0.15;
+    glint(g, sx, sy, w * (0.028 + 0.118 * k), "#fff3ff", 0.08, 2.05);
   }
 
-  // A circle of the words themselves, round a candle. More rings light up on each beat.
-  function circle(env, words, { shot, title }) {
-    const { W, H } = env, m = Math.min(W, H), tall = !wide(env), text = `${words.length ? words.map((w) => w.sung ?? w.text).join(" ") : title} `, x = W / 2, y = H * 0.5;
-    const rows = words.length ? [settle(row(words.slice(-1), "pirata", x, y + m * 0.02, m * (tall ? 0.86 : 0.8), m * 0.34, "slam"))] : [];
-    return (g, t, age) => {
-      const p = pulse(t), first = words.length ? words[0].start : shot.from, done = words.length ? words[words.length - 1].start : shot.from + 0.8, seen = clamp((t - first + 0.1) / Math.max(0.3, done - first));
-      glow(g, x, y - m * 0.1, m * 0.8, t, "116,89,91", 0.62);
-      burn(g, x, y + m * 0.56, m * 0.98);
-      const open = Math.floor(Math.max(0, beatAt(t) - beatAt(done)));
-      for (let i = 0; i < (tall ? 9 : 6); i++) {
-        const R = m * (0.33 + i * 0.125 + 0.02 * p * Math.sin(i * 0.9 + 0.6)), at = i ? clamp((beatAt(t) - beatAt(done)) - i + 1) : seen;
-        if (at <= 0) continue;
-        g.save(); g.translate(x, y); g.globalAlpha = i ? 0.95 - i * (tall ? 0.07 : 0.1) : 1; g.fillStyle = i % 2 ? BLUSH : LIGHT;
-        around(g, text, R, m * (0.082 + (tall ? 0.004 : -0.002) * i), (i % 2 ? -1 : 1) * (t * (0.42 - i * 0.03)) + i, i ? 1 : seen);
-        g.restore();
-      }
-      if (rows.length && open < 4) { g.save(); g.globalAlpha = 1 - clamp((beatAt(t) - beatAt(done) - 2) / 2); rows.forEach((r) => printRow(g, env, r, t, LIGHT, PLUM)); g.restore(); }
-      murk(g, env, t, 0.7);
-    };
-  }
-
-  // Waiting: a candle burns down beside the words, and the last of them stretches for as long as it can.
-  function waiting(env, words, { shot, until }) {
-    const { W, H } = env, tall = !wide(env), side = (shot.n || 0) % 2 ? -1 : 1, last = words.slice(-1), lead = words.slice(0, -1);
-    const box = tall ? { x: W * 0.07, y: H * 0.07, w: W * 0.86, h: H * 0.36 } : { x: side > 0 ? W * 0.3 : W * 0.05, y: H * 0.07, w: W * 0.65, h: H * 0.5 };
-    const rows = lead.length ? stack(env, lead, box, { most: tall ? 3 : 2, quickest: 0.4, enters: ENTERS }) : [];
-    const end = settle(row(last, "any", tall ? W / 2 : box.x + box.w / 2, tall ? H * 0.53 : H * 0.76, tall ? W * 0.86 : box.w, H * (tall ? 0.16 : 0.3), "slam", true));
-    const cx = tall ? W * 0.5 : side > 0 ? W * 0.16 : W * 0.86, stop = Math.max(until || 0, last[0].start + 1);
-    return (g, t, age) => {
-      const u = clamp((t - shot.from) / (stop - shot.from)), h = tall ? H * 0.62 : H * 1.05, top = lerp(0, h * 0.24, u);
-      glow(g, cx, (tall ? H * 0.62 : H * 0.28) + top, Math.min(W, H) * 0.85, t, "116,89,91", 0.55 * (1 - 0.5 * u));
-      burn(g, cx, (tall ? H * 1.16 : H * 1.12) + top, h);
-      rows.forEach((r, i) => { g.save(); g.translate((i % 2 ? -1 : 1) * lamp(t) * W * 0.018, 0); printRow(g, env, r, t, LIGHT, PLUM); g.restore(); });
-      // Pulled out for as long as the wait is: sideways past the edge of the picture, or down the length of a phone.
-      const pull = 1 + (tall ? 0.3 : 0.9) * inOut(clamp((t - last[0].start - 0.12) / (stop - last[0].start))) ** 1.4;
-      const held = tall ? 0 : -side * end.f.w * 0.5, foot = end.f.h * 0.5, along = clamp((t - last[0].start - 0.12) / (stop - last[0].start)); g.save(); g.translate(end.x + held, end.y); if (tall) { g.translate(0, -foot); g.scale(1, 1 + 1.7 * inOut(along) + 0.05 * pulse(t)); g.translate(0, foot); } else g.scale(pull, 1 - 0.18 * (pull - 1)); g.translate(-held, 0); g.fillStyle = BLUSH; draw(g, end.f.cut, end.f.w, end.f.h, t, end.enter); g.restore();
-      murk(g, env, t, 0.7);
-    };
-  }
-
-  // Cut across, and healed not quite straight.
-  function scars(env, words, { shot }) {
-    const { W, H, roll } = env, tall = !wide(env), rows = stack(env, words, full(env), { most: tall ? 5 : 3, quickest: 0.4, enters: ENTERS });
-    const hit = (words.find((w) => /scar/i.test(w.text)) || words[Math.floor(words.length / 2)]).start, n = tall ? 5 : 4, lean = (env.lean ? 1 : -1) * (0.22 + roll() * 0.14);
-    const cuts = Array.from({ length: n }, (_, i) => ({ y: ((i + 0.6 + roll() * 0.5) / (n + 0.4)) * H, a: lean * (0.7 + roll() * 0.6), at: hit + i * 0.045 })), slides = Array.from({ length: n + 1 }, (_, i) => (i % 2 ? 1 : -1) * (0.5 + roll() * 0.6));
-    const edge = (c, x) => c.y + (x - W / 2) * Math.tan(c.a);
-    return (g, t) => {
-      const m = Math.min(W, H), j = joltAt(words, t), X0 = -W * 0.3, X1 = W * 1.3;
-      for (let i = 0; i <= n; i++) {
-        const above = cuts[i - 1], below = cuts[i], open = out(clamp((t - hit) / 0.16)), slip = slides[i] * m * open * (0.05 + 0.045 * Math.sin((beatAt(t) - beatAt(hit)) * Math.PI / 2) * clamp((t - hit) / 0.5));
-        g.save(); g.beginPath();
-        if (above) { g.moveTo(X0, edge(above, X0)); g.lineTo(X1, edge(above, X1)); } else { g.moveTo(X0, -H); g.lineTo(X1, -H); }
-        if (below) { g.lineTo(X1, edge(below, X1)); g.lineTo(X0, edge(below, X0)); } else { g.lineTo(X1, H * 2); g.lineTo(X0, H * 2); }
-        g.clip(); g.translate(slip, slip * Math.tan(lean));
-        rows.forEach((r) => printRow(g, env, r, t, LIGHT, HAIR));
-        g.restore();
-      }
-      // The marks stay pale after.
-      for (const c of cuts) {
-        const p = out(clamp((t - c.at + 0.05) / 0.12)); if (p <= 0) continue;
-        g.strokeStyle = BLUSH; g.lineWidth = m * (0.006 + 0.012 * j); g.lineCap = "round"; g.globalAlpha = 0.9;
-        const a = lean > 0 ? X0 : X1, b = lerp(a, lean > 0 ? X1 : X0, p); g.beginPath(); g.moveTo(a, edge(c, a)); g.lineTo(b, edge(c, b)); g.stroke();
-      }
-      g.globalAlpha = 1; murk(g, env, t);
-    };
-  }
-
-  // "Permanent" goes into the cloth, one more every time. "I am not" goes up in smoke.
-  const STAINS = 5;
-  function stains(c, env, k, fresh, t) {
-    const { W, H } = env, tall = !wide(env), word = fresh || [{ text: "permanent", start: -9, end: -8 }], n = tall ? 7 : STAINS, h = H / n;
-    for (let i = 0; i <= Math.min(k, n - 1); i++) {
-      const mine = i === k || (k >= n && i === n - 1), r = settle(row(mine ? word : word.map((w) => ({ ...w, start: -9, end: -8 })), "any", W / 2, H - h * (i + 0.5), W * 0.97, h * 0.86, "slam", true, 1.6));
-      c.save(); c.globalAlpha = 1; c.translate(r.x, r.y); draw(c, r.f.cut, r.f.w, r.f.h, t, "stamp"); c.restore();
+  function gaze(g, W, H, t, k, n, empty) {
+    const x = W * 0.5, y = H * (empty ? 0.5 : 0.402);
+    const d = max(W, H), m = min(W, H), w = min(W * 1.155, H * 1.46);
+    const c = ["#127bff", "#c114a4", "#fc1830"][n];
+    rect(g, pool(g, x, y, d * 0.655, c, [0.28, "#101c48"], [0.64, "#070924"], "#020309"), 0, 0, W, H);
+    // Thin shafts of light fan away from the contact lens.
+    for (let i = 0; i < 94; i++) {
+      const a = i * 2.4 + t * 0.061, r = m * (0.33 + 0.06 * sin(t + i * 1.36));
+      const l = r * (1.03 + rand(i + 3) * 0.83);
+      wire(g, i % 3 ? c + "4b" : "#c5e8ff48", m * (0.001 + 0.002 * rand(i)), x + cos(a) * r, y + sin(a) * r * 0.67, x + cos(a) * l, y + sin(a) * l * 0.67);
+    }
+    dust(g, W, H, t, "#e1fbff", 45);
+    iris(g, x, y, w, t, k, n);
+    for (let j = 0; j < 5; j++) {
+      const b = H * fract(j * 0.2 + t * 0.09);
+      rect(g, shade(g, b, m * 0.083, "#0b032300", "#12072b35", "#07041c00"), 0, b, W, m * 0.083);
     }
   }
-  function permanent(env, words, { shot }) {
-    const { W, H, roll } = env, at = Math.max(0, words.findIndex((w) => /perman/i.test(w.text))), mark = words.slice(at, at + 1).map((w) => ({ ...w, text: w.text.replace(/[^\p{L}]/gu, ""), sung: w.sung && w.sung.replace(/[^\p{L}]/gu, "") })), lead = words.slice(0, at), rest = words.slice(at + 1), tall = !wide(env);
-    const k = Math.min(shot.k || 0, (tall ? 7 : STAINS) - 2), free = H * (1 - (k + 1) / (tall ? 7 : STAINS));
-    const small = lead.length ? settle(row(lead, "bodoni", W / 2, free * 0.2, W * 0.7, Math.min(free * 0.26, H * 0.16), "slam")) : null;
-    const cuts = rest.map((w) => setType([w], "bodoni", false).cuts[0]), gap = 60, run = cuts.reduce((n, c) => n + c.w + gap, -gap), size = Math.min((W * (tall ? 0.82 : 0.72)) / run, (free * 0.4) / Math.max(1, ...cuts.map((c) => c.a)));
-    let x = W / 2 - (run * size) / 2;
-    const smoke = rest.map((w, i) => { const cut = cuts[i], r = { f: { cut, w: cut.w * size, h: cut.h * size }, x: x + (cut.w * size) / 2, y: free * 0.76 - (cut.a - cut.h / 2) * size, enter: "slam" }; x += (cut.w + gap) * size; return { w, r, dx: (roll() - 0.5) * 0.5, turn: (roll() - 0.5) * 0.7 }; });
-    return (g, t) => {
-      const j = joltAt(words, t);
-      curtain(g, env, t, { gust: 1 + j });
-      if (small) cast(g, env, t, (c) => set(c, [small], t), { alpha: 0.9 * (1 - clamp(since(words, t) / 1.1)) });
-      cast(g, env, t, (c) => stains(c, env, k, mark, t), { alpha: 0.94, gust: 0.7 });
-      if (t > mark[0].start) { const b = beatAt(t), u = b - Math.floor(b); cast(g, env, t, (c) => { c.translate(0, -H * 0.09 * out(u)); c.translate(W / 2, 0); c.scale(1 + 0.06 * u, 1); c.translate(-W / 2, 0); stains(c, env, k, mark, t); }, { alpha: 0.34 * (1 - u), blur: 0.08 + 0.2 * u }); }
-      const last = since(words, t);
-      for (const { w, r, dx, turn } of smoke) {
-        const u = clamp((t - w.start - 0.16 - (last > 0 ? 0 : 0.1)) / 1.5), a = 1 - out(u); if (t < w.start - 0.1 || a <= 0.01) continue;
-        for (let i = 0; i < 4; i++) { // thins out into copies of itself as it rises
-          const v = u * (0.5 + i * 0.35); if (i && u <= 0) break;
-          g.save(); g.globalAlpha = i ? a * 0.3 : a; g.translate(r.x + W * 0.12 * dx * v + Math.sin(t * 2 + i * 2) * W * 0.02 * u, r.y - free * 0.5 * v); g.rotate(turn * v * 0.6); g.scale(1 + v * 0.5, 1 + v * 0.9);
-          g.fillStyle = "#e3e6e1"; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter); g.restore();
+
+  function bloom(g, W, H, t, k, n, empty) {
+    const m = min(W, H), wide = W > H * 1.13;
+    rect(g, shade(g, 0, H, "#59001a", "#f30034", "#890411", "#290015"), 0, 0, W, H);
+    dust(g, W, H, t, "#ffa7a8", 34);
+    const w = min(W * (wide ? 0.51 : 0.89), H * (wide ? 1.12 : 0.59));
+    const x = W * (empty ? 0.5 : wide ? 0.735 : 0.549);
+    const y = H * (empty ? 0.49 : wide ? 0.5 : 0.321);
+    halo(g, x, y, w * 0.87, "#ff642ea6");
+    g.save(); g.translate(x, y); g.rotate(0.12 + 0.095 * sin(t * 0.72));
+    lily(g, 0, 0, w, t, k, n); g.restore();
+    g.save(); g.translate(wide ? W * 0.07 : W * 0.037, H * 0.962);
+    g.rotate(2.94 + 0.075 * cos(t * 0.96));
+    lily(g, 0, 0, w * 0.69, t + 0.7, k, n); g.restore();
+    for (let i = 0; i < 16; i++) {
+      const a = t * 0.7 + i, r = (0.008 + 0.027 * rand(i)) * m;
+      const X = W * fract(rand(i + 5) + 0.061 * sin(a)), Y = H * fract(t * (0.08 + rand(i + 3) * 0.12) + rand(i + 33));
+      oval(g, X, Y, r, r * (0.1 + 0.29 * abs(cos(a))), -a, "#fff2ddab");
+    }
+  }
+  // A cut stone in a thorn setting. Only immutable outlines are shared between
+  // frames. The reflections travel with song time, independently of the beat.
+  function relic(g, x, y, w, t, k, round) {
+    const { sin, cos, PI } = Math, dark = "#09071c", ice = "#edffff";
+    const line = relic.paths || (relic.paths = new Map());
+    const path = d => {
+      if (!line.has(d)) line.set(d, new Path2D(d));
+      return line.get(d);
+    };
+    const paint = (d, c, stroke, weight) => {
+      const p = path(d);
+      if (c) { g.fillStyle = c; g.fill(p); }
+      if (stroke) { g.strokeStyle = stroke; g.lineWidth = weight; g.stroke(p); }
+    };
+    const beam = (a,b,c,d, ...arr) => {
+      const l = g.createLinearGradient(a,b,c,d);
+      arr.forEach((v,i) => l.addColorStop(i / (arr.length - 1), v));
+      return l;
+    };
+    const night = ["#0b0925","#60547e","#d6dcff","#ffffff","#92b8e4","#282444","#09081c","#6b6990","#ffffff","#bfe5ff","#322f55","#0b0917","#9c8ac6","#fbffff","#9db9df","#251736"];
+    const v = 24 * sin(t * 1.8);
+    const chrome = beam(-145, -280+v, 119, 296+v, ...night);
+    const steel = beam(-141, 154, 183, -210+v, ...night);
+    const cold = round === 1;
+    const tones = cold
+      ? ["#010421","#070c5c","#2020bc","#1156ff","#34c9ff","#cfffff"]
+      : round === 2 ? ["#11000b","#380014","#87031e","#ed0f17","#ff6229","#fff6d8"]
+      : ["#230018","#610034","#ba0043","#ff004b","#ff5093","#ffe2f4"];
+    const shine = (X,Y,r,phase) => {
+      const a = .16 + .87 * ((cos(phase + t * 3.9) + 1) / 2) ** 6 + k * .26;
+      g.save(); g.translate(X,Y); g.rotate(.22 + .24 * sin(phase + t)); g.scale(r*a,r*a);
+      const flare = g.createRadialGradient(0,0,0,0,0,1.08);
+      flare.addColorStop(0,ice); flare.addColorStop(.24,"#b6faff9f"); flare.addColorStop(1,"#d4abff00");
+      g.fillStyle = flare; g.fillRect(-1.1,-1.1,2.2,2.2);
+      paint("M0 -1.32 Q.035 -.04 1.02 0 Q.035 .04 0 1.32 Q-.035 .04 -1.02 0 Q-.035 -.04 0 -1.32", "#fff");
+      g.rotate(.7854); g.scale(.49,.49);
+      paint("M0 -1.32 Q.035 -.04 1.02 0 Q.035 .04 0 1.32 Q-.035 -.04 -1.02 0 Q-.035 -.04 0 -1.32", "#fff");
+      g.restore();
+    };
+    g.save(); g.translate(x,y); g.scale(w/1000,w/1000);
+    g.lineJoin = "round"; g.lineCap = "round";
+    // Fixed bail, moving pendant.
+    g.beginPath(); g.arc(0,-316,27,0,PI*2);
+    for (const [c,width] of [[dark,23],[beam(-22,-351,24,-281,...night.slice(0,10)),18],["#ffffff6b",3]]) {
+      g.lineWidth = width; g.strokeStyle = c; g.stroke();
+    }
+    const pulse = 1 + .016 * k + .005 * cos(3*t);
+    g.translate(0,-316); g.scale(pulse,pulse); g.translate(0,316);
+    paint("M-12 -296 Q-31 -221 -88 -233 L-29 -181 L0 -128 L29 -181 L88 -233 Q31 -221 12 -296Z", steel, dark, 6);
+    paint("M0 -287 L20 -224 L0 -183 L-20 -224Z", chrome, ice, 3);
+    paint("M0 -251 L12 -224 L0 -196 L-12 -224Z", tones[3], dark, 3);
+    paint("M0 -251 L0 -223 L-12 -224Z", tones[5]);
+    paint("M-59 212 Q-2 277 0 354 Q2 277 59 212Z", steel, dark, 5);
+    paint("M0 278 L0 346 Q2 306 23 263Z", ice);
+    // Twin sickle blades. Opposing reflections meet along the ridges.
+    for (const side of [-1,1]) {
+      g.save(); g.scale(side,1);
+      paint("M45 -184 Q99 -244 92 -331 Q139 -229 209 -198 Q276 -160 335 -294 Q323 -212 294 -180 Q414 -187 493 -265 Q409 -74 323 -54 Q488 4 497 -111 Q513 28 325 9 Q442 74 481 174 Q387 76 274 116 Q316 150 429 262 Q264 143 191 155 Q92 200 98 313 Q61 210 114 133 L215 -89Z", chrome, dark, 7);
+      paint("M216 -205 Q278 -165 328 -270 Q267 -110 216 -164Z", steel);
+      paint("M92 -331 Q139 -214 190 -206 L115 -235Z", ice);
+      paint("M276 -198 Q315 -228 335 -294 Q315 -228 302 -197Z", ice);
+      paint("M93 -322 Q112 -197 75 -184 L124 -206Z", "#eff5ff");
+      paint("M215 -101 Q417 -176 493 -265 Q394 -77 291 -66Z", steel);
+      paint("M278 -148 Q433 -177 492 -263 Q390 -170 278 -118Z", "#fff");
+      paint("M221 -77 Q309 -51 409 -80 L364 -53 Q393 -34 463 -35 Q436 -22 340 -33 Q439 9 497 -111 Q456 26 265 -7Z", steel, dark, 4);
+      paint("M294 -56 Q349 -58 382 -68 L342 -49 Q410 -29 457 -35 L362 -26 L388 -16 Q333 -16 294 -56Z", chrome);
+      paint("M293 -23 Q477 45 497 -111 Q503 51 300 3Z", chrome);
+      paint("M305 -16 Q432 43 500 -70 Q460 24 305 -4Z", ice);
+      paint("M202 40 Q395 10 481 174 Q390 43 198 108Z", steel, dark, 3);
+      paint("M250 72 Q413 37 472 161 Q395 49 253 83Z", ice);
+      paint("M142 155 Q302 62 429 262 Q273 71 142 175Z", chrome, dark, 6);
+      paint("M174 143 Q299 92 415 246 Q313 128 174 158Z", ice);
+      paint("M91 196 Q110 107 234 109 Q145 138 139 204 L116 191 L98 313 Q68 258 91 196Z", steel, dark, 5);
+      paint("M98 307 Q87 219 147 155 Q119 211 116 191Z", ice);
+      paint("M140 123 Q293 44 322 34 L390 42 Q319 58 317 156 Q289 136 277 98 Q134 152 140 123Z", chrome, dark, 4);
+      paint("M230 47 Q316 2 389 35 Q310 17 251 69Z", tones[4]+"86");
+      paint("M391 40 Q339 42 326 74 L331 56Z", "#efffff");
+      paint("M301 -82 C363 -107 426 -157 473 -223 Q384 -109 301 -75Z", tones[4]+"b0");
+      paint("M300 -67 Q385 -115 462 -211 Q400 -131 300 -58Z", ice);
+      paint("M388 -20 Q427 -18 466 -44 Q431 -16 386 -15Z", "#e7faffc0");
+      paint("M295 26 Q452 56 497 -100 Q481 -33 435 -16 Q405 21 290 14Z", ice);
+      paint("M246 126 Q283 99 401 200 Q307 111 246 135Z", ice);
+      paint("M272 144 Q336 165 411 247 Q325 170 249 141Z", tones[4]+"84");
+      paint("M336 58 Q390 47 462 143 Q425 98 389 87Z", tones[4]+"83");
+      paint("M317 156 Q310 128 324 93 Q309 119 311 141Z", ice);
+      paint("M278 81 Q318 49 377 44 Q314 56 317 147 L304 81Z", ice);
+      g.restore();
+    }
+    const heart = "M0 -166 C88 -315 293 -275 307 -102 C320 48 129 165 0 291 C-129 165 -320 48 -307 -102 C-293 -275 -88 -315 0 -166Z";
+    const layer = (scale,fill,edge,width) => {
+      g.save(); g.scale(scale,scale); paint(heart,fill,edge,width); g.restore();
+    };
+    layer(1.03,chrome,dark,7);
+    layer(.992,steel,ice,3);
+    layer(.955,chrome,dark,5);
+    layer(.926,"#27213d",ice,2);
+    layer(.83,steel,dark,4);
+    layer(.788,chrome,ice,4);
+    // Calibrated stones alternate broad highlights with deep blue facets.
+    const rib = [[0,-166],[30,-205],[64,-233],[102,-251],[148,-258],[188,-253],[229,-237],[271,-200],[294,-158],[307,-102],[305,-56],[290,-9],[265,34],[229,79],[188,123],[147,160],[101,200],[52,243],[0,291]];
+    const hearts = [[0,-92],[19,-104],[48,-114],[79,-109],[101,-100],[122,-86],[131,-68],[136,-52],[137,-34],[133,-17],[119,16],[104,33],[85,54],[70,72],[47,91],[30,113],[19,120],[9,125],[0,137]];
+    const palette = tones.map(c => [1,3,5].map(i => parseInt(c.slice(i,i+2),16)));
+    const cuts = (a,b,c,fill) => {
+      g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.closePath();
+      g.fillStyle=fill; g.fill();
+    };
+    layer(.768,beam(-63,-193,60,220,tones[4],tones[2],tones[0],tones[3],tones[1]),dark,5);
+    g.save(); g.scale(.745,.745); g.clip(path(heart));
+    for (const s of [1,-1]) {
+      g.save(); g.scale(s,1);
+      const ring = rib.map(([a,b],i) => [a*.731,b*.788 + (i%2 ? 10 : -5)]);
+      const cut = (i,j) => {
+        const a = .5 + .5 * sin(i*3.93 + s*1.31 + j*7.52 + .65 * sin(t*2.4 + i + j) + k*.31);
+        const u = Math.min(5,Math.max(0, a*(i<8 || i>13 ? 5.85 : 5.02) - .56));
+        const lo = Math.min(4,Math.floor(u)), f = u-lo;
+        return "rgb("+palette[lo].map((c,b) => Math.round(c + (palette[lo+1][b]-c)*f)).join(",")+")";
+      };
+      for(let i=0;i<rib.length-1;i++) {
+        const j = i+1;
+        cuts(rib[i],rib[j],ring[i],cut(i,0));
+        cuts(rib[j],ring[i],ring[j],cut(i,1));
+        cuts(ring[i],ring[j],hearts[j],cut(i,2));
+        cuts(hearts[i],ring[i],hearts[j],cut(i,3));
+      }
+      g.restore();
+    }
+    g.beginPath(); for(const [a,b] of hearts) g.lineTo(a,b);
+    for(let i=hearts.length-2;i>0;i--) g.lineTo(-hearts[i][0],hearts[i][1]);
+    g.closePath(); g.fillStyle=beam(-45,-111,48,119,tones[3],tones[2],tones[1],tones[2],tones[4]); g.fill();
+    const gloss = beam(-100+3*v,-210,-22+3*v,141,"#ffffff00","#ffffffa8","#ffffff33","#ffffff00","#ffffff00");
+    paint("M-307 -10 L-310 -300 L330 -300 L320 -164 Q141 -10 3 -23 Q-241 -85 -307 51Z",gloss);
+    paint("M-251 -129 Q-214 -256 -78 -196 Q-171 -208 -251 -129Z","#fffcfbcb");
+    paint("M60 181 Q202 32 243 34 Q122 129 60 181Z",tones[5]+"8f");
+    g.restore();
+    // Dark escutcheon inside the gem.
+    const key="M-14 3 A39 39 0 1 1 14 3 L33 66 L-33 66Z";
+    paint(key,chrome,dark,9); paint(key,null,ice,3);
+    g.save(); g.translate(0,-4); g.scale(.72,.72); paint(key,"#13061d",steel,5); g.restore();
+    paint("M-6 7 L-18 37 L-5 37Z",tones[2]);
+    for (const side of [1,-1]) {
+      g.save(); g.scale(side,1);
+      for (let i=1;i<rib.length-1;i++) {
+        const [X,Y]=rib[i];
+        g.save(); g.translate(.883*X,.883*Y); g.rotate(i*.55);
+        const a = (sin(3.2*t+side*i)+1)*.5;
+        g.scale(.82+.21*a,.82+.21*a);
+        paint("M0 -12 L9 -9 L12 0 L9 9 L0 12 L-9 9 L-12 0 L-9 -9Z", "#95a2d0",dark,4);
+        paint("M-12 0 L-9 -9 L0 -12 L12 0 L0 12 L-9 9 L0 0Z",ice);
+        paint("M0 -12 L8 0 L0 -3 L-9 8 L0 0 L-9 -9Z","#68729c");
+        paint("M0 -6 L5 0 L0 6 L-6 0Z","#ffffff");
+        g.restore();
+      }
+      g.restore();
+    }
+    paint("M0 221 L17 239 L0 261 L-17 239Z", steel, ice, 2);
+    paint("M-12 239 L0 229 L0 254Z", ice);
+    shine(-186,-181,57,0); shine(243,17,35,3.8); shine(-48,181,38,5.1);
+    shine(361,-155,36,1.67); shine(-335,51,30,4.7); shine(13,-52,18,3);
+    shine(-451,-20,22,.55); shine(319,144,19,3.8); shine(0,240,23,2.1);
+    g.restore();
+  }
+  // Contact lens. Cache the static capillaries, fibres and specular shapes.
+  // Lids, reflections, the dilating pupil and the tear use song time.
+  function iris(g, x, y, w, t, k, round) {
+    const { sin, cos, exp, pow, PI } = Math, tick = Math.max(0, Math.min(1, k));
+    const hash = i => { const s = 15739 * sin(i * 83.453 + 0.4); return s - Math.floor(s); };
+    const [deep, body, bright, light, tint] = [
+      ["#0b1665","#167ddb","#59eeff","#ccffff","#7957ff"],
+      ["#390878","#8037e1","#ff71e4","#ffdaf9","#ee3daa"],
+      ["#4c021f","#dc0925","#ff652c","#fff19f","#ff1247"]
+    ][round % 3];
+    const pathCache = iris.shapes || (iris.shapes = new Map());
+    function shape(d) {
+      if (!pathCache.has(d)) pathCache.set(d, new Path2D(d));
+      return pathCache.get(d);
+    }
+    const black = "#020212", ice = "#edffff", white = "#ffffff";
+    function colors(grad, tones) {
+      tones.forEach((v,i)=>Array.isArray(v)?grad.addColorStop(...v):grad.addColorStop(i/(tones.length-1),v));
+      return grad;
+    }
+    const ramp = (a,b,c,d,...tones) => colors(g.createLinearGradient(a,b,c,d), tones);
+    const pool = (a,b,r,...tones) => colors(g.createRadialGradient(a,b,0,a,b,r), tones);
+    function fill(p,c) { g.fillStyle=c; g.fill(p); }
+    function line(p,c,r) { g.strokeStyle=c; g.lineWidth=r; g.stroke(p); }
+    function dot(a,b,r,c,ry=r) {
+      g.beginPath(); g.ellipse(a,b,r,ry,0,0,2*PI); g.fillStyle=c; g.fill();
+    }
+    function spark(a,b,s,c,theta=0) {
+      dot(a,b,s,pool(a,b,s,white,c+"69",c+"00"));
+      g.save(); g.translate(a,b); g.rotate(theta); g.scale(s,s);
+      fill(shape("M0 -1.32 C.026 -.052 .06 -.035 1.02 0 C.06 .035 .026 .052 0 1.32 C-.026 .052 -.06 .035 -1.02 0 C-.06 -.035 -.026 -.052 0 -1.32"),white);
+      g.restore();
+    }
+    if (!iris.etch) {
+      const paths = Array.from({length:5},()=>new Path2D());
+      for (let i=0;i<560;i++) {
+        const p=paths[i%4], a=(i+hash(i))*2*PI/560;
+        const u=(r,j=0)=>r*cos(a)+j*sin(a), v=(r,j=0)=>r*sin(a)-j*cos(a);
+        const outer=123+hash(i+7)*47, inner=48+hash(i+11)*55;
+        const wind=sin(a*25)+sin(a*44)*1.3, h=10*wind*(.5+hash(i+55)), r=91+18*hash(i+116);
+        p.moveTo(u(outer),v(outer));
+        p.bezierCurveTo(u(121,h),v(121,h),u(r,-h*.5),v(r,-h*.5),u(inner),v(inner));
+        p.bezierCurveTo(u(r,6-h*.65),v(r,6-h*.65),u(127,h),v(127,h),u(outer),v(outer));
+      }
+      const veins=paths[4];
+      for (let i=0;i<40;i++) {
+        const dir=i%2?1:-1, z=hash(i)*150-75;
+        const ox=dir*431, ex=dir*(186+hash(i+83)*140);
+        veins.moveTo(ox,z*.5);
+        veins.bezierCurveTo(dir*340, z*.56-20, ex+31*dir, z+24*sin(i), ex,z);
+        veins.quadraticCurveTo(ex-3*dir,z-10,ex-22*dir,z+12*sin(i));
+      }
+      iris.etch=paths;
+    }
+    // The fold rolls down the cornea. Its lower edge is also the clip edge.
+    const phase = ((t+1.236)%3.87+3.87)%3.87-1.935;
+    const blink = exp(-((phase/(phase < 0 ? .069 : .104))**2));
+    const openness = (1-blink)*(.977+.023*cos(t*2.28));
+    const u1=137-openness*336, u2=189-openness*386;
+    const ix=33*sin(.81*t)+11*sin(1.7*t+.9)+5*Math.tanh(5*sin(2*t)), iy=-14+6*cos(1.96*t);
+    const arch = new Path2D();
+    arch.moveTo(-397,32);
+    arch.bezierCurveTo(-179,u1,144,u2,384,-39);
+    const bowl=new Path2D();
+    bowl.moveTo(384,-39); bowl.bezierCurveTo(144,189,-179,137,-397,32);
+    const aperture = new Path2D();
+    aperture.moveTo(-397,32); aperture.bezierCurveTo(-179,u1,144,u2,384,-39);
+    aperture.bezierCurveTo(144,189,-179,137,-397,32);
+    g.save(); g.translate(x,y); g.scale(w/1000,w/1000); g.rotate(-.048);
+    g.lineCap="round"; g.lineJoin="round";
+    // A cushion of pearlescent eyeshadow makes the black lash fan legible.
+    g.save(); g.scale(1,.63);
+    dot(0,-51,537,pool(0,-51,537,deep,tint+"d9",[.64,body+"ae"],tint+"00"));
+    g.restore();
+    g.save(); g.scale(1,.58);
+    dot(24,-67,508,pool(24,-67,508,black,[.34,black],[.61,deep+"aa"],deep+"00"));
+    g.restore();
+    const fold = new Path2D();
+    fold.moveTo(-437,30); fold.bezierCurveTo(-180,u1-127,134,u2-111,414,-68);
+    fold.bezierCurveTo(100,u2-159,-184,u1-138,-437,30);
+    fill(fold,ramp(-437,0,414,0,light+"00",bright+"88",tint+"dd",tint+"00"));
+    line(bowl,black,28); line(bowl,tint,14);
+    line(bowl,body,12); line(bowl,ice,6);
+    g.save(); g.clip(aperture);
+    // The white is brightest near the centre, blue under the lid.
+    g.save(); g.scale(1,.714);
+    dot(0,25,478,pool(0,25,478,"#ffffff","#efffff",[.67,"#a4bce2"],[.82,"#856d9e"],"#0e0b2f"));
+    g.restore();
+    g.save(); g.translate(-34,-122); g.scale(1,.456);
+    dot(0,0,630,pool(0,0,630,"#25155000",[.65,"#25245200"],[.82,"#32264944"],[.93,"#231533b8"],"#100725"));
+    g.restore();
+    line(iris.etch[4],"#a4114335",1);
+    g.save(); g.translate(ix,iy);
+    const pupil=68+21*tick+7*sin(t*3);
+    dot(0,0,183,pool(0,0,183,deep,[.4,body],[.64,bright],[.84,body],[.94,deep],black));
+    g.save(); g.rotate(.056*sin(t*.9));
+    const colours=[deep+"aa",black+"b7",bright+"d6",light+"94"];
+    for(let i=0;i<4;i++)fill(iris.etch[i],colours[i]);
+    g.restore();
+    dot(0,0,179,pool(0,0,179,black,[.45,black+"00"],[.82,deep+"00"],[.96,black+"df"],black));
+    dot(0,0,pupil+37,pool(0,0,pupil+37,black,[.57,deep],[.69,bright+"9e"],bright+"00"));
+    dot(0,0,pupil,pool(-19,-36,pupil*1.6,"#07092b","#010011","#000004","#150631"));
+    // On the return the pendant is caught in the pupil.
+    if (round > 0) {
+      g.save(); g.globalAlpha *= .88;
+      g.rotate(.12*sin(t)); relic(g, 0, 1, pupil*1.94, t, k, round===1?0:1);
+      g.restore();
+    }
+    // The curved window of light rides above the pupil.
+    const drift = 11*sin(1.97*t);
+    g.save(); g.translate(drift,0);
+    fill(shape("M-154 -9 Q-125 -113 -50 -123 L-34 -83 Q-91 -52 -105 14Z"),ramp(-152,-84,-68,12,"#f5fffedb",light+"55","#ffffff04"));
+    fill(shape("M-40 -124 Q4 -136 68 -120 L42 -90 Q-4 -99 -25 -88Z"),ramp(0,-135,0,-88,"#ffffffc0",light+"0b"));
+    fill(shape("M76 -116 Q135 -78 148 -21 L107 -43 Q84 -75 55 -85Z"),ramp(58,-117,145,-31,"#defbff13",light+"ad"));
+    g.restore();
+    dot(16,87,136,pool(16,87,136,bright+"42",light+"00"),54);
+    for(let i=0;i<22;i++){
+      const a=i*.13+.18, r=105+hash(i)*42;
+      dot(r*cos(a),r*sin(a),1.2+hash(3*i)*2.1,light+"a6");
+    }
+    g.restore();
+    // Lash shadows fall across the lens as the lid closes.
+    for(const [size,ink] of [[172,"#1308301e"],[129,"#11082022"],[100,"#03001623"],[79,"#03001626"],[57,"#01021636"],[43,"#01021647"],[33,"#0201184b"],[20,"#010013ad"]])line(arch,ink,size);
+    g.save(); g.translate(ix,iy);
+    const star=62+20*tick+12*cos(3.2*t);
+    dot(-21+drift,-29,51,pool(-21+drift,-29,51,light+"bf",body+"25",bright+"00"));
+    spark(-21+drift,-29,star,bright,.14*sin(t*.91));
+    dot(-21+drift,-29,8,white); dot(21+drift,-52,5,white);
+    dot(23,36,9,light+"c6",5);
+    spark(92,45,19+7*sin(4*t),light);
+    g.restore(); g.restore();
+    // Spike clusters. Pressure tapers to zero before the tip turns upward.
+    function lid(z,top) {
+      const a=1-z, b=3*a*a*z,c=3*a*z*z;
+      return [-397*a*a*a-179*b+144*c+384*z*z*z,32*a*a*a+(top?u1:137)*b+(top?u2:189)*c-39*z*z*z];
+    }
+    const upper=new Path2D(), lower=new Path2D();
+    function lash(z,base,len,fan,top) {
+      const [a,b]=lid(z,top), [e,f]=lid(z+base,top);
+      const u=len*fan, v=len*(top?-.97+blink*1.27:.89);
+      const p=top?upper:lower; p.moveTo(a,b);
+      p.bezierCurveTo(a+u*.16,b+v*.49,a+u*.88,b+v*.47,a+u,b+v);
+      p.bezierCurveTo(a+u*.81,b+v*.36,e+u*.29,f+v*.37,e,f);
+      p.closePath();
+    }
+    for(let i=0;i<45;i++){
+      const z=.01+i*.0214;
+      const len=(50+151*pow(z,.57))*(.61+.56*hash(i+94));
+      const fan=(z-.362)*1.31+sin(25*z)*.142;
+      lash(z,.011+hash(i)*.024,len,fan,true);
+      lash(z+.012,.007,len*1.1,fan+.16,true);
+      if(i%3!==0) lash(z,.006+hash(i)*.008,len*(.16+.2*hash(i+14)),fan+.03,false);
+    }
+    fill(upper,black); fill(lower,black);
+    // Sharp chrome wing and a smoked ink waterline.
+    const wing = new Path2D();
+    wing.moveTo(-397,32);
+    wing.bezierCurveTo(-179,u1-18,86,u2-78,349,-94);
+    wing.quadraticCurveTo(430,-64,499,-151);
+    wing.quadraticCurveTo(456,-41,294,35);
+    wing.quadraticCurveTo(365,-19,384,-39);
+    wing.bezierCurveTo(144,u2,-179,u1,-397,32);
+    fill(wing,black);
+    line(arch,black,10);
+    // Silver shadow dust. Keep the grains stuck to the upper liner.
+    const specks=new Path2D();
+    for(let i=0;i<115;i++) {
+      const z=hash(i)*.913+.06,[a,b]=lid(z,true);
+      const shine=hash(i+9), grain=(.3+1.6*shine)*(1+.39*sin(i+t*4.4));
+      const d=b-(6+hash(i+77)*(7+34*z));
+      specks.moveTo(a+grain,d); specks.arc(a,d,grain,0,PI*2);
+    }
+    fill(specks,light+"99");
+    for (let i=0;i<4;i++) {
+      const [a,b]=lid(.33+.17*i,true);
+      spark(a,b-(10+i*4),4+15*pow(.5+.5*cos(i*4+t*4),6),light);
+    }
+    line(bowl,black,4);
+    for(let i=0;i<55;i++){
+      const [a,b]=lid(hash(i*3),false);
+      dot(a,b+4,hash(i+14)*2.8+.36,ice);
+    }
+    spark(-352,43,20+7*sin(t*3.1),light);
+    const [ox,oy]=lid(.712,false);
+    g.save(); g.translate(ox,oy);
+    const fall=((.28*t+.16)%1+1)%1;
+    const dist=14+229*fall*fall, radius=14+14*sin(PI*fall)+4*tick;
+    const path=new Path2D();
+    path.moveTo(-24,10); path.bezierCurveTo(10,6,-radius,dist*.67,-radius,dist);
+    path.bezierCurveTo(-radius,dist+radius*1.35,radius,dist+radius*1.35,radius,dist);
+    path.bezierCurveTo(radius,dist*.76,-3,1,24,-3);
+    g.globalAlpha*=Math.min(1,fall/.14,(1-fall)/.19);
+    fill(path,ramp(-radius,0,radius,0,black,light,body,black,deep,light,black)); line(path,light,1.56);
+    g.save(); g.clip(path);
+    dot(0,dist,radius*1.76,pool(-8,dist-14,radius*1.89,white,body,black,[.66,deep],[.91,light+"de"],light+"00"));
+    dot(-8,dist-8,4.2,white,7);
+    g.restore();
+    spark(7,dist+radius*.81,18+6*sin(5*t),bright);
+    g.restore(); g.restore();
+  }
+  // Each strip carries fewer mirrors as it nears the pole. Faces turn through
+  // a fixed field of soft boxes and club lights, with a step of their own.
+  function mirrorball(g, x, y, w, t, k, round) {
+    const { sin, cos, PI, abs, max, min, floor, round: snap } = Math;
+    const turn = t*.65 + .067 * sin(t*2.7), latitudes = 24;
+    const colors = [
+      ["#04051b","#090f39","#172c7c","#3351b5","#5473c5","#81aeef","#bedcff","#e8faff","#ffffff","#575b8a","#adb4cc","#c7c7f5","#fff7eb","#fbfaff","#579eff"],
+      ["#1d041c","#470023","#8f0538","#d90b5d","#f94a87","#ff97e4","#ffcbf0","#ffe5da","#ffffff","#9d4c45","#f28630","#ffce68","#fff6aa","#fffaff","#ff3ab8"],
+      ["#0f0527","#280f5e","#5437a3","#835bd4","#9673fc","#bfa9ff","#e1dcff","#e1fbff","#ffffff","#156ba6","#269bd0","#7de9ff","#b7ffef","#fffaff","#93f8ff"],
+    ][round % 3];
+    const c = colors, blue = c[14], white = "#ffffff";
+    function light(X,Y,r,core,fade) {
+      const beam = g.createRadialGradient(X,Y,0,X,Y,r);
+      beam.addColorStop(0,core); beam.addColorStop(.24,fade); beam.addColorStop(1,fade.slice(0,7)+"00");
+      g.fillStyle = beam; g.fillRect(X-r,Y-r,r*2,r*2);
+    }
+    function flash(X,Y,r,intensity) {
+      if (intensity < .09) return;
+      const a = r * intensity;
+      light(X,Y,a*1.52,white,blue+"99");
+      g.save(); g.translate(X,Y); g.rotate(.22 + sin(t)*.12); g.scale(a,a);
+      if (r > 140) {
+        g.save(); g.scale(2.42,.022);
+        light(0,0,1,white,white+"9b"); g.restore();
+        g.save(); g.scale(1.7,.119);
+        light(0,0,1,white,blue+"85"); g.restore();
+      }
+      for (let i=0;i<2;i++) {
+        g.beginPath(); g.moveTo(0,-1.22);
+        g.bezierCurveTo(.024,-.1,.07,-.04,1.1,0); g.bezierCurveTo(.07,.04,.024,.1,0,1.22);
+        g.bezierCurveTo(-.024,.1,-.07,.04,-1.1,0); g.bezierCurveTo(-.07,-.04,-.024,-.1,0,-1.22);
+        g.fillStyle=white; g.fill(); g.rotate(.7854); g.scale(.45,.45);
+      }
+      g.restore();
+    }
+    const a=500, edge = g.createRadialGradient(0,0,0,0,0,a);
+    edge.addColorStop(0,"#00000000"); edge.addColorStop(.72,"#08001908");
+    edge.addColorStop(.885,"#05031952"); edge.addColorStop(.964,blue+"45"); edge.addColorStop(1,c[6]+"d8");
+    g.save(); g.translate(x,y); g.scale(w/1000,w/1000);
+    light(0,0,664,blue+"22",blue+"33");
+    g.rotate(-.227+.053*sin(t*1.12));
+    g.fillStyle = c[0]; g.beginPath(); g.arc(0,0,a,0,2*PI); g.fill();
+    const tiles = c.map(()=>new Path2D()), rims = new Path2D(), bevel = new Path2D();
+    // Highlight coordinates in the sphere's local, tilted plane.
+    const left=-.52+.049*sin(1.67*t), top=-.48+.034*cos(1.67*t);
+    const right=.61-.025*sin(t*2.5), low=.29+.04*sin(t);
+    const q=PI/latitudes;
+    for (let i=0;i<latitudes;i++) {
+      const lat=(i+.5)*q-PI*.5, cy=sin(lat), cr=cos(lat);
+      const n = max(6, snap(latitudes*cr)*2), d=2*PI/n;
+      const y1=sin(lat-q*.469)*a, y2=sin(lat+q*.469)*a;
+      const r1=cos(lat-q*.469)*a, r2=cos(lat+q*.469)*a;
+      for(let j=0;j<n;j++) {
+        const angle=turn+j*d, z=cos(angle);
+        if (z<0) continue;
+        const cx=sin(angle)*cr, cz=z*cr;
+        const hash=sin(i*18.364+j*93.11)*535.97, rough=hash-floor(hash);
+        const dx=cx + (rough-.5)*.069, dy=cy+.035*cos(hash*3);
+        // Dot products between the virtual soft boxes and the reflected ray.
+        const U=2*dx*cz, V=2*dy*cz, Z=2*cz*cz-1;
+        const stripe=abs(V-.31*U+.24+.09*sin(t));
+        const l=(dx-left)**2+(dy-top)**2, r=(dx-right)**2+(dy-low)**2;
+        const glare = .89/(1+16*l) + .86/(1+31*r);
+        const s = -.092 + .39*rough + .14*Z + .16*max(0,-V) + .22*max(0,-U) + .078*sin(t*4+hash) + k*.045;
+        let f=s+glare*.78;
+        if (stripe<.21 && Z>-.27) f+=.42;
+        if (abs(U-.68)<.15 && V<-.08) f+=.56;
+        if (abs(U+.58)<.14 && V>0) f+=.58;
+        if (V>.59 && U<.18) f+=.12;
+        const accent=(V>.46 && U<-.1)||(V<-.27 && U>.17)||(cx>.74&&cy>.07);
+        let shade=min(8,max(0,floor(8*f)));
+        if (accent) shade=9+min(4,max(0,floor(4.5*f)));
+        if (rough>.91 && V>-.2) shade=8;
+        if (rough<.055) shade=1;
+        const l1=sin(angle-.47*d),l2=sin(angle+.47*d);
+        const x1=l1*r1,x2=l2*r1,x3=l2*r2,x4=l1*r2;
+        const tile=tiles[shade];
+        tile.moveTo(x1,y1); tile.lineTo(x2,y1); tile.lineTo(x3,y2); tile.lineTo(x4,y2); tile.closePath();
+        rims.moveTo(x4,y2); rims.lineTo(x1,y1); rims.lineTo(x2,y1);
+        bevel.moveTo(x1,y1); bevel.lineTo(x2,y1); bevel.lineTo(x2+.46*(x3-x2),y1+.48*(y2-y1));
+        bevel.lineTo(x1+.18*(x4-x1),y1+.18*(y2-y1)); bevel.closePath();
+      }
+    }
+    for (let i=0;i<14;i++) { g.fillStyle=c[i]; g.fill(tiles[i]); }
+    g.fillStyle="#fbffff20"; g.fill(bevel);
+    g.strokeStyle="#f1fbff95"; g.lineWidth=1.56; g.stroke(rims);
+    g.beginPath(); g.arc(0,0,a,0,PI*2); g.fillStyle=edge; g.fill();
+    g.lineWidth=3.1; g.strokeStyle=c[7]; g.stroke();
+    light(left*a,top*a,292,white,white+"91");
+    light(right*a,low*a,207,white,blue+"94");
+    for(let i=0;i<16;i++) {
+      const theta=t*.65+i*16.92, h=sin(i*19.17)*.9, rho=Math.sqrt(1-h*h);
+      if (cos(theta)<0) continue;
+      const intensity=(.5+.5*cos(t*(3.5+i%4)+i*4.31))**6 + .076*k;
+      flash(a*rho*sin(theta),h*a,50+i%3*26,intensity);
+    }
+    for (let i=0;i<6;i++) {
+      const u=.47+i*.12;
+      const X=left*a*(1-2*u),Y=top*a*(1-2*u);
+      const r=14+75*((i*.316)%1);
+      const ghost=g.createRadialGradient(X,Y,0,X,Y,r);
+      ghost.addColorStop(0,white+"00"); ghost.addColorStop(.83,blue+"13");
+      ghost.addColorStop(.94,c[6]+"3d"); ghost.addColorStop(1,c[6]+"00");
+      g.fillStyle=ghost;g.fillRect(X-r,Y-r,r*2,r*2);
+    }
+    flash(left*a,top*a,177,.79+.21*sin(4*t)+.18*k);
+    flash(right*a,low*a,164,.67+.33*sin(5*t)+.2*k);
+    flash(-387,312,157,.49+.43*cos(3.4*t));
+    flash(359,-343,174,.43+.45*sin(5.4*t));
+    g.restore();
+  }
+  // Six petals unfurl at different rates. Work from the base to the curl in
+  // each petal's own coordinates so even the drops of water travel with it.
+  function lily(g, x, y, w, t, k, round) {
+    const { sin, cos, PI } = Math, tau = PI * 2;
+    const steel = ["#344778", "#804064", "#444657"][round];
+    const blue = ["#839dde", "#e694b8", "#a9a7ab"][round];
+    const pearl = ["#d0e7ff", "#ffdae7", "#fff4d8"][round];
+    const dark = ["#0f102e", "#350c2f", "#211827"][round];
+    const wave = 0.47 * k + 0.53 * sin(t * 2.26);
+    const rand = (n) => { const f = sin(n * 237.11 + 12.35) * 991.36; return f - Math.floor(f); };
+    function tint(grad, ...colors) {
+      colors.forEach((c, i) => grad.addColorStop(i / (colors.length - 1), c));
+      return grad;
+    }
+    const beam = (a,b,c,d, ...colors) => tint(g.createLinearGradient(a,b,c,d), ...colors);
+    const pool = (a,b,r, ...colors) => tint(g.createRadialGradient(a,b,0,a,b,r), ...colors);
+    function paint(fill, edge, line = 1) {
+      if (fill) {g.fillStyle = fill; g.fill();}
+      if (edge) {g.strokeStyle = edge; g.lineWidth = line; g.stroke();}
+    }
+    function oval(cx,cy,a,b,turn,c) {
+      g.beginPath(); g.ellipse(cx,cy,a,b,turn,0,tau); paint(c);
+    }
+    function dew(a,b,r,glow) {
+      oval(a + r*.33,b+r*.38,r*1.12,r*.95,0,dark+"56");
+      oval(a,b,r,r*.94,0,pool(a+.31*r,b+.51*r,r*1.6,"#ffffff",pearl+"8f",steel+"a9","#ffffff"));
+      oval(a-.3*r,b-.43*r,r*.37,r*.22,-.57,"#ffffff");
+      if (glow>.01) {
+        const d = 2.4*r*glow;
+        g.save();g.translate(a-.3*r,b-.43*r);
+        oval(0,0,d,d,0,pool(0,0,d,"#ffffffee","#ffffff22","#ffffff00"));
+        g.beginPath();g.moveTo(-d,0);g.quadraticCurveTo(0,0,0,-1.45*d);
+        g.quadraticCurveTo(0,0,d,0);g.quadraticCurveTo(0,0,0,d*1.45);
+        g.quadraticCurveTo(0,0,-d,0);paint("#ffffff");g.restore();
+      }
+    }
+    g.save();
+    g.translate(x, y); g.scale(w/1000,w/1000);
+    g.rotate(.034*sin(t*1.38));g.translate(-16,28);
+    g.lineJoin = g.lineCap = "round";
+
+    // Rolled edges are transparent towards the tip, with a bright lip on
+    // the front side and the neighbouring petal's cool shadow at the throat.
+    function petal(i, angle, length, breadth, bow, rolled, mir) {
+      const sway=sin(t*1.77+i*3.48), reach=1+.022*wave+.02*sway;
+      const back=i<3, a=bow+sway*9, curl=rolled+wave*11;
+      const tip=[157,98,149,186,149,184][i], bend = [18,-15,-26,25,13,24][i];
+      const edgeX=a+tip, edgeY=-456+curl*.75;
+      g.save();g.rotate(angle+.029*sway+.023*k*mir);
+      g.scale(mir*breadth*(1+.052*wave)/320, length*reach/500);
+      g.beginPath();
+      g.moveTo(0,24);
+      g.bezierCurveTo(-40,-39,-86,-86,-125,-164);
+      g.bezierCurveTo(-171,-235,-166,-262,-156+bend,-309);
+      g.bezierCurveTo(-140+bend,-359,-137+a*.39,-338,-105+a*.55,-387);
+      g.bezierCurveTo(-78+a*.8,-447,-51+a,-465,a,-489);
+      g.bezierCurveTo(a+42,-520,a+55,-506,a+tip*.64,-497+curl*.32);
+      g.bezierCurveTo(a+tip*.82,-481+curl*.41,a+tip*.9,-459+curl*.54,edgeX,edgeY);
+      g.bezierCurveTo(a+tip*.75,-451+curl*.64,a+tip*.6,-410+curl*.4,a*.85+96,-381+curl*.27);
+      g.bezierCurveTo(a*.57+143,-287+curl*.18,172-bend*.8,-319,162-bend*.6,-235);
+      g.bezierCurveTo(149,-125,69,-37,0,24);
+      g.closePath();
+      paint(beam(0,0,a,-484,dark,back?steel:blue,back?blue:pearl,"#ffffff",back?pearl:"#ffffff",blue), "#edf9ffcf",2);
+      g.save();g.clip();
+      g.fillStyle=beam(-166,-242,171,-280,steel+"9c",pearl+"52","#ffffff9c",blue+"74",steel+"8f",pearl+"94","#ffffff");
+      g.fillRect(-350,-600,715,650);
+      // The deep crease follows the slightly bent midrib.
+      g.beginPath();g.moveTo(-4,16);
+      g.bezierCurveTo(18,-122,-16,-290,a+14,-446);
+      g.bezierCurveTo(9+a,-302,156,-242,42,-30);g.closePath();
+      paint(beam(-8,-245,68,-258,steel+"98",blue+"55",blue+"00"));
+      g.beginPath();g.moveTo(-15,8);g.bezierCurveTo(-128,-237,-109,-342,a+12,-478);
+      g.bezierCurveTo(-11,-326,-42,-205,-15,8);
+      paint(beam(-39,-30,a-20,-450,blue+"26","#ffffff80","#ffffffc0","#ffffff00"));
+      g.beginPath();g.moveTo(8,-6);g.bezierCurveTo(79,-114,144,-202,123,-312);
+      g.bezierCurveTo(141,-194,73,-80,8,-6);paint("#ffffff76");
+      for(let vein=0;vein<2;vein++){
+        g.beginPath();
+        for(let j=0;j<20;j++){
+          if((j%3===0)!==(vein===1)) continue;
+          const f=j/20, shift=(f-.5)*282;
+          const u=(f-.5)*2, e=a+36+u*92;
+          g.moveTo(shift*.05,10);
+          g.bezierCurveTo(shift*.46,-152,shift*1.67+a*.12,-308,e,-486+curl*.44);
+          g.bezierCurveTo(shift*1.67+a*.12-2-4*rand(j),-301,shift*.46+2,-149,shift*.05,10);
         }
+        paint(vein ? steel+"20" : "#ffffff52");
       }
-      murk(g, env, t);
-    };
+      g.beginPath();g.moveTo(0,-6);g.bezierCurveTo(7,-157,-23,-240,a+35,-470);
+      g.bezierCurveTo(-21,-261,23,-172,0,-6);
+      paint(beam(0,0,a,-460,blue,pearl,"#ffffff","#ffffff55"));
+      // The tip folds back over itself to reveal a darker, glossy reverse.
+      g.beginPath();g.moveTo(a-199,-338);
+      g.bezierCurveTo(a-100,-449,a+tip*.27,-457+curl*.48,edgeX,edgeY);
+      g.lineTo(a+272,-608);g.lineTo(a-284,-585);g.closePath();
+      paint(beam(a,-500,a-15,-408+curl*.23,"#ffffff",pearl,blue,steel,"#ffffff"));
+      g.beginPath();g.moveTo(a-199,-338);
+      g.bezierCurveTo(a-100,-449,a+tip*.27,-457+curl*.48,edgeX,edgeY);
+      paint(null,"#ffffffdb",3.1);
+      g.beginPath();g.moveTo(a-122,-404);
+      g.bezierCurveTo(a-4,-483,a+tip*.6,-461+curl*.44,edgeX-8,edgeY-3);
+      paint(null,"#ffffff8e",1.3);
+      // Flecks of pollen, fewer near the rim.
+      g.beginPath();
+      for(let j=0;j<23;j++){
+        const u=rand(j+i*53), b=112+u*191;
+        const A=(rand(j+i*77+2)-.5)*(180-u*34), R=1.2+rand(j*7)*2.1;
+        g.moveTo(A,-b);g.ellipse(A,-b,R,R*(1+rand(j)*1.1),A*.003,0,tau);
+      }
+      paint(dark+"8c");
+      if(!back||i===0){
+        dew(-47-i*3,-317-6*i,12,Math.pow(.5+.5*cos(t*4.4+i*2),3));
+        dew(-66-i*2,-298-8*i,5.5,0);
+        dew(105-i*6,-230-i*9,7.8,Math.pow(.5+.5*cos(t*3+i),4));
+      }
+      g.restore();
+      g.restore();
+    }
+    petal(0,-1.12,488,321,-34,36,-1);
+    petal(1,1.11,543,238,5,43,-1);
+    petal(2,3.03,403,276,12,41,1);
+    petal(3,-.155,518,303,-37,83,1);
+    petal(4,-2.03,450,318,-43,111,1);
+    petal(5,2.19,469,385,65,78,-1);
+    oval(0,-10,172,175,0,pool(0,-8,172,dark,steel+"a3",steel+"00"));
+    // Slender filaments bend in front of the upper petals. Pollen catches
+    // the same hard flash of light as the dew.
+    function filament(u,v,r,len,idx) {
+      const a=u+sin(t*2.7+idx*.93)*6;
+      const b=v-6*k+sin(t*1.74+idx)*4;
+      const cx=a*.23, cy=b*.63;
+      const x0 = a*.13, y0 = idx*2-9;
+      g.beginPath();g.moveTo(x0-6,y0);g.quadraticCurveTo(cx-1,cy,a-2.7,b);
+      g.lineTo(a+3,b);g.quadraticCurveTo(cx+12,cy,x0+6,y0);
+      paint(beam(0,0,a,b,dark+"00",blue,pearl,"#ffffff","#ffffff"),beam(0,0,a,b,dark+"00",steel,steel),1.5);
+      g.save();g.translate(a,b);g.rotate(r+.074*sin(t*2.1+idx));
+      if(idx===0){
+        for(let j=0;j<3;j++) oval((j-1)*11,j%2?-6:0,9,10,0,pool(2,-6,20,pearl,blue,steel));
+      }else{
+        const d=len/2;
+        g.beginPath();g.moveTo(-d,1);g.bezierCurveTo(-d,-18,-4,-7,d-5,-14);
+        g.bezierCurveTo(d+11,-16,d,7,d-12,7);g.bezierCurveTo(13,11,-d,26,-d,1);
+        paint(beam(0,-12,1,13,steel,dark,"#130825",steel));
+        for(let j=0;j<9;j++)oval((rand(j)*1.75-.91)*d,-5+rand(j+idx)*9,rand(j)+.8,1.7,0,"#ffd7bc88");
+      }
+      g.restore();
+    }
+    filament(24,-284,.15,36,0);
+    filament(-131,-212,-.55,77,2);
+    filament(-34,-243,-.14,72,3);
+    filament(107,-211,.56,74,1);
+    filament(-158,-130,-1.07,80,5);
+    filament(123,-133,1.15,78,6);
+    filament(-36,-151,.15,74,4);
+    oval(0,0,50,45,0,pool(0,0,45,dark,dark+"88",dark+"00"));
+    g.restore();
+  }
+  // The phone, its glass, and the editable type all use the same falling frame.
+  // Local units run from -164 to +164 across the handset.
+  function phonePose(W, H, age) {
+    const wide = W > H * 1.13, z = min(W / 473, H / (wide ? 494 : 775));
+    const a = clamp(age / 0.39), fall = a * a, bounce = max(0, age - 0.39);
+    const y = H * (wide ? 0.536 : 0.392) - (1 - fall) * 0.167 * H - z * abs(sin(14 * bounce)) * exp(-6 * bounce) * 53;
+    return { x: W * (wide ? 0.42 : 0.442), y, z, turn: -0.164 + 0.387 * (1 - a) + 0.23 * sin(13 * bounce) * exp(-4.5 * bounce) };
+  }
+  function handset(g, W, H, t, age, k) {
+    rect(g, pool(g, W * 0.46, H * 0.6, max(W, H) * 0.71, "#ecfff5", "#00be91", "#063b42", "#010817"), 0, 0, W, H);
+    const pose = phonePose(W, H, age);
+    // Defocused streetlights streak past the handset.
+    for (let i = 0; i < 36; i++) {
+      const r = min(W, H) * (0.008 + 0.104 * rand(i) ** 3);
+      const x = rand(i + 18) * W, y = fract(rand(i + 63) - t * 0.085 - 0.21 * min(age, 0.39)) * H;
+      disc(g, x, y, r, i % 2 ? "#affff645" : "#fcff9235");
+    }
+    g.save(); g.translate(pose.x, pose.y); g.rotate(pose.turn); g.scale(pose.z, pose.z);
+    const bezel = side(g, -177, 354, ...metal), rim = shade(g, -208, 425, ...metal);
+    frame(g, -166, -182, 337, 676, 57, "#152b42", "#06101c", 6);
+    frame(g, -169, 147, 334, 336, 46, bezel, "#edffff", 3);
+    frame(g, -157, 189, 309, 285, 37, "#5e7f93", "#100e2c", 3);
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) {
+      const x = -148 + i * 99, y = 235 + j * 57;
+      frame(g, x, y, 92, 48, 14, shade(g, y, 48, "#fcfbff", "#a9bace", "#526077", "#afd6eb"), "#172444", 2);
+      for (let b = -1; b <= 1; b++) disc(g, x + 46 + 10 * b, y + 23, 3.4, "#15374c");
+    }
+    frame(g, -177, -210, 354, 406, 49, rim, ink, 5);
+    frame(g, -174, -222, 348, 405, 47, bezel, "#efffff", 2.8);
+    frame(g, -162, -213, 324, 387, 41, shade(g, -216, 400, "#6c7f95", "#040613", "#30354a", "#090a20"), "#000616", 4);
+    frame(g, -44, -196, 88, 10, 5, "#030614", "#a5c1dc", 1.4);
+    for (let i = 0; i < 11; i++) disc(g, (i - 5) * 7, -191, 1.5, "#9fabb9");
+    disc(g, 84, -190, 8, "#091124"); disc(g, 86, -193, 3, "#53bccc");
+    frame(g, -146, -162, 292, 300, 11, shade(g, -162, 300, "#49d79e", "#c2ffe5", "#8dfdaf", "#2af3c9"), "#07192d", 3);
+    // Signal bars, battery and tiny embossed dots. No baked-in lettering.
+    for (let i = 0; i < 5; i++) rect(g, "#064642", -126 + i * 6, -132 - i * 3, 4, 5 + i * 3);
+    frame(g, 96, -144, 28, 12, 1, null, "#064642", 2);
+    rect(g, "#064642", 99, -141, 12, 6); rect(g, "#064642", 125, -141, 3, 6);
+    for (let i = 0; i < 100; i++) rect(g, "#07515218", -145, -157 + i * 2.92, 290, 1);
+    // The impact fractures the glass at the edge, never through the reading area.
+    if (age >= 0.39) {
+      const v = smooth((age - 0.39) * 10);
+      g.save(); g.translate(137, 108); g.scale(v, v);
+      for (let i = 0; i < 14; i++) {
+        const a = PI * (0.9 + i * 0.047), r = rand(i) * 90 + 28;
+        wire(g, i % 2 ? "#ffffffdb" : "#04404b97", 1.2, 0, 0, cos(a) * 14, sin(a) * 14, cos(a + 0.08) * 29, sin(a + 0.08) * 29, cos(a) * r, sin(a) * r);
+      }
+      g.restore();
+    }
+    frame(g, -146, 174, 288, 41, 12, shade(g, 174, 41, ...metal), ink, 3);
+    for (const x of [-84, 76]) frame(g, x, 174, 8, 41, 2, ink, "#93a5b6", 1.5);
+    // The stuffed toy from the first film is now a charm on a ball chain.
+    g.save(); g.translate(159, 32); g.rotate(-0.49 + 0.26 * sin(t * 3.8) - 0.2 * k);
+    for (let i = 0; i < 15; i++) disc(g, 0, i * 9, 5.2, pool(g, -2, i * 9 - 2, 7, pearl, "#7c87ae", ink));
+    const p = plate("panda", ["#050518", "#101020", "#b2b9db", "#f7ffec"], { contrast: 1.09 });
+    if (p) g.drawImage(p, -56, 125, 112, 128);
+    g.restore();
+    glint(g, -156, -183, 41 + 24 * sin(t * 3), "#e8ffff", -0.12);
+    glint(g, 115, 193, 20 + k * 49);
+    g.restore();
   }
 
-  // A toy left on the bed.
-  function innocent(env, words, { shot }) {
-    const { W, H } = env, tall = !wide(env), last = words.slice(-1), lead = words.slice(0, -1);
-    const box = tall ? { x: W * 0.07, y: H * 0.07, w: W * 0.86, h: H * 0.4 } : { x: W * 0.05, y: H * 0.08, w: W * 0.55, h: H * 0.52 };
-    const rows = lead.length ? stack(env, lead, box, { most: 3, quickest: 0.36, enters: ENTERS }) : [], love = settle(row(last, "bodoni", tall ? W * 0.5 : W * 0.32, tall ? H * 0.9 : H * 0.78, W * (tall ? 0.8 : 0.5), H * (tall ? 0.16 : 0.32), "slam"));
-    const x = tall ? W * 0.5 : W * 0.79, s = tall ? H * 0.37 : H * 0.84;
-    return (g, t, age) => {
-      const p = pulse(t);
-      glow(g, x, tall ? H * 0.62 : H * 0.45, s * 1.05, t * 0.15, "168,143,144", 0.6);
-      place(g, panda(shot.way), x, tall ? H * 0.82 : H * 0.98, { h: s * (1 + 0.012 * p + 0.008 * Math.min(5, age)), ay: 1, turn: lamp(t) * 0.085 });
-      rows.forEach((r) => printRow(g, env, r, t, LIGHT, HAIR)); printRow(g, env, love, t, "#d6c3c3", HAIR);
-      murk(g, env, t);
+  function club(g, W, H, t, k, n, empty) {
+    const m = min(W, H), d = max(W, H), wide = W > H * 1.13;
+    const c = ["#094bff", "#fa0062", "#653af6"][n], l = [ice, "#ffcb81", "#93fff6"][n];
+    const x = W * (empty ? 0.5 : wide ? 0.715 : 0.5), y = H * (empty || wide ? 0.435 : 0.307);
+    const w = min(W * (empty ? 0.746 : wide ? 0.44 : 0.678), H * (wide ? 0.797 : 0.513));
+    rect(g, pool(g, x, y, d * 0.8, l, [0.24, c], [0.59, "#160849"], "#02010a"), 0, 0, W, H);
+    for (let i = 0; i < 68; i++) {
+      const a = TAU * rand(i) + t * (i % 3 ? 0.16 : -0.15), r = w * 0.53 + rand(i + 21) * d * 0.53;
+      const X = x + r * cos(a), Y = y + r * sin(a);
+      if (i % 5 === 0) {
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + d * cos(a) * 1.2, y + d * sin(a) * 1.2);
+        g.lineTo(x + d * cos(a + 0.048) * 1.2, y + d * sin(a + 0.048) * 1.2);
+        paint(g, l + "20");
+      } else {
+        g.save(); g.translate(X, Y); g.rotate(a);
+        rect(g, i % 3 ? l + "94" : "#fff3ff64", 0, 0, m * 0.039, m * (0.009 + 0.021 * k));
+        g.restore();
+      }
+    }
+    // A fan of lasers keeps moving through the instrumental.
+    for (const dir of [-1, 1]) {
+      const x0 = W * (0.5 + dir * 0.48);
+      for (let i = 0; i < 7; i++) {
+        const tx = x0 - dir * W * (0.061 + 0.052 * i + (0.48 + 0.32 * sin(t * 1.7 + dir)) ** 2);
+        wire(g, l + (i % 2 ? "20" : "61"), m * (i % 2 ? 0.012 : 0.002), x0, H * 1.03, tx, -H * 0.05);
+      }
+    }
+    wire(g, "#dce9ff", 1.5, x, 0, x, y);
+    mirrorball(g, x, y, w, t, k, n);
+    dust(g, W, H, t * 1.45, l, 50);
+  }
+  // Barbed silver wire folded into a heart. Each return binds it more tightly.
+  function binding(g, W, H, t, k, count, dark) {
+    const m = min(W, H), d = max(W, H), r = min(W * 0.443, H * 0.461);
+    const x = W / 2, y = H * 0.49;
+    const c = dark ? "#e3003a" : "#fc2071";
+    rect(g, dark ? pool(g, x, y, d * 0.71, "#8c062e", "#390419", "#0c0313", "#000108")
+      : shade(g, 0, H, "#8e97e8", "#fff4ec", "#ffe4ee", "#b487cf"), 0, 0, W, H);
+    g.save(); g.translate(x, y); g.rotate(-0.09 + sin(t) * 0.046);
+    const metalInk = shade(g, -r, 2 * r, ...metal, ...metal, ...metal);
+    const point = (a, v) => {
+      const px = sin(a) ** 3;
+      const py = -(13 * cos(a) - 5 * cos(a * 2) - 2 * cos(a * 3) - cos(a * 4)) / 16 - 0.125;
+      return [v * px, v * py];
     };
+    for (let j = 0; j <= min(2, count); j++) {
+      const v = r * (0.985 + 0.048 * k - 0.077 * j);
+      g.save(); g.rotate(j * 0.127);
+      g.beginPath();
+      for (let i = 0; i <= 144; i++) g.lineTo(...point(i * TAU / 144, v));
+      g.closePath(); g.lineJoin = "round";
+      paint(g, j === 0 && !dark ? "#fff3f233" : null, ink, 0.041 * m);
+      paint(g, null, metalInk, 0.03 * m); paint(g, null, "#ffffffb8", 0.005 * m);
+      for (let i = 0; i < 24; i++) {
+        const a = i * TAU / 24 + 0.11, [X, Y] = point(a, v), [A, B] = point(a + 0.01, v);
+        g.save(); g.translate(X, Y); g.rotate(Math.atan2(B - Y, A - X)); g.scale(m / 500, m / 500);
+        const spike = shade(g, -23, 46, ...metal);
+        for (let b = 0; b < 2; b++) {
+          g.beginPath(); g.moveTo(-7, 0); g.quadraticCurveTo(-3, -10, -20, -23);
+          g.quadraticCurveTo(-6, -19, 5, 0); g.closePath(); paint(g, spike, ink, 1.4); g.rotate(PI);
+        }
+        for (const X of [-4, 1]) oval(g, X, 0, 3.2, 10.2, -0.26, spike, ink, 1.3);
+        if (cos(t * 3.6 + i * 0.75) > 0.82) glint(g, 0, 0, (cos(t * 3.6 + i * 0.75) - 0.82) * 287);
+        g.restore();
+      }
+      g.restore();
+    }
+    g.restore();
+    // Two beads of ink, dripping out of the lower point and through the paper.
+    for (let i = 0; i < 2; i++) {
+      const u = fract(t * 0.67 + i * 0.5), a = x + r * 0.081, b = y + r * (0.912 - 0.063 * min(2, count)) + u * u * H * 0.481;
+      oval(g, a, b, m * 0.012, m * (0.014 + 0.039 * u), 0, c);
+      disc(g, a - m * 0.003, b - m * 0.002, m * 0.003, pearl);
+    }
+    dust(g, W, H, t, dark ? "#ff6075" : "#fff8ff", 35);
   }
 
-  // The same line again above and below, getting smaller, for the rest of time.
-  function forever(env, words) {
-    const { W, H } = env, tall = !wide(env), rows = stack(env, words, { x: W * 0.05, y: 0, w: W * 0.9, h: H * (tall ? 0.24 : 0.36) }, { most: tall ? 2 : 1, quickest: 0.3, enters: ["slam"] }), h = H * (tall ? 0.24 : 0.36), first = words[0].start, SMALL = 0.74;
-    const at = (u) => (Math.sign(u) * h * (1 - SMALL ** Math.abs(u))) / (1 - SMALL) * (0.5 + SMALL * 0.5); // how far out copy `u` sits
-    return (g, t) => {
-      const go = Math.max(0, t - first - 0.5) * 1.6, slide = go % 1, turn = Math.floor(go);
-      for (let i = 7; i >= 0; i--) for (const s of i ? [-1, 1] : [1]) {
-        const u = i ? i - 1 + slide : 0; if (i === 1 && slide < 0.02) continue;
-        const z = SMALL ** u;
-        g.save(); g.translate(W / 2, H / 2 + at(u) * s); g.rotate(-0.09 * Math.sin(t * 0.9 + i * 0.35)); g.scale(z, z); g.translate(-W / 2, -h / 2);
-        g.globalAlpha = i ? clamp(1.05 - u * 0.13) : 1;
-        for (const r of rows) {
-          g.save(); g.translate(r.x, r.y);
-          if (i) { g.strokeStyle = (i + turn) % 2 ? BLUSH : SHADE; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter, { stroke: 4 / z }); }
-          else { g.strokeStyle = HAIR; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter, { stroke: 26 }); g.fillStyle = LIGHT; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter); }
+  // Stage light travelling across shot silk, between mint and petrol blue.
+  function silk(g, W, H, t, k) {
+    const m = min(W, H), d = max(W, H);
+    rect(g, shade(g, 0, H, "#061927", "#119888", "#251745"), 0, 0, W, H);
+    g.save(); g.translate(W / 2, H / 2); g.rotate(0.39 + 0.064 * sin(t));
+    for (let i = -7; i <= 7; i++) {
+      const y = d * (i * 0.14 - 0.24 + 0.077 * sin(i * 3.4 + t * 1.14));
+      const b = sin(t * 0.9 + i * 1.3) * m * 0.199, w = d * (0.28 + 0.037 * k);
+      g.beginPath(); g.moveTo(-d, y);
+      g.bezierCurveTo(-d * 0.18, y - b, d * 0.19, y + b, d, y);
+      g.lineTo(d, y + w); g.lineTo(-d, y + w); g.closePath();
+      paint(g, shade(g, y - w * 0.14, w, "#0b243b00", "#072d44", "#156e7c", "#8afcf0", "#838aff", "#392056", "#0e0920"));
+    }
+    g.restore();
+    rect(g, pool(g, W / 2, H / 2, d * 0.61, "#00102dbb", "#04042053", "#0102199d"), 0, 0, W, H);
+    for (let i = 0; i < 19; i++) {
+      const r = (0.013 + 0.052 * rand(i)) * m, x = W * rand(i + 9), y = H * fract(rand(i + 37) + 0.09 * t);
+      disc(g, x, y, r, pool(g, x, y, r, "#88fff900", [0.76, "#43266c4b"], "#b8ffff"));
+      glint(g, x - r * 0.46, y - r * 0.58, r * 0.77);
+    }
+  }
+
+  function dial(g, W, H, t, k) {
+    const r = min(W, H) * 0.45, d = max(W, H);
+    const x = W / 2, y = H / 2;
+    rect(g, pool(g, x, y, d * 0.67, "#351888", "#08072b", "#02000e"), 0, 0, W, H);
+    dust(g, W, H, t, "#a9ceff", 124);
+    g.save(); g.translate(x, y); g.rotate(-0.31 + t * 0.105);
+    const gold = shade(g, -r, 2 * r, "#ffd695", "#fff6ee", "#a2481a", "#ffe68f", "#fffbe9", "#c4844b");
+    for (let j = 0; j < 5; j++) oval(g, 0, 0, r * (1.01 + j * 0.026), r * (0.46 + j * 0.13), j * 0.36, null, j % 2 ? "#dba6ff94" : gold, r * 0.005);
+    for (let i = 0; i < 60; i++) {
+      g.rotate(TAU / 60);
+      const n = i % 5 === 0;
+      wire(g, n ? "#fff0bc" : "#f9a455", r * (n ? 0.013 : 0.005), 0, -r * (n ? 0.838 : 0.935), 0, -r * 0.97);
+      if (n) glint(g, 0, -r * 1.073, r * (i % 15 ? 0.045 : 0.16), "#fff5bc");
+    }
+    for (let j = 0; j < 2; j++) {
+      g.save(); g.rotate(j ? t * 2.71 : t * 0.34);
+      const l = j ? 0.86 : 0.62;
+      g.beginPath(); g.moveTo(0, -r * l); g.lineTo(-r * 0.024, -r * 0.34); g.lineTo(0, r * 0.18); g.lineTo(r * 0.024, -r * 0.34); g.closePath();
+      paint(g, gold); g.restore();
+    }
+    halo(g, 0, 0, r * 0.89, "#150925ea");
+    const a = t * 1.47;
+    glint(g, cos(a) * r, sin(a) * r, (0.15 + 0.24 * k) * r, "#fff6ed");
+    g.restore();
+  }
+
+  function vigil(g, W, H, t, k, n, empty) {
+    const d = max(W, H), m = min(W, H), x = W * 0.5, y = H * (empty ? 0.53 : 0.59);
+    const p = plate("candle", ["#000000", "#2b0713", "#ff5920", "#fff3a7"], { contrast: 1.09 });
+    const wing = plate("moth", ["#15091c", "#943855", "#ffd990", "#fffee8"], { contrast: 1.5 });
+    rect(g, "#09020b", 0, 0, W, H);
+    g.save(); g.globalCompositeOperation = "screen";
+    if (p) {
+      const h = min(H * 1.165, W * 1.57), w = p.width * h / p.height;
+      g.drawImage(p, x - w / 2, y - h * 0.285, w, h);
+    }
+    halo(g, x, y, d * 0.43, "#ff501666");
+    halo(g, x, y, m * (0.33 + 0.13 * k + 0.042 * sin(t * 9.5)), "#ff9e38c8");
+    g.restore();
+    if (wing) {
+      // The wings hinge independently as the moth banks past the flame.
+      for (let i = 0; i < 4 + n; i++) {
+        const a = i * 1.39 + t * (i ? 1.42 : 1.02), cx = x + (i ? 0.43 : 0.184) * W * sin(a);
+        const cy = i ? y + H * 0.325 * cos(a * 1.67) : H * (0.318 + 0.069 * cos(a * 1.82));
+        const w = i ? m * (0.19 + 0.105 * rand(i)) : min(W * 0.77, m * 0.88);
+        const h = w * wing.height / wing.width, mid = wing.width / 2;
+        g.save(); g.translate(cx, cy); g.rotate(0.36 * sin(a * 2.5) + (i ? a + PI : 0));
+        const open = 0.715 + 0.285 * cos(t * (6 + i * 1.3) + i);
+        for (const s of [0, 1]) {
+          g.save(); g.transform(open, (s ? -1 : 1) * (1 - open) * 0.19, 0, 1, 0, 0);
+          g.drawImage(wing, mid * s, 0, mid, wing.height, s ? -0.5 : -w / 2, -h / 2, w / 2 + 0.5, h);
           g.restore();
         }
         g.restore();
       }
-      murk(g, env, t, 0.7);
-    };
+    }
+    dust(g, W, H, t * 1.45, "#ffd299", 56);
   }
 
-  // The letters slip off their line and drop out of the picture, like something off a hanger.
-  function slip(env, words) {
-    const { W, H, roll } = env, tall = !wide(env), rows = stack(env, words, full(env), { most: tall ? 5 : 3, quickest: 0.4, enters: ENTERS });
-    const off = words[words.length - 1].start + 0.5, bits = rows.flatMap((r) => r.f.cut.parts.map((p) => ({ r, p, wait: roll() * 0.9, spin: (roll() - 0.5) * 1.5, drift: (roll() - 0.5) * 0.24, phase: roll() * 6 })));
-    return (g, t) => {
-      curtain(g, env, t, { gust: 1 + 1.6 * clamp((t - off) / 0.6) });
-      if (t < off) cast(g, env, t, (c) => set(c, rows, t), { alpha: 0.93 });
-      else cast(g, env, t, (c) => {
-        for (const { r, p, wait, spin, drift, phase } of bits) {
-          const u = Math.max(0, t - off - wait), cut = r.f.cut, sx = r.f.w / cut.w, sy = r.f.h / cut.h, x = r.x + (cut.l - cut.w / 2 + p.mid) * sx + W * drift * Math.sin(u * 2.4 + phase) * Math.min(1, u) - W * drift * Math.sin(phase) * Math.min(1, u) * 0.4, y = r.y + (cut.a - cut.h / 2) * sy + H * (0.5 * u * u + 0.02 * u);
-          if (y > H * 1.7) continue;
-          c.save(); c.translate(x, y); c.rotate(spin * u * 0.7); c.scale(sx * (1 - 0.3 * Math.abs(Math.sin(u * 2.4)) * Math.min(1, u)), sy); c.font = cut.font; c.textBaseline = "alphabetic"; c.fillText(p.s, p.x - p.mid, 0); c.restore();
+  function morning(g, W, H, t, u, last) {
+    const p = plate("backlit", ["#0b0818", "#18102e", "#dd6a74", "#ffe2ac", "#c4e7fd"], { contrast: 1.15 });
+    rect(g, "#130a1b", 0, 0, W, H);
+    if (p) {
+      const z = max(W / p.width, H / p.height) * (1.16 - 0.14 * u);
+      g.drawImage(p, W * 0.5 - p.width * z * 0.5, (H - p.height * z) * 0.5, p.width * z, p.height * z);
+    }
+    const a = W * (0.16 + 0.046 * sin(t));
+    halo(g, a, H * 0.22, H * 0.39, "#ff8e4caa");
+    for (let i = 0; i < 11; i++) {
+      const y = H * (i / 10 + 0.03 * cos(t * 1.14));
+      rect(g, shade(g, y, H * 0.08, "#16092800", "#09000d66", "#150b3300"), 0, y, W, H * 0.08);
+    }
+    dust(g, W, H, t * 0.58, "#fff5cf", 36);
+    if (last) {
+      g.save(); g.globalAlpha *= smooth((u - 0.37) / 0.43);
+      rect(g, "#fff5e3", 0, 0, W, H); g.restore();
+      g.save(); g.globalAlpha *= smooth((u - 0.79) / 0.21);
+      rect(g, "#0a0512", 0, 0, W, H); g.restore();
+    }
+  }
+  // Two faces can share a line. The final strong word gets the second voice.
+  // Keep the text whole (ligatures, kerning, joins) even as its ink is revealed.
+  const editions = {
+    locket:    ["bodoni", "fraktur", "silver"],
+    glance:    ["michroma", "gothic", "lens"],
+    ballroom:  ["audiowide", "audiowide", "laser"],
+    innocent:  ["gloock", "pinyon", "petal"],
+    dropped:   ["vt", "vt", "lcd"],
+    scars:     ["gothic", "sedgwick", "scar"],
+    permanent: ["fraktur", "fraktur", "stamp"],
+    veil:      ["instrument", "bodoni", "wave"],
+    moths:     ["pirata", "pirata", "amber"],
+    forever:   ["italiana", "gloock", "gold"],
+    lights:    ["grace", "grace", "chalk"],
+  };
+  const lower = new Set(["fraktur", "pinyon", "pirata", "grace", "instrument", "gloock"]);
+  const minor = /^(i|an?|was|you|to|of|my|as|is|it|or|the|and|like|that|if|me|this|on|in|your|for)$/i;
+  const splitter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+  let ruler;
+  function fit(words, box, kind) {
+    if (!words.length) return [];
+    ruler ??= board(1, 1).getContext("2d");
+    const [regular, feature, finish] = editions[kind];
+    const main = max(0, words.findLastIndex((w) => !minor.test(meant(w))));
+    const measured = words.map((w, index) => {
+      const subject = index === main, face = subject ? feature : regular;
+      const font = '100px "' + face + '", "any100", sans-serif';
+      ruler.font = font;
+      let text = says(w);
+      if (!lower.has(face)) text = text.toUpperCase();
+      else if (subject || index === 0) text = text.replace(/^\p{Ll}/u, (s) => s.toUpperCase());
+      const b = ruler.measureText(text);
+      const left = max(0, b.actualBoundingBoxLeft || 0);
+      const width = max(1, b.width, b.actualBoundingBoxRight || 0) + left;
+      const up = max(52, b.actualBoundingBoxAscent || 0), down = max(4, b.actualBoundingBoxDescent || 0);
+      const gap = index && words[index - 1].space !== false ? 26 : 0;
+      const gain = face === "pinyon" ? 1.31 : subject && face !== regular ? 1.2 : 1;
+      const late = kit.lag && (w.over || w.run);
+      const rtl = kit.RTL?.test(text);
+      const steps = [];
+      if (late && !rtl) {
+        const chars = splitter ? [...splitter.segment(text)].map((s) => s.segment) : Array.from(text);
+        let prefix = "";
+        for (const [j, c] of chars.entries()) {
+          prefix += c;
+          steps.push({ x: ruler.measureText(prefix).width, lag: min(kit.lag(w, j), max(0, (w.end - w.start) * 0.96)) });
         }
-      }, { alpha: 0.93 });
-      murk(g, env, t);
-    };
-  }
-
-  // It says "(iPhone dropped)", so the camera does.
-  function dropped(env, words, { shot }) {
-    const { W, H } = env, tall = !wide(env), hit = (words[words.length - 1] || { start: shot.from + 0.5 }).start, rows = words.length ? [settle(row(words, "any", W / 2, H * 0.5, W * (tall ? 0.8 : 0.5), H * 0.12, "punch"))] : [];
-    return (g, t) => {
-      const u = clamp((t - hit + 0.34) / 0.34), fall = u * u, after = Math.max(0, t - hit), ring = Math.exp(-after * 9) * Math.cos(after * 40) * (u >= 1 ? 1 : 0);
-      g.save(); g.translate(W / 2, H / 2 + H * 0.05 * ring); g.rotate(fall * 1.18 + ring * 0.07); const z = 1 + (tall ? 1.4 : 0.9) * fall; g.scale(z, z); g.translate(-W / 2, -H / 2 - H * 0.12 * fall);
-      curtain(g, env, t, { light: 1 - 0.55 * fall, gust: 0.4 }); g.restore();
-      for (const r of rows) { g.save(); g.translate(0, H * 0.04 * ring); g.fillStyle = "#d6d9d4"; g.translate(r.x, r.y); g.rotate(-0.06 * fall); draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter); g.restore(); }
-      murk(g, env, t, 1.3);
-    };
-  }
-
-  // Moths at the window, and the lyric pinned across the biggest.
-  function moths(env, words) {
-    const { W, H } = env, tall = !wide(env), rows = words.length ? stack(env, words, { x: W * 0.06, y: H * (tall ? 0.56 : 0.5), w: W * 0.88, h: H * (tall ? 0.36 : 0.42) }, { most: tall ? 3 : 2, quickest: 0.36, enters: ENTERS }) : [];
-    return (g, t) => {
-      const m = Math.min(W, H), gone = leaving(words, t, 2.6), j = joltAt(words, t);
-      curtain(g, env, t, { light: 0.95 });
-      for (let k = 7; k > 0; k--) {
-        const [fx, fy] = flight(t * (0.8 + k * 0.13), k);
-        g.save(); g.globalAlpha = 0.5 + 0.06 * k; flap(g, W * (0.5 + fx * 0.6), H * (0.5 + fy * 0.6), m * [0, 0.2, 0.28, 0.4, 0.24, 0.34, 0.17, 0.46][k], fx * 0.9 + k, 0.35 + 0.65 * Math.abs(Math.sin(t * 13 + k))); g.restore();
       }
-      // The big one has settled, and opens its wings on the loop.
-      flap(g, W / 2 + Math.sin(t * 0.9) * W * 0.015, H * (rows.length ? 0.36 : 0.48), tall ? W * 1.02 : Math.min(W * 0.86, H * 1.5), lamp(t) * 0.1, 1 - 0.42 * pulse(t));
-      rows.forEach((r) => { g.save(); g.globalAlpha = 1 - gone; g.translate(r.x, r.y); g.lineJoin = "round"; g.strokeStyle = HAIR; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter, { stroke: 11 + 8 * j }); g.fillStyle = "#c3c8c3"; draw(g, r.f.cut, r.f.w, r.f.h, t, r.enter); g.restore(); });
-      murk(g, env, t);
-    };
-  }
-
-  // Somebody between you and the light.
-  function shape(env, words, { title }) {
-    const { W, H } = env, tall = !wide(env), rows = words.length ? stack(env, words, { x: W * 0.06, y: H * (tall ? 0.58 : 0.5), w: W * 0.88, h: H * (tall ? 0.36 : 0.44) }, { most: tall ? 3 : 2, quickest: 0.4, enters: ENTERS }) : [];
-    return (g, t, age) => {
-      const z = 1.04 + 0.012 * age + 0.01 * pulse(t);
-      const x = W / 2 + lamp(t) * W * 0.045;
-      if (tall) { // the picture is wider than the screen, so it sits in the dark with its top and bottom faded out
-        const h = W * 1.28 * z, y = H * 0.4, up = g.createLinearGradient(0, y - h * 0.5, 0, y + h * 0.5);
-        place(g, someone(), x, y, { h, flip: env.lean });
-        up.addColorStop(0, HAIR); up.addColorStop(0.3, "rgba(16,14,12,0)"); up.addColorStop(0.72, "rgba(16,14,12,0)"); up.addColorStop(0.98, HAIR); g.fillStyle = up; g.fillRect(-W, y - h * 0.52, W * 3, h * 1.04);
-      } else place(g, someone(), x, H * 0.52, { w: W * z, h: H * 1.16 * z, flip: env.lean });
-      // The daylight round the outline swells with the loop.
-      glow(g, W / 2, tall ? H * 0.24 : H * 0.16, Math.min(W, H) * 0.6, t * 0.2, "164,169,165", 0.1 + 0.12 * pulse(t));
-      if (!rows.length) { const m = Math.min(W, H), size = m * 0.075; g.save(); g.translate(W / 2, H * (tall ? 0.42 : 0.5)); g.fillStyle = BLUSH; g.globalAlpha = clamp(age / 0.8); for (let i = 0; i < (tall ? 6 : 4); i++) { g.globalAlpha = clamp(age / 0.8 - i * 0.45) * (0.95 - i * 0.12); around(g, `${title} `, m * (0.41 + i * 0.14), size, (i % 2 ? -1 : 1) * t * 0.42 + i); } g.restore(); }
-      rows.forEach((r, i) => { g.save(); g.translate((i % 2 ? 1 : -1) * lamp(t) * W * 0.02, 0); printRow(g, env, r, t, LIGHT, PLUM); g.restore(); });
-      murk(g, env, t);
-    };
-  }
-
-  // Nobody sings for forty seconds, so the title does, a word to a beat, in the dark cloth.
-  function chant(env, words, { title }) {
-    const { W, H } = env, tall = !wide(env), said = title.split(/\s+/).filter(Boolean).slice(0, 6), faces = ["pirata", "bodoni", "any"];
-    const upright = (s) => tall && s.length > 3, big = said.map((s) => faces.map((f) => settle(row([{ text: s, start: -9, end: -8 }], f, W / 2, H / 2, upright(s) ? H * 0.88 : W * 0.94, upright(s) ? W * 0.9 : H * (tall ? 0.4 : 0.8), "slam", f === "any", upright(s) ? 1.7 : 1.25))));
-    return (g, t) => {
-      const b = beatAt(t), i = Math.floor(b), u = b - i, n = said.length + 1, at = ((i % n) + n) % n, turn = Math.floor(i / n);
-      curtain(g, env, t, { gust: 1.6 });
-      const show = (k, a, blur, z) => { if (k < said.length) cast(g, env, t, (c) => { c.translate(W / 2, H / 2); c.scale(z, z); if (upright(said[k])) c.rotate((turn + k) % 2 ? Math.PI / 2 : -Math.PI / 2); c.transform(1, 0, lamp(t) * 0.08, 1, 0, 0); c.translate(-W / 2, -H / 2); set(c, [big[k][(((turn + k) % 3) + 3) % 3]], t); }, { alpha: a, blur }); };
-      show((at + n - 1) % n, 0.4 * (1 - u), 0.7 + 0.3 * u, 1.05 + 0.25 * u);
-      show(at, 0.95, 0.5 * (1 - clamp(u * 7)), 1 + 0.5 * (1 - out(clamp(u * 5))) + 0.05 * u);
-      murk(g, env, t);
-    };
-  }
-
-  // The light goes, the words go. One doesn't.
-  function lights(env, words, { shot, until }) {
-    const k = wide(env) ? 0 : 1;
-    return (g, t, age) => {
-      const u = clamp(age / Math.max(2, (until - shot.from) * 0.8));
-      curtain(g, env, t, { light: 1 - 0.8 * inOut(u), gust: 1 - 0.7 * u });
-      cast(g, env, t, (c) => stains(c, env, k, null, t), { alpha: 0.94 * clamp(age / 1.2), blur: 0.5 * (1 - clamp(age / 1.2)) });
-      murk(g, env, t, 1 + 0.4 * u);
-    };
-  }
-
-  /* ---------- The film ---------- */
-
-  function script({ lines, duration }) {
-    loop = findLoop(lines.filter((l) => l.words.length).map((l) => l.words[0].start));
-    const shots = [], add = (s) => { const prev = shots[shots.length - 1]; if (prev && s.from <= prev.from) s.from = prev.from + 0.05; shots.push(s); };
-    const count = {}, nth = (k) => (count[k] = (count[k] ?? -1) + 1);
-    const wait = (from, until) => { // cut on the loop, eight beats or sixteen at a time
-      const parts = [["chant", DAY], ["shape", NIGHT], ["circle", NIGHT], ["moths", DAY]], long = loop.p * (until - from > 20 ? 4 : 2);
-      let a = Math.ceil((from - loop.at) / loop.p) * loop.p + loop.at;
-      while (until - a > 1.2) {
-        const [scene, way] = parts[nth("wait") % parts.length], b = until - a < long * 1.5 ? until : a + long;
-        add({ from: a, until: b, scene, way, words: [], label: "Under Your Spell", wipe: "cut" }); a = b;
-      }
-    };
-    let run = 0;
-    lines.forEach((l, i) => {
-      const next = lines[i + 1], until = next ? next.start - 0.12 : duration, words = l.words.map((w) => ({ ...w, act: undefined })), base = { from: Math.max(0, l.start - 0.12), until, words, label: l.label, chorus: l.chorus, wipe: "cut" }, s = l.text.toLowerCase();
-      if (!words.length) return;
-      if (!i && l.start > 6) wait(0, l.start - 0.12);
-      if (!/perman/.test(s) && !/clothes/.test(s) && run) run = 0;
-      if (/dropped/.test(s)) add({ ...base, scene: "dropped", way: DAY });
-      else if (/perman/.test(s)) add({ ...base, scene: "permanent", way: DAY, k: run++, force: 1.3 });
-      else if (/waited/.test(s)) add({ ...base, scene: "waiting", way: NIGHT, n: nth("wait-line") });
-      else if (/scar/.test(s)) add({ ...base, scene: "scars", way: DUSK, force: 1.2 });
-      else if (/innocent/.test(s)) add({ ...base, scene: "innocent", way: DUSK });
-      else if (/rest of time/.test(s)) add({ ...base, scene: "forever", way: NIGHT });
-      else if (/clothes/.test(s)) add({ ...base, scene: "slip", way: DAY });
-      else {
-        const n = nth("spell"), scene = n > 2 && n % 5 === 3 ? "circle" : n > 2 && n % 5 === 1 ? "moths" : n > 2 && n % 5 === 4 ? "shape" : "veil";
-        add({ ...base, scene, way: scene === "circle" || scene === "shape" ? NIGHT : DAY, n });
-      }
-      if (next && next.start - l.end > 8) wait(l.end + 3.2, next.start - 0.12);
-      if (!next && duration - l.end > 3) add({ from: l.end + 1.6, until: duration, scene: "lights", way: DAY, words: [], label: "", wipe: "cut" });
+      return { w, text, font, face, width, left, up, down, gap, gain, subject, steps };
     });
+    // Search a bounded set of word breaks. A long line stays legible on a
+    // phone and a single word can occupy the entire field.
+    const n = measured.length;
+    const gaps = measured.map((p, i) => p.gap && i).filter(Boolean);
+    const cuts = gaps.filter((_, i) => i % max(1, Math.ceil(gaps.length / 10)) === 0);
+    const cache = new Map(), pad = finish === "petal" ? 13 : finish === "scar" ? 14 : 10;
+    function row(i, j) {
+      const id = i * (n + 1) + j;
+      if (cache.has(id)) return cache.get(id);
+      const list = measured.slice(i, j);
+      const width = list.reduce((s, p, a) => s + p.width * p.gain + (a ? p.gap : 0), 0);
+      const up = max(...list.map((p) => p.up * p.gain)), down = max(...list.map((p) => p.down * p.gain));
+      const height = up + down + pad * 2;
+      const weight = list.every((p) => minor.test(p.text)) && n > list.length ? 0.74 : 1;
+      const group = { list, width, height, up, target: box.w / (width + pad * 2), weight };
+      cache.set(id, group); return group;
+    }
+    let best;
+    for (let mask = 0; mask < 1 << cuts.length; mask++) {
+      const limits = [0, ...cuts.filter((_, i) => mask & (1 << i)), n];
+      if (limits.length > 7) continue;
+      const rows = limits.slice(1).map((j, i) => row(limits[i], j));
+      const least = min(...rows.map((r) => r.target));
+      const widths = rows.map((r) => min(r.target, least * 2.8) * r.weight);
+      const total = rows.reduce((a, r, i) => a + widths[i] * r.height, 0);
+      const factor = min(1, box.h / total);
+      const aspect = min(finish === "lens" || finish === "scar" ? 1.6 : 1.24, box.h / (total * factor));
+      const area = rows.reduce((a, r, i) => a + r.width * r.height * (widths[i] * factor) ** 2 * aspect, 0);
+      const score = (0.25 + area / (box.w * box.h)) * (least * factor) ** 0.39;
+      if (!best || score > best.score) best = { score, factor, total, aspect, widths, rows };
+    }
+    let y = -best.total * best.factor * best.aspect / 2;
+    best.rows.forEach((r, i) => {
+      const sx = best.widths[i] * best.factor, sy = sx * best.aspect;
+      let x = -r.width * sx / 2;
+      for (const [j, p] of r.list.entries()) {
+        x += (j ? p.gap : 0) * sx;
+        p.x = x + (p.width * 0.5) * sx * p.gain;
+        p.y = y + (pad + r.up) * sy;
+        p.sx = sx * p.gain; p.sy = sy * p.gain;
+        p.row = i;
+        x += p.width * p.sx;
+      }
+      y += sy * r.height;
+    });
+    return measured;
+  }
+
+  function write(g, p, t, k, finish, layers) {
+    const age = t - p.w.start;
+    if (age < 0) return;
+    const held = max(0.06, p.w.end - p.w.start), v = clamp(age / held), on = v < 1;
+    const dt = age / min(0.23, held * 0.65);
+    const settle = exp(-4.2 * dt), ring = settle * cos(dt * 6.7);
+    const sway = sin(t * 2.49 + p.x / 110 + p.row);
+    g.save();
+    g.translate(p.x, p.y); g.scale(p.sx, p.sy);
+    if (finish === "silver") {
+      g.translate(0, 9 * ring - 1.8 * sway); g.rotate(-0.035 * ring);
+      g.scale(1 - 0.082 * ring, 1 + 0.07 * ring);
+    } else if (finish === "wave" || finish === "petal") {
+      g.translate(-4 * settle, 3.8 * sway + 8 * settle); g.rotate(0.026 * sway);
+    } else if (finish === "laser" || finish === "scar") {
+      g.transform(1 - 0.095 * settle, 0, -0.115, 1, -3 - 3.5 * settle, 0);
+    } else if (finish === "stamp") {
+      g.scale(1 + 0.085 * ring, 1 - 0.115 * ring);
+    } else if (finish !== "lcd") g.translate(0, -10 * settle);
+    const h = p.up + p.down, x = p.left - p.width / 2;
+    g.font = p.font; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.lineJoin = "round";
+    if (p.steps.length && age < p.steps.at(-1).lag) {
+      const visible = p.steps.findLast((s) => age >= s.lag);
+      g.beginPath(); g.rect(x - p.left - 10, -p.up - 20, (visible?.x || 0) + p.left + 10, h + 40); g.clip();
+    }
+    const fill = (c, a = 0, b = 0) => { g.fillStyle = c; g.fillText(p.text, x + a, b); };
+    const stroke = (c, px) => { g.lineWidth = px; g.strokeStyle = c; g.strokeText(p.text, x, 0); };
+    if (finish === "silver") {
+      const cut = 0.42 + 0.12 * sin(t * 2.28 + p.row * 2);
+      fill("#4a1042", 0, 5); stroke("#1c0c27", 5.2); stroke("#ffe4f9", 1.87);
+      fill(shade(g, -p.up, h, "#a9bfe2", [cut - 0.06, "#ffffff"], [cut, "#f7e6ff"], [cut + 0.014, "#65457d"], [cut + 0.19, on ? "#ff8fc9" : "#c5e1ff"], "#ffffff"));
+      if (on) glint(g, (v - 0.5) * p.width, -p.up + 8, 29 * sin(PI * v), "#fff5fd", 0.16, 1.4);
+    } else if (finish === "laser" || finish === "lens") {
+      const a = 1.3 + k * 1.8 + 4.1 * settle;
+      if (finish === "laser") {
+        g.save();
+        for (let i = 3; i > 0; i--) {
+          g.globalAlpha = 0.34 - 0.071 * i;
+          fill("#ff70ca", -(a + 1.3) * i * 1.02, (a + 1.3) * i);
+        }
+        g.restore();
+      }
+      stroke("#07031b", 6); fill("#ff0659", -a, 1.3); fill("#18ffff", a, -1.3);
+      fill(on ? "#ffffff" : "#ddecff");
+    } else if (finish === "petal") {
+      stroke("#640217cc", 2);
+      fill("#5e0422", -1.8, 2.3); fill(on ? "#ffffff" : "#fff3de");
+    } else if (finish === "scar") {
+      stroke("#210215", 4); fill("#f30c33", -2.4, 3);
+      fill(on ? "#ffe8d9" : "#fffaff");
+    } else if (finish === "stamp") {
+      // The dry impressions accrue only after the actual word is struck.
+      for (let j = 0; j < min(layers, 3); j++) {
+        g.save(); g.globalAlpha = 0.49 - 0.083 * j;
+        fill(j % 2 ? "#243df1" : "#ff005e", (4 + 0.5 * sway) * (j + 1), -5 * (j + 1));
+        g.restore();
+      }
+      stroke("#fff4fb", 2.3); fill(on ? "#960439" : "#100522");
+    } else if (finish === "lcd") {
+      fill("#5fdb9c", 1.5, 2.7); fill(on ? "#171652" : "#084743");
+      if (on) rect(g, "#174440", x - 1, 9, p.width * v, 3);
+    } else if (finish === "wave") {
+      for (let j = 3; j > 0; j--) {
+        g.save(); g.globalAlpha = 0.4 - 0.065 * j;
+        g.translate(2.9 * j, 4.8 * j); stroke("#acfeff", 1.14); g.restore();
+      }
+      stroke("#051936", 4); fill(on ? "#e5fff5" : "#a8ffed");
+    } else if (finish === "gold" || finish === "amber") {
+      stroke("#220812", 4.3); fill("#81392f", 0, 3);
+      fill(shade(g, -p.up, h, "#fffef2", on ? "#ffeb91" : "#ffd29d", "#ff9348", "#fff5df"));
+      if (on) glint(g, p.width * 0.35, -p.up, min(29, p.width * 0.27) * k);
+    } else {
+      stroke("#291829", 3.4); fill(pearl);
+    }
+    g.restore();
+  }
+  function scene({ W, H }, words, { shot: s, until }) {
+    const kind = s.scene, wide = W > H * 1.13, empty = !words.length;
+    const finish = editions[kind][2], n = (s.round || 0) % 3;
+    const start = s.from || 0, end = until ?? s.until ?? start + 3;
+    const loop = s.loop || standard;
+    function area(x, y, w, h, angle = 0) {
+      return { x: W * x, y: H * y, w: W * w, h: H * h, angle };
+    }
+    function bounds() {
+      switch (kind) {
+        case "locket": return wide ? area(0.747, 0.53, 0.431, 0.694, -0.07) : area(0.5, 0.721, 0.865, 0.392, -0.062);
+        case "glance": return area(0.5, wide ? 0.762 : 0.718, 0.856, wide ? 0.345 : 0.348, -0.026);
+        case "innocent": return wide ? area(0.289, 0.459, 0.484, 0.71, -0.106) : area(0.52, 0.69, 0.837, 0.361, -0.108);
+        case "ballroom": return wide ? area(0.297, 0.579, 0.48, 0.65, -0.097) : area(0.5, 0.692, 0.814, 0.407, -0.117);
+        case "forever": return area(0.5, 0.5, wide ? 0.709 : 0.848, wide ? 0.535 : 0.46, 0.029);
+        case "moths": return area(0.5, 0.671, 0.826, 0.409, -0.051);
+        case "dropped": return { x: 0, y: -7, w: 261, h: 195, angle: 0 };
+        case "permanent": return area(0.5, 0.493, 0.845, 0.52, -0.104);
+        case "scars": return area(0.5, 0.51, 0.821, 0.587, 0.057);
+        case "lights": return area(0.5, 0.673, 0.817, 0.359, -0.06);
+        default: return area(0.5, 0.5, 0.8, 0.694, -0.092);
+      }
+    }
+    const box = bounds(), items = fit(words, box, kind);
+    // Map the physical impact to the drop cue itself. Short shots still have
+    // time for a cracked frame. The glass and the type use the same clock.
+    const impact = words.find((w) => /\bdropped\b/i.test(meant(w))) || words[0];
+    const hit = min(start + 0.84 * (end - start), impact ? impact.start + min(0.24, max(0, impact.end - impact.start) * 0.45) : start + 0.39);
+    const fall = (t) => t >= hit ? 0.39 + (t - hit) : 0.39 * clamp(1 - (hit - t) / clamp(hit - start, 0.001, 0.39));
+    const mark = kind === "permanent" ? items.find((p) => /perman|imprint|tattoo/i.test(meant(p.w))) : null;
+    // A held word remains in the same place. Its impressions travel in pairs
+    // above and below, like a bad copy slipping back through the printer.
+    function stains(g, t) {
+      if (!mark || !s.k) return;
+      const seen = mark.w.start + (mark.steps.at(-1)?.lag || 0);
+      if (t < seen) return;
+      const n = min(4, s.k), m = min(W, H);
+      g.save(); g.font = mark.font; g.textAlign = "left"; g.textBaseline = "alphabetic";
+      for (let j = 0; j < n; j++) {
+        const dir = j % 2 ? 1 : -1;
+        const u = smooth((t - seen) / min(0.52, max(0.1, mark.w.end - seen)));
+        const z = min(W * 0.81 / mark.width, m * 0.154 / (mark.up + mark.down));
+        g.save(); g.translate(W * 0.5, H * (0.5 + dir * (0.315 + 0.088 * Math.floor(j / 2)) * (0.78 + 0.22 * u)));
+        g.rotate(-0.066 * dir); g.scale(z, z);
+        g.globalAlpha *= (0.45 - j * 0.055) * u;
+        g.lineWidth = 1.65; g.strokeStyle = dir < 0 ? "#710446" : "#031462";
+        g.strokeText(mark.text, mark.left - mark.width / 2, (mark.up - mark.down) / 2);
+        g.restore();
+      }
+      g.restore();
+    }
+    function intensity(t) {
+      const beat = 4 * (t - loop.at) / loop.p;
+      let hit = 0;
+      for (const w of words) if (t >= w.start) hit = max(hit, exp((w.start - t) * 9));
+      return empty ? 0.23 + 0.59 * exp(-fract(beat) * 3.2) : 0.74 * hit + 0.26 * exp(-fract(beat) * 3.2);
+    }
+    function art(g, t) {
+      const k = intensity(t), age = max(0, t - start), u = clamp(age / max(0.01, end - start));
+      g.save();
+      switch (kind) {
+        case "locket": pendant(g, W, H, t, k, n, empty); break;
+        case "glance": gaze(g, W, H, t, k, n, empty); break;
+        case "innocent": bloom(g, W, H, t, k, n, empty); break;
+        case "ballroom": club(g, W, H, t, k, n, empty); break;
+        case "forever": dial(g, W, H, t, k); break;
+        case "moths": vigil(g, W, H, t, k, n, empty); break;
+        case "dropped": handset(g, W, H, t, fall(t), k); break;
+        case "permanent": binding(g, W, H, t, k, s.k || 0, false); break;
+        case "scars": binding(g, W, H, t, k, 1, true); break;
+        case "lights": morning(g, W, H, t, u, s.lastLight); break;
+        default: silk(g, W, H, t, k);
+      }
+      // A leaking edge of film, confined to the first fraction of a cut.
+      if (age < 0.37 && (kind === "locket" || kind === "ballroom" || kind === "glance")) {
+        const u = age / 0.37, span = min(W, H) * 0.73;
+        const x = n % 2 ? W * (1.07 - 0.21 * u) : W * (0.21 * u - 0.07);
+        g.globalAlpha *= 0.55 * (1 - u) ** 2;
+        rect(g, side(g, x - span, 2 * span, "#ff3a2800", "#ff251c74", "#ffd9ad", "#ff426764", "#27014200"), 0, 0, W, H);
+      }
+      g.restore();
+    }
+    function lyrics(g, t) {
+      if (!items.length) return;
+      const k = intensity(t);
+      g.save();
+      if (kind === "dropped") {
+        const pose = phonePose(W, H, fall(t));
+        g.translate(pose.x, pose.y); g.rotate(pose.turn); g.scale(pose.z, pose.z);
+      }
+      stains(g, t);
+      g.translate(box.x, box.y); g.rotate(box.angle);
+      if (kind === "forever") g.rotate(0.074 * sin(t * 0.89));
+      if (kind === "locket") g.rotate(-0.027 * sin(t * 2.4));
+      if (kind === "ballroom") g.scale(1 + 0.031 * k, 1 + 0.043 * k);
+      for (const p of items) {
+        if (mark && p !== mark && t > p.w.end) {
+          const fade = smooth((t - p.w.end) / 0.94);
+          g.save(); g.globalAlpha *= 1 - fade * 0.92;
+          g.translate(0, -fade * box.h * 0.09);
+          write(g, p, t, k, finish, 0); g.restore();
+        } else write(g, p, t, k, finish, s.k || 0);
+      }
+      g.restore();
+    }
+    const both = (g, t) => { art(g, t); lyrics(g, t); };
+    return Object.assign(both, { art, lyrics });
+  }
+
+  // The original film inferred the loop from the recording's line starts.
+  // Keep the fit local to each plan, so a new edit can't retime an open export.
+  const standard = { p: 1.6553, at: 0.22 };
+  function findLoop(starts) {
+    if (starts.length < 8) return standard;
+    let best = 0.6, fit = standard;
+    for (let i = 0; i <= 2300; i++) {
+      const p = standard.p * (0.8 + i * 0.0002);
+      let x = 0, y = 0;
+      for (const s of starts) { const a = TAU * s / p; x += cos(a); y += sin(a); }
+      const score = Math.hypot(x, y) / starts.length;
+      if (score > best) { best = score; fit = { p, at: fract(Math.atan2(y, x) / TAU) * p }; }
+    }
+    return fit;
+  }
+
+  // The refrain moves from object to gaze to dance floor. A return to a
+  // composition changes the stone, the contact lens, or the club lighting.
+  const refrain = ["locket", "glance", "ballroom", "moths", "locket", "innocent", "glance", "veil", "ballroom", "forever"];
+  const breaks = ["ballroom", "glance", "moths", "innocent", "locket", "forever", "veil", "scars", "lights"];
+  function script({ lines = [], duration = 0 }) {
+    const parts = [];
+    for (const l of lines) {
+      if (!l.words?.length) continue;
+      const a = min(...l.words.map((w) => w.start)), b = max(...l.words.map((w) => w.end));
+      const prev = parts.at(-1);
+      // A backing vocal that starts under a lead belongs on the same exposure.
+      if (prev && (a < prev.end - 1e-6 || a <= prev.start)) {
+        prev.end = max(prev.end, b); prev.words.push(...l.words); prev.chorus ||= l.chorus;
+        if (l.label && !prev.label.includes(l.label)) prev.label += " / " + l.label;
+      } else parts.push({ start: a, end: b, words: l.words.slice(), chorus: l.chorus, label: l.label || l.text || "" });
+    }
+    const loop = findLoop(parts.map((l) => l.start)), length = max(duration, parts.at(-1)?.end || 0);
+    const shots = [], uses = {};
+    let hooks = 0, run = 0, rest = 0, titleAt = -Infinity, change = -Infinity;
+    function add(scene, from, l, extra) {
+      const round = (uses[scene] || 0) % 3;
+      uses[scene] = (uses[scene] || 0) + 1;
+      shots.push({ scene, loop, from, round, way: 0, wipe: "cut", words: l?.words || [], label: l?.label || "", chorus: l?.chorus, ...extra });
+    }
+    function instrumental(a, b) {
+      let cursor = a;
+      while (b - cursor > 0.001) {
+        let scene = breaks[rest++ % breaks.length];
+        if (scene === shots.at(-1)?.scene) scene = breaks[rest++ % breaks.length];
+        add(scene, cursor);
+        const next = loop.at + (Math.floor((cursor - loop.at) / loop.p + 0.35) + 2) * loop.p;
+        if (b - next < loop.p * 1.12) break;
+        cursor = next;
+      }
+    }
+    if (!parts.length) {
+      if (length > 0) instrumental(0, length);
+    } else {
+      for (let i = 0; i < parts.length; i++) {
+        const l = parts[i], prev = parts[i - 1], from = max(0, l.start - 0.105, prev?.end ?? 0);
+        if (!prev && from > 2.37) instrumental(0, from);
+        if (prev && from - prev.end > 3.9) instrumental(prev.end + 0.72, from);
+        const text = l.words.map(meant).join(" ").toLowerCase();
+        let kind;
+        if (/\b(perman\w*|imprint|tattoos?)\b/.test(text)) kind = "permanent";
+        else if (/\b(dropped|iphone|phone|call|message)\b/.test(text)) kind = "dropped";
+        else if (/\b(scars?|thorns?|barbed)\b/.test(text)) kind = "scars";
+        else if (/\b(innocent|lily|lilies|petals?)\b/.test(text)) kind = "innocent";
+        else if (/\b(rest of time|forever|hours?|clock)\b/.test(text)) kind = "forever";
+        else if (/\b(clothes|silk|satin|velvet)\b/.test(text)) kind = "veil";
+        else if (/\b(waited|eyes?|blink|gaze)\b/.test(text)) kind = "glance";
+        else if (/\b(flames?|moths?|candle)\b/.test(text)) kind = "moths";
+        else if (/\b(dance|floor|disco)\b/.test(text)) kind = "ballroom";
+        else if (/\b(morning|dawn)\b/.test(text)) kind = "lights";
+        else {
+          // A run of title phrases travels through the sets. When it starts
+          // again after a break, the pendant returns in its next colour.
+          if (/\bspell\b/.test(text)) {
+            if (l.start - titleAt > 4 * loop.p) hooks = 0;
+            titleAt = l.start;
+          }
+          kind = refrain[hooks++ % refrain.length];
+        }
+        const previous = shots.at(-1);
+        // Keep short pickups in one lighting setup. Give the imprint and
+        // phone impacts their own cut, even if a pickup came first.
+        if (previous?.words.length && from - change < 0.62 &&
+            ![kind, previous.scene].some((v) => v === "permanent" || v === "dropped")) kind = previous.scene;
+        if (kind !== previous?.scene) change = from;
+        if (kind !== "permanent" && kind !== "veil") run = 0;
+        const k = kind === "permanent" ? run++ : 0;
+        add(kind, shots.length ? from : 0, l, { k });
+      }
+      const tail = parts.at(-1).end;
+      if (length - tail > 2.4) {
+        const last = length - tail > 6.7 ? length - 3.07 : tail + 0.52;
+        if (last > tail + 0.6) instrumental(tail + 0.55, last);
+        add("lights", last, null, { lastLight: true });
+      }
+    }
+    shots.forEach((s, i) => { s.until = shots[i + 1]?.from ?? length; });
     return shots;
   }
-
+  function stage(shots, end) {
+    shots.forEach((s, i) => Object.assign(s, { scene: refrain[i % refrain.length], way: 0, wipe: "cut", round: Math.floor(i / 4) % 3, until: shots[i + 1]?.from ?? end }));
+  }
   return {
     id: "spell", name: "Under Your Spell",
-    match: (title, artists) => /^under your spell$/i.test(title) && artists.some((a) => /^snow strippers$/i.test(a)),
-    casts: [{ loud: ["bodoni", "any"], voice: "bodoni", odd: "pirata" }],
-    hits: ["slam", "stamp", "whip"], knock: 0.3, shout: 0.5, gusto: 0, grit: 0.7, ways: [DAY, NIGHT, DUSK], wipes: ["cut"], odds: {}, titles: ["chant"],
-    photos: ["candle", "panda", "moth", "backlit"], inks: INKS, scenes: { veil, circle, waiting, scars, permanent, innocent, forever, slip, dropped, moths, shape, chant, lights }, script,
+    match: (title, artists) => /^under your spell$/i.test(title) && artists.some((a) => /^snow strippers$/i.test(a.trim())),
+    casts: [{ loud: ["bodoni", "any"], voice: "bodoni", odd: "fraktur" }],
+    needs: [...new Set(Object.values(editions).flatMap(([a, b]) => [a, b]))],
+    hits: ["stamp"], knock: 0, shout: 0, gusto: 0, life: 0, grit: 0, ways: [0], wipes: ["cut"],
+    only: { locket: 1 }, titles: ["locket"], rest: "locket",
+    photos: ["panda", "moth", "candle", "backlit"],
+    inks: [{ ground: ink, hero: pearl, a: pink, b: ice, mode: "source-over" }],
+    scenes: Object.fromEntries(Object.keys(editions).map((id) => [id, scene])),
+    script, stage,
   };
 });
