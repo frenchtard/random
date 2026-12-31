@@ -1313,12 +1313,14 @@ Show.tailor((kit) => {
     const finish = editions[kind][2], n = (s.round || 0) % 3, list = takes[kind], take = list[(s.take || 0) % list.length];
     const start = s.from || 0, end = until ?? s.until ?? start + 3, span = max(0.01, end - start), loop = s.loop || standard;
     const main = subjectOf(words);
+    const opens = min(...words.map((w) => w.start)), closes = max(...words.map((w) => w.end)), crossed = words.some((w, i) => i && w.start < words[i - 1].start);
     const groups = [];
     /** Set some words to fill a box, given as shares of the frame. Turned, they run up it. */
     function put(ws, x, y, w, h, angle = 0, more = {}) {
       if (!ws.length) return null;
       const up = more.turned, box = { w: up ? H * h : W * w, h: up ? W * w : H * h };
-      const group = { x: W * x, y: H * y, angle: angle + (up ? -PI / 2 : 0), box, items: fit(ws, box, kind, main, more.stretch), ...more };
+      // Two voices can overlap, so the first word set isn't always the first one sung.
+      const group = { first: min(...ws.map((w) => w.start)), last: max(...ws.map((w) => w.end)), x: W * x, y: H * y, angle: angle + (up ? -PI / 2 : 0), box, items: fit(ws, box, kind, main, more.stretch), ...more };
       for (const p of group.items) { p.slash = take.slash; p.wide = box.w; }
       groups.push(group); return group;
     }
@@ -1354,10 +1356,10 @@ Show.tailor((kit) => {
         });
         a += (c.gap * size) / R;
       }
-      groups.push({ x: W / 2, y: H / 2, angle: 0, items, box: { w: R * 2, h: R * 2 }, spin: 1 });
+      groups.push({ first: opens, last: closes, x: W / 2, y: H / 2, angle: 0, items, box: { w: R * 2, h: R * 2 }, spin: 1 });
     }
     let sheet = null;
-    const lay = !words.length ? "" : take.lay === "tower" && wide ? "block" : take.lay === "hero" && words.length < 2 ? "one" : (take.lay === "stamp" || take.lay === "sheet" || take.lay === "spine") && !main ? "block" : take.lay;
+    const lay = !words.length ? "" : take.lay === "tower" && wide ? "block" : crossed && take.lay === "cards" ? "block" : crossed && /sheet|spine/.test(take.lay) ? (main ? "stamp" : "block") : take.lay === "hero" && words.length < 2 ? "one" : (take.lay === "stamp" || take.lay === "sheet" || take.lay === "spine") && !main ? "block" : take.lay;
     const under = { locket: [0.721, 0.392, -0.062], glance: [0.718, 0.348, -0.026], innocent: [0.69, 0.361, -0.108], ballroom: [0.692, 0.407, -0.117], moths: [0.671, 0.409, -0.051], lights: [0.673, 0.359, -0.06], scars: [0.5, 0.66, 0.057], permanent: [0.493, 0.6, -0.104], forever: [0.5, 0.56, 0.029], veil: [0.5, 0.72, -0.092] }[kind];
     if (lay === "block") {
       if (wide && kind === "locket") put(words, 0.747, 0.53, 0.431, 0.694, -0.07);
@@ -1400,7 +1402,7 @@ Show.tailor((kit) => {
       const cols = tall ? 3 : 0;
       if (!cols) put(words, 0.5, 0.48, 0.84, 0.74, -0.05);
       else { const per = Math.ceil(words.length / cols); for (let i = 0, c = 0; i < words.length; i += per, c++) put(words.slice(i, i + per), 0.19 + c * 0.31, 0.5 + 0.02 * (c - 1), 0.27, 0.86, 0, { turned: 1, stretch: 2 }); }
-    } else if (lay === "screen") groups.push({ x: 0, y: -7, angle: 0, box: { w: 261, h: 195 }, items: fit(words, { w: 261, h: 195 }, kind, main), screen: 1 });
+    } else if (lay === "screen") groups.push({ first: opens, last: closes, x: 0, y: -7, angle: 0, box: { w: 261, h: 195 }, items: fit(words, { w: 261, h: 195 }, kind, main), screen: 1 });
     else if (lay) {
       // It's permanent, the rest isn't: the words around it get rubbed out, all the way.
       const rub = { rub: 1 }, count = tall ? 3 + min(3, s.k || 0) : 4;
@@ -1423,7 +1425,7 @@ Show.tailor((kit) => {
     const items = groups.flatMap((o) => o.items);
     // The phone hits the ground when the voice says so.
     const impact = words.find((w) => /\bdropped\b/i.test(meant(w))) || words[0];
-    const hit = min(start + 0.84 * (end - start), impact ? impact.start + min(0.24, max(0, impact.end - impact.start) * 0.45) : start + 0.39);
+    const hit = impact ? impact.start + min(0.24, max(0, min(impact.end, end) - impact.start) * 0.45) : start + 0.39;
     const fall = (t) => t >= hit ? 0.39 + (t - hit) : 0.39 * clamp(1 - (hit - t) / clamp(hit - start, 0.001, 0.39));
 
     const beatAt = (t) => (4 * (t - loop.at)) / loop.p, thump = (t) => exp(-fract(beatAt(t)) * 5);
@@ -1494,7 +1496,7 @@ Show.tailor((kit) => {
         if (kind !== "dropped") look(g, a, b, v, 0.022 * thump(t) + (sheet || lay === "stamp" ? 0.05 * exp(-max(0, t - (main?.start ?? 0)) * 13) * (t >= main?.start) : 0));
         prop(g, kind, W, H, t, k, n, !!take.centred, { u, fall: fall(t), last: s.lastLight, count: s.k || 0 });
         g.restore();
-        if (take.veil && !empty) { g.save(); g.globalAlpha *= 0.62 * smooth((t - words[0].start + 0.1) / 0.16); rect(g, take.veil, 0, 0, W, H); g.restore(); }
+        if (take.veil && !empty) { g.save(); g.globalAlpha *= 0.62 * smooth((t - opens + 0.1) / 0.16); rect(g, take.veil, 0, 0, W, H); g.restore(); }
         // Every new pair of words is a blink.
         if (take.lids && lay === "cards") for (const o of groups) if (o.until < Infinity) {
           const shut = 1 - clamp(abs(t - o.until) / 0.075);
@@ -1518,17 +1520,16 @@ Show.tailor((kit) => {
       const k = intensity(t), beat = thump(t);
       g.save();
       if (lay === "screen") { const pose = phonePose(W, H, fall(t)); g.translate(pose.x, pose.y); g.rotate(pose.turn); g.scale(pose.z, pose.z); }
-      const done = words.at(-1).end;
       for (const o of groups) {
-        if (t < (o.from ?? -Infinity) || t >= (o.until ?? Infinity) || t < o.items[0].w.start + (o.mark || 0) * (sheet?.step || 0)) continue;
-        const since = t - o.items[0].w.start - (o.mark || 0) * (sheet?.step || 0);
+        if (t < (o.from ?? -Infinity) || t >= (o.until ?? Infinity) || t < o.first + (o.mark || 0) * (sheet?.step || 0)) continue;
+        const since = t - o.first - (o.mark || 0) * (sheet?.step || 0);
         g.save(); g.translate(o.x, o.y);
         if (o.spin) g.rotate(kind === "forever" ? (Math.floor(beatAt(t)) + 1 - exp(-fract(beatAt(t)) * 9)) * 0.052 - beatAt(start) * 0.052 : 0.16 * (t - start) - 0.08);
         g.rotate(o.angle + (o.screen || o.spin ? 0 : 0.012 * sin(t * 2.2 + o.x)));
         // What's on screen keeps breathing with the kick; a landing word shoves its neighbours.
         const z = 1 + (o.screen ? 0 : 0.014 * beat) + (o.lead ? 0.05 * clamp((t - main.start) / max(0.2, end - main.start)) : 0) + (o.thud ? 0.3 * exp(-since * 26) : 0); g.scale(z, z);
         if (o.rub) {
-          const from = max(min(o.items.at(-1).w.end + 0.3, end - 0.35), o.items.at(-1).w.end + 0.06, main.end), u = clamp((t - from) / max(0.12, min(0.34, end - from - 0.08)));
+          const from = max(min(o.last + 0.3, end - 0.35), o.last + 0.06, main.end), u = clamp((t - from) / max(0.12, min(0.34, end - from - 0.08)));
           if (u >= 1) { g.restore(); continue; }
           if (u > 0) { g.beginPath(); for (let i = 0; i < 7; i++) { const h = o.box.h / 6, y = -o.box.h / 2 - h / 2 + i * h, v = clamp(u * 1.7 - i * 0.1); g.rect(-o.box.w * 0.6 + o.box.w * 1.2 * v, y, o.box.w * 1.2 * (1 - v), h + 0.5); } g.clip(); }
         }

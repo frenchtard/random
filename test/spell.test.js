@@ -159,3 +159,32 @@ test("the prints of a permanent word are solid, never faint leftovers", () => {
   assert.ok(drawn > 100);
   assert.equal(faint, 0);
 });
+
+test("the glass holds until the word itself, even at the very end of a shot", () => {
+  const { style, g } = film();
+  const lines = [line(2, "phone dropped", 0.2), line(2.4, "eyes", 0.4)], shot = check(style, lines, 6).find((s) => s.scene === "dropped");
+  let cracks = 0, inside = false;
+  g.translate = (x, y) => { if (x === 137 && y === 108) inside = true; };
+  g.moveTo = (x, y) => { if (inside && x === 0 && y === 0) cracks++; };
+  const draw = style.scenes.dropped({ W: 390, H: 844 }, shot.words, { shot, until: shot.until });
+  const at = (t) => { inside = false; cracks = 0; draw.art(g, t); return cracks; };
+  assert.equal(at(2.1), 0);
+  assert.ok(at(2.35) > 0);
+  assert.equal(at(2.1), 0);
+});
+
+test("a second voice that starts early is seen on its own cue, whatever group it's set in", () => {
+  const { style, g, seen } = film();
+  const words = [...line(1, "silk gold glass", 0.4).words, ...line(1, "zinc", 0.35).words];
+  const has = (text, word) => text.includes(word) || [...word].every((c) => text.split(" ").includes(c));
+  for (const [scene, make] of Object.entries(style.scenes)) for (const take of [0, 1, 2, 3]) for (const [W, H] of [[390, 844], [844, 390]]) {
+    const draw = make({ W, H }, words, { shot: { scene, take, round: 0, k: 1, from: 0.8, until: 2.6 } });
+    for (const t of [1.2, 2.5, 1.2]) {
+      seen.length = 0; draw.lyrics(g, t);
+      if (t > 2) continue;
+      const text = seen.join(" ").toLowerCase(), where = `${scene} ${take} ${W}x${H}`;
+      assert.ok(has(text, "silk"), `silk ${where}`); assert.ok(has(text, "zinc"), `zinc ${where}`);
+      assert.ok(!text.includes("gold") && !text.includes("glass"), where);
+    }
+  }
+});
