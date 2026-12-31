@@ -91,13 +91,26 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
     for (const c of "ABEKMORSTXZ&?!") if (stock.length < (tall ? 26 : 30)) add(loud ? c : c.toLowerCase());
     for (const q of stock) { q.on = (t) => { let k = q.keys[0]; for (const x of q.keys) if (x.t <= t) k = x; return k.word ? 1 : 0; }; const s = wide(q.c); q.mid = (s.a - s.d) / 2; q.keys.sort((a, b) => a.t - b.t); }
     const starts = lines.map((l) => ({ start: l.t })), dark = blend(way.ground, "#000000", 0.4);
+    // Iron filings all over the floor. They point along the pull between a line's letters, never lie under them, and every new line turns the poles round.
+    const NF = Math.min(900, Math.round((W * H) / (m * m * 0.0023))), step = Math.sqrt((W * H * 1.21) / NF), cols = Math.ceil((W * 1.1) / step), iron = Array.from({ length: cols * Math.ceil((H * 1.1) / step) }, (_, i) => ({ x: ((i % cols) + roll()) * step - W * 0.05, y: (Math.floor(i / cols) + roll()) * step - H * 0.05, own: roll() }));
+    const poles = lines.map((l, n) => { const p = [], boxes = []; for (const q of stock) for (const k of q.keys) if (k.word && k.t >= l.t - 0.13 && (!lines[n + 1] || k.t < lines[n + 1].t - 0.13)) { const s = wide(q.c); p.push(k.to); boxes.push([k.to.x, k.to.y, (s.w * k.to.z) / 2 + m * 0.02, EM * 0.42 * k.to.z * rise + m * 0.02]); } p.sort((a, b) => a.x - b.x || a.y - b.y); return { boxes, list: p.map((o, i) => [o.x, o.y, (i % 2 ? -1 : 1) * (n % 2 ? -1 : 1)]) }; });
+    const field = lines.map((_, n) => { const { list, boxes } = poles[n]; return iron.map((f) => { let ex = 1e-9, ey = 0; for (const [x, y, c] of list) { const dx = f.x - x, dy = f.y - y, d = dx * dx + dy * dy + m * m * 0.002; ex += (c * dx) / d; ey += (c * dy) / d; } return { a: Math.atan2(ey, ex), v: clamp(Math.hypot(ex, ey) * m * 0.16, 0.16, 1), out: boxes.some(([x, y, w, h]) => Math.abs(f.x - x) < w && Math.abs(f.y - y) < h) ? 0 : 1 }; }); });
+    const rust = [0.3, 0.52].map((k) => blend(way.ground, light(way.ground) > 0.5 ? "#120c10" : "#ffffff", k));
     return (g, t) => {
-      over(g); g.font = font; g.textAlign = "center"; g.textBaseline = "alphabetic"; let now = -1; lines.forEach((l, i) => { if (t > l.t - 0.13) now = i; }); const pull = lines.reduce((s, l) => { const u = t - l.t + 0.05; return u > 0 && u < 1 ? s + Math.exp(-u / 0.14) * Math.sin(u * 20) : s; }, 0), buzz = sway(starts, t);
+      over(g); g.font = font; g.textAlign = "center"; g.textBaseline = "alphabetic"; let now = -1; lines.forEach((l, i) => { if (t > l.t - 0.13) now = i; }); const pull = lines.reduce((s, l) => { const u = t - l.t + 0.05; return u > 0 && u < 1 ? s + Math.exp(-u / 0.14) * Math.sin(u * 20) : s; }, 0), buzz = sway(starts, t), held = env.voice.hold(t);
+      if (now >= 0) {
+        const F = field[now], P = now ? field[now - 1] : null, u = t - lines[now].t + 0.13; g.lineCap = "round"; g.lineWidth = Math.max(1, m * 0.0034);
+        for (const tone of [0, 1]) {
+          g.strokeStyle = rust[tone]; g.beginPath();
+          iron.forEach((f, i) => { const o = F[i], w = P && P[i]; if ((o.v > 0.45 ? 1 : 0) !== tone) return; const p = clamp(spring(u - 0.1 * f.own, 13, 0.18), 0, 1.4); let a = o.a, v = o.v, on = o.out; if (w) { let d = o.a - w.a; d -= TAU * Math.round(d / TAU); a = w.a + d * p; v = lerp(w.v, o.v, clamp(p)); on = lerp(w.out, o.out, clamp(u / 0.12)); } if (on < 0.05) return; a += 0.09 * Math.sin(t * 2.1 + f.own * 9) + 0.5 * pull * (f.own - 0.5) + 0.05 * held * Math.sin(t * 41 + i); const l = m * (H > W ? 1.5 : 1) * (0.007 + 0.017 * v) * on * (1 + 0.55 * held + 0.3 * Math.abs(pull)), x = f.x + (W / 2 - f.x) * 0.02 * held, y = f.y + (H / 2 - f.y) * 0.02 * held, dx = Math.cos(a) * l, dy = Math.sin(a) * l; g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); });
+          g.stroke();
+        }
+      }
       const items = stock.map((q, i) => ({ q, i, ...at(q, t) })).sort((a, b) => (a.q.on(t) - b.q.on(t)) || a.z - b.z);
       for (const it of items) {
         const { q, i } = it, u = t - q.keys[0].t, near = q.on(t), ink = near ? q.ink : blend(q.ink, way.ground, 0.6); let { x, y, turn } = it; const px = x, py = y;
         // Loose ones feel the tug.
-        if (!near) { x += (W / 2 - x) * 0.09 * pull; y += (H / 2 - y) * 0.09 * pull; turn += buzz * 0.25 * (i % 2 ? 1 : -1) + 0.05 * Math.sin(t * 1.3 + i); } else { y += Math.sin(t * 2.2 - px * 0.012) * m * 0.006; turn += 0.018 * Math.sin(t * 1.8 + i); }
+        if (!near) { const tug = 0.09 * pull + 0.07 * held; x += (W / 2 - x) * tug; y += (H / 2 - y) * tug; turn += buzz * 0.25 * (i % 2 ? 1 : -1) + 0.05 * Math.sin(t * 1.3 + i); } else { y += Math.sin(t * 2.2 - px * 0.012) * m * 0.006; turn += 0.018 * Math.sin(t * 1.8 + i); }
         g.save(); g.translate(x, y); g.rotate(turn); g.scale(it.z, it.z * it.s); const d = EM * 0.035; g.lineJoin = "round";
         for (const [dx, dy, c] of [[d * 1.6, d * 2.2, dark], [d * 0.7, d * 0.9, blend(ink, "#000000", 0.42)], [0, 0, ink]]) { const c1 = Math.cos(turn), s1 = Math.sin(turn); g.fillStyle = c; g.fillText(q.c, dx * c1 + dy * s1, q.mid + dy * c1 - dx * s1); }
         g.restore();

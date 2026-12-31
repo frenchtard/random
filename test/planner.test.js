@@ -226,3 +226,70 @@ test("the crowd spells a line's word the way the listener corrected it, and only
   assert.deepEqual(run([[0, 1, "beacon"], [2, 1, "beacon!"]]), [1, "BEACON"], "corrected both times");
   assert.deepEqual(run([[2, 1, "lanteeeern!"]]), [1, "LANTERN"], "only drawn out");
 });
+
+test("a typeface keeps the letters it can draw, however they're stored, and asks again after a failed download", async () => {
+  const env = page({ edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { setType, loadFace, solo, dice, roomFor, fit, ") : code) }), { setType } = env.inside, w = (text) => [{ text, start: 1, end: 1.6, space: true }];
+  const set = (text, face = "anton", shout = true) => { const c = setType(w(text), face, shout).cuts[0]; return [/plain|Anybody"?,? "Hira/.test(c.font.split("px ")[1].slice(0, 22)) ? "plain" : face, c.text]; };
+  assert.deepEqual(set("c\u0153ur"), ["anton", "C\u0152UR"]);
+  assert.deepEqual(set("l\u2019e\u0301te\u0301"), set("l\u2019\u00e9t\u00e9"));
+  assert.deepEqual(set("c\u0153ur", "italiana", false), ["plain", "c\u0153ur"], "this one has no \u0153");
+  assert.deepEqual(set("\u0141\u00f3d\u017a"), ["plain", "\u0141\u00d3D\u0179"], "still in capitals");
+  let tries = 0; env.FontFace = class { async load() { if (++tries === 1) throw Error("offline"); return this; } }; const had = env.document.fonts.size;
+  await env.inside.loadFace("test-face", "x"); await env.inside.loadFace("test-face", "x"); await env.inside.loadFace("test-face", "x");
+  assert.deepEqual([tries, env.document.fonts.size - had], [2, 1]);
+});
+
+test("a word stays on screen while it acts, however far its move goes", () => {
+  const env = page({ edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { setType, roomFor, fit, ") : code) }), { setType, fit, roomFor } = env.inside;
+  for (const act of Object.keys(env.Moves.ACTS)) for (const [W, H] of [[390, 844], [844, 390]]) {
+    const f = fit(setType([{ text: "louder", act, gusto: 1, level: 0.5, start: 1, end: 3, space: true }], "anton", true), W * 0.8, H * 0.44, 1.7), room = roomFor(f, W, H);
+    assert.ok(room >= 0.5 && room <= 1, `${act}: ${room}`);
+    if (act === "grow") assert.ok(f.w * room * 1.6 < W, `grow: ${room}`);
+  }
+});
+
+test("a song that changes colour as it goes doesn't pile up finished pictures", () => {
+  const env = page({ w: 390, h: 844 }), show = env.Show.create(board()), lines = Array.from({ length: 24 }, (_, i) => line("Red", 1 + 3 * i, 1.8));
+  show.load({ key: "trial", title: "Red", artists: ["Tester"], duration: 73, lines, mood: "pop", style: null });
+  for (const l of lines) { show.paint(l.start + 1); assert.ok(show.shots.filter((s) => s.paint || (s.dyed && s.dyed.paint)).length <= 5); }
+  assert.ok(show.shots.some((s) => s.dyed));
+});
+
+test("the Swiss poster's clock tells the time with motion reduced too, and no look lists the lyrics behind the words", () => {
+  const env = page({ w: 390, h: 844 }), song = (style) => ({ key: "trial", title: "Morning", artists: ["Tester"], duration: 45, mood: style === "swiss" ? "pop" : "neon", style, lines: ["Pink", "Spring", "Always", "Quiet", "Next"].map((t, i) => line(t, 1 + i * 3, 1)) });
+  for (const calm of [false, true]) { const said = [], show = env.Show.create(board(said)); show.setCalm(calm); show.load(song("swiss")); for (const t of [2, 7, 13]) { said.length = 0; show.paint(t); assert.ok(said.includes(`0:${String(t).padStart(2, "0")}`), `${calm} ${t}`); } }
+  const said = [], g = board(said).getContext("2d"); env.Show.looks.phosphor.backdrop(g, { W: 390, H: 844, way: { ground: "#111111", a: "#ff3f49", b: "#777777", hero: "#ffffff" }, phase: 0.5, words: [{ text: "Later", start: 5, end: 6 }] }, 1, 0, 0.4);
+  assert.ok(said.length > 10 && said.every((s) => /^[\d ]+$/.test(s)));
+});
+
+/* ---------- The listener's own spelling, and times nobody measured ---------- */
+test("a corrected word is the one that joins two lines, and the one that's drawn", () => {
+  const T = require("../trail.js"), said = [], env = page({ w: 405, h: 720, edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { setType, ") : code) }), texts = ["Walk me to the harbour", "Harbour lights are on", "Nobody closed the drawer", "Seven buttons on a coat"];
+  const run = (edits) => {
+    said.length = 0; const lines = T.sing(texts.map((t, i) => line(t, 1 + i * 3)), { auto: false, edits: Object.fromEntries(edits.map(([i, k, w]) => [T.keyOf({ text: texts[i] }, k), w])) }), show = env.Show.create(board(said));
+    show.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 14, mood: "pop", style: null, lines });
+    const pins = [...show.shots].filter((s) => s.scene === "hinge"); for (const s of pins) for (let t = s.from + 0.02; t < s.from + 2.4; t += 0.1) show.paint(t); return [pins.length, said.join("")];
+  };
+  assert.equal(run([])[0], 2);
+  assert.equal(run([[1, 0, "Harbor"]])[0], 0, "two different words now");
+  const [n, drawn] = run([[0, 4, "harbor"], [1, 0, "Harbor"]]); assert.equal(n, 2); assert.match(drawn, /HARBOR/); assert.doesNotMatch(drawn, /HARBOUR/);
+});
+
+test("a song carried from first line to last cuts the listener's spelling into the paper", () => {
+  const T = require("../trail.js"), env = page(), texts = ["parcel", "ladder", "copper", "garden", "window", "kettle", "button", "drawer", "platform", "salt", "clock", "finger"], lines = texts.map((t, i) => line(t, 1 + i * 6, 0.8));
+  const show = env.Show.create(board()), sung = T.sing(lines, { auto: false, edits: { [T.keyOf({ text: "parcel" }, 0)]: "package" } });
+  show.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 72, mood: "pop", style: null, lines: sung });
+  const first = [...show.shots].find((s) => s.scene === "trace"); assert.equal(first.trace.story.story, "journey"); assert.equal(first.trace.story.moments[0].text, "package");
+  // What's asked of the lettering, on a cold seek.
+  const set = [], cold = page({ edit: (f, code) => (f === "scenes/traces.js" ? code.replace("Show.share((kit) => {", "Show.share((given) => { const kit = { ...given, setType: (ws, ...rest) => { window.asked.push(...ws.map((w) => given.says(w))); return given.setType(ws, ...rest); } };") : code) }); cold.asked = set;
+  const again = cold.Show.create(board()); again.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 72, mood: "pop", style: null, lines: sung }); set.length = 0; again.paint(1.33);
+  assert.ok(set.includes("package"), set.join()); assert.ok(!set.includes("parcel"), set.join());
+});
+
+test("a held word only counts as held when somebody timed it", () => {
+  const env = page(), L = env.Lyrics, starts = [{ start: 1, text: "I am in a hurry" }, { start: 4, text: "just now" }], guessed = L.buildTimeline(starts, 9);
+  assert.ok(guessed[0].guess); const shots = (lines) => { const out = []; for (const key of ["test0", "b", "c", "d", "e", "f"]) { const show = env.Show.create(board()); show.load({ key, look: 0, title: "Sequence", artists: ["Tester"], duration: 9, mood: "pop", style: null, lines }); out.push(...show.shots); } return out; };
+  const own = guessed.map(({ guess, room, ...l }) => l), a = shots(guessed), b = shots(own);
+  assert.equal(a.filter((s) => s.scene === "windup").length, 0); assert.ok(b.some((s) => s.scene === "windup"), "the same times, measured");
+  assert.ok(a.filter((s) => s.words.length).every((s) => s.words.every((w) => w.loose) || !s.words.some((w) => w.text === "hurry")));
+});

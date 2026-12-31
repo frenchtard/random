@@ -19,7 +19,7 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, packed, bites, 
     const wide = (Math.max(...items.map((i) => i.w)) + reach * 2) * K, high = (Math.max(...items.map((i) => i.h)) + reach * 2) * K, A = board(wide, high), B = board(wide, high), a = A.getContext("2d"), b = B.getContext("2d"), turn = (roll() < 0.5 ? -1 : 1), slow = 1.55 + roll() * 0.4;
     return (g, t, age) => {
       flood(g, W, H, wall);
-      const swing = Math.sin(age * slow - 0.9) * turn, lx = W * (0.5 + 0.62 * swing), ly = H * (tall ? 0.3 : 0.2) - Math.cos(swing * 1.1) * H * 0.12, zoom = 1 + Math.min(0.05, age * 0.01);
+      const swing = Math.sin((age + 0.8 * (env.voice.flow(t) - t)) * slow - 0.9) * turn, lx = W * (0.5 + 0.62 * swing), ly = H * (tall ? 0.3 : 0.2) - Math.cos(swing * 1.1) * H * 0.12, zoom = 1 + Math.min(0.05, age * 0.01);
       g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
       const up = items.map((it) => { const u = t - it.t; return u < -0.1 ? 0 : 0.17 * out((u + 0.1) / 0.1) * (1 + 1.5 * Math.exp(-Math.max(0, u) / 0.13) * Math.cos(Math.max(0, u) * 9)); });
       items.forEach((it, i) => {

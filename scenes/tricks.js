@@ -58,13 +58,13 @@ Show.share(({ asSet, packed, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fi
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), roll() < 0.8), f = fit(type, W * (tall ? 0.84 : 0.74), H * (tall ? 0.22 : 0.42), tall ? 2.2 : 1.4); return { t: type.start, type, f, ink: inks[(i + env.lean) % 2], enter: roll.pick(env.mood.hits), pic: null }; });
     const RIM = [[0.085, way.hero], [0.062, way.ground]], sticker = (it, e) => (it.back ||= asSet(it.t, () => { const { w, h, cut } = it.f, c = board(w + m * 0.12, h + m * 0.12), z = c.getContext("2d"); z.translate(c.width / 2, c.height / 2); z.lineJoin = "round"; for (const [thick, ink] of RIM) { z.strokeStyle = ink; draw(z, cut, w, h, 1e9, "slam", { stroke: m * thick * e }); } return settle(c); }));
     return (g, t, age) => {
-      flood(g, W, H, bed); const i = nowAt(items, t, 0.1), it = items[i], u = t - it.t; let turned = 0; items.forEach((x, j) => (turned += (j % 2 ? -0.7 : 1) * spring(t - x.t + 0.1, 9, 0.22)));
+      flood(g, W, H, bed); const i = nowAt(items, t, 0.1), it = items[i], u = t - it.t; let turned = 0; items.forEach((x, j) => (turned += (j % 2 ? -0.7 : 1) * spring(t - x.t + 0.1, 9, 0.22))); turned += 1.4 * (env.voice.flow(t) - t);
       if (!it.pic) it.pic = asSet(it.t, () => picture(fit(it.type, S * 0.9, S * 0.34, 1.5), "#000000", 1));
       // What the mirrors are pointed at: chips of colour and pieces of the word, sliding about.
       over(z); z.setTransform(1, 0, 0, 1, 0, 0); z.fillStyle = way.b; z.fillRect(0, 0, S, S); z.fillStyle = blend(way.b, way.ground, 0.5); for (let q = 0; q < 8; q++) z.fillRect(0, S * (q / 8 + ((t * 0.05) % 0.125)), S, S / 16);
       for (const b of bits) { const x = S * (0.5 + 0.5 * Math.sin(b.x * TAU + t * 0.35 * b.v + turned * 0.5)), y = S * (0.5 + 0.5 * Math.cos(b.y * TAU + t * 0.28 * b.v - turned * 0.4)), r = b.r * S; z.fillStyle = b.ink; z.save(); z.translate(x, y); z.rotate(t * b.v * 0.6 + turned); z.beginPath(); if (b.k === 0) z.arc(0, 0, r, 0, TAU); else if (b.k === 1) z.rect(-r * 2.4, -r * 0.3, r * 4.8, r * 0.6); else { z.moveTo(0, -r * 1.3); z.lineTo(r * 1.2, r); z.lineTo(-r * 1.2, r); z.closePath(); } z.fill(); z.restore(); }
       for (let q = 0; q < 3; q++) { z.save(); z.translate(S * (0.3 + 0.26 * q), S * (0.25 + 0.25 * q) + Math.sin(t * 0.8 + q * 2) * S * 0.08); z.rotate(0.5 * q + t * 0.22 + turned * 0.6); const c = tint(it.pic, q === 1 ? way.ground : way.hero), big = 0.34 * S / Math.max(it.pic.height, S * 0.13); z.scale(Math.min(1.6, big), Math.min(1.6, big)); z.drawImage(c, -c.width / 2, -c.height / 2); z.restore(); }
-      wg.setTransform(soft, 0, 0, soft, (W / 2) * soft, (H / 2) * soft); wg.rotate(age * 0.07 + turned * 0.3); const near = 1 + 0.05 * Math.sin(t * 0.9) + 0.07 * joltAt(it.type.words, t), s = (R / S) * 1.12 * near;
+      wg.setTransform(soft, 0, 0, soft, (W / 2) * soft, (H / 2) * soft); wg.rotate(age * 0.07 + turned * 0.3); const near = 1 + 0.05 * Math.sin(t * 0.9) + 0.07 * joltAt(it.type.words, t) + 0.16 * env.voice.hold(t), s = (R / S) * 1.12 * near;
       for (let q = 0; q < n; q++) { wg.save(); wg.rotate(q * wedge); if (q % 2) wg.scale(1, -1); wg.beginPath(); wg.moveTo(0, 0); wg.lineTo(R * 1.1, -R * 1.1 * Math.tan(wedge / 2) - 1.5); wg.lineTo(R * 1.1, R * 1.1 * Math.tan(wedge / 2) + 1.5); wg.closePath(); wg.clip(); wg.rotate(-wedge / 2 + 0.12 * Math.sin(t * 0.3)); wg.scale(s, s); wg.drawImage(chip, 0, -S * 0.36); wg.restore(); }
       g.imageSmoothingQuality = "high"; g.drawImage(wall, 0, 0, W, H);
       // The word sits on top with a thick outline, like a sticker.
@@ -94,7 +94,7 @@ Show.share(({ asSet, packed, dice, RTL, screen, clamp, lerp, out, inOut, TAU, fi
       for (let j = Math.max(0, i - 1); j <= i; j++) {
         const it = items[j], u = t - it.t, v = j < i ? t - items[j + 1].t + 0.2 : -1, gone = v > 0 ? clamp(v / 0.42) : 0; if (gone >= 1 || u < -0.2) continue;
         const pics = poured(it), { w, h } = it.f, x0 = W / 2 - w / 2, y0 = it.y - h / 2, cols = Math.min(220, Math.ceil(w / 3.5)), cw = w / cols;
-        const land = clamp((u + 0.2) / 0.2), ooze = 1 - Math.exp(-Math.max(0, u - 0.1) / (calm ? 2 : 1.1)), wob = sway(it.type.words, t) * m * 0.012;
+        const land = clamp((u + 0.2) / 0.2), ooze = (1 - Math.exp(-Math.max(0, u - 0.1) / (calm ? 2 : 1.1))) * (j === i ? 1 + 0.45 * env.voice.hold(t) : 1), wob = sway(it.type.words, t) * m * 0.012;
         z.globalAlpha = 1 - gone ** 2;
         coats.forEach((_, c) => {
           const pic = pics[c], back = 2 - c, sw = pic.width / cols, cut = pic.height * from, kept = h * from;

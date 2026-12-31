@@ -184,7 +184,57 @@
     return shots;
   }
 
-  const api = { plan, state, visits, material, typeface, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS };
+  /* ---------- How a line is phrased ---------- */
+
+  /** At least four quick words and then one held for twice as long or more: { hold }, which word that is, or null. */
+  function winds(words) {
+    if (!words || words.length < 5 || words.length > 14 || words.some((w) => w.back || w.loose)) return null; // a guess at how long a note is held isn't a held note
+    for (let k = words.length - 1; k >= 4; k--) {
+      const w = words[k], long = w.end - w.start; if (long < 0.7 || w.part) continue;
+      const gaps = words.slice(Math.max(0, k - 5), k).map((x, j, all) => ((all[j + 1] || w).start - x.start)).slice(-5), last = gaps.slice(-4).sort((a, b) => a - b), usual = (last[1] + last[2]) / 2;
+      if (last[3] < 0.5 && usual > 0.05 && long >= 2 * usual && k >= words.length - 4) return { hold: k };
+    }
+    return null;
+  }
+
+  /** Lines that end on the word the next one starts with: Map(line -> { side: 0 | 1, other: line }). */
+  function handoffs(lines, taken = () => false, most = 2) {
+    const found = new Map(); let n = 0, was = -99;
+    lines.forEach((l, i) => {
+      const next = lines[i + 1]; if (n >= most || !next || !l.words || l.words.length < 2 || l.words.length > 9 || !next.words || next.words.length < 2 || next.words.length > 9 || taken(i) || taken(i + 1) || found.has(i)) return;
+      const a = l.words[l.words.length - 1], b = next.words[0], w = bare(a.text);
+      if (w !== bare(b.text) || w.length < 2 || w.length > 11 || a.back || b.back || a.part || b.part || !telling(a.text) || fold(l) === fold(next) || b.start - a.end > 2.5 || b.start - a.start < 0.35 || a.start - was < ROOM * 1.6) return;
+      found.set(i, { side: 0, other: i + 1 }); found.set(i + 1, { side: 1, other: i }); n++; was = a.start;
+    });
+    return found;
+  }
+
+  /** A line that has been answered from the back and comes round again without its answer: Map(line -> the line that was answered). */
+  function seats(lines, taken = () => false, most = 2) {
+    const heard = new Map(), found = new Map(), own = (l) => l.words.filter((w) => !w.back).map((w) => bare(w.text)).join(" ");
+    lines.forEach((l, i) => {
+      if (!l.words || !l.words.length) return; const key = own(l), backed = l.words.some((w) => w.back); if (!key) return;
+      if (backed) { heard.set(key, i); return; }
+      if (heard.has(key) && found.size < most && !taken(i) && l.words.length < 10) { found.set(i, heard.get(key)); heard.delete(key); }
+    });
+    return found;
+  }
+
+  /**
+   * When no word comes back often enough to carry a song, its first and last lines still can. The same sheet is cut four times, each time deeper,
+   * by whatever is being sung, and the last word goes through. Same shape as plan(), except that every moment has a word of its own.
+   */
+  function journey(lines) {
+    const sung = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.words && l.words.length); if (sung.length < 12) return null;
+    const best = ({ l, i }) => { let k = -1, v = 0; l.words.forEach((w, j) => { const x = [...bare(w.text)]; if (w.back || w.part || x.length < 3 || x.length > 9 || !telling(w.text) || Sense.isSmall(w.text)) return; const q = 0.4 + Math.min(1.4, w.end - w.start) + (j === l.words.length - 1 ? 0.3 : 0); if (q > v) { v = q; k = j; } }); return k < 0 || l.words.length > 10 || l.words.some((w) => w.back) ? null : { line: i, word: k, at: l.words[k].start, w: l.words[k], text: l.words[k].text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""), q: v }; };
+    const all = sung.map(best), first = all.slice(0, 3).find(Boolean), last = all.slice(-3).reverse().find(Boolean); if (!first || !last || last.at - first.at < 60) return null;
+    const mids = [1 / 3, 2 / 3].map((p) => { const want = lerp(first.at, last.at, p), near = all.filter((m) => m && Math.abs(m.at - want) < (last.at - first.at) * 0.1); return near.length ? near.reduce((a, b) => (b.q > a.q ? b : a)) : null; }).filter(Boolean);
+    const marks = [first, ...mids, last]; if (marks.length < 3 || marks.some((m, k) => k && m.at - marks[k - 1].at < ROOM)) return null;
+    return { story: "journey", word: null, text: marks.reduce((a, m) => (m.text.length > a.length ? m.text : a), ""), moments: marks.map((m, k) => ({ line: m.line, word: m.word, at: m.at, text: m.text, v: 0.12 + (0.88 * k) / (marks.length - 1), last: k === marks.length - 1 })), rests: [] };
+  }
+  const lerp = (a, b, p) => a + (b - a) * p;
+
+  const api = { plan, state, visits, material, typeface, differs, changes, vacancies, sheet, gapIn, pair, pairing, PAIRS, winds, handoffs, seats, journey };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Traces = api;
 })(typeof window !== "undefined" ? window : globalThis);

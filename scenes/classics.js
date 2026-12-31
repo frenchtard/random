@@ -104,9 +104,11 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
 
   /* ---------- Stack ---------- */
   // A poster column that keeps being added to. New rows shove in at the bottom and everybody above gives way; whichever is being sung stands on a bar of colour.
+  // Handwriting and old book type were never meant to shout.
+  const LOWER = new Set(["gochi", "grace", "yellowtail", "pinyon", "garamond", "instrument", "italiana", "elite", "neon"]);
   function stack(env, words) {
     const { W, H, roll, way } = env, tall = H > W, calm = quiet(env), most = tall ? 5 : 3, left = W * 0.06, room = W * 0.88, low = light(way.ground) < 0.5, bar = blend(way.a, way.ground, 0.08), over1 = legible(inkOn(way, bar), bar, light(bar) < 0.5 ? "#ffffff" : "#000000", 0.45), ink = legible(way.hero, way.ground, low ? "#ffffff" : "#000000", 0.45);
-    const items = gather(words, 7, 0.34).map((b, i) => { const type = setType(b, env.cast.loud[(i + env.lean) % env.cast.loud.length], roll() < 0.85), f = fit(type, room, H * (tall ? 0.21 : 0.36), tall ? 1.7 : 1.5); return { type, t: type.start, f, side: roll.sign(), enter: roll.pick(env.mood.hits), fill: room - f.w > room * 0.12 }; });
+    const items = gather(words, 7, 0.34).map((b, i) => { const name = env.cast.loud[(i + env.lean) % env.cast.loud.length], type = setType(b, name, roll() < (LOWER.has(name) ? 0.2 : 0.85)), f = fit(type, room, H * (tall ? 0.21 : 0.36), tall ? 1.7 : 1.5); return { type, t: type.start, f, side: roll.sign(), enter: roll.pick(env.mood.hits), fill: room - f.w > room * 0.12 }; });
     const come = (it, t) => { const u = t - it.t; return calm ? inOut((u + 0.3) / 0.45) : u < -0.09 ? 0 : u < 0 ? (1 + u / 0.09) ** 2 : 1 + 0.2 * Math.sin(u * 17) * Math.exp(-u / 0.13); };
     return (g, t, age) => {
       over(g); const i = nowAt(items, t, 0.09), rows = items.slice(0, i + 1).map((it, k) => { const next = items[k + 1], full = items[k + most], held = 1 + 0.5 * clamp((it.type.held - 0.5) / 1.2) * out(Math.max(0, t - it.t) / Math.max(0.3, it.type.held)); return { it, k, h: it.f.h * 1.12 * (k ? come(it, t) : 1) * held * (1 + 0.035 * Math.sin(t * 1.9 - k * 1.1)), on: next ? 1 - inOut((t - next.t + 0.09) / 0.14) : 1, here: full ? 1 - inOut((t - full.t + 0.1) / 0.25) : 1 }; });

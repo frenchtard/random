@@ -45,7 +45,7 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, packed, setType, draw, g
       const zoom = 1.02 + Math.min(0.06, age * 0.012); g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2); g.imageSmoothingQuality = "high";
       for (let j = Math.max(0, i - 1); j <= i; j++) {
         const it = items[j], u = t - it.t, v = j < i ? t - items[j + 1].t + 0.12 : -1, gone = v > 0 ? clamp(v / 1.05) : 0; if (u < -0.12 || gone >= 1) continue;
-        const pushed = v > 0 ? out(v / 1.25) : 0, wide = 5 + 15 * out(Math.max(0, u) / 2.4) + 26 * pushed, sink = 2 + 7 * out(Math.max(0, u) / 2.5) + 16 * pushed;
+        const pushed = v > 0 ? out(v / 1.25) : 0, wide = 5 + 15 * out(Math.max(0, u) / 2.4) + 26 * pushed + (j === i ? 13 * env.voice.hold(t) : 0), sink = 2 + 7 * out(Math.max(0, u) / 2.5) + 16 * pushed;
         bleed(it, t, wide, sink, 0.42 * clamp((u + 0.05) / 0.16) * (1 - gone) ** 1.3 * (1 + pushed), v > 0 ? lerp(215, 95, clamp(v / 0.35)) : 215); g.drawImage(cloud, 0, 0, W, H);
         const solid = v > 0.08 ? clamp(1 - (v - 0.08) / 0.15) : 1; if (solid <= 0) continue;
         const hit = 1 + 0.13 * Math.exp(-Math.max(0, u) / 0.09) * Math.cos(Math.max(0, u) * 22), bob = Math.sin(t * 1.5 + j) * m * 0.014, place = (c) => { c.translate(it.x, it.y + bob); c.scale(hit, hit); c.rotate(0.008 * Math.sin(t * 1.1 + j * 2)); };
@@ -147,7 +147,7 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, packed, setType, draw, g
     const wx = new Float32Array(w), wy = new Float32Array(h), fx = new Float32Array(w), fy = new Float32Array(h), p1 = roll() * TAU, melts = leave(sets, 0.3);
     return (g, t, age) => {
       flood(g, W, H, bed); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - melts[i + 1]) i++; const MELT = melts[i], it = items[i], u = t - it.t, A = i ? items[i - 1].d : puddle, B = it.d; if (u > 0.05 && items[i + 1]) items[i + 1].d;
-      const p = inOut((u + MELT) / MELT) + (u > 0 ? 0.1 * Math.exp(-u / 0.13) * Math.sin(u * 24) : 0), melting = Math.sin(clamp((u + MELT) / MELT) * Math.PI), shake = Math.exp(-Math.max(0, u) / 0.3), amp = 0.5 + 0.8 * melting + (u > -0.02 ? 1.5 * shake : 0), size = Math.min(w, h);
+      const p = inOut((u + MELT) / MELT) + (u > 0 ? 0.1 * Math.exp(-u / 0.13) * Math.sin(u * 24) : 0), melting = Math.sin(clamp((u + MELT) / MELT) * Math.PI), shake = Math.exp(-Math.max(0, u) / 0.3), amp = 0.5 + 0.8 * melting + (u > -0.02 ? 1.5 * shake : 0) + 1.3 * env.voice.hold(t), size = Math.min(w, h);
       for (let x = 0; x < w; x++) { const s = x / size; wx[x] = amp * (Math.sin(s * 7 + t * 3.1 + p1) + 0.5 * Math.sin(s * 12 - t * 5)); fx[x] = 22 * Math.sin(s * 3.1 - t * 1.25 + p1) + 12 * Math.sin(s * 8 + t * 1.9); }
       for (let y = 0; y < h; y++) { const s = y / size; wy[y] = amp * (Math.sin(s * 8 - t * 2.7) + 0.5 * Math.sin(s * 13 + t * 4.4)); fy[y] = 14 * Math.sin(s * 4.3 + t * 0.9) + ((y / h - 0.5) / it.tall) * -330; }
       for (let y = 0, o = 0; y < h; y++) { const c = wy[y] + melting * h * 0.022 + amp; for (let x = 0; x < w; x++, o++) F[o] = A[o] + (B[o] - A[o]) * p + c + wx[x] - 0.2; }

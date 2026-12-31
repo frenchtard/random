@@ -40,3 +40,7 @@ test("what a look adds on top never covers the words at the edge of the screen",
     assert.deepEqual(blind, [], `${id} at ${W}x${H}`);
   }
 });
+test("a black and white cover gets one accent colour, in any look", () => {
+  const apart = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  for (const id of ["riso", "scissors", "swiss", "flyer"]) { colours.length = 0; looks[id].ways({ h1: 0, h2: 0, c: 0, light: 0.4, tint: null }, [25, 1]); const loud = colours.filter((c) => c[1] > 0.09).map((c) => c[2]); for (const h of loud) assert.ok(apart(h, loud[0]) < 60, `${id}: ${loud}`); }
+});

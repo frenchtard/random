@@ -170,7 +170,36 @@
     return { parts: base.parts, builds: builds.sort((a, b) => a.to - b.to), at, drawn };
   }
 
-  const api = { read, follow, sketch, unpack, syllables, STEP };
+  // How fast the syllables come around a moment, in syllables a second.
+  const rateAt = (words, t) => words.reduce((s, w) => { const q = (t - (w.start + w.end) / 2) / 0.45; return Math.abs(q) > 3 ? s : s + syllables(w.text) * Math.exp(-q * q); }, 0) / (0.45 * Math.sqrt(Math.PI));
+
+  /** How quickly this song is usually sung, to tell what's quick for it. */
+  function usual(lines) {
+    return middle((lines || []).filter((l) => !l.guess).flatMap((l) => (l.words || []).map((w) => rateAt(l.words, (w.start + w.end) / 2))));
+  }
+
+  // Somebody who means it louder: written in capitals in a song that isn't, or with an exclamation mark.
+  const shouted = (w) => !w.back && (/!/.test(w.text) || (w.text.replace(/[^\p{L}]/gu, "").length > 1 && w.text === w.text.toUpperCase() && w.text !== w.text.toLowerCase()));
+
+  /** What the voice is doing during a few words, for scenery to follow. Everything only depends on the time, so seeking gives the same picture.
+   *  hold(t): 0 to 1 as a long note goes on, letting go quickly when it stops. rush(t): 0 to 1 when the words come quicker than usual here.
+   *  loud(t): 1 on a shouted word, below 0 on a backing one. flow(t): the time, for endless movement: it hurries with quick words and hangs on held ones. */
+  function voice(words, { base = 0, from = 0, still = false, capitals = false } = {}) {
+    if (still || !words.length) return { hold: () => 0, rush: () => 0, loud: () => 0, flow: (t) => t };
+    const timed = words.filter((w) => !w.loose); if (timed.length < words.length / 2) base = 0;
+    const holds = timed.filter((w) => w.end - w.start > 0.7).map((w) => ({ a: w.start + 0.25, b: w.end, most: clamp((w.end - w.start - 0.35) / 1.1, 0.35, 1), over: Math.min(1.6, w.end - w.start - 0.25) }));
+    const accents = words.map((w) => ({ a: w.start, b: Math.max(w.end, w.start + 0.12), v: w.back ? -0.6 : !(capitals && !/!/.test(w.text)) && shouted(w) ? 1 : 0 })).filter((x) => x.v);
+    const hold = (t) => { let h = 0; for (const n of holds) if (t > n.a) h = Math.max(h, n.most * smooth((Math.min(t, n.b) - n.a) / n.over) * (t > n.b ? Math.exp(-(t - n.b) / 0.11) : 1)); return h; };
+    const loud = (t) => { let v = 0; for (const x of accents) if (t > x.a - 0.04 && t < x.b + 1.5) { const k = x.v * clamp((t - x.a + 0.04) / 0.08) * Math.exp(-Math.max(0, t - x.b) / 0.3); if (Math.abs(k) > Math.abs(v)) v = k; } return v; };
+    const rush = (t) => { if (!base) return 0; const r = rateAt(words, t); return smooth((r / base - 1.12) / 0.75) * clamp((r - 2.8) / 1.6); };
+    // Added up once, then looked up.
+    const step = 0.05, last = words.reduce((m, w) => Math.max(m, w.end), from), n = Math.ceil((last + 2 - from) / step), sum = new Float32Array(n + 1);
+    for (let i = 1; i <= n; i++) { const t = from + (i - 0.5) * step; sum[i] = sum[i - 1] + step * (1.3 * rush(t) + 0.5 * Math.max(0, loud(t)) - 0.7 * hold(t)); }
+    const flow = (t) => { const x = clamp((t - from) / step, 0, n), i = Math.min(n - 1, Math.floor(x)); return t + sum[i] + (sum[i + 1] - sum[i]) * (x - i); };
+    return { hold, rush, loud, flow };
+  }
+
+  const api = { read, follow, sketch, unpack, syllables, usual, voice, STEP };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Shape = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -46,6 +46,12 @@ test("no scene in styles/ hides a shared one", () => {
   for (const s of [...styles, ...Object.values(extras), ...more]) for (const name of Object.keys(s.scenes)) assert.ok(!shared.includes(name), name);
 });
 
+test("no scene in styles/ has the name of one in scenes/", () => {
+  const { styles, extras, more } = gather(), tools = new Proxy({}, { get: () => () => ({}) }), names = new Set();
+  for (const f of fs.readdirSync(path.join(root, "scenes"))) new Function("Show", "document", read(`scenes/${f}`))({ share: (make) => Object.keys(make(tools).scenes).forEach((n) => names.add(n)) }, {});
+  for (const s of [...styles, ...Object.values(extras), ...more]) for (const name of Object.keys(s.scenes)) assert.ok(!names.has(name), name);
+});
+
 test("the scenes in scenes/ load, have odds and don't clash with the ones in show.js", () => {
   const show = read("show.js"), tools = new Proxy({}, { get: () => () => ({}) }), shared = /const SCENES = \{([^}]*)\}/.exec(show)[1].match(/\w+/g), seen = new Set();
   const Show = { share: (make) => { const more = make(tools);
@@ -58,7 +64,7 @@ test("the scenes in scenes/ load, have odds and don't clash with the ones in sho
     assert.deepEqual(Object.keys(more.odds).sort(), Object.keys(more.scenes).sort());
     more.busy.forEach((k) => assert.ok(more.scenes[k], k)); } };
   for (const f of fs.readdirSync(path.join(root, "scenes"))) { new Function("Show", "document", read(`scenes/${f}`))(Show, {}); assert.ok(read("index.html").includes(`scenes/${f}`), f); }
-  assert.equal(seen.size, 76);
+  assert.equal(seen.size, 80);
   assert.equal((show.match(/^\s+only: \{[^}]*signs/gm) || []).length, 1);
 });
 

@@ -102,3 +102,36 @@ test("lifting the pen or skipping leaves a gap, and going over it again replaces
   assert.ok(Math.abs(back.dots[22] - 0.8) < 0.01 && back.dots[40] === null);
   for (const bad of [null, "", "{}", '{"v":1,"dots":"..."}', '{"v":1,"dots":"~~"}']) assert.equal(Shape.unpack(bad), null);
 });
+
+/* ---------- What the voice is doing ---------- */
+const said = (list, from = 0) => { let t = from; return list.map(([text, long, gap = 0]) => { const w = { text, start: t, end: t + long, space: true }; t += long + gap; return w; }); };
+
+test("a held word is felt while it lasts, and let go of quickly", () => {
+  const w = said([["leave", 0.3], ["it", 0.3], ["open", 2]], 1), v = Shape.voice(w, { base: 3, from: 0.8 });
+  assert.equal(v.hold(1.2), 0); assert.ok(v.hold(3) > 0.6, `${v.hold(3)}`); assert.ok(v.hold(4.6) < 0.05, `${v.hold(4.6)}`);
+  for (let t = 0; t < 6; t += 0.05) for (const f of ["hold", "rush"]) assert.ok(v[f](t) >= 0 && v[f](t) <= 1, `${f} ${t}`);
+});
+
+test("a shouted word is louder, a backing one quieter", () => {
+  const w = said([["come", 0.4], ["BACK", 0.6], ["please", 0.6]], 1); w[2].back = true;
+  const v = Shape.voice(w, { base: 3, from: 0.8 });
+  assert.ok(v.loud(1.6) > 0.5); assert.ok(v.loud(2.2) < 0);
+  // In lyrics that are all capitals, capitals mean nothing.
+  assert.ok(Shape.voice(w, { base: 3, from: 0.8, capitals: true }).loud(1.6) <= 0.01);
+});
+
+test("time in a scene never runs backwards, and jumping to a moment gives what playing up to it gives", () => {
+  const w = said([["a", 0.1], ["quick", 0.12], ["little", 0.14], ["run", 0.1], ["home", 2.4]], 1), play = Shape.voice(w, { base: 3, from: 0.8 }), jump = Shape.voice(w, { base: 3, from: 0.8 });
+  let was = -Infinity; const seen = []; for (let t = 0.8; t < 5; t += 1 / 60) { const x = play.flow(t); assert.ok(x >= was - 1e-9, `${t}`); was = x; seen.push([t, x]); }
+  for (const [t, x] of seen.reverse()) assert.ok(Math.abs(jump.flow(t) - x) < 1e-9);
+});
+
+test("with Reduce Motion on, the voice changes nothing", () => {
+  const v = Shape.voice(said([["WAIT!", 3]], 1), { base: 3, from: 0.8, still: true });
+  for (let t = 0.8; t < 5; t += 0.2) { assert.equal(v.hold(t), 0); assert.equal(v.rush(t), 0); assert.equal(v.loud(t), 0); assert.ok(Math.abs(v.flow(t) - t) < 1e-9); }
+});
+
+test("guessed times don't move the scenery", () => {
+  const w = said([["leave", 0.3], ["it", 0.3], ["open", 2]], 1).map((x) => ({ ...x, loose: true })), v = Shape.voice(w, { base: 3, from: 0.8 });
+  for (let t = 0.8; t < 4; t += 0.2) { assert.equal(v.hold(t), 0); assert.equal(v.rush(t), 0); }
+});

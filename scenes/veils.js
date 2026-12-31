@@ -97,7 +97,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
       for (const i of order) {
         const it = items[i], u = t - it.t, p = clamp((u + it.gap) / (it.gap + 0.05)); if (p <= 0) continue;
         if (items.some((o) => o.col === it.col && o.layer > it.layer && t > o.t + 0.8)) continue; // hidden by the one hung over it
-        const sung = sungAt[i], slot = Math.floor(it.col), room1 = (spans[slot] / whole) * W * 0.98, now = Math.min(CW, Math.max(8, Math.round(room1 * K))), drop = ease(p) * 0.55 + p ** 1.6 * 0.45, long = F * drop * 1.05, kick = u > 0 ? Math.exp(-u / 0.8) : 0, low = 0.42 * (1 - sung);
+        const sung = sungAt[i], slot = Math.floor(it.col), room1 = (spans[slot] / whole) * W * 0.98, now = Math.min(CW, Math.max(8, Math.round(room1 * K))), drop = ease(p) * 0.55 + p ** 1.6 * 0.45, long = F * drop * 1.05, kick = u > 0 ? Math.max(Math.exp(-u / 0.8), i === cur ? 1.3 * env.voice.hold(t) : 0) : 0, low = 0.42 * (1 - sung);
         const fold = (x) => 0.62 * Math.sin(x * TAU * it.k1 + it.p1 + t * 0.42) + 0.38 * Math.sin(x * TAU * it.k2 + it.p2 - t * 0.31), body = blend(it.cloth, "#ffffff", 0.12 * sung), at = lerp(0.06, 0.94, voiceAt(it.type, it.f.cut, t));
         // First its light and shade, small: folds from side to side, and a brightness that runs down it with the voice.
         const s = scratch("shade", 96, 240); s.scale(1, 2.5); s.fillStyle = body; s.fillRect(0, 0, 96, 96);
@@ -132,7 +132,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
     const sun = glow(warm), haze = glow(day ? "#ffffff" : N.a), heart = glow(lit(warm, day ? 0.9 : 0.72)), sparks = Array.from({ length: 80 }, () => [roll(), roll(), roll() * TAU, 0.5 + roll()]);
     const swell = (y, t) => { const d = (y - line) / (F - line), n = 8 / (d + 0.32); return [d, Math.sin(n * 2.6 + t * 1.7), Math.sin(n * 4.3 - t * 2.3 + 1)]; };
     return (g, t, age) => {
-      steady(g, W, F); flood(g, W, H, deep); const it = items[nowAt(items, t, 0.1)], hit = t > it.t ? Math.exp(-(t - it.t) / 0.9) : ease((t - it.t + 0.2) / 0.2), sx = W * (0.5 + 0.2 * Math.sin(t * 0.13 + env.phase)), stir = 1 + 1.5 * hit;
+      steady(g, W, F); flood(g, W, H, deep); const it = items[nowAt(items, t, 0.1)], hit = t > it.t ? Math.exp(-(t - it.t) / 0.9) : ease((t - it.t + 0.2) / 0.2), sx = W * (0.5 + 0.2 * Math.sin(t * 0.13 + env.phase)), held = env.voice.hold(t), stir = 1 + 1.5 * hit + 0.9 * held, stretch = 1 + 0.55 * held;
       air(g, W, F, (z) => {
         const sky = z.createLinearGradient(0, 0, 0, line); sky.addColorStop(0, high); sky.addColorStop(0.5, blend(high, low, 0.42)); sky.addColorStop(1, low); z.fillStyle = sky; z.fillRect(-W * 0.05, -F * 0.05, W * 1.1, line + F * 0.06);
         const sea = z.createLinearGradient(0, line, 0, F); sea.addColorStop(0, blend(low, deep, 0.35)); sea.addColorStop(0.5, blend(blend(high, low, 0.4), deep, 0.55)); sea.addColorStop(1, deep); z.fillStyle = sea; z.fillRect(-W * 0.05, line, W * 1.1, F * 1.05 - line);
@@ -147,9 +147,10 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
         const p = clamp(come / (o.gap + 0.05)), rise = u < 0.05 ? 1.04 * (1 - (1 - p) ** 2.4) : 1 + 0.04 * Math.exp(-(u - 0.05) / 0.8) * Math.cos((u - 0.05) * 3.4), h = o.h * (1 + 0.28 * (1 - Math.exp(-Math.max(0, u) / Math.max(1.2, o.held * 1.1)))), w = o.w * (1 + 0.012 * Math.sin(t * 0.8)), up = h * (rise * (1 - down) - 0.012 * (1 + Math.sin(t * 1.3))), x = W / 2 - w / 2;
         if (up <= 1) return; const s = o.pic.height / h; g.drawImage(o.pic, 0, 0, o.pic.width, Math.min(o.pic.height, up * s), x, line - up, w, Math.min(h, up));
         // The far water is nearly flat, and the swell gets longer and wider the closer it comes.
-        const PW = o.pic.width, far = up / 0.92;
+        // While a note is held the word stands still and only its reflection goes on growing towards us.
+        const PW = o.pic.width, far = (up / 0.92) * stretch;
         for (let y = line; y < F * 1.03; y += row) {
-          const [d, a, b] = swell(y, t), back = (y - line) * 0.92 + m * 0.024 * d * (a + b * 0.6) * stir; if (back < 0 || back >= up || y - line > far + m * 0.06) continue;
+          const [d, a, b] = swell(y, t), back = ((y - line) * 0.92) / stretch + m * 0.024 * d * (a + b * 0.6) * stir; if (back < 0 || back >= up || y - line > far + m * 0.06) continue;
           const dx = m * (0.0015 + 0.028 * d) * (a * 0.7 + b * 0.45) * stir; g.globalAlpha = (day ? 0.72 : 0.78) * (1 - 0.62 * d); g.drawImage(o.pic, 0, Math.min(o.pic.height - 1, (up - back) * s), PW, 1, x + dx, y, w, row);
         }
         g.globalAlpha = 1;
@@ -223,7 +224,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
       for (let y = 0; y < BH; y++) { const e = Math.abs((y + 0.5) / BH - 0.5) * 2, r = lerp(dusk[0], dark[0], e), q = lerp(dusk[1], dark[1], e), b = lerp(dusk[2], dark[2], e); for (let o = y * BW * 3, end = o + BW * 3; o < end; o += 3) { sum[o] = r; sum[o + 1] = q; sum[o + 2] = b; } }
       items.forEach((it, i) => {
         const next = items[i + 1], u = t - it.t + 0.2; if (u <= 0) return; const gone = next ? ease((t - next.t + 0.15) / 0.9) : 0; if (gone >= 1) return;
-        const reach = 0.1 + 0.9 * out(u / 0.95), flash = (1 + 0.8 * Math.exp(-Math.max(0, u - 0.2) / 0.5)) * clamp(u / 0.2), half = (it.f.h / F) * 0.5;
+        const sung = next && t > next.t ? 0 : env.voice.hold(t), reach = (0.1 + 0.9 * out(u / 0.95)) * (1 + 0.4 * sung), flash = (1 + 0.45 * sung + 0.8 * Math.exp(-Math.max(0, u - 0.2) / 0.5)) * clamp(u / 0.2), half = (it.f.h / F) * 0.5;
         layers.forEach((l, n) => {
           if (gone > 0.35 && n === 1) return;
           // Colours drift through it from side to side, fine rays flicker in it, and each part of it hangs to a length of its own.
@@ -256,7 +257,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
     const halo = board(512, 512), z = halo.getContext("2d"), r = 512 / 2 / 1.7, ring = z.createRadialGradient(256, 256, r * 0.9, 256, 256, 256); [[0, 1], [0.13, 1], [0.17, 0.72], [0.26, 0.44], [0.45, 0.2], [0.7, 0.07], [1, 0]].forEach(([k, a]) => ring.addColorStop(k, veil(k < 0.2 ? rim : hot, a))); z.fillStyle = ring; z.fillRect(0, 0, 512, 512);
     const stop = words[words.length - 1].end, from = env.from ?? words[0].start, span = Math.max(3.2, stop - from + 1.2);
     return (g, t, age) => {
-      const q = (t - from) / span, go = q < 1 ? q : 1 + (1 - Math.exp(-(q - 1))) * 0.3, x = W * (0.5 + side * (tall ? 0.6 : 0.42) * (go * 2 - 1)), y = F * (0.5 - 0.1 * Math.sin(clamp(go) * Math.PI) + (tall ? 0.34 * (0.5 - go) : 0.06)), i = nowAt(items, t), swell = Math.exp(-Math.max(0, t - items[i].t) / 0.8) * (t > items[i].t ? 1 : 0), rr = R * (1 + 0.012 * Math.sin(t * 0.7) + 0.02 * swell), cam = at(t);
+      const q = (t - from) / span, go = q < 1 ? q : 1 + (1 - Math.exp(-(q - 1))) * 0.3, x = W * (0.5 + side * (tall ? 0.6 : 0.42) * (go * 2 - 1)), y = F * (0.5 - 0.1 * Math.sin(clamp(go) * Math.PI) + (tall ? 0.34 * (0.5 - go) : 0.06)), i = nowAt(items, t), swell = Math.max(env.voice.hold(t), Math.exp(-Math.max(0, t - items[i].t) / 0.8) * (t > items[i].t ? 1 : 0)), rr = R * (1 + 0.012 * Math.sin(t * 0.7) + 0.02 * swell + 0.035 * env.voice.hold(t)), cam = at(t);
       steady(g, W, F); flood(g, W, H, deep); air(g, W, F, (z) => { z.fillStyle = deep; z.fillRect(-W, -F, W * 3, F * 3); z.globalAlpha = 0.86 + 0.14 * swell; const big = rr * 1.7 * (1 + 0.05 * swell); z.drawImage(halo, x - big, y - big, big * 2, big * 2); });
       const type = (ink) => { g.fillStyle = ink; items.forEach((it, k) => { const d = k - cam; if (Math.abs(d) > 0.96) return; const u = Math.max(0, t - it.t), s = 1 + 0.06 * (1 - Math.exp(-u / 2)); g.save(); g.translate(W / 2, F / 2 + d * pitch); g.scale(s, s); draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "unfold", { held: t }); g.restore(); }); };
       type(ink);

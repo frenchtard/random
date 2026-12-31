@@ -184,8 +184,8 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
       const u = t - it.t, { up } = it, L = up ? H : W, long = it.held > 0.8 ? clamp((u - 0.12) / 0.3) * (1 - clamp((t - it.end) / 0.3)) : 0, all = it.bands.every((b) => u >= b.late); if (all) flood(g, W, H, it.ink.bg);
       it.bands.forEach((b, j) => {
         const v = u - b.late, p = land(v, LEAD, 2.6); if (p <= 0) return;
-        // Afterwards a slow wave keeps going down through them, and a long note makes it a big one.
-        const wave = it.play * clamp(v / 0.4) * L * 0.013 * Math.sin(t * 2.6 - j * 0.6), kick = v > 0 ? -b.dir * it.play * L * (calm ? 0.012 : 0.034) * Math.exp(-v / 0.11) * Math.sin(v * 21) : 0, pull = it.play * long * L * 0.062 * Math.sin((u - 0.12) * (calm ? 2.4 : 4.2) - j * 0.62), off = b.dir * (calm ? 1 - inOut(clamp(1 + v / LEAD)) : 1 - p) * L * 1.12 + wave + kick + pull;
+        // Afterwards a slow wave keeps going down through them, and a long note makes it a big one. The middle hardly moves, so there's always something to read.
+        const calmest = 0.3 + 0.7 * Math.abs((2 * j) / Math.max(1, it.bands.length - 1) - 1), wave = calmest * it.play * clamp(v / 0.4) * L * 0.013 * Math.sin(t * 2.6 - j * 0.6), kick = v > 0 ? -b.dir * it.play * L * (calm ? 0.012 : 0.034) * Math.exp(-v / 0.11) * Math.sin(v * 21) : 0, pull = calmest * it.play * long * L * 0.062 * Math.sin((u - 0.12) * (calm ? 2.4 : 4.2) - j * 0.62), off = b.dir * (calm ? 1 - inOut(clamp(1 + v / LEAD)) : 1 - p) * L * 1.12 + wave + kick + pull;
         const bar = (o, more) => { const a = j ? b.a : -L * 0.1, z = j < it.bands.length - 1 ? b.z + 0.5 : b.z + L * 0.1; up ? g.fillRect(a, o - more, z - a, L + more * 2) : g.fillRect(o - more, a, L + more * 2, z - a); };
         if (!all) { g.fillStyle = it.ink.bg; bar(v < 0 ? off : 0, v < 0 ? L * 0.04 : L * 0.1); } g.fillStyle = it.ink.ink;
         // What slides off one side comes back in on the other.
