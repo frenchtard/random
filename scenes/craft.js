@@ -11,7 +11,7 @@ Show.share((kit) => {
   // Every short word turns the spring one click tighter. The long one is what lets it go, and stands on it.
   function windup(env, words) {
     const { W, H, way } = env, tall = H > W, m = Math.min(W, H), calm = quiet(env), wind = window.Traces.winds(words) || { hold: words.length - 1 };
-    const quick = words.slice(0, wind.hold), long = words[wind.hold], rest = words.slice(wind.hold + 1), ink = legible(way.hero, way.ground, paleOn(way.ground), 0.5), steel = legible(way.a, way.ground, paleOn(way.ground), 0.25), dark = blend(steel, way.ground, 0.55);
+    const quick = words.slice(0, wind.hold), long = words[wind.hold], rest = words.slice(wind.hold + 1), ink = legible(way.hero, way.ground, paleOn(way.ground), 0.5), steel = legible(way.a, way.ground, paleOn(way.ground), 0.38), dark = blend(steel, way.ground, 0.55);
     const rows = [[]]; let n = 0; for (const w of quick) { const c = says(w).length + 1; if (n && n + c > (tall ? 9 : 18)) { rows.push([]); n = 0; } rows[rows.length - 1].push(w); n += c; }
     const look = face(env, 0), top = H * 0.06, foot = H * (rest.length ? 0.8 : 0.86), high = H * (tall ? 0.26 : 0.36), held = fit(setType([long], look, true), W * 0.86, high, tall ? 2.6 : 1.7), room = (foot - high - H * 0.05 - top) / rows.length;
     const lines = rows.map((b, i) => { const f = fit(setType(b, look, true), W * 0.86, Math.min(room * 0.86, H * 0.24), 1.7); return { f, y: top + room * (i + 0.5), t: b[0].start }; });
@@ -107,7 +107,7 @@ Show.share((kit) => {
 
   /* ---------- Cut paper ---------- */
   // Sheets with a hole in them, each turning on an axis of its own. The holes are cut to the word, so every word turns them all.
-  function papercut(env, words) {
+  function cutpaper(env, words) {
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = quiet(env), sets = gather(words, bites(words, 6), 0.42), ink = legible(way.hero, way.ground, paleOn(way.ground), 0.5), N = 6;
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), roll() < 0.65), f = fit(type, W * (tall ? 0.8 : 0.68), H * (tall ? 0.34 : 0.42), tall ? 2.6 : 1.6); return { t: type.start, f, enter: calm ? "drift" : roll.pick(env.mood.hits), turn: Array.from({ length: N }, () => (roll() - 0.5) * 1.1), tilt: Array.from({ length: N }, () => roll() * TAU) }; });
     items.forEach((it, i) => { it.lead = i ? clamp((it.t - items[i - 1].t) * 0.45, 0.12, calm ? 0.7 : 0.34) : 0.5; });
@@ -136,7 +136,7 @@ Show.share((kit) => {
     windup: ({ wind }) => (wind ? 14 : 0),
     hinge: () => 0,
     perches: ({ n, len }) => (n >= 2 && n <= 12 && len > 1.2 ? 2 : 0),
-    papercut: ({ n, len }) => (n >= 1 && n <= 12 && len / n > 0.22 ? 2.2 : 0),
+    cutpaper: ({ n, len }) => (n >= 1 && n <= 12 && len / n > 0.22 ? 2.2 : 0),
   };
-  return { scenes: { windup, hinge, perches, papercut }, odds, busy: ["windup", "hinge", "perches", "papercut"], full: true };
+  return { scenes: { windup, hinge, perches, cutpaper }, odds, busy: ["windup", "hinge", "perches", "cutpaper"], full: true };
 });

@@ -46,6 +46,12 @@ test("no scene in styles/ hides a shared one", () => {
   for (const s of [...styles, ...Object.values(extras), ...more]) for (const name of Object.keys(s.scenes)) assert.ok(!shared.includes(name), name);
 });
 
+test("no scene in styles/ has the name of one in scenes/", () => {
+  const { styles, extras, more } = gather(), tools = new Proxy({}, { get: () => () => ({}) }), names = new Set();
+  for (const f of fs.readdirSync(path.join(root, "scenes"))) new Function("Show", "document", read(`scenes/${f}`))({ share: (make) => Object.keys(make(tools).scenes).forEach((n) => names.add(n)) }, {});
+  for (const s of [...styles, ...Object.values(extras), ...more]) for (const name of Object.keys(s.scenes)) assert.ok(!names.has(name), name);
+});
+
 test("the scenes in scenes/ load, have odds and don't clash with the ones in show.js", () => {
   const show = read("show.js"), tools = new Proxy({}, { get: () => () => ({}) }), shared = /const SCENES = \{([^}]*)\}/.exec(show)[1].match(/\w+/g), seen = new Set();
   const Show = { share: (make) => { const more = make(tools);

@@ -918,7 +918,8 @@
           const live = i === items.length - 1 || t < items[i + 1].type.start - FLIGHT;
           const ink = h * 0.84, hit = live ? 1 + 0.3 * jolt : 1, cut = it.type.cut(it.type.text.length * 0.55), w = clamp((ink * cut.w) / cut.h, W * 0.12, W * 0.95), step = w + ink * 0.28;
           if (it.fill) { g.fillStyle = way[it.fill]; g.fillRect(-W, y, W * 3, h + 1); }
-          const roam = (((it.way * age * it.speed * W) % step) + step) % step;
+          // One copy is dead centre when its words are sung, and only then do they set off.
+          const u = Math.max(0, t - it.type.start), roam = (((((it.way * it.speed * W * u * u) / (u + 0.7)) % step) + step) % step);
           for (let k = -2, x; (x = W / 2 + k * step + roam - Math.ceil(W / step / 2) * step) < W * 1.3 + w; k++) {
             if (x < -W * 0.3 - w) continue;
             g.save(); g.translate(x, y + h / 2);
@@ -1842,7 +1843,7 @@
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
   const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.3, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0.3, wheel: -0.3, stripes: -0.3, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.8, stack: 0.6, chase: 0.5, lift: 0.5, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.7, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8,
     emblem: 0.1, flight: 0.6, tower: 0.6, reels: 0.4, cascade: 0.3, mosaic: 0.4, accordion: 0.5, helix: 0.1, levels: 0.7, lens: 0, slices: 0.4, flag: -0.1, inside: 0.6, tape: 0.8, taffy: -0.2,
-    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, downpour: -0.6, arena: 0.6, bars: 0.4, reply: 0.1, windup: 0.5, hinge: 0, perches: -0.4, papercut: 0.1 };
+    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, downpour: -0.6, arena: 0.6, bars: 0.4, reply: 0.1, windup: 0.5, hinge: 0, perches: -0.4, cutpaper: 0.1 };
 
   const HOLDS = ["echo", "taffy", "elastic", "accordion", "melt", "levels", "lens"]; // what a long note can stretch, pull or bend
   const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill", "downpour"]; // scenes made for quiet songs, a rare breather in loud ones
@@ -2591,11 +2592,12 @@
         const first = s.words.length ? s.words[0].start : s.from + 0.2;
         const soft = before && mood.soft && !calm ? (t - s.from) / mood.soft : 1;
         const p = before && !calm && (WIPES[s.wipe] || MOVES[s.wipe]) ? (t - s.from) / clamp(first - s.from, 0.09, 0.2) : 1;
+        // The old words go quickly: a nearly faded one behind the new line reads as a hidden message.
         if (soft < 1) {
           shoot(g, before, t);
           v.setTransform(dpr, 0, 0, dpr, 0, 0);
           shoot(v, s, t);
-          g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = inOut(soft); g.drawImage(veil, 0, 0); g.restore();
+          g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = inOut(isTailored(mood) ? soft : clamp(soft * 1.7)); g.drawImage(veil, 0, 0); g.restore();
         } else if (p < 1 && MOVES[s.wipe]) {
           const [leave, arrive] = MOVES[s.wipe], q = inOut(p);
           g.save(); leave(g, W, screen.h, q); shoot(g, before, t); g.restore();

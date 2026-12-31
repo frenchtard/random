@@ -38,7 +38,7 @@ Show.share(({ clamp, lerp, inOut, setType, gather, bites, face, blend, flood, in
       for (const side of [0, 1]) {
         const list = side ? B : A, share = side ? 1 - p : p; if (!list.length || share < 0.02) continue;
         const it = list[nowAt(list, t)], u = t - it.t; g.save(); const top = half(side); g.fillStyle = grounds[side]; g.fill(); g.clip();
-        const pad = m * 0.045 + Math.abs(tip) * (share < 0.97 ? 0.75 : 0), high = H * share - pad * 2, cy = top ? (H * share) / 2 - (share < 0.97 ? pad * 0.1 : 0) : H - (H * share) / 2, wide = W * (tall ? 0.9 : 0.88);
+        const pad = m * 0.045 + Math.abs(tip) * (share < 0.97 ? 0.75 : 0), high = H * share - pad * 2, cy = top ? (H * share) / 2 - (share < 0.97 ? pad * 0.1 : 0) : H - (H * share) / 2, wide = W * (tall ? 0.9 : 0.88) - Math.abs(slant) * 0.9 * high * clamp((1 - share) / 0.2); // a tilted block needs a little more room
         g.translate(W / 2, cy); if (share < 0.97) g.rotate(Math.atan2(tip * 2, W) * 0.9);
         const talking = turns.reduce((a, x) => (t >= x.t - 0.05 ? x.now : a), turns[0].now) === side, ink = talking ? inks[side] : blend(inks[side], grounds[side], 0.25), z = 1 + (calm ? 0.02 : 0.035) * (1 - Math.exp(-Math.max(0, u) / 0.8)); g.scale(z, z);
         const { types, again } = it, hit = calm ? "drift" : side ? "whip" : "slam";
