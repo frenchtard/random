@@ -84,3 +84,34 @@ test("a place remembers how often a line has been there, and who else was there 
   assert.deepEqual(shots.map((s) => s.visits), [0, 0, 1, 0, 1, 2]);
   assert.deepEqual(shots.map((s) => s.past.map((p) => p.words[0]).join("")), ["", "a", "b", "ba", "ac", "cb"]);
 });
+
+/* ---------- How a line is phrased ---------- */
+const line = (text, longs, at = 10) => { let t = at; const words = text.split(" ").map((x, i) => { const w = { text: x, start: t, end: t + longs[i] }; t += longs[i]; return w; }); return { text, words, start: at, end: t }; };
+
+test("a run of quick words before a long one winds up, and an even line doesn't", () => {
+  const w = line("pull it back and let go", [0.2, 0.2, 0.22, 0.2, 0.24, 1.6]).words;
+  assert.deepEqual(Traces.winds(w), { hold: 5 });
+  assert.equal(Traces.winds(line("pull it back and let go", [0.4, 0.4, 0.4, 0.4, 0.4, 0.5]).words), null);
+  assert.equal(Traces.winds(line("pull it back and let go", [0.9, 0.9, 0.9, 0.9, 0.9, 1.6]).words), null, "a slow line with a slow ending");
+  assert.equal(Traces.winds(w.map((x, i) => ({ ...x, back: i === 1 }))), null);
+});
+
+test("a word that ends one line and starts the next joins them, in both directions", () => {
+  const l = [line("walk me to the harbour", [0.3, 0.3, 0.3, 0.3, 0.8], 10), line("Harbour lights are on", [0.5, 0.4, 0.3, 0.6], 13), line("nobody closed the drawer", [0.4, 0.4, 0.3, 0.6], 20)], h = Traces.handoffs(l);
+  assert.deepEqual([...h], [[0, { side: 0, other: 1 }], [1, { side: 1, other: 0 }]]);
+  assert.equal(Traces.handoffs(l, (i) => i === 1).size, 0, "not when one of them is spoken for");
+  assert.equal(Traces.handoffs([l[0], line("harbour lights are on", [0.5, 0.4, 0.3, 0.6], 30)]).size, 0, "not across a long wait");
+});
+
+test("a line that was answered keeps the place when it comes back alone, once each time it was", () => {
+  const answered = line("are you out there still here", [0.3, 0.3, 0.3, 0.3, 0.3, 0.3], 10); answered.words[4].back = answered.words[5].back = true;
+  const alone = (at) => line("are you out there", [0.3, 0.3, 0.3, 0.3], at), s = Traces.seats([alone(2), answered, alone(20), alone(30)]);
+  assert.deepEqual([...s], [[2, 1]]);
+});
+
+test("a song where no word returns is carried from its first line to its last, each time deeper", () => {
+  const texts = [...verse, "copper wire round a finger", "someone moved the ladder", "eleven steps and a landing", "white salt along the window", "two chairs facing the garden", "leave the parcel by the hedge", "every clock a minute early", "rain across the platform"], l = song(texts, { gap: 9 }), p = Traces.journey(l);
+  assert.equal(p.story, "journey"); assert.ok(p.moments.length >= 3); assert.ok(p.moments[0].line <= 2 && p.moments.at(-1).line >= texts.length - 3);
+  p.moments.forEach((m, i) => { assert.equal(m.last, i === p.moments.length - 1); assert.equal(l[m.line].words[m.word].start, m.at); if (i) assert.ok(m.v > p.moments[i - 1].v); });
+  assert.equal(p.moments.at(-1).v, 1); assert.equal(Traces.journey(song(verse)), null, "too short to go anywhere");
+});

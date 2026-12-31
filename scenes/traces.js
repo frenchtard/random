@@ -154,7 +154,7 @@ Show.share((kit) => {
 
   /* ---------- A line that leaves its mark ---------- */
   function trace(env, words, { shot, until }) {
-    const { story, i, k, of, last } = shot.trace; env = stage(env, words[i].text, story.made); const { W, H, way } = env, calm = !(env.mood.knock > 0.2), word = alone_(words[i]), face = story.face, s = seat(W, H, face, word), stuff = MADE[story.made](env, s, { of, target: story.target || way.a, palette: story.palette }), n = k + 1, half = s.f.h / 2, tall = H > W;
+    const { story, i, k, of, last } = shot.trace; env = stage(env, words[i].text, story.made); const { W, H, way } = env, calm = !(env.mood.knock > 0.2), word = alone_(words[i]), face = story.face, s = seat(W, H, face, word), stuff = MADE[story.made](env, s, { of, target: story.target || way.a, palette: story.palette }), n = k + 1, half = s.f.h / 2, tall = H > W, fresh = story.story === "journey"; // a new word each time, so nothing to see until it's sung
     const above = rowsFor(words.slice(0, i), env, H * 0.04, H / 2 - half - H * 0.055, true), below = rowsFor(words.slice(i + 1), env, H / 2 + half + H * 0.055, H * 0.97, false);
     const quiet = legible(way.hero, stuff.on, light(stuff.on) > 0.5 ? "#08070d" : "#ffffff", 0.5), landed = Math.max(...s.f.cut.parts.map((p) => p.t)) + 0.05, shut = until ?? (shot.next ? shot.next.from : landed + 4);
     // It has to be read before it's gone through.
@@ -165,7 +165,7 @@ Show.share((kit) => {
       if (q > 0) { if (q < 1 || !end) stuff.through(g, t, n, q); if (end && q > 0.62) end(g, t, Math.max(0, t - opens - long * 0.62), inOut(clamp((q - 0.62) / 0.34))); }
       else if (stuff.wipes) { stuff.back(g, t); stuff.mark(g, t, u > 0.6 ? n : k, 1, { since: u > 0.6 ? u : 8, live: u > 0.6 ? null : (c) => { c.save(); c.translate(s.x, s.y); draw(c, s.f.cut, s.f.w, s.f.h, t, "drift", { landed: true }); c.restore(); } }); }
       else if (stuff.steps) { stuff.back(g, t, u > 0 ? n : k); const step = inOut(clamp((t - word.start + 0.42) / 0.5)); if (u < 0.12) { stuff.waiting(g, t, k, step); } else stuff.mark(g, t, n, clamp((u - 0.12) / 0.2)); }
-      else { stuff.back(g, t); stuff.mark(g, t, u > 0 ? n : k); }
+      else { stuff.back(g, t); stuff.mark(g, t, u > 0 ? n : fresh ? 0 : k); }
       // The word itself, until the surface has taken it.
       if (!stuff.wipes && q <= 0 && u < 0.6) { const f = stuff.steps ? clamp((u - 0.1) / 0.22) : clamp((u - 0.14) / 0.4), fall = 1 - 0.1 * f * f; g.save(); g.translate(s.x, s.y + (stuff.steps ? 0 : H * 0.03 * f * f)); g.scale(fall, fall); g.globalAlpha = 1 - f; g.fillStyle = stamp; draw(g, s.f.cut, s.f.w, s.f.h, t, enter); g.restore(); }
       g.restore();

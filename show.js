@@ -1054,7 +1054,7 @@
     });
     const twist = roll.sign() * 0.16, round = roll() < 0.5;
     return (g, t, age) => {
-      let cam = age * 0.05, i = 0;
+      let cam = age * 0.05 + 0.5 * (env.voice.flow(t) - t), i = 0;
       for (let k = 1; k < items.length; k++) cam += inOut((t - items[k].type.start + 0.16) / 0.24);
       while (i < items.length - 1 && t >= items[i + 1].type.start) i++;
       const jolt = joltAt(words, t);
@@ -1542,9 +1542,9 @@
     return (g, t) => {
       for (const it of items) {
         const [come, go] = shown(it, t); if (!come || go >= 1) continue;
-        const u = t - it.start, flash = Math.exp(-Math.max(0, u) / 0.5) * come, x = it.side * W * 0.46 * Math.cos(u * 0.95 + 0.5), y = -H * 0.24 + H * 0.16 * Math.sin(u * 0.9), a = come * (1 - go) ** 1.5, long = 0.115 + 0.06 * flash + 0.012 * Math.sin(u * 1.7) + 0.03 * go;
+        const u = t - it.start, flash = Math.exp(-Math.max(0, u) / 0.5) * come, x = it.side * W * 0.46 * Math.cos(u * 0.95 + 0.5), y = -H * 0.24 + H * 0.16 * Math.sin(u * 0.9), a = come * (1 - go) ** 1.5, sung = env.voice.hold(t), long = 0.115 + 0.06 * flash + 0.012 * Math.sin(u * 1.7) + 0.03 * go + 0.075 * sung;
         g.save(); g.translate(W / 2, H * 0.52); g.globalCompositeOperation = "screen";
-        lamp(g, lights[0], x, y, Math.max(W, H) * (0.75 + 0.35 * flash), a * (0.42 + 0.34 * flash));
+        lamp(g, lights[0], x, y, Math.max(W, H) * (0.75 + 0.35 * flash + 0.25 * sung), a * (0.42 + 0.34 * Math.max(flash, 0.8 * sung)));
         for (let k = n; k >= 1; k--) { const z = 1 + k * long; g.save(); g.translate(x * (1 - z), y * (1 - z)); it.prints[k % 3 ? 1 : 0](g, k > 4 ? 3 : 2, a * (k < 3 ? 0.1 : 0.26 + 0.3 * flash) * (1 - k / (n + 1)), z, true); g.restore(); }
         g.globalCompositeOperation = "source-over";
         it.prints[0](g, 3, a * (0.2 + 0.3 * flash), 1.015, true); it.prints[0](g, lerp(4, 0.1, come) + go * 4, a, 1 + u * 0.008 + go * 0.12); g.restore();
@@ -1576,7 +1576,7 @@
     return (g, t) => {
       for (const it of items) {
         const [come, go] = shown(it, t, 0.6); if (!come || go >= 1) continue;
-        const u = Math.max(0, t - it.start), apart = 1 - come + (0.27 + 0.1 * Math.sin(u * 1.5)) * (1 - Math.exp(-u / 0.9)) + go * 0.7, a = Math.min(1, come * 1.4) * (1 - go) ** 1.4, white = Math.exp(-u / 0.35) * (come >= 1 ? 1 : come ** 4);
+        const u = Math.max(0, t - it.start), apart = 1 - come + (0.27 + 0.1 * Math.sin(u * 1.5)) * (1 - Math.exp(-u / 0.9)) + 0.32 * env.voice.hold(t) + go * 0.7, a = Math.min(1, come * 1.4) * (1 - go) ** 1.4, white = Math.exp(-u / 0.35) * (come >= 1 ? 1 : come ** 4);
         g.save(); g.translate(W / 2, H / 2); g.globalCompositeOperation = "screen";
         it.prints.slice(0, 3).forEach((print, k) => {
           const turn = (k * TAU) / 3 + env.phase + t * 0.75, x = Math.cos(turn) * apart * W * 0.12, y = Math.sin(turn) * apart * H * 0.16;
@@ -1597,7 +1597,7 @@
     return (g, t) => {
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, pool.width, pool.height); c.setTransform(k, 0, 0, k, 0, 0);
       fits.forEach((f, i) => { c.save(); c.translate(W / 2 + (i % 2 ? 1 : -1) * W * 0.02, H / 2 + (i - (fits.length - 1) / 2) * rh); c.fillStyle = way.hero; draw(c, f.cut, f.w, f.h, t, "drift"); c.restore(); });
-      const wash = swellAt(words, t), step = Math.max(3, Math.round(pool.height / 130)), warp = (much, phase, y) => much * (Math.sin(y * 0.018 / k - t * 1.7 + phase) + 0.5 * Math.sin(y * 0.047 / k + t * 2.3 + phase * 2));
+      const wash = swellAt(words, t) + 1.5 * env.voice.hold(t), step = Math.max(3, Math.round(pool.height / 130)), warp = (much, phase, y) => much * (Math.sin(y * 0.018 / k - t * 1.7 + phase) + 0.5 * Math.sin(y * 0.047 / k + t * 2.3 + phase * 2));
       const layer = (from, much, phase, dx, dy, alpha) => { g.globalAlpha = alpha; for (let y = 0; y < pool.height; y += step) g.drawImage(from, 0, y, pool.width, step, dx + warp(much, phase, y), y / k + dy + warp(much * 0.3, phase + 1, y), W, step / k + 0.6); };
       g.save(); g.globalCompositeOperation = "screen";
       [[way.a, 2.1, 0.016, 0.03], [way.b, 4, -0.02, 0.06]].forEach(([colour, phase, dx, dy]) => { d.globalCompositeOperation = "copy"; d.drawImage(pool, 0, 0); d.globalCompositeOperation = "source-in"; d.fillStyle = colour; d.fillRect(0, 0, ink2.width, ink2.height); layer(ink2, W * (0.014 + 0.008 * wash), phase, W * dx, H * dy, 0.85); });
@@ -1784,7 +1784,7 @@
       if (rings.owner !== mine) rings = { owner: mine, sheets: print() };
       const z = 1.25 + 0.05 * age;
       g.translate(W * (0.5 + x0 * 0.6), H * (0.5 + y0 * 0.6)); g.scale(z, z);
-      rings.sheets.forEach((x, i) => { g.save(); g.rotate(spin * (i ? -0.13 : 0.1) * age + i); g.drawImage(x.canvas, -D / 2, -D / 2, D, D); g.restore(); });
+      rings.sheets.forEach((x, i) => { g.save(); g.rotate(spin * (i ? -0.13 : 0.1) * (age + 2 * (env.voice.flow(t) - t)) + i); g.drawImage(x.canvas, -D / 2, -D / 2, D, D); g.restore(); });
     };
   }
 
@@ -1842,7 +1842,7 @@
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
   const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.3, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0.3, wheel: -0.3, stripes: -0.3, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.8, stack: 0.6, chase: 0.5, lift: 0.5, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.7, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8,
     emblem: 0.1, flight: 0.6, tower: 0.6, reels: 0.4, cascade: 0.3, mosaic: 0.4, accordion: 0.5, helix: 0.1, levels: 0.7, lens: 0, slices: 0.4, flag: -0.1, inside: 0.6, tape: 0.8, taffy: -0.2,
-    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, downpour: -0.6, arena: 0.6, bars: 0.4, reply: 0.1 };
+    extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, downpour: -0.6, arena: 0.6, bars: 0.4, reply: 0.1, windup: 0.5, hinge: 0, perches: -0.4, papercut: 0.1 };
 
   const HOLDS = ["echo", "taffy", "elastic", "accordion", "melt", "levels", "lens"]; // what a long note can stretch, pull or bend
   const HUSHED = ["fogged", "vellum", "emboss", "mobile", "sunpatch", "typed", "water", "spill", "downpour"]; // scenes made for quiet songs, a rare breather in loud ones
@@ -1872,7 +1872,7 @@
       solo: n > 9 ? 0 : tells(words) ? 9 : words.some((w) => w.act && w.act !== "mark") ? (words.some((w) => w.star) ? 4 : 2) : 0,
     };
     const facts = factsOf(line);
-    facts.sign = Boolean(line.sign);
+    facts.sign = Boolean(line.sign); facts.wind = Boolean(window.Traces.winds(words));
     for (const k in SHARED) odds[k] = SHARED[k](facts);
     // One level row of words is where all this started. It still has its place, a smaller one.
     for (const k of ["crowd", "slam", "chase", "columns", "stack"]) odds[k] *= 0.6;
@@ -1885,7 +1885,7 @@
     if (words.some((w) => w.over > 0.08)) for (const k of ATONCE) if (odds[k]) odds[k] *= 0.15;
     if (tall) { odds.chase *= 0.35; odds.ribbon *= 0.6; odds.stack *= 1.6; odds.slam *= 1.3; }
     if (line.energy != null) for (const k in odds) odds[k] *= 9 ** ((LEANS[k] || 0) * (line.energy - 0.5) * 2);
-    const must = [same && "march", ...(held > 1.1 && n <= 10 ? HOLDS : []), /^[(\[]/.test(line.text) && "murmur", n <= 9 && (tells(words) || (line.opens && words.some((w) => w.star))) && "solo", line.sign && "emblem", mood.raps && line.words.some((w) => w.rhyme >= 0) && "bars", line.words.some((w) => w.back) && "reply"].filter((k) => k && odds[k] > 0);
+    const must = [same && "march", ...(held > 1.1 && n <= 10 ? HOLDS : []), /^[(\[]/.test(line.text) && "murmur", n <= 9 && (tells(words) || (line.opens && words.some((w) => w.star))) && "solo", line.sign && "emblem", mood.raps && line.words.some((w) => w.rhyme >= 0) && "bars", line.words.some((w) => w.back) && "reply", facts.wind && "windup"].filter((k) => k && odds[k] > 0);
     return { odds, must };
   }
 
@@ -1918,6 +1918,12 @@
     for (const f of slots.keys()) if (!seen.has(f)) slots.delete(f);
     for (const f of [...seen].sort((a, b) => heard.get(b) - heard.get(a))) if (!slots.has(f)) { const last = [0, 1, 2, 3, 4].map((k) => Math.max(-1, ...[...slots].filter(([, v]) => v === k).map(([x]) => heard.get(x)))); slots.set(f, last.indexOf(Math.min(...last))); }
     return { wall, prior, slots };
+  }
+
+  // A word that keeps coming back carries the song, or else its first and last lines do. A long silence can do it too, if there's neither.
+  function told(T, lines, song) {
+    const plan = T.plan(lines, song.title, song.duration);
+    return plan && plan.story === "grow" ? plan : (lines.some((l) => RTL.test(l.text)) ? null : T.journey(lines)) || plan;
   }
 
   /** The lines with every word in brackets marked as somebody else's: that's how backing vocals are written down. */
@@ -1971,13 +1977,16 @@
       return cut;
     }
     // One word runs through the whole song, and leaves its mark (see traces.js).
-    const story = calm || isTailored(mood) || mood.world || mood.choose ? null : window.Traces.plan(lines, song.title, song.duration), moments = new Map(story ? story.moments.map((m, k) => [m.line, { ...m, k }]) : []);
+    const story = calm || isTailored(mood) || mood.world || mood.choose ? null : told(window.Traces, lines, song), moments = new Map(story ? story.moments.map((m, k) => [m.line, { ...m, k }]) : []);
     // And it notices when a line comes back different, and who spoke last.
     const recalls = !(calm || isTailored(mood) || mood.world || mood.choose), T = window.Traces, plainly = (i) => !moments.has(i) && !lines[i].words.some((w) => w.back) && !RTL.test(lines[i].text);
     const altered = recalls ? T.changes(lines, (i) => !plainly(i)) : new Map(), vacant = recalls ? T.vacancies(lines, (i) => !plainly(i) || moments.has(i + 1) || altered.has(i + 1) || (story && story.rests.some((r) => r.after === i))) : new Map();
+    // A word that ends one line and starts the next is a hinge between them, and somebody who answered once keeps their place.
+    const busyAt = (i) => !plainly(i) || altered.has(i) || vacant.has(i) || vacant.has(i - 1);
+    const hinges = recalls ? T.handoffs(lines, busyAt) : new Map(), seats = recalls ? T.seats(lines, (i) => busyAt(i) || hinges.has(i)) : new Map();
     // Two feelings at once get a set piece of their own, and it picks up where it left off. Not if you've said yourself what the song feels like.
     const both = recalls && !song.feel ? T.pair(song.fit, song.vibe) : null, paired = new Map();
-    if (both) { let was = null; for (const p of T.pairing(lines, (i) => !plainly(i) || altered.has(i) || vacant.has(i - 1))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !window.Sense.isSmall(whole(w))); was = whole((big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
+    if (both) { let was = null; for (const p of T.pairing(lines, (i) => busyAt(i) || hinges.has(i) || seats.has(i))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !window.Sense.isSmall(whole(w))); was = whole((big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
     // Commas and brackets are for reading, not for posters.
     if ((!mood.only || mood.world) && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
       const bare = (s) => s.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""), text = bare(w.text);
@@ -2072,7 +2081,7 @@
         recent.unshift("trace"); recent.length = Math.min(recent.length, 3); wall = 0;
         return;
       }
-      const special = moves.has(i) ? { scene: "vacancy", vacant: moves.get(i) } : altered.has(i) ? { scene: "carbon", changed: altered.get(i) } : paired.has(i) ? { scene: both.scene, pair: paired.get(i) } : null;
+      const special = moves.has(i) ? { scene: "vacancy", vacant: moves.get(i) } : altered.has(i) ? { scene: "carbon", changed: altered.get(i) } : hinges.has(i) ? { scene: "hinge", hinge: { side: hinges.get(i).side, other: lines[hinges.get(i).other].words } } : seats.has(i) ? { scene: "reply", seat: true } : paired.has(i) ? { scene: both.scene, pair: paired.get(i) } : null;
       if (special) {
         shots.push({ from: mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1), seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, ...special,
           chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy, force: line.chorus ? 1.25 : 1 });
@@ -2135,6 +2144,7 @@
       s.seed ??= Math.floor(roll() * 1e9);
       s.wipe = s.drop && mood.knock && !mood.world ? "through" : roll.pick(mood.wipes);
       if (s.wall > 1) s.wipe = "cut";
+      if (s.hinge && s.hinge.side) { s.way = way = shots[i - 1].way; s.seed = shots[i - 1].seed; s.wipe = "cut"; }
       // It's the same room, so it's the same colours and no cut.
       if (s.vacant && s.words.length && shots[i - 1] && shots[i - 1].vacant) { s.way = way = shots[i - 1].way; s.wipe = "cut"; }
       // Stripes and bursts whipping past would strobe.
@@ -2191,6 +2201,7 @@
     let dressing = Promise.resolve();
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
     let at = null, choices = [null]; // where the song is on every scale, and the looks that suit it, best first (see mind.js)
+    let usually = 0, allCaps = false; // syllables a second in this song, and whether its lyrics are typed in capitals throughout
     let story = null, arc = null, thread = null, letter = null; // how far it has built up, and what runs through it (see director.js)
     const specks = new Map(), stock = new Map();
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
@@ -2259,6 +2270,8 @@
       seed = hash(`${song.key}/${song.look || 0}`);
       // The lettering that suits the song best, though Remix can always reach the rest.
       { const M = window.Mind, roll = dice(seed ^ 0x51ab), loose = song.look ? 1.2 : 0.6; cast = isTailored(mood) ? mood.casts[seed % mood.casts.length] : mood.casts.map((c) => [c, M.near(at, M.castAt(c)) * M.taste(song.taste, `cast:${M.castKey(c)}`, at) * (1 + loose * (roll() - 0.5))]).sort((a, b) => b[1] - a[1]).map((c) => c[0]); [cast, lead] = Array.isArray(cast) ? [cast[0], cast[1] || cast[0]] : [cast, cast]; }
+      usually = calm || isTailored(mood) ? 0 : window.Shape.usual(song.lines);
+      { const all = (song.lines || []).map((l) => l.text).join(" ").replace(/[^\p{L}]/gu, ""), big = all.replace(/[^\p{Lu}]/gu, "").length; allCaps = big > all.length * 0.4; }
       arc = shape && !mood.world && !mood.choose ? window.Director.climb(shape.parts, song.duration) : null; letter = null;
       { const word = window.Lyrics.splitWords(song.title || "").map((w) => w.text.replace(/[^\p{L}\p{N}'’]/gu, "")).filter((w) => w.length > 2 && w.length < 12 && !window.Sense.isSmall(w)).sort((a, b) => b.length - a.length)[0];
         thread = arc && !mood.only && !mood.look ? { kind: window.Director.thread(song.mood, word && !RTL.test(word), dice(seed ^ 0x7e3a)), word, side: seed % 2 ? 1 : -1 } : null; }
@@ -2271,7 +2284,7 @@
       for (const s of shots) { if (s.pair) s.pair.face = window.Traces.typeface(cast, song.mood, dice(hash(s.scene))); if (s.changed) { s.changed.made = window.Traces.sheet(song.mood, song.vibe); s.changed.face = window.Traces.typeface(cast, song.mood, dice(hash(s.label || ""))); } if (s.vacant) { s.vacant.made = window.Traces.gapIn(song.mood, song.vibe); s.vacant.face = window.Traces.typeface(cast, song.mood, dice(hash(s.vacant.text)), 0); } }
       if (story) {
         const M = window.Mind, T = window.Traces, mine = [...new Set(mood.ways)].map((i) => ways[i]);
-        story.made = T.material(song.mood, song.vibe, dice(seed ^ 0x19d3), (id) => M.taste(song.taste, `mark:${id}`, at)); story.ready = 0;
+        story.made = story.story === "journey" ? "paper" : T.material(song.mood, song.vibe, dice(seed ^ 0x19d3), (id) => M.taste(song.taste, `mark:${id}`, at)); story.ready = 0;
         story.face = T.typeface(cast, song.mood, dice(seed ^ 0x6d1), tall && story.made === "glass" ? [...(story.text || "silence")].length : 0);
         { const w = story.arrives == null ? null : ways[story.arrives]; story.target = w && w.ground; story.voice = w && w.hero; } story.palette = [...new Set(mine.flatMap((w) => [w.ground, w.a, w.b, w.hero]))];
         if (thread && thread.kind === "name") thread = null; // one word is enough
@@ -2447,6 +2460,9 @@
       }
     }
 
+    /** What the singer's voice does during a shot (see Shape.voice). Films have their own way with that. */
+    const heard = (s) => (s.voice ||= window.Shape.voice(s.words, { base: usually, from: s.wall ? s.since : s.from, still: calm || isTailored(mood), capitals: allCaps }));
+
     function take(g, s, t) {
       now = t;
       if (shape) verve = drive * lerp(0.65, 1.12, shape.at(t));
@@ -2457,7 +2473,7 @@
         const roll = dice(s.seed);
         // Quiet parts speak instead of shouting, and big ones shout.
         const tone = s.energy == null || !mood.knock ? mood : { ...mood, shout: mood.shout * lerp(0.5, 1.3, s.energy), hits: s.energy < 0.34 ? ["drift", ...mood.hits] : mood.hits };
-        const env = (s.env = { W, H, roll, way, cast: s.chorus ? lead : cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted: way.melted || melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from });
+        const env = (s.env = { W, H, roll, way, cast: s.chorus ? lead : cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted: way.melted || melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from, voice: heard(s) });
         // One row of words is a thin strip on a phone held upright, so there it often runs up or down the screen instead.
         const paint = (mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene], turn = tall && !isTailored(mood) && TURNS.has(s.scene) && s.words.length && !RTL.test(s.words.map((w) => w.text).join("")) && dice(s.seed ^ 0x77)() < 0.85 ? (s.seed % 3 ? -1 : 1) : 0;
         const stood = (e, words, more) => { const inner = paint({ ...e, W: H, H: W }, words, more); return (g, t, age) => { g.translate(W / 2, H / 2); g.rotate((turn * Math.PI) / 2); g.translate(-H / 2, -W / 2); inner(g, t, age); }; };
@@ -2495,6 +2511,11 @@
         const since = s.wall ? s.since : s.from, age = Math.max(0, t - since), span = clamp((s.wall ? s.until : s.next ? s.next.from : s.from + 4) - since, 1.2, s.wall ? 14 : 7), side = s.seed % 2 ? 1 : -1, far = (FULL.has(s.scene) ? 0.3 : BUSY.has(s.scene) ? 0.45 : 1) * (mood.knock ? 0.6 + 0.7 * drive : 0.75), q = inOut(clamp(age / span)) * 0.6 + (1 - Math.exp(-age / (span * 0.4))) * 0.4, go = CAMERA[s.seed % CAMERA.length](q, side), z = 1.02 + 0.05 * far * go[2];
         g.translate(W / 2 + W * 0.03 * far * go[0] + W * 0.005 * Math.sin(age * 0.7 + (s.seed % 5)), H / 2 + H * 0.035 * far * go[1] + H * 0.005 * Math.cos(age * 0.55 + (s.seed % 7)));
         g.rotate(0.035 * far * go[3] + side * 0.004 * Math.sin(age * 0.5)); g.scale(z, z); g.translate(-W / 2, -H / 2);
+      }
+      // A long note draws you in for as long as it lasts, and lets go of you with it. A shout comes at you.
+      if (!calm && !isTailored(mood) && s.words.length) {
+        const v = heard(s), z = 1 + (FULL.has(s.scene) ? 0.3 : tall ? 0.6 : 1) * (0.05 * v.hold(t) + (mood.knock ? 0.035 * drive * Math.max(0, v.loud(t)) : 0));
+        if (z > 1.0005) { g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2); }
       }
       if (wound || burst) {
         const z = 1 + (FULL.has(s.scene) ? 0.35 : tall ? 0.6 : 1) * (0.11 * wound + (burst ? 0.07 * burst.force * Math.exp(-burst.age / 0.28) : 0));

@@ -1,11 +1,11 @@
 // Two voices, two halves of the frame: whoever is singing pushes the line between them, and the ones in the back say it three times.
 "use strict";
-Show.share(({ clamp, lerp, inOut, setType, gather, bites, face, blend, flood, inkOn, legible, light, spring, draw }) => {
+Show.share(({ clamp, lerp, inOut, setType, gather, bites, face, blend, flood, inkOn, legible, light, spring, draw, glow, lamp }) => {
   const quiet = (env) => Boolean(env.mood.soft) || !(env.mood.knock > 0.3);
   const FRAIL = new Set(["monoton", "beanie", "gochi", "unica", "limelight", "sancreek", "smokum", "rampart", "glitch", "faster"]);
   const nowAt = (sets, t) => { let i = 0; while (i < sets.length - 1 && t >= sets[i + 1].t - 0.06) i++; return i; };
 
-  function reply(env, words) {
+  function reply(env, words, { shot = {} } = {}) {
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), calm = quiet(env), front = words.filter((w) => !w.back), behind = words.filter((w) => w.back), loud = FRAIL.has(face(env, 0)) ? "any" : face(env, 0), voice = env.cast.voice;
     const grounds = [way.ground, light(way.ground) < 0.5 ? way.a : blend(way.a, way.ground, 0.08)], inks = grounds.map((c) => legible(inkOn(way, c), c, light(c) < 0.5 ? "#ffffff" : "#000000", 0.45));
     const bare = (w) => ({ ...w, tuck: false, text: w.text.replace(/[()（）]/g, "") || w.text, ...(w.sung && !w.run && { sung: w.sung.replace(/[()（）]/g, "") }) }), most = tall ? 4 : 2;
@@ -20,6 +20,8 @@ Show.share(({ clamp, lerp, inOut, setType, gather, bites, face, blend, flood, in
     }, shout = roll() < 0.85, A = make(false), B = make(true);
     // Every time the other one starts, the line moves. Each move is added to the last, so quick ones run into each other.
     const turns = []; let who = null; for (const w of [...words].sort((a, b) => a.start - b.start)) { const now = w.back ? 1 : 0; if (now !== who) turns.push({ t: w.start, now }); who = now; }
+    // They answered last time and don't now. Their half is kept for them all the same, and it opens up where the answer used to come.
+    const seat = Boolean(shot.seat), said = Math.max(...words.map((w) => w.end)), pool = seat ? glow(blend(grounds[1], light(grounds[1]) > 0.5 ? "#ffffff" : inks[1], light(grounds[1]) > 0.5 ? 0.7 : 0.35)) : null;
     const room = (k) => { const both = turns.slice(0, k + 1).some((x) => x.now) && turns.slice(0, k + 1).some((x) => !x.now); return !both ? (turns[k].now ? 0 : 1) : turns[k].now ? 0.36 : 0.64; };
     const push = (u) => (calm ? inOut((u + 0.35) / 0.7) : u < -0.1 ? 0 : spring(u + 0.1, 16, 0.18)), up = env.lean ? 1 : 0, slant = (roll() < 0.5 ? -1 : 1) * (tall ? 0.07 : 0.05);
     // One line of lettering, as big as its box lets it be.
@@ -28,10 +30,11 @@ Show.share(({ clamp, lerp, inOut, setType, gather, bites, face, blend, flood, in
       g.save(); g.globalAlpha *= alpha; g.fillStyle = ink; draw(g, cut, ww, hh, t, hit); g.restore();
     };
     return (g, t) => {
-      let p = room(0); for (let k = 1; k < turns.length; k++) { const q = push(t - turns[k].t); if (!q) break; p += (room(k) - room(k - 1)) * q; }
+      let p = seat ? lerp(0.66, 0.42, inOut(clamp((t - said + 0.1) / 0.9))) : room(0); for (let k = 1; k < turns.length; k++) { const q = push(t - turns[k].t); if (!q) break; p += (room(k) - room(k - 1)) * q; }
       p += 0.018 * Math.sin(t * 1.6) * (p > 0.02 && p < 0.98 ? 1 : 0); const y = H * (up ? p : 1 - p), tip = slant * W * 0.5;
       const half = (side) => { g.beginPath(); const top = up ? side === 0 : side === 1; if (top) { g.moveTo(-W, -H); g.lineTo(W * 2, -H); g.lineTo(W * 2, y + tip * 3); g.lineTo(-W, y - tip * 3); } else { g.moveTo(-W, H * 2); g.lineTo(W * 2, H * 2); g.lineTo(W * 2, y + tip * 3); g.lineTo(-W, y - tip * 3); } g.closePath(); return top; };
       flood(g, W, H, grounds[p > 0.5 ? 0 : 1]);
+      if (seat) { g.save(); half(1); g.fillStyle = grounds[1]; g.fill(); g.clip(); const mid = up ? y + (H - y) / 2 : y / 2, wait = inOut(clamp((t - said) / 0.8)); lamp(g, pool, W * (0.5 + 0.12 * Math.sin(t * 0.6)), mid, m * (0.9 + 0.5 * wait + 0.05 * Math.sin(t * 1.7)), 0.55 + 0.4 * wait); g.restore(); }
       for (const side of [0, 1]) {
         const list = side ? B : A, share = side ? 1 - p : p; if (!list.length || share < 0.02) continue;
         const it = list[nowAt(list, t)], u = t - it.t; g.save(); const top = half(side); g.fillStyle = grounds[side]; g.fill(); g.clip();
