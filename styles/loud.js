@@ -158,7 +158,8 @@
         for (const d of motes) { const p = (d.p + t * d.v * 0.7) % 1, x = W * (d.x + 0.03 * Math.sin(t * 1.7 + d.w)), y = H * (1.05 - p * 1.15); g.globalAlpha = clamp(Math.sin(p * Math.PI) * (0.55 + 0.45 * Math.sin(t * 9 + d.w))); g.fillStyle = "#ff8a2a"; const s = m * 0.0034 * d.s; g.fillRect(x, y, s, s * 1.9); } g.globalAlpha = 1;
         items.forEach((x, k) => {
           const s = shape(x, t, k === n - 1); if (!s) return; const cx = W / 2 + (s.flat ? x.off * clamp(s.flat / 0.1) : 0);
-          if (s.flat > 0.24 && x.bar) { // set hard: from here on a small picture will do
+          if (s.flat > 0.24) { if (!x.bar) struck(k); // after a jump nobody saw it being struck
+            // set hard: from here on a small picture will do
             let jump = 0; for (const o of items) if (o.t > x.next + 0.05 && t > o.t) jump = Math.exp(-(t - o.t) / 0.25); const w = s.w * wide; g.save(); g.translate(cx, s.y - s.h + slab * 0.06 * jump); g.drawImage(x.bar, -w / 2, 0, w, s.h * 1.02); const heat = clamp(s.hot + 0.3 * jump); if (heat > 0.04) { g.globalCompositeOperation = "lighter"; g.globalAlpha = heat; g.drawImage(x.bar, -w / 2, 0, w, s.h * 1.02); } g.restore(); return;
           }
           const p = struck(k), sx = s.w, sy = s.h / x.h; g.save(); g.translate(cx, s.y); g.scale(sx, sy); const y = -x.h - pad;

@@ -89,6 +89,8 @@ The genre picks a lettering finish unless a complete look supplies one. Screen p
 
 In `show.js`, a shared transition fits the silence after the last word. A gap under 65 ms gets a clean cut at the incoming word. `grounds.js` draws the genre backgrounds and `airs.js` supplies the light, weather and movement for a vibe. The scene and font choices still come from the song's existing plan.
 
+When a hook comes back to the torn paper, the elastic or the shadow play, it finds what it left there: the first tear is still in place with a new layer ripped open behind it, the pins carry more strands, and the blinds stand further open. A held note stretches the elastic band itself, and grows inside its box in the crowd.
+
 ### Vibes
 
 Tags describe an artist, not a song, so each song also gets a vibe: Sultry, Flirty, Tender, Heartbroken, Dark, Fierce, Party, Sunny, Hopeful or Dreamy. `vibe.js` works it out from what the words mean, how it's sung, the genre and, when [ReccoBeats](https://reccobeats.com) knows the recording, how it sounds. What counts for how much was learned from about 900 songs labelled by hand (`training/`), and the result is `learned.js`, a table of 9,000 words and their pull on every vibe. It all runs on your device.

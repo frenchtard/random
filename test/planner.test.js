@@ -352,3 +352,16 @@ test("ordinary performances use the shared poses, films and reduced motion skip 
   show.paint(1.06);
   assert.equal(poses, 0);
 });
+
+test("a hook that comes back to the torn paper finds how often it has been there, in the listener's spelling", () => {
+  const env = page({ edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { SCENES, setType, tallest, ") : code) }), T = require("../trail.js"), texts = ["Open the window", "Seven grey boxes", "Open the window", "Nobody counted them", "Open the window"];
+  env.inside.MOODS.pop.choose = () => "slam";
+  const run = (edits = {}) => { const show = env.Show.create(board()); show.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 17, mood: "pop", style: null, lines: T.sing(texts.map((t, i) => line(t, 1 + i * 3)), { auto: false, edits }) }); return [...show.shots].filter((s) => s.scene === "slam" && s.words.length === 3 && s.words[0].start % 6 === 1).map((s) => s.visits); };
+  assert.deepEqual(run(), [0, 1, 2]);
+  assert.deepEqual(run({ [T.keyOf({ text: texts[0] }, 2)]: "door" }), [0, 1, 2], "every one of them was corrected");
+});
+
+test("a held word is measured at its tallest, so it can grow inside its box", () => {
+  const { inside } = page({ edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { setType, tallest, ") : code) }), of = (long) => inside.tallest(inside.setType([{ text: "harbour", start: 1, end: 1 + long, space: true }], "anton", true));
+  assert.equal(of(0.3), 1); assert.ok(of(2.4) > 1.3 && of(2.4) < 1.6);
+});

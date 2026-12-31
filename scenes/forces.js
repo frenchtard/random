@@ -1,6 +1,6 @@
 // Scenes any genre can draw on, where the words have weight: they fall, snap together, topple and stretch.
 "use strict";
-Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, leaves, picture, says, lag }) => {
+Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bites, face, blend, spring, sway, over, flood, light, board, inkOn, leaves, picture, says, lag, grown }) => {
   const FRAIL = new Set(["monoton", "beanie", "italiana", "gochi", "unica", "sancreek", "smokum", "limelight"]), sturdy = (f) => (FRAIL.has(f) ? "any" : f);
   /* ---------- Pile-up ---------- */
   // Solid blocks: gravity, spin, friction and stacking, worked out ahead so the scene can be played from anywhere.
@@ -149,15 +149,17 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
   /* ---------- Elastic ---------- */
   // Elastic. A strip pulled between two chrome capstans. Pull on the
   // stressed syllable, release into a damped vibration, leave the type intact.
-  function elastic(env, words) {
+  // Every time a line comes back there are more strands on the pins, and the old ones hang a little slacker.
+  function elastic(env, words, { shot = {} } = {}) {
+    const back = Math.min(3, shot.visits || 0);
     const { W, H, roll, way } = env, m = Math.min(W, H);
     const sets = gather(words, bites(words, 6), 0.32);
     const items = sets.map((b, i) => {
       const type = setType(b, face(env, i), roll() < 0.6);
-      const f = fit(type, W * 0.69, H * 0.29, 1.65);
+      const f = fit(type, W * 0.69, H * (H > W ? 0.34 : 0.4), H > W ? 2.4 : 1.65);
       const edge = (i + env.lean) % 2 ? way.a : way.b;
       const strip = blend(way.ground, edge, 0.85);
-      return { t: type.start, b, f, strip, ink: inkOn(way, strip), dir: (i + env.lean) % 2 ? 1 : -1 };
+      return { t: type.start, type, b, f, strip, ink: inkOn(way, strip), dir: (i + env.lean) % 2 ? 1 : -1 };
     });
     const radius = m * 0.044;
     function spindle(g, side, turn) {
@@ -171,7 +173,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
     }
     return (g, t) => {
       let i = 0; while (i + 1 < items.length && t >= items[i + 1].t) i++;
-      const { b, f, strip, ink, dir } = items[i];
+      const { type, b, f, strip, ink, dir } = items[i];
       let pull = 0;
       for (const w of b) {
         const age = t - w.start; if (age < 0) continue;
@@ -180,7 +182,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
         pull += load * out(Math.min(age / len, 1) * 1.16) * Math.exp(-release * 7) * Math.cos(release * 24);
       }
       const force = dir * clamp(pull, -0.5, 1), dy = H * 0.117 * force;
-      const half = f.h * 0.628 + m * 0.044, edge = W * 0.316;
+      const more = grown(type, t), half = f.h * more * 0.628 + m * 0.044, edge = W * 0.316;
       over(g); g.translate(W / 2, H / 2);
       // The centre hardly bends. Most of the stretch happens near the pins.
       const bow = (y, h, k) => {
@@ -194,9 +196,9 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
       for (const sign of [-1, 1]) {
         g.strokeStyle = sign > 0 ? way.a : way.b;
         g.lineWidth = m * 0.005;
-        for (let j = 1; j <= 4; j++) {
-          const y = dy * (1 - 0.22 * j) + sign * (half + j * 0.042 * H);
-          bow(y, m * 0.003, 0.57); g.globalAlpha = 0.76 - j * 0.125; g.stroke();
+        for (let j = 1; j <= 4 + back * 2; j++) {
+          const y = dy * (1 - 0.22 * Math.min(4, j)) + sign * (half + j * 0.042 * H) + (j > 4 ? H * 0.012 * Math.sin(t * 1.7 + j) : 0);
+          bow(y, m * 0.003, 0.57); g.globalAlpha = 0.76 - Math.min(4, j) * 0.125 / (1 + 0.5 * back); g.stroke();
         }
       }
       g.globalAlpha = 1; bow(dy, half, 1.06);
@@ -207,6 +209,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
       g.fillStyle = sheen; g.fill();
       spindle(g, -1, force * 3); spindle(g, 1, force * 3);
       g.translate(0, dy); g.scale(1 - 0.037 * Math.abs(force), 1 + 0.076 * Math.abs(force));
+      g.translate(0, (f.h * (more - 1)) / 2); // the band stretches with a held note, and the word stays in the middle of it
       g.fillStyle = ink; draw(g, f.cut, f.w, f.h, t, "squash", { landed: true });
     };
   }

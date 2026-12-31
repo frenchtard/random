@@ -5,7 +5,9 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, packed, bites, 
 
   /* ---------- Shadow play ---------- */
   // Letters the same colour as the wall. All there is to read is the shadow they throw as a lamp swings past.
-  function shadows(env, words) {
+  // The blinds stand a little further open each time a line comes back.
+  function shadows(env, words, { shot = {} } = {}) {
+    const slat = 1 - 0.24 * Math.min(3, shot.visits || 0);
     const { W, H, roll, way } = env, tall = H > W, m = Math.min(W, H), pale = [way.a, way.b, way.hero].reduce((x, c) => (light(c) > light(x) ? c : x));
     let wall = light(way.ground) > 0.3 ? way.ground : pale;
     for (let k = 0; light(wall) < 0.5 && k < 9; k++) wall = blend(wall, "#ffffff", 0.14);
@@ -29,7 +31,7 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, packed, bites, 
       for (let k = -Math.ceil(span / bar); k < span / bar; k++) {
         const y = bar * (k + swing * 0.47), penumbra = g.createLinearGradient(0, y, 0, y + bar);
         for (const [at, a] of [[0, 0], [0.08, 0.07], [0.13, 0.33], [0.43, 0.35], [0.52, 0.04], [0.61, 0]])
-          penumbra.addColorStop(at, veil(shade, a));
+          penumbra.addColorStop(at * slat, veil(shade, a));
         g.fillStyle = penumbra; g.fillRect(-span, y, span * 2, bar);
       }
       g.fillStyle = veil(shade, 0.35);

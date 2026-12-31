@@ -13,7 +13,9 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
   /* ---------- Slam ---------- */
   // Cut paper at a boxing match. The screen print recoils from the same
   // centre as the word. The edges of the sheet are torn once per cut.
-  function slam(env, words) {
+  // A line that comes back finds the tear it made the first time, and rips it open one layer further.
+  function slam(env, words, { shot = {} } = {}) {
+    const back = Math.min(3, shot.visits || 0), ripped = (tear, by) => (by ? tear.map(([x, y], i) => [x, y + (i < tear.length / 2 ? -by : by)]) : tear);
     const { W, H, roll, way } = env, m = Math.min(W, H), tall = H > W, calm = quiet(env);
     const paper = way.ground, ink = inkOn(way, paper);
     const accents = [way.a, way.b].map(c => legible(c, paper, ink, 0.27));
@@ -21,7 +23,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
       const type = setType(b, face(env, i), roll() < env.mood.shout);
       const vertical = tall && type.text.length > 6 && H > W * 1.48;
       const span = vertical ? H : W, cross = vertical ? W : H;
-      const f = fit(type, span * 0.765, cross * 0.438, 1.7);
+      const f = fit(type, span * (tall ? 0.84 : 0.8), cross * (vertical ? 0.6 : tall ? 0.46 : 0.5), tall && !vertical ? 2.6 : 1.8);
       const turn = (vertical ? -Math.PI / 2 : 0) + roll.sign() * (0.023 + roll() * 0.062);
       const tear = [];
       for (const sign of [-1, 1]) for (let k = 0; k <= 42; k++) {
@@ -58,9 +60,10 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
         g.fillStyle = w > m * 0.023 ? mark : ink;
         poly(g, [[tip * x, tip * y], [far * x + y * w, far * y - x * w], [far * x - y * w, far * y + x * w]]);
       }
-      const shift = m * (0.032 + hit * 0.047);
-      g.save(); g.translate(0, shift); g.fillStyle = ink; poly(g, tear); g.restore();
-      g.save(); g.translate(0, -shift * 0.65); g.fillStyle = mark; poly(g, tear); g.restore();
+      const shift = m * (0.032 + hit * 0.047), layer = m * 0.062, wide = back ? layer * (back - 1 + (calm ? inOut(u / 0.9) : out(u / 0.45))) : 0;
+      g.save(); g.translate(0, shift); g.fillStyle = ink; poly(g, ripped(tear, wide)); g.restore();
+      g.save(); g.translate(0, -shift * 0.65); g.fillStyle = mark; poly(g, ripped(tear, wide)); g.restore();
+      for (let k = back; k > 0; k--) { g.fillStyle = blend(paper, accents[(k + accents.indexOf(mark)) % 2], 0.42 + 0.2 * (k % 2)); poly(g, ripped(tear, Math.min(wide, layer * k))); }
       g.fillStyle = paper; poly(g, tear);
       g.save(); g.clip();
       g.globalAlpha = 0.15; g.translate(span * 0.085 * Math.sin(t * 0.85), 0);

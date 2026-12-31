@@ -104,7 +104,7 @@ Show.share((kit) => {
     let seen = 1;
     return {
       ground: mist, on: mist,
-      back(g, t) { this.t = t; world(g, t, seen); },
+      back(g, t, n = seen) { this.t = t; world(g, t, n); },
       // Wiping is the landing here: the finger goes where the letters do.
       wipes: true,
       mark(g, t, n, p = 1, { live, since = 9 } = {}) { seen = n; fogged(t, n, live, since); g.globalAlpha = 1; g.drawImage(pane, x0, 0, L, F); },
@@ -163,7 +163,7 @@ Show.share((kit) => {
       const u = t - landed, q = clamp((t - opens) / long), z = q ? 1 : 1.0 + 0.02 * inOut(clamp(age / 5)) + (calm || u < 0 ? 0 : 0.035 * Math.exp(-u / 0.12) * Math.cos(u * 26));
       over(g); turn(g, env); g.save(); g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
       if (q > 0) { if (q < 1 || !end) stuff.through(g, t, n, q); if (end && q > 0.62) end(g, t, Math.max(0, t - opens - long * 0.62), inOut(clamp((q - 0.62) / 0.34))); }
-      else if (stuff.wipes) { stuff.back(g, t); stuff.mark(g, t, u > 0.6 ? n : k, 1, { since: u > 0.6 ? u : 8, live: u > 0.6 ? null : (c) => { c.save(); c.translate(s.x, s.y); draw(c, s.f.cut, s.f.w, s.f.h, t, "drift", { landed: true }); c.restore(); } }); }
+      else if (stuff.wipes) { stuff.back(g, t, u > 0.6 ? n : k); stuff.mark(g, t, u > 0.6 ? n : k, 1, { since: u > 0.6 ? u : 8, live: u > 0.6 ? null : (c) => { c.save(); c.translate(s.x, s.y); draw(c, s.f.cut, s.f.w, s.f.h, t, "drift", { landed: true }); c.restore(); } }); }
       else if (stuff.steps) { stuff.back(g, t, u > 0 ? n : k); const step = inOut(clamp((t - word.start + 0.42) / 0.5)); if (u < 0.12) { stuff.waiting(g, t, k, step); } else stuff.mark(g, t, n, clamp((u - 0.12) / 0.2)); }
       else { stuff.back(g, t); stuff.mark(g, t, u > 0 ? n : fresh ? 0 : k); }
       // The word itself, until the surface has taken it.

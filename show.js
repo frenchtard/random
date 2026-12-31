@@ -475,6 +475,11 @@
     return { font: fontOf(family), text: null, track, parts, l: 0, a, w: Math.max(1, x), h: Math.max(1, a + d), slow: runs.some((q) => q.cut && q.cut.slow), done };
   }
 
+  /** How tall held words have stretched by time t, as a multiple of their usual height. They grow upwards from the line they stand on. */
+  const grown = (type, t) => type.cuts[0].parts.reduce((m, l) => Math.max(m, reachOf(l, t, 0)), 1);
+  /** The tallest they'll get. */
+  const tallest = (type) => 1 + life * 1.12 * type.cuts[0].parts.reduce((m, l) => Math.max(m, l.reach ? l.reach.by : 0), 0);
+
   /** How much smaller a word has to be set for its own move to stay on a `W` by `H` screen for as long as it's sung. */
   function roomFor({ cut, w, h }, W, H) {
     const kx = w / cut.w, ky = h / cut.h, up = cut.a * 0.45, x0 = cut.l - cut.w / 2, y0 = cut.a - cut.h / 2; let far = 1;
@@ -810,7 +815,9 @@
       const [w, h] = boxOf(tree, it, W, H);
       weigh(tree, words[words.length - 1].start + 0.3);
       const [lw, lh] = boxOf(tree, it, W, H);
-      it.turned = (env.turn || it.type.text.length > 8 || w < W * .45 || isTailored(env.mood))
+      // Short hooks stay upright, unless their neighbours leave them a slot they'd only be readable in standing up.
+      const cramped = items.length > 1 && it.type.text.length > 2 && h > w * 1.9;
+      it.turned = (env.turn || it.type.text.length > 8 || w < W * .45 || cramped || isTailored(env.mood))
         && h > w * 1.2 && lh > lw * 0.55; // and not if it would end up lying in a slot
     }
     const gap = Math.min(W, H) * .014;
@@ -856,16 +863,20 @@
         g.restore();
       } else if (fill) { g.fillStyle = way[fill]; g.fillRect(x, y, w + 1, h + 1); }
       // Lettering next to the edge of the frame keeps clear of it, because the camera moves.
-      const near = shared ? .081 : life ? .035 : 0, l = x < W * 0.03 ? W * near : 0, r = x + w > W * 0.97 ? W * near : 0, a = y < H * 0.03 ? H * near : 0, b = y + h > H * 0.97 ? H * near : 0;
+      const near = shared ? (H > W ? .045 : .06) : life ? .035 : 0, l = x < W * 0.03 ? W * near : 0, r = x + w > W * 0.97 ? W * near : 0, a = y < H * 0.03 ? H * near : 0, b = y + h > H * 0.97 ? H * near : 0;
       const cw = Math.max(1, w - gap * 2 - l - r), ch = Math.max(1, h - gap * 2 - a - b);
       g.save();
       if (shared) g.globalCompositeOperation = "source-over";
       g.translate(x + (w + l - r) / 2, y + (h + a - b) / 2);
       if (turned) g.rotate((flip * Math.PI) / 2);
       else if (over) g.rotate(Math.PI);
-      const f = fit(type, turned ? ch : cw, turned ? cw : ch, shared ? 1.43 : 1.9);
-      const margin = shared ? (live ? .88 : .84) : 1;
-      overprint(g, env, f.cut, f.w * margin, f.h * margin, t, enter, way.hero, live ? jolt : 0, (shared ? paper : fill) ? way.ground : way.a);
+      // A phone is tall, so a short word that stands upright on it grows tall too.
+      const f = fit(type, turned ? ch : cw, turned ? cw : ch, shared ? (H > W && !turned ? 2.5 : 1.7) : 1.9);
+      const margin = shared ? (paper ? (live ? .92 : .88) : live ? .98 : .94) : 1;
+      // A held note grows into its box, not over the neighbours.
+      const high = shared ? (f.h * margin) / tallest(type) : f.h;
+      if (shared) g.translate(0, (f.h * margin - high) / 2);
+      overprint(g, env, f.cut, f.w * margin, high, t, enter, way.hero, live ? jolt : 0, (shared ? paper : fill) ? way.ground : way.a);
       g.restore();
     };
     return (g, t, age) => {
@@ -2327,7 +2338,7 @@
     // To the camera, everything on one wall is one shot.
     shots.forEach((s, i) => { if (s.wall !== 1) return; let k = i; while (shots[k + 1] && shots[k + 1].wall > 1) k++; const until = shots[k].next ? shots[k].next.from : shots[k].from + 4; for (let j = i; j <= k; j++) { shots[j].since = s.from; shots[j].until = until; } });
     // Some places remember who has been there (scenes/returns.js): how often this line was, and which others were last.
-    for (const k of ["downpour", "arena"]) window.Traces.visits(shots.filter((s) => s.scene === k && s.words.length), (s) => fold(s.words.map(meant).join(" ")));
+    for (const k of ["downpour", "arena", "slam", "elastic", "shadows"]) window.Traces.visits(shots.filter((s) => s.scene === k && s.words.length), (s) => fold(s.words.map(meant).join(" ")));
     if (mood.stage && !calm) mood.stage(shots, end || (last ? last.end : 0), roll);
     // Once it has broken through, that's where the song is: the colour behind the last layer is the one everything else happens in.
     if (story) {
@@ -3136,7 +3147,7 @@
   const print = (type, w, h, colour, pad = 0, sharp = Math.min(2, screen.dpr || 1)) => { const f = fit(type, w, h, 99), c = board((f.w + pad * 2) * sharp, (f.h + pad * 2) * sharp), z = c.getContext("2d"); z.scale(sharp, sharp); z.translate(f.w / 2 + pad, f.h / 2 + pad); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return Object.assign(c, { wide: f.w + pad * 2, high: f.h + pad * 2 }); };
   /** Prepares something late, exactly as it would have come out at time `t`. */
   const asSet = (t, make) => { const live = now, had = living.length; now = t; baking++; try { return make(); } finally { baking--; now = live; if (!baking) for (const p of living.slice(had)) fill(p, live); } };
-  const kit = { packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, meant, lag, lettersOf };
+  const kit = { grown, tallest, packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, meant, lag, lettersOf };
 
   window.Show = {
     create: createShow,
