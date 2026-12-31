@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const { cleanTitle } = require("../lyrics.js");
 
-const ctx = vm.createContext({ Moves: { ACTS: {} }, document: { createElement: () => ({ getContext: () => ({}) }) } });
+const ctx = vm.createContext({ Path2D: class { constructor() { return new Proxy({}, { get: () => () => {} }); } }, Moves: { ACTS: {} }, document: { createElement: () => ({ getContext: () => ({}) }) } });
 ctx.window = ctx;
 ctx.Image = class { addEventListener() {} decode() { return Promise.resolve(); } };
 const load = (file) => vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), ctx, { filename: file });
@@ -65,7 +65,7 @@ test("Godzilla tolerates empty timelines and silent gaps", () => {
   check([line(0, 1, "before"), { line: 1, start: 2, end: 9, text: "", label: "", words: [] }, line(2, 9, "after")], 12);
 });
 
-test("the needle cuts deeper on a return, and seeking can't reset the damage", () => {
+test("the eclipse changes hue on a return and seeking preserves the change", () => {
   const lines = ["red moon", "ink for blood", "alley", "red moon", "ink for blood", "alley"]
     .map((text, i) => ({ ...line(i, i * 2, text), chorus: i % 3 !== 2, opens: i % 3 === 0 }));
   const shots = film.script({ lines, duration: 16 });
@@ -75,7 +75,7 @@ test("the needle cuts deeper on a return, and seeking can't reset the damage", (
   assert.equal(shots.at(-1).scene, "fin");
 });
 
-test("rehearsing artwork alone never stamps a lyric, even on the level meter", () => {
+test("rehearsing artwork alone never stamps a lyric, in any setting", () => {
   const written = [];
   const g = new Proxy({
     fillText: (s) => written.push(s), strokeText: (s) => written.push(s),
@@ -116,4 +116,47 @@ test("a line that comes back is staged the way it was", () => {
   const shots = film.script({ lines, duration: 40 });
   for (let i = 0; i < 3; i++) for (const k of ["scene", "lay", "home"]) assert.equal(shots[i + 4][k], shots[i][k], k + " of line " + i);
   assert.ok(shots[5].damage > shots[1].damage);
+});
+
+test("held vowels keep their subject while spelling corrections can change it", () => {
+  const cue = line(0, 0, "moon", 1.4);
+  cue.words[0].sung = "moooooon";
+  const plan = () => film.script({ lines: [cue], duration: 2 })[0];
+  assert.equal(plan().scene, "rampage");
+  assert.equal(plan().words[0].sung, "moooooon");
+  Object.assign(cue.words[0], { sung: "fuse", yours: true });
+  assert.equal(plan().scene, "primer");
+});
+
+test("a dense section never takes a chorus line into the sprint", () => {
+  const lines = Array.from({ length: 10 }, (_, i) => line(i, 17 + i * 0.6, "tin tin ice ice", 0.13));
+  Object.assign(lines[6], { chorus: true, opens: true });
+  const shots = film.script({ lines, duration: 24 });
+  assert.ok(shots.some((s) => s.run != null));
+  const sung = shots.find((s) => s.words.includes(lines[6].words[0]));
+  assert.equal(sung.chorus, true);
+  assert.equal(sung.run, undefined);
+  check(lines, 24);
+});
+
+test("the three wildlife prints each get an idle rehearsal slot", () => {
+  const lines = ["film", "screen", "paper"].map((x, i) => line(i, 1 + i * 2, x));
+  const prints = film.script({ lines, duration: 8 }).filter((s) => s.scene === "xerox");
+  assert.deepEqual(Array.from(prints, (s) => s.thing), [0, 1, 2]);
+});
+
+test("a verse can change sets and faces without relying on literal keywords", () => {
+  const lines = Array.from({ length: 14 }, (_, i) => line(i, 1.7 * i, "oak tin ash " + i));
+  const cut = film.script({ lines, duration: 36 });
+  const active = cut.filter((s) => s.words.length);
+  assert.ok(new Set(active.map((s) => s.scene)).size >= 10);
+  assert.ok(new Set(film.needs).size >= 10);
+  check(lines, 36);
+});
+
+test("a burst of tiny cues holds the backdrop", () => {
+  const lines = ["bomb", "jet", "mouth", "roll", "film", "wire"].map((x, i) => line(i, 0.1 * i, x, 0.08));
+  const active = film.script({ lines, duration: 2 }).filter((s) => s.words.length);
+  assert.equal(new Set(active.map((s) => s.scene)).size, 1);
+  check(lines, 2);
 });
