@@ -1936,6 +1936,9 @@
     });
   }
 
+  /** Where only a line's start is known, its words' lengths are estimates, and each of them carries that along: `loose`. */
+  const measured = (lines) => lines.map((l) => (l.guess ? { ...l, words: l.words.map((w) => ({ ...w, loose: true })) } : l));
+
   /** The lines with every word that rhymes marked with its family's number. */
   function rhymed(lines) {
     if (!window.Rhyme || !lines.length) return lines;
@@ -1947,7 +1950,7 @@
   function direct(song, seed, calm, mood, tall, shape) {
     const roll = dice(seed);
     const shots = [];
-    const sung = rhymed(voiced(readable(song.lines || [], tall))), isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
+    const sung = rhymed(voiced(readable(measured(song.lines || []), tall))), isChorus = window.Lyrics.findChorus(sung), builds = isChorus.includes(true), lastChorus = isChorus.lastIndexOf(true);
     // The word this song is built around gets a move nobody else's has, a little bigger with every chorus. Quiet genres only get moves that don't jolt.
     const star = calm || isTailored(mood) ? null : window.Sense.starOf(sung, song.title), marks = calm || isTailored(mood) ? null : window.Sense.marksOf(sung), round = []; { let n = 0; isChorus.forEach((c, i) => { if (c && !isChorus[i - 1]) n++; round.push(n); }); }
     // One scene per phrase: a long line gets several.
@@ -1977,17 +1980,19 @@
       cut.forEach((s, i) => { s.seed ??= Math.floor(roll() * 1e9); s.next = cut[i + 1]; });
       return cut;
     }
+    // What comes back, changes or carries over is judged by the words as the listener spells them.
+    const spelt = lines.map((l) => (l.words.some((w) => w.yours && !w.part) ? { ...l, words: l.words.map((w) => (w.part ? w : { ...w, text: meant(w) })) } : l));
     // One word runs through the whole song, and leaves its mark (see traces.js).
-    const story = calm || isTailored(mood) || mood.world || mood.choose ? null : told(window.Traces, lines, song), moments = new Map(story ? story.moments.map((m, k) => [m.line, { ...m, k }]) : []);
+    const story = calm || isTailored(mood) || mood.world || mood.choose ? null : told(window.Traces, spelt, song), moments = new Map(story ? story.moments.map((m, k) => [m.line, { ...m, k }]) : []);
     // And it notices when a line comes back different, and who spoke last.
     const recalls = !(calm || isTailored(mood) || mood.world || mood.choose), T = window.Traces, plainly = (i) => !moments.has(i) && !lines[i].words.some((w) => w.back) && !RTL.test(lines[i].text);
-    const altered = recalls ? T.changes(lines, (i) => !plainly(i)) : new Map(), vacant = recalls ? T.vacancies(lines, (i) => !plainly(i) || moments.has(i + 1) || altered.has(i + 1) || (story && story.rests.some((r) => r.after === i))) : new Map();
+    const altered = recalls ? T.changes(spelt, (i) => !plainly(i)) : new Map(), vacant = recalls ? T.vacancies(spelt, (i) => !plainly(i) || moments.has(i + 1) || altered.has(i + 1) || (story && story.rests.some((r) => r.after === i))) : new Map();
     // A word that ends one line and starts the next is a hinge between them, and somebody who answered once keeps their place.
     const busyAt = (i) => !plainly(i) || altered.has(i) || vacant.has(i) || vacant.has(i - 1);
-    const hinges = recalls ? T.handoffs(lines, busyAt) : new Map(), seats = recalls ? T.seats(lines, (i) => busyAt(i) || hinges.has(i)) : new Map();
+    const hinges = recalls ? T.handoffs(spelt, busyAt) : new Map(), seats = recalls ? T.seats(spelt, (i) => busyAt(i) || hinges.has(i)) : new Map();
     // Two feelings at once get a set piece of their own, and it picks up where it left off. Not if you've said yourself what the song feels like.
     const both = recalls && !song.feel ? T.pair(song.fit, song.vibe) : null, paired = new Map();
-    if (both) { let was = null; for (const p of T.pairing(lines, (i) => busyAt(i) || hinges.has(i) || seats.has(i))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !window.Sense.isSmall(whole(w))); was = whole((big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
+    if (both) { let was = null; for (const p of T.pairing(spelt, (i) => busyAt(i) || hinges.has(i) || seats.has(i))) { paired.set(p.line, { ...p, ...both, was }); const big = lines[p.line].words.filter((w) => !window.Sense.isSmall(whole(w))); was = meant((big.length ? big : lines[p.line].words).reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""); } }
     // Commas and brackets are for reading, not for posters.
     if ((!mood.only || mood.world) && !calm) lines.forEach((l) => { l.words = l.words.map((w) => {
       const bare = (s) => s.replace(/^[("“”«\[{]+|[,.;:)"“”»\]}…]+$/g, "").replace(w.space ? /[-–—]+$/ : /$^/, ""), text = bare(w.text);
@@ -2000,7 +2005,7 @@
     // What to spell out while nobody sings: the title, the artist, or the word that was just held longest.
     const short = (s) => { const kept = (s || "").replace(/\s*[([].*$|\s+-\s.*$/, "").trim() || s || ""; return kept.length <= 22 ? kept : kept.split(/\s+/).reduce((a, w) => (a.length + w.length < 20 ? `${a} ${w}`.trim() : a), "") || kept.slice(0, 18); };
     const name = short(song.title), by = short(song.artists && song.artists[0]);
-    const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? whole(big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
+    const held = (line) => { const big = line ? line.words.filter((w) => !window.Sense.isSmall(w.text) && w.text.length > 2) : []; return big.length ? meant(big.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a))).replace(/[^\p{L}\p{N}'’-]/gu, "") : ""; };
     const breaks = ["macro", "orbit", "swell", "slats"].map((x) => [roll(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     let turn = 0, alone = 0, opened = 0;
     // While nobody sings, the name of the song or the band can take any scene a line of the lyrics could.
@@ -2026,7 +2031,7 @@
         if (text) { shots.push({ from, scene: "relic", words: [], until: to, label: song.title, trace: { story, text, k: story.story === "gap" ? 0 : Math.max(0, sung - 1), of: Math.max(1, story.moments.length), fades: story.story === "gap" } }); if (to === until) return; from = to; }
       }
       if (vacant.has(after)) {
-        const to = until - from < 11 ? until : from + Math.min(8, (until - from) * 0.55), w = lines[after].words[vacant.get(after)], next = lines[after + 1], text = w.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+        const to = until - from < 11 ? until : from + Math.min(8, (until - from) * 0.55), w = lines[after].words[vacant.get(after)], next = lines[after + 1], text = meant(w).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
         shots.push({ from, scene: "vacancy", words: [], until: to, label: song.title, vacant: { text, since: from } });
         // Somebody else moves in, unless it has been too long.
         if (to === until && plainly(after + 1) && next.words.length < 9 && next.words.some((x) => !x.part)) { let i = 0; const big = (x) => (window.Sense.isSmall(x.text) ? 0.3 : 1) * (x.part ? 0.1 : 1) * (0.3 + Math.min(1, x.end - x.start)) * ([...x.text].length < 11 ? 1 : 0.5); next.words.forEach((x, k) => { if (big(x) > big(next.words[i])) i = k; }); if (next.words.length > 1) shots[shots.length - 1].vacant.shared = true; moves.set(after + 1, { text, since: from, i, shared: true }); }

@@ -188,7 +188,7 @@
 
   /** At least four quick words and then one held for twice as long or more: { hold }, which word that is, or null. */
   function winds(words) {
-    if (!words || words.length < 5 || words.length > 14 || words.some((w) => w.back)) return null;
+    if (!words || words.length < 5 || words.length > 14 || words.some((w) => w.back || w.loose)) return null; // a guess at how long a note is held isn't a held note
     for (let k = words.length - 1; k >= 4; k--) {
       const w = words[k], long = w.end - w.start; if (long < 0.7 || w.part) continue;
       const gaps = words.slice(Math.max(0, k - 5), k).map((x, j, all) => ((all[j + 1] || w).start - x.start)).slice(-5), last = gaps.slice(-4).sort((a, b) => a - b), usual = (last[1] + last[2]) / 2;

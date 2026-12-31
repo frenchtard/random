@@ -2,14 +2,14 @@
 // the last one still there and goes further, and the last of all breaks through. See traces.js for which word, and when.
 "use strict";
 Show.share((kit) => {
-  const { screen, clamp, lerp, out, inOut, TAU, vivid, dice, fit, setType, draw, blend, over, flood, light, board, legible, glow, lamp, soften, says, rgb, spring } = kit;
+  const { screen, clamp, lerp, out, inOut, TAU, vivid, dice, fit, setType, draw, blend, over, flood, light, board, legible, glow, lamp, soften, says, meant, rgb, spring } = kit;
   const EVER = 1e9;
   const veil = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
   const nightOf = (way) => { let c = [way.a, way.b, way.hero, way.ground].reduce((x, y) => (light(y) < light(x) ? y : x)); for (let k = 0; light(c) > 0.17 && k < 9; k++) c = blend(c, "#07060c", 0.3); return c; };
   const colourful = (hex) => { const c = rgb(hex); return Math.max(...c) - Math.min(...c); };
   // A black and white song stays black and white.
   const bold = (hex, l, c) => (colourful(hex) > 26 ? vivid(hex, 0, l, c) : blend(hex, "#ffffff", 0.5));
-  const alone_ = (w) => ({ text: w.text, start: w.start, end: w.end, over: w.over, space: false });
+  const alone_ = (w) => ({ text: meant(w), start: w.start, end: w.end, over: w.over, space: false });
 
   /* ---------- Where it sits ---------- */
   // Always the same place and size, so that it's the same mark whatever has been on in between.
@@ -154,7 +154,7 @@ Show.share((kit) => {
 
   /* ---------- A line that leaves its mark ---------- */
   function trace(env, words, { shot, until }) {
-    const { story, i, k, of, last } = shot.trace; env = stage(env, words[i].text, story.made); const { W, H, way } = env, calm = !(env.mood.knock > 0.2), word = alone_(words[i]), face = story.face, s = seat(W, H, face, word), stuff = MADE[story.made](env, s, { of, target: story.target || way.a, palette: story.palette }), n = k + 1, half = s.f.h / 2, tall = H > W, fresh = story.story === "journey"; // a new word each time, so nothing to see until it's sung
+    const { story, i, k, of, last } = shot.trace; env = stage(env, meant(words[i]), story.made); const { W, H, way } = env, calm = !(env.mood.knock > 0.2), word = alone_(words[i]), face = story.face, s = seat(W, H, face, word), stuff = MADE[story.made](env, s, { of, target: story.target || way.a, palette: story.palette }), n = k + 1, half = s.f.h / 2, tall = H > W, fresh = story.story === "journey"; // a new word each time, so nothing to see until it's sung
     const above = rowsFor(words.slice(0, i), env, H * 0.04, H / 2 - half - H * 0.055, true), below = rowsFor(words.slice(i + 1), env, H / 2 + half + H * 0.055, H * 0.97, false);
     const quiet = legible(way.hero, stuff.on, light(stuff.on) > 0.5 ? "#08070d" : "#ffffff", 0.5), landed = Math.max(...s.f.cut.parts.map((p) => p.t)) + 0.05, shut = until ?? (shot.next ? shot.next.from : landed + 4);
     // It has to be read before it's gone through.

@@ -261,3 +261,35 @@ test("the Swiss poster's clock tells the time with motion reduced too, and no lo
   const said = [], g = board(said).getContext("2d"); env.Show.looks.phosphor.backdrop(g, { W: 390, H: 844, way: { ground: "#111111", a: "#ff3f49", b: "#777777", hero: "#ffffff" }, phase: 0.5, words: [{ text: "Later", start: 5, end: 6 }] }, 1, 0, 0.4);
   assert.ok(said.length > 10 && said.every((s) => /^[\d ]+$/.test(s)));
 });
+
+/* ---------- The listener's own spelling, and times nobody measured ---------- */
+test("a corrected word is the one that joins two lines, and the one that's drawn", () => {
+  const T = require("../trail.js"), said = [], env = page({ w: 405, h: 720, edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { setType, ") : code) }), texts = ["Walk me to the harbour", "Harbour lights are on", "Nobody closed the drawer", "Seven buttons on a coat"];
+  const run = (edits) => {
+    said.length = 0; const lines = T.sing(texts.map((t, i) => line(t, 1 + i * 3)), { auto: false, edits: Object.fromEntries(edits.map(([i, k, w]) => [T.keyOf({ text: texts[i] }, k), w])) }), show = env.Show.create(board(said));
+    show.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 14, mood: "pop", style: null, lines });
+    const pins = [...show.shots].filter((s) => s.scene === "hinge"); for (const s of pins) for (let t = s.from + 0.02; t < s.from + 2.4; t += 0.1) show.paint(t); return [pins.length, said.join("")];
+  };
+  assert.equal(run([])[0], 2);
+  assert.equal(run([[1, 0, "Harbor"]])[0], 0, "two different words now");
+  const [n, drawn] = run([[0, 4, "harbor"], [1, 0, "Harbor"]]); assert.equal(n, 2); assert.match(drawn, /HARBOR/); assert.doesNotMatch(drawn, /HARBOUR/);
+});
+
+test("a song carried from first line to last cuts the listener's spelling into the paper", () => {
+  const T = require("../trail.js"), env = page(), texts = ["parcel", "ladder", "copper", "garden", "window", "kettle", "button", "drawer", "platform", "salt", "clock", "finger"], lines = texts.map((t, i) => line(t, 1 + i * 6, 0.8));
+  const show = env.Show.create(board()), sung = T.sing(lines, { auto: false, edits: { [T.keyOf({ text: "parcel" }, 0)]: "package" } });
+  show.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 72, mood: "pop", style: null, lines: sung });
+  const first = [...show.shots].find((s) => s.scene === "trace"); assert.equal(first.trace.story.story, "journey"); assert.equal(first.trace.story.moments[0].text, "package");
+  // What's asked of the lettering, on a cold seek.
+  const set = [], cold = page({ edit: (f, code) => (f === "scenes/traces.js" ? code.replace("Show.share((kit) => {", "Show.share((given) => { const kit = { ...given, setType: (ws, ...rest) => { window.asked.push(...ws.map((w) => given.says(w))); return given.setType(ws, ...rest); } };") : code) }); cold.asked = set;
+  const again = cold.Show.create(board()); again.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 72, mood: "pop", style: null, lines: sung }); set.length = 0; again.paint(1.33);
+  assert.ok(set.includes("package"), set.join()); assert.ok(!set.includes("parcel"), set.join());
+});
+
+test("a held word only counts as held when somebody timed it", () => {
+  const env = page(), L = env.Lyrics, starts = [{ start: 1, text: "I am in a hurry" }, { start: 4, text: "just now" }], guessed = L.buildTimeline(starts, 9);
+  assert.ok(guessed[0].guess); const shots = (lines) => { const out = []; for (const key of ["test0", "b", "c", "d", "e", "f"]) { const show = env.Show.create(board()); show.load({ key, look: 0, title: "Sequence", artists: ["Tester"], duration: 9, mood: "pop", style: null, lines }); out.push(...show.shots); } return out; };
+  const own = guessed.map(({ guess, room, ...l }) => l), a = shots(guessed), b = shots(own);
+  assert.equal(a.filter((s) => s.scene === "windup").length, 0); assert.ok(b.some((s) => s.scene === "windup"), "the same times, measured");
+  assert.ok(a.filter((s) => s.words.length).every((s) => s.words.every((w) => w.loose) || !s.words.some((w) => w.text === "hurry")));
+});

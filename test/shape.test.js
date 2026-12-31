@@ -130,3 +130,8 @@ test("with Reduce Motion on, the voice changes nothing", () => {
   const v = Shape.voice(said([["WAIT!", 3]], 1), { base: 3, from: 0.8, still: true });
   for (let t = 0.8; t < 5; t += 0.2) { assert.equal(v.hold(t), 0); assert.equal(v.rush(t), 0); assert.equal(v.loud(t), 0); assert.ok(Math.abs(v.flow(t) - t) < 1e-9); }
 });
+
+test("guessed times don't move the scenery", () => {
+  const w = said([["leave", 0.3], ["it", 0.3], ["open", 2]], 1).map((x) => ({ ...x, loose: true })), v = Shape.voice(w, { base: 3, from: 0.8 });
+  for (let t = 0.8; t < 4; t += 0.2) { assert.equal(v.hold(t), 0); assert.equal(v.rush(t), 0); }
+});

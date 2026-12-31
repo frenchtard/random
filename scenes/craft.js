@@ -2,7 +2,7 @@
 // starts the next, birds that leave their wires to the words, and paper cut to fit round them. See traces.js for which lines.
 "use strict";
 Show.share((kit) => {
-  const { clamp, lerp, out, inOut, TAU, fit, setType, draw, blend, over, flood, light, legible, inkOn, glow, lamp, spring, sway, gather, bites, face, says } = kit;
+  const { clamp, lerp, out, inOut, TAU, fit, setType, draw, blend, over, flood, light, legible, inkOn, glow, lamp, spring, sway, gather, bites, face, says, meant } = kit;
   const quiet = (env) => Boolean(env.mood.soft) || !(env.mood.knock > 0.3);
   const nowAt = (list, t, lead = 0) => { let i = 0; while (i < list.length - 1 && t >= list[i + 1].t - lead) i++; return i; };
   const paleOn = (c) => (light(c) > 0.5 ? "#08070d" : "#ffffff");
@@ -48,7 +48,7 @@ Show.share((kit) => {
   function hinge(env, words, { shot }) {
     const { side, other } = shot.hinge, { W, H, way } = env, tall = H > W, m = Math.min(W, H), calm = quiet(env), old = side ? other : words, fresh = side ? words : other, pin = side ? words[0] : words[words.length - 1];
     const one = way.ground, two = [way.a, way.b].reduce((x, c) => (Math.abs(light(c) - light(one)) > Math.abs(light(x) - light(one)) ? c : x)), inks = [legible(way.hero, one, paleOn(one), 0.5), legible(inkOn(way, two), two, paleOn(two), 0.5)];
-    const f = fit(setType([{ ...pin, text: pin.text.replace(/[^\p{L}\p{N}'’-]/gu, ""), sung: undefined, run: undefined, over: undefined, act: null, space: false, end: Math.min(pin.end, pin.start + 0.45) }], env.cast.loud[0], true), W * 0.86, H * (tall ? 0.36 : 0.34), tall ? 3.2 : 1.8), pad = H * 0.035, y0 = H / 2 - f.h / 2 - pad, y1 = H / 2 + f.h / 2 + pad;
+    const f = fit(setType([{ ...pin, text: meant(pin).replace(/[^\p{L}\p{N}'’-]/gu, ""), sung: undefined, run: undefined, over: undefined, act: null, space: false, end: Math.min(pin.end, pin.start + 0.45) }], env.cast.loud[0], true), W * 0.86, H * (tall ? 0.36 : 0.34), tall ? 3.2 : 1.8), pad = H * 0.035, y0 = H / 2 - f.h / 2 - pad, y1 = H / 2 + f.h / 2 + pad;
     // Everything on the old card has been sung by the time it folds.
     const sung = (w) => ({ ...w, start: -9, end: -8, over: undefined }), up = kit.marks.rowsFor((side ? old.map(sung) : old).slice(0, -1), env, H * 0.05, y0, true), down = side ? kit.marks.rowsFor(fresh.slice(1), env, y1, H * 0.96, false) : [];
     const sun = glow(blend(one, "#ffffff", 0.4));
