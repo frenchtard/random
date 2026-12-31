@@ -739,8 +739,8 @@ Show.tailor((kit) => {
     rect(g,shade(g,.64*H,.34*H,"#06020b00","#06020bf7"),0,.64*H,W,.37*H);
   }
   let chorus;
-  function behind(g,W,H,t,u,n,items){
-    const visible=items.filter(p=>t>=p.w.start+(p.steps.at(-1)?.lag||0));
+  function behind(g,W,H,t,u,n,items,look){
+    const visible=items.filter(p=>t>=p.w.start+(slowly(p.w)?lagged(p.w,p.glyphs.length-1):0));
     if(!visible.length)return;
     const text=visible.map((p,i)=>(i&&visible[i-1].w.space!==false?" ":"")+p.text.toUpperCase()).join("");
     const w=Math.ceil(W),h=Math.ceil(H);
@@ -763,7 +763,7 @@ Show.tailor((kit) => {
       y+=high;
     }
     c.globalAlpha=1;c.globalCompositeOperation="destination-out";
-    portrait(c,W,H,t,u,n);c.restore();
+    look?.(c,W,H,t);portrait(c,W,H,t,u,n);c.restore();
     g.save();
     for(let j=0;j<26;j++){
       const h1=Math.floor(h*j/26),h2=Math.floor(h*(j+1)/26);
@@ -1075,7 +1075,8 @@ Show.tailor((kit) => {
   }
 
   // Optical reader, with the hold's four digits in the stationery.
-  function receipt(g,W,H,t,u,hit,n){
+  function receipt(g,W,H,t,u,hit,n,count,way){
+    const bare=way==="bare";
     const S=min(W,H),w=W*1.21,h=H*.75,inv=n%2;
     const c=inv?"#5ee6d7":"#f4dea0",dark=inv?"#081b2a":"#310f18";
     rect(g,inv?"#061220":"#511320",0,0,W,H);
@@ -1086,14 +1087,17 @@ Show.tailor((kit) => {
       const a=w*i/47;
       for(let d of [-1,1])disc(g,a,y+d*h*.466,w*.0071,dark);
     }
+    // When the words are the print, the paper's own ink steps back.
+    if(bare)g.globalAlpha=.17;
     for(let i=0;i<133;i++){
       const x=w*(i/131-.5);
       const hi=(i%21<3?.204:.16)*h;
       rect(g,dark,x,y+h*.185,(.10+rand(i+9)*.81)*w/132,hi);
       if(rand(i+6)>.41)rect(g,dark,x,y-h*.414,w*.0038,h*.063);
     }
-    label(g,"4     5     1     7",0,y+h*.40,S*.067,dark);
-    label(g,"CARGO   /   SCAN",0,y-h*.261,S*.071,dark,"vt","center",W*.69);
+    g.globalAlpha=1;
+    if(!bare)label(g,"4     5     1     7",0,y+h*.40,S*.067,dark);
+    if(!bare)label(g,"CARGO   /   SCAN",0,y-h*.261,S*.071,dark,"vt","center",W*.69);
     g.restore();
     const scan=H*(.07+.86*u),ink=inv?"#adffea":"#ff1419";
     rect(g,shade(g,scan-.11*S,.22*S,ink+"00",ink+"b1",ink+"00"),0,scan-.11*S,W,.22*S);
@@ -1190,6 +1194,14 @@ Show.tailor((kit) => {
       }
       g.restore();
     }
+  }
+
+  // The same door hung sideways, or across the picture. It always covers the frame.
+  const slope=(W,H)=>W>1.15*H?-.2:-.42;
+  function gate(g,W,H,t,u,hit,n,count,way){
+    if(way!=="side"&&way!=="slant")return bolt(g,W,H,t,u,hit,n);
+    const a=way==="side"?PI/2:slope(W,H),w=W*abs(cos(a))+H*abs(sin(a)),h=W*abs(sin(a))+H*abs(cos(a));
+    g.save();g.translate(W*.5,H*.5);g.rotate(a);g.translate(-w*.5,-h*.5);bolt(g,w,h,t,u,hit,n);g.restore();
   }
 
   // Radial fibres at the scale of a whole shot. At the second visit the
@@ -1292,14 +1304,14 @@ Show.tailor((kit) => {
   }
 
   // Winding down the transfer. Instants of bare type punctuate the rooms.
-  function record(g,W,H,t,u,hit,n){
+  function record(g,W,H,t,u,hit,n,count,way){
     const dark=n%2,ink=dark?"#ff381e":"#2b1321",paper=dark?"#0e0712":"#fff7dd";
     rect(g,paper,0,0,W,H);const S=min(W,H);
     for(let i=0;i<13;i++) {
       const x=rand(n*43+i)*W;
       rect(g,dark?"#ee311316":"#22091310",x,0,.7,H);
     }
-    const a=H*.21;
+    const a=H*(way==="bare"?.045:.21);
     for(const dir of [-1,1]){
       const x=W*(.5+.392*dir),y=H*(.5+.312*dir);
       wire(g,ink,1,x-.024*S,y,x+.024*S,y);wire(g,ink,1,x,y-.024*S,x,y+.024*S);
@@ -1321,98 +1333,107 @@ Show.tailor((kit) => {
     kitchen:["gothic","jersey",kitchen],
     ration:["instrument","garamond",party],
     proximity:["vt","jersey",warning],
-    deadbolt:["gothic","anton",bolt],
+    deadbolt:["gothic","anton",gate],
     gargle:["dela","shrikhand",rinse],
     optic:["vt","instrument",witness],
-    bulkhead:["gothic","glitch",sealant],
+    bulkhead:["gothic","dela",sealant],
     incident:["elite","elite",record],
     dropout:["instrument","instrument",blackout]
   };
   const reprise={
     viewport:["garamond","instrument"],crossdeck:["vt","gothic"],
-    deadbolt:["gothic","glitch"],absent:["jersey","anton"],
+    deadbolt:["anton","gothic"],absent:["jersey","anton"],
     optic:["vt","jersey"],gargle:["gothic","dela"],
     bulkhead:["vt","gothic"],ration:["garamond","instrument"]
   };
   const lower=new Set(["shrikhand","instrument","garamond","elite"]);
-  const minor = /^(i|an?|was|you|to|of|my|as|is|it|or|the|and|like|that|if|me|this|on|in|your|for|her|his|do|will)$/i;
+  const minor = /^(i|an?|was|you|to|of|my|as|is|it|or|the|and|like|that|if|me|this|on|in|your|for|her|his|do|will|at|by|be|we|so|but)$/i;
+  const ACTS = globalThis.Moves?.ACTS || {};
   const splitter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+  const graphemes = (s) => splitter ? Array.from(splitter.segment(s), (q) => q.segment) : Array.from(s);
+  // Scripts whose letters join up or stack are drawn a word at a time.
+  const joined = (s) => kit.RTL?.test(s) || /[\u0900-\u109f\u1780-\u17ff]/.test(s);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const out = (v) => 1 - (1 - clamp(v)) ** 3;
+  const spring = (v, f = 20, d = 8) => v < 0 ? 0 : sin(v * f) * exp(-v * d);
+  const small = (w) => minor.test(says(w).replace(/[^\p{L}]/gu, ""));
+  const lengthOf = (words) => words.map(says).join(" ").length;
+  const slowly = (w) => kit.lag && (w.over || w.run);
+  const lagged = (w, k) => min(kit.lag(w, k), max(0, (w.end - w.start) * 0.96));
+  const focal = /^(headlock|eyes?|smile|lock|impact|cargo|start|watch|polle|hiding|step|afraid|better|believe|believing)\b/i;
+  /** The word a shot is about. */
+  function subjectOf(words) {
+    const weigh = (w) => (focal.test(meant(w)) ? 6 : 0) + min(9, says(w).length) + (w.act ? 3 : 0) + min(1.5, w.end - w.start) * 4;
+    return words.filter((w) => !small(w)).reduce((a, w) => !a || weigh(w) > weigh(a) ? w : a, null) || words.at(-1);
+  }
+  /** Where the word that `w` belongs to starts and ends, when it's sung in several parts. */
+  function whole(words, w) {
+    let a = words.indexOf(w), b = a + 1;
+    while (a > 0 && words[a - 1].space === false) a--;
+    while (b < words.length && words[b - 1].space === false) b++;
+    return [a, b];
+  }
+  const titled = (words) => words.find((w) => /^(headlock|lock|sealed)\b/i.test(meant(w)));
+  const facesOf = (kind, n) => (n % 2 && reprise[kind]) || editions[kind];
+
   let ruler;
-  function fit(words, box, kind, nVisit) {
+  /** Rows that fill the box, with every letter's place. `reach` is how much taller than drawn a face may be pulled. */
+  function fit(words, box, kind, n, { star, reach = 1.5, most = 6 } = {}) {
     if (!words.length) return [];
     ruler ??= board(1, 1).getContext("2d");
-    const alt = nVisit%2 && reprise[kind];
-    const [regular, feature] = alt || editions[kind];
-    const focus = words.findIndex((w) => /^(headlock|eye|eyes|smile|lock|impact|cargo|start|watch|polle)\b/i.test(meant(w)));
-    const main = focus >= 0 ? focus : max(0, words.findLastIndex((w) => !minor.test(meant(w))));
+    const [regular, feature] = facesOf(kind, n);
+    const [first, last] = words.includes(star) ? whole(words, star) : [-1, -1];
     const measured = words.map((w, index) => {
-      const subject = index === main;
-      const face = subject ? feature : regular;
+      const subject = index >= first && index < last, joins = index > 0 && words[index - 1].space === false, face = subject ? feature : regular;
       const font = '100px "' + face + '", "any100", sans-serif';
       ruler.font = font;
       let text = says(w);
       if (!lower.has(face)) text = text.toUpperCase();
-      else if (subject || index === 0) text = text.replace(/^\p{Ll}/u, (s) => s.toUpperCase());
-      const b = ruler.measureText(text);
-      const left = max(0, b.actualBoundingBoxLeft || 0);
-      const width = max(1, b.width, b.actualBoundingBoxRight || 0) + left;
-      const up = max(52, b.actualBoundingBoxAscent || 0), down = max(4, b.actualBoundingBoxDescent || 0);
-      const gap = index && words[index - 1].space !== false ? 26 : 0;
-      const gain = subject && face !== regular ? 1.18 : 1;
-      const late = kit.lag && (w.over || w.run);
-      const rtl = kit.RTL?.test(text);
-      const steps = [];
-      if (late && !rtl) {
-        const chars = splitter ? [...splitter.segment(text)].map((s) => s.segment) : Array.from(text);
-        let prefix = "";
-        for (const [j, c] of chars.entries()) {
-          prefix += c;
-          steps.push({ x: ruler.measureText(prefix).width, lag: min(kit.lag(w, j), max(0, (w.end - w.start) * 0.96)) });
-        }
-      }
-      return { w, text, font, face, width, left, up, down, gap, gain, subject, steps };
+      else if (!joins && (subject || index === 0)) text = text.replace(/^\p{Ll}/u, (s) => s.toUpperCase());
+      const b = ruler.measureText(text), width = max(1, b.width);
+      const glyphs = [];
+      let head = "", from = 0;
+      if (joined(text)) glyphs.push({ s: text, x: 0, w: width });
+      else for (const s of graphemes(text)) { head += s; const to = ruler.measureText(head).width; glyphs.push({ s, x: from, w: to - from }); from = to; }
+      return {
+        w, text, font, face, subject, glyphs, width, up: max(52, b.actualBoundingBoxAscent || 0), down: max(4, b.actualBoundingBoxDescent || 0),
+        gap: index && words[index - 1].space !== false ? 26 : 0, gain: subject && face !== regular ? 1.18 : 1,
+        lasts: max(0.05, w.end - w.start),
+      };
     });
-    // Search a bounded set of word breaks. A long line stays legible on a
-    // phone and a single word can occupy the entire field.
-    const n = measured.length;
-    const gaps = measured.map((p, i) => p.gap && i).filter(Boolean);
+    // A bounded set of word breaks, so a long line stays legible on a phone and a single word can take the whole field.
+    const all = measured.length, gaps = measured.map((p, i) => p.gap && i).filter(Boolean);
     const cuts = gaps.filter((_, i) => i % max(1, Math.ceil(gaps.length / 10)) === 0);
     const cache = new Map(), pad = kind === "gargle" ? 13 : 10;
     function row(i, j) {
-      const id = i * (n + 1) + j;
+      const id = i * (all + 1) + j;
       if (cache.has(id)) return cache.get(id);
-      const list = measured.slice(i, j);
-      const width = list.reduce((s, p, a) => s + p.width * p.gain + (a ? p.gap : 0), 0);
+      const list = measured.slice(i, j), width = list.reduce((s, p, a) => s + p.width * p.gain + (a ? p.gap : 0), 0);
       const up = max(...list.map((p) => p.up * p.gain)), down = max(...list.map((p) => p.down * p.gain));
-      const height = up + down + pad * 2;
-      const weight = list.every((p) => minor.test(p.text)) && n > list.length ? 0.74 : 1;
-      const group = { list, width, height, up, target: box.w / (width + pad * 2), weight };
+      const weight = list.every((p) => minor.test(p.text)) && all > list.length ? 0.74 : 1;
+      const group = { list, width, height: up + down + pad * 2, up, target: box.w / (width + pad * 2), weight };
       cache.set(id, group); return group;
     }
     let best;
     for (let mask = 0; mask < 1 << cuts.length; mask++) {
-      const limits = [0, ...cuts.filter((_, i) => mask & (1 << i)), n];
-      if (limits.length > 7) continue;
-      const rows = limits.slice(1).map((j, i) => row(limits[i], j));
-      const least = min(...rows.map((r) => r.target));
-      const widths = rows.map((r) => min(r.target, least * 2.8) * r.weight);
-      const total = rows.reduce((a, r, i) => a + widths[i] * r.height, 0);
-      const factor = min(1, box.h / total);
-      const aspect = min(kind === "deadbolt" || kind === "crossdeck" ? 1.65 : 1.2, box.h / (total * factor));
+      const limits = [0, ...cuts.filter((_, i) => mask & (1 << i)), all];
+      if (limits.length > most + 1 && mask) continue;
+      const rows = limits.slice(1).map((j, i) => row(limits[i], j)), least = min(...rows.map((r) => r.target));
+      const widths = rows.map((r) => min(r.target, least * 2.8) * r.weight), total = rows.reduce((a, r, i) => a + widths[i] * r.height, 0);
+      const factor = min(1, box.h / total), aspect = min(reach, box.h / (total * factor));
       const area = rows.reduce((a, r, i) => a + r.width * r.height * (widths[i] * factor) ** 2 * aspect, 0);
-      const score = (0.25 + area / (box.w * box.h)) * (least * factor) ** 0.39;
+      const score = (0.25 + area / (box.w * box.h)) * (least * factor) ** 0.39 / (1 + 0.12 * (aspect - 1));
       if (!best || score > best.score) best = { score, factor, total, aspect, widths, rows };
     }
-    let y = -best.total * best.factor * best.aspect / 2;
+    const tall = best.total * best.factor * best.aspect;
+    let y = box.sits ? box.h / 2 - tall : -tall / 2;
     best.rows.forEach((r, i) => {
       const sx = best.widths[i] * best.factor, sy = sx * best.aspect;
       let x = -r.width * sx / 2;
       for (const [j, p] of r.list.entries()) {
         x += (j ? p.gap : 0) * sx;
-        p.x = x + (p.width * 0.5) * sx * p.gain;
-        p.y = y + (pad + r.up) * sy;
-        p.sx = sx * p.gain; p.sy = sy * p.gain;
-        p.row = i;
+        p.x = x + p.width * 0.5 * sx * p.gain; p.y = y + (pad + r.up) * sy;
+        p.sx = sx * p.gain; p.sy = sy * p.gain; p.row = i; p.wide = r.width * sx;
         x += p.width * p.sx;
       }
       y += sy * r.height;
@@ -1420,76 +1441,156 @@ Show.tailor((kit) => {
     return measured;
   }
 
-  function letter(g,p,t,kind,n){
-    const age=t-p.w.start;
-    if(age<0)return;
-    const k=age/min(.29,max(.064,p.w.end-p.w.start)),kick=exp(-5*k),hop=kick*cos(7*k);
-    const on=t<p.w.end, odd=n%2;
-    g.save();g.translate(p.x,p.y);g.scale(p.sx,p.sy);
-    const h=p.up+p.down,x=p.left-p.width/2;
-    g.font=p.font;g.textAlign="left";g.textBaseline="alphabetic";g.lineJoin="round";
-    if(p.steps.length&&age<p.steps.at(-1).lag){
-      const cut=p.steps.findLast(s=>age>=s.lag);
-      if(!cut){g.restore();return;}
-      g.beginPath();g.rect(x-p.left-18,-p.up-31,cut.x+p.left+18,h+70);g.clip();
-    }
-    const fill=(c,a=0,b=0)=>{g.fillStyle=c;g.fillText(p.text,x+a,b)};
-    const stroke=(c,b)=>{g.lineWidth=b;g.strokeStyle=c;g.strokeText(p.text,x,0)};
-    switch(kind){
-      case "viewport":
-      case "dropout":
-      case "ration":{
-        const color=kind==="viewport"&&n%3===1?"#c5edff":ivory;
-        g.translate(0,8*kick+1.6*sin(t*2.7+.3*p.row));
-        stroke("#380419bb",3);fill("#1e0918",1,2);
-        fill(on?"#fffcef":color);
-        break;
+  /** Letters around a curve: over the top of a dial, underneath it, or along a smile. */
+  function curve(words, arcs, kind, n, star, { x, y, r, size, fan = 0.43, tall = 1.45 }) {
+    ruler ??= board(1, 1).getContext("2d");
+    const face = facesOf(kind, n)[0], font = `100px "${face}", "any100", sans-serif`, pieces = [];
+    ruler.font = font;
+    const show = (w) => lower.has(face) ? says(w) : says(w).toUpperCase(), gap = (w) => w.space === false ? 4 : 42;
+    const long = (ws) => ws.reduce((a, w) => a + graphemes(show(w)).reduce((b, c) => b + ruler.measureText(c).width + 4, 0) + gap(w), 0);
+    let k = size;
+    for (const a of arcs) k = min(k, (TAU * fan * r) / long(a.words));
+    arcs.forEach((arc, row) => {
+      const dir = arc.under ? -1 : 1, R = r + ((arc.out || 0) * 106 + (arc.under ? 72 : 0)) * k * tall;
+      let a = (arc.under ? PI / 2 : -PI / 2) - dir * long(arc.words) * k / R / 2;
+      for (const w of arc.words) {
+        graphemes(show(w)).forEach((s, i) => {
+          const wide = ruler.measureText(s).width + 4, turn = a + dir * wide * k / R / 2; a += dir * wide * k / R;
+          pieces.push({ w, text: s, nth: i, font, face, subject: w === star, glyphs: [{ s, x: 0, w: wide - 4 }], width: wide - 4, up: 78, down: 8, gain: 1, row, rot: turn + dir * PI / 2,
+            x: x + cos(turn) * R, y: y + sin(turn) * R, sx: k, sy: k * tall, wide: r, lasts: max(0.05, w.end - w.start) });
+        });
+        a += dir * gap(w) * k / R;
       }
-      case "testimony":{
-        stroke("#090611",14);fill("#090611",0,6);fill(odd?"#fff0c8":on?"#ff6345":"#fff7e9");break;
+    });
+    return pieces;
+  }
+
+  // How a letter arrives, `v` seconds after its cue: [across, down, turn, width, height] in hundredths of its size.
+  // Each room has its own way: up from the water, down the corridor, dropped from the dispenser, blown up like foam.
+  const ENTER = {
+    viewport: (v) => { const p = out(v / 0.32); return [0, lerp(30, 0, p), 0, 1, lerp(0.42, 1, p) + 0.06 * spring(v - 0.2, 14, 6)]; },
+    crossdeck: (v) => { const p = out(v / 0.15), s = lerp(0.3, 1, p) + 0.07 * spring(v - 0.1, 24, 9); return [0, lerp(-28, 0, p), 0, s, s]; },
+    manifest: (v, i) => { const p = clamp(v / 0.045); return [0, lerp(-9, 0, p) + 3 * spring(v - 0.04, 50, 18), 0.035 * (rand(i + 3) - 0.5) * p, 1, 1]; },
+    nightmare: (v, i) => { const p = out(v / 0.17); return [0, 16 * spring(v, 21, 6), 0.3 * (1 - p) * (i % 2 ? 1 : -1), lerp(1.7, 1, p), lerp(1.7, 1, p)]; },
+    testimony: (v) => { const p = out(v / 0.4); return [lerp(24, 0, p), 0, 0, lerp(1.35, 1, p), lerp(0.75, 1, p)]; },
+    absent: (v, i) => { const p = out(v / 0.12); return [0, lerp(-26, 0, p), 0.24 * spring(v, 17, 4.5) * (i % 2 ? 1 : -1), 1, 1]; },
+    kitchen: (v, i) => { const p = clamp(v / 0.13); return [0, lerp(-95, 0, p * p) - 12 * abs(spring(v - 0.13, 15, 8)), 0.2 * (1 - p) * (i % 2 ? 1 : -1), 1, 1 - 0.24 * spring(v - 0.13, 24, 12)]; },
+    ration: (v) => { const p = out(v / 0.3); return [0, lerp(20, 0, p), 0.02 * spring(v, 9, 3), 1, lerp(0.7, 1, p)]; },
+    proximity: (v) => { const p = Math.floor(clamp(v / 0.13) * 4) / 4; return [lerp(-26, 0, p), 0, 0, lerp(1.8, 1, p), lerp(0.25, 1, p)]; },
+    deadbolt: (v) => { const p = clamp(v / 0.07); return [0, 0, 0, lerp(1.25, 1, p) + 0.05 * spring(v - 0.05, 40, 13), lerp(0.4, 1, p) - 0.17 * spring(v - 0.05, 40, 11)]; },
+    gargle: (v) => { const p = out(v / 0.1), s = lerp(0.35, 1, p) + 0.24 * spring(v - 0.06, 22, 8); return [0, 0, 0, s, s]; },
+    optic: (v) => { const p = out(v / 0.22); return [0, 0, 0, lerp(0.15, 1, p), 1 + 0.09 * spring(v, 20, 8)]; },
+    bulkhead: (v, i) => { const p = out(v / 0.3), s = lerp(0.2, 1, p) + 0.12 * spring(v - 0.16, 16, 6); return [0, 0, 0.09 * spring(v, 11, 4) * (i % 2 ? 1 : -1), s, s]; },
+    incident: (v) => [0, 5 * spring(v, 60, 24), 0, 1, 1],
+    mayday: (v, i) => { const p = Math.floor(clamp(v / 0.16) * 5) / 5; return [lerp(i % 2 ? 60 : -60, 0, p), 0, 0, 1, 1]; },
+  };
+  ENTER.dropout = ENTER.viewport;
+  // And how it lives afterwards. Small enough to read through, never quite still.
+  const alive = {
+    viewport: (i, t) => [2 * sin(t * 1.7 + i * 0.5), 2.4 * sin(t * 2.2 + i * 0.7), 0, 1, 1],
+    crossdeck: () => [0, 0, 0, 1, 1],
+    manifest: () => [0, 0, 0, 1, 1],
+    nightmare: (i, t) => [2.4 * sin(t * 9 + i * 2), 2.4 * cos(t * 8 + i * 3), 0.035 * sin(t * 5 + i * 1.7), 1, 1],
+    testimony: (i, t) => [1.4 * sin(t * 1.3 + i * 0.3), 0, 0, 1, 1],
+    absent: (i, t) => [0, 1.4 * sin(t * 4 + i), 0.026 * sin(t * 3.4 + i * 0.6), 1, 1],
+    kitchen: () => [0, 0, 0, 1, 1],
+    ration: (i, t) => [0, 1.8 * sin(t * 2.4 + i * 0.8), 0, 1, 1 + 0.022 * sin(t * 11 + i * 1.9)],
+    proximity: () => [0, 0, 0, 1, 1],
+    deadbolt: () => [0, 0, 0, 1, 1],
+    gargle: (i, t) => { const s = 1 + 0.03 * sin(t * 5 + i * 0.9); return [0, 2.6 * sin(t * 4.2 + i * 0.7), 0.02 * sin(t * 3 + i), s, s]; },
+    optic: (i, t) => [0, 0, 0, 1 + 0.02 * sin(t * 2 + i * 0.4), 1],
+    bulkhead: (i, t) => { const s = 1 + 0.035 * sin(t * 2.1 + i * 1.3); return [0, 1.5 * sin(t * 1.6 + i), 0, s, s]; },
+    incident: () => [0, 0, 0, 1, 1],
+    mayday: (i, t) => [fract(t * 0.9 + i * 0.011) < 0.06 ? 7 : 0, 0, 0, 1, 1],
+  };
+  alive.dropout = alive.viewport;
+
+  /** What the letters are made of. `pass` puts every letter down once. */
+  function coat(g, pass, p, t, kind, n, on, kick) {
+    const h = p.up + p.down, odd = n % 2, hop = kick * 0.9;
+    const fill = (c, a = 0, b = 0) => { g.fillStyle = c; pass((s, x) => g.fillText(s, x + a, b)); };
+    const line = (c, w, b = 0) => { g.lineWidth = w; g.strokeStyle = c; pass((s, x) => g.strokeText(s, x, b)); };
+    switch (kind) {
+      case "viewport": case "dropout": case "ration":
+        line("#1e0412d0", 7); fill("#1e0918", 1, 3); fill(on ? "#fffcef" : kind === "viewport" && n % 3 === 1 ? "#c5edff" : kind === "ration" && p.subject ? "#ffc861" : ivory); break;
+      case "testimony": line("#090611", 14); fill("#090611", 0, 6); fill(odd ? "#fff0c8" : on ? "#ff6345" : "#fff7e9"); break;
+      case "gargle": {
+        const edge = odd ? "#4c0015" : "#103062";
+        line(edge, 13); fill(edge, 1, 8); line("#fffffa", 5);
+        fill(shade(g, -p.up, h, "#ffffed", "#fff7c0", on ? "#ffbb16" : odd ? "#ff6655" : "#60f5ff")); break;
       }
-      case "gargle":{
-        const edge=odd?"#4c0015":"#103062";
-        g.translate(0,5*hop);g.scale(1-.1*hop,1-.21*hop);
-        stroke(edge,10);fill(edge,1,7);stroke("#fffffa",4);
-        fill(shade(g,-p.up,h,"#ffffed","#fff7c0",on?"#ffbb16":odd?"#ff6655":"#60f5ff"));break;
-      }
-      case "manifest":fill(odd?"#081b2a":"#310f18",0,hop*3);break;
-      case "incident":fill(odd?"#ff381e":"#260c16",hop*3,0);break;
-      case "absent":
-        g.translate(0,-6*hop);stroke("#1b0a15",6);fill(burnt,0,5);fill(on?"#ffdf4a":ivory);break;
+      case "manifest": fill(p.subject ? (odd ? "#04304a" : "#c11d1d") : odd ? "#081b2a" : "#310f18"); break;
+      case "incident": fill(odd ? "#ff381e" : p.subject ? "#c71f16" : "#260c16"); break;
+      case "absent": line("#1b0a15", 9); fill(burnt, 0, 6); fill(on ? "#ffdf4a" : p.subject ? "#ffb52e" : ivory); break;
       case "deadbolt":
-        g.scale(1-.22*hop,1-.13*hop);stroke("#080513",4.2);
-        fill("#100817",1.3,4);
-        fill(shade(g,-p.up,h,"#ffffe8","#fff6d0",["#ffac34","#ff673d","#9effff"][n%3]));
-        break;
-      case "proximity":
-      case "optic":
-        fill("#070e1b",-1,3);fill(odd?hot:"#009ca4",2.5*hop+1.7,-1);
-        fill(on?(odd?ivory:"#9bfff2"):"#fbf5dc");break;
-      default:{
-        const edge=kind==="bulkhead"?"#da1c14":odd?"#ff1907":"#bb2e0d";
-        g.translate((p.row%2?7:-7)*hop,0);
-        stroke("#0f0714",6);fill(edge,2,3);
-        fill(on?"#fff8d2":"#fff7ef");
-        if(on){
-          g.save();g.beginPath();g.rect(x-7,-p.up+fract(t*2.5)*h,p.width+14,6);g.clip();
-          fill(ivory,3+6*kick,0);g.restore();
-        }
+        line("#080513", 7); fill("#100817", 1.3, 5);
+        fill(shade(g, -p.up, h, "#ffffe8", "#fff6d0", ["#ffac34", "#ff673d", "#9effff"][n % 3])); break;
+      case "proximity": case "optic":
+        line("#050b18", 8); fill("#070e1b", -1, 4); fill(odd ? hot : "#009ca4", 3 * hop + 1.9, -1);
+        fill(on ? (odd ? ivory : "#9bfff2") : "#fbf5dc"); break;
+      default: {
+        const edge = kind === "bulkhead" ? "#da1c14" : odd ? "#ff1907" : "#bb2e0d";
+        line("#0f0714", 9); fill(edge, 2.5, 4); fill(on ? "#ffe48a" : "#fff7ef");
       }
     }
+  }
+  function letter(g, p, t, kind, n, { ripple, chop } = {}) {
+    const age = t - p.w.start;
+    if (age < 0) return;
+    const count = p.glyphs.length, slow = slowly(p.w), step = min(0.026, 0.34 * p.lasts / count);
+    const act = ACTS[p.w.act], room = clamp(1.15 - p.width * p.sx / max(1, p.wide) * 0.95, 0.15, 1);
+    // A note that's held pulls its word taller for as long as it lasts.
+    const long = p.lasts > 0.45 ? smooth((age - 0.12) / (p.lasts * 0.9)) * (age < p.lasts ? 1 : exp((p.lasts - age) * 5)) : 0;
+    const poses = [];
+    for (let i = 0; i < count; i++) {
+      const c = p.glyphs[i], k = (p.nth || 0) + i, v = age - (slow ? lagged(p.w, k) : step * k);
+      if (v < 0) continue;
+      const m = ENTER[kind](v, k), l = alive[kind](k + p.row * 3, t), pose = [c, m[0] + l[0], m[1] + l[1], m[2] + l[2], m[3] * l[3], m[4] * l[4] * (1 + 0.075 * long)];
+      if (act) {
+        const a = act(v, k, count, p.lasts, (k * 0.37) % 1, (c.x + c.w / 2 - p.width / 2) / 100);
+        pose[1] += a[0] * 60 * room; pose[2] += a[1] * 46 * room; pose[3] += a[2] * 0.6 * room; pose[4] *= lerp(1, a[3], 0.7 * room); pose[5] *= lerp(1, a[4], 0.7 * room);
+      }
+      if (ripple) { pose[1] += 5 * sin(t * 4 + k * 1.1 + p.row); pose[5] *= 1 + 0.16 * sin(t * 3 + k); }
+      poses.push(pose);
+    }
+    if (!poses.length) return;
+    g.save();
+    g.translate(p.x, p.y); if (p.rot) g.rotate(p.rot); g.scale(p.sx, p.sy);
+    g.font = p.font; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.lineJoin = "round";
+    const pass = (put) => {
+      for (const [c, dx, dy, r, kx, ky] of poses) {
+        g.save(); g.translate(c.x + c.w / 2 - p.width / 2 + dx, dy);
+        if (r) { g.translate(0, -36); g.rotate(r); g.translate(0, 36); }
+        g.scale(kx, ky); put(c.s, -c.w / 2); g.restore();
+      }
+    };
+    const paintAll = () => coat(g, pass, p, t, kind, n, t < p.w.end, exp(-9 * age));
+    if (chop && t >= chop) {
+      // The axe has been through here: the halves slide apart and stay apart.
+      const k = out((t - chop) / 0.16) * (7 + 1.2 * sin(t * 3)), x = p.width, mid = -p.up * 0.45;
+      for (const d of [-1, 1]) {
+        g.save(); g.translate(d * k * 1.1, d * k * 0.35);
+        g.beginPath();
+        if (d < 0) { g.moveTo(-x * 2, -900); g.lineTo(x * 2, -900); g.lineTo(x * 2, mid - x * 0.24); g.lineTo(-x * 2, mid + x * 0.24); }
+        else { g.moveTo(-x * 2, 900); g.lineTo(x * 2, 900); g.lineTo(x * 2, mid - x * 0.24); g.lineTo(-x * 2, mid + x * 0.24); }
+        g.closePath(); g.clip(); paintAll(); g.restore();
+      }
+    } else paintAll();
     g.restore();
   }
+
   // Paint props on a small monitor, then letter at the full resolution
   // requested by the app. A single scratch surface handles all the shots.
   let monitor;
-  function television(g,W,H,t,u,hit,n,count,kind){
+  function television(g,W,H,t,u,hit,n,count,kind,{look,door,veil}={}){
     const size=min(1,768/max(W,H),424/min(W,H));
     const w=max(1,Math.round(W*size)),h=max(1,Math.round(H*size));
     if(!monitor || monitor.width!==w || monitor.height!==h)monitor=board(w,h);
     const m=monitor.getContext("2d");
     m.save();m.clearRect(0,0,w,h);m.lineJoin="round";
-    editions[kind][2](m,w,h,t,u,hit,n,count);m.restore();
+    look?.(m,w,h,t);
+    editions[kind][2](m,w,h,t,u,hit,n,count,door);m.restore();
+    if(veil)rect(m,veil,0,0,w,h);
     // The persistent defect is in the display itself. The sunset and the
     // crack move behind it. The last shot collapses onto the same address.
     const film=still("grain",192,192,(c,x,y)=>{
@@ -1527,63 +1628,344 @@ Show.tailor((kit) => {
     }
     g.restore();
   }
-  function scene({W,H},words,{shot:s,until,title}){
-    const kind=s.scene,n=s.visit||0,wide=W>1.15*H;
-    const start=s.from||0,end=until??s.until??start+3,span=max(.001,end-start);
-    const trigger=words.find(w=>/^(headlock|lock|sealed)\b/i.test(meant(w)))?.start;
-    function progress(t){
-      if(kind!=="deadbolt"||trigger==null)return clamp((t-start)/span);
-      const stop=max(start,trigger);
-      if(t<stop)return .47*clamp((t-start)/max(.001,stop-start));
-      return .47+.53*clamp((t-stop)/max(.001,end-stop));
+  // How each room can be played. A view is where the camera looks, as shares of the picture, how close it is and how far it leans,
+  // first as the shot opens and then as it ends. `snap` is how much closer it jumps on the word that matters. Only the picture moves:
+  // the dead pixel belongs to the screen, so it stays where it is whatever the camera does.
+  const takes = {
+    viewport: [
+      { lay: "home", view: [[0.5, 0.5, 1, 0], [0.5, 0.46, 1.12, 0]] },
+      { lay: "horizon", view: [[0.5, 0.57, 1.3, 0], [0.5, 0.57, 1.62, 0]] },
+      { lay: "floor", view: [[0.5, 0.4, 1.25, 0], [0.5, 0.62, 1.4, 0]] },
+      { lay: "hero", view: [[0.52, 0.5, 2.6, 0.05], [0.52, 0.53, 2, 0]], veil: "#1a051655" },
+    ],
+    crossdeck: [
+      { lay: "tunnel", view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1.55, 0.05]] },
+      { lay: "hall", view: [[0.5, 0.5, 1, 0.03], [0.5, 0.5, 1.3, -0.03]] },
+      { lay: "hero", view: [[0.5, 0.5, 1.7, -0.22], [0.5, 0.5, 1.25, 0]], veil: "#0c060f66" },
+      { lay: "steps", view: [[0.42, 0.5, 1.35, 0.14], [0.58, 0.5, 1.35, -0.06]] },
+    ],
+    manifest: [
+      { lay: "home", ride: 1, view: [[0.5, 0.5, 1, 0], [0.5, 0.49, 1.07, 0.02]] },
+      { lay: "spine", view: [[0.5, 0.5, 1, -1.49], [0.5, 0.48, 1, -1.45]], wide: [[0.4, 0.5, 1.5, 0.08], [0.6, 0.5, 1.5, 0.08]] },
+      { lay: "full", view: [[0.42, 0.44, 1.7, 0.08], [0.56, 0.5, 1.5, 0.08]] },
+      { lay: "reel", view: [[0.5, 0.42, 1.5, 0.083], [0.5, 0.56, 1.5, 0.083]] },
+    ],
+    absent: [
+      { lay: "home", view: [[0.5, 0.4, 1, 0], [0.5, 0.38, 1.1, 0]] },
+      { lay: "split", view: [[0.5, 0.36, 1.12, 0.04], [0.5, 0.36, 1.28, -0.03]], wide: [[0.6, 0.5, 1.3, 0], [0.68, 0.5, 1.5, 0]] },
+      { lay: "hero", view: [[0.5, 0.42, 1.9, -0.12], [0.5, 0.36, 1.5, 0.04]], wide: [[0.68, 0.5, 1.9, -0.1], [0.66, 0.5, 1.5, 0]], veil: "#2a071455" },
+      { lay: "steps", view: [[0.5, 0.2, 1.4, 0.06], [0.5, 0.46, 1.2, 0]] },
+    ],
+    kitchen: [
+      { lay: "home", view: [[0.5, 0.56, 1, 0], [0.5, 0.6, 1.1, 0]] },
+      { lay: "steps", view: [[0.5, 0.7, 1.5, 0], [0.5, 0.56, 1.2, 0]], wide: [[0.66, 0.5, 1.5, 0], [0.6, 0.5, 1.2, 0]] },
+      { lay: "hero", view: [[0.5, 0.68, 1.6, -0.1], [0.5, 0.66, 1.85, 0]], wide: [[0.7, 0.5, 1.6, -0.1], [0.72, 0.5, 1.9, 0]], veil: "#0a061666" },
+      { lay: "floor", view: [[0.5, 0.5, 1, 0], [0.5, 0.44, 1.14, 0]] },
+    ],
+    ration: [
+      { lay: "candles", view: [[0.5, 0.45, 1.2, 0], [0.5, 0.42, 1.36, 0]], wide: [[0.5, 0.5, 1, 0], [0.54, 0.5, 1.12, 0]] },
+      { lay: "home", view: [[0.5, 0.56, 1, 0], [0.5, 0.6, 1.14, 0]] },
+      { lay: "hero", view: [[0.5, 0.46, 2.4, 0], [0.5, 0.54, 1.7, 0]], wide: [[0.72, 0.4, 2.2, 0], [0.7, 0.5, 1.7, 0]], veil: "#12071c77" },
+      { lay: "split", view: [[0.5, 0.62, 1, 0.03], [0.5, 0.62, 1.16, -0.02]] },
+    ],
+    proximity: [
+      { lay: "home", view: [[0.5, 0.56, 1, 0], [0.5, 0.6, 1.1, 0]] },
+      { lay: "ring", view: [[0.5, 0.622, 1.33, 0], [0.5, 0.622, 1.33, 0.05]], wide: [[0.714, 0.496, 1.76, 0], [0.714, 0.496, 1.76, 0.05]] },
+      { lay: "steps", view: [[0.3, 0.52, 1.8, 0.1], [0.62, 0.66, 1.8, -0.05]] },
+      { lay: "cards", view: [[0.5, 0.62, 1.4, 0], [0.5, 0.62, 2.2, 0.12]], wide: [[0.7, 0.5, 1.4, 0], [0.7, 0.5, 2.2, 0.1]], veil: "#03101fa0" },
+    ],
+    deadbolt: [{ lay: "vise", door: "jaws" }, { lay: "vise", door: "side" }, { lay: "vise", door: "slant" }].map((x) => ({ ...x, snap: 0.09, view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1.06, 0]] })),
+    gargle: [
+      { lay: "smile", view: [[0.5, 0.66, 1, -0.04], [0.5, 0.68, 1.1, 0.03]], wide: [[0.62, 0.5, 1.1, 0], [0.6, 0.5, 1.25, 0.03]] },
+      { lay: "home", view: [[0.5, 0.6, 1, 0], [0.5, 0.62, 1.14, 0]] },
+      { lay: "cards", view: [[0.5, 0.74, 1.7, 0.16], [0.5, 0.7, 1.4, -0.05]], wide: [[0.7, 0.5, 1.8, 0.1], [0.7, 0.5, 1.4, 0]] },
+      { lay: "hero", view: [[0.5, 0.3, 1.4, 0], [0.5, 0.64, 1.3, 0]] },
+    ],
+    optic: [
+      { lay: "home", view: [[0.5, 0.42, 1, 0], [0.5, 0.4, 1.16, 0]] },
+      { lay: "pupil", follow: 1, view: [[0.5, 0.376, 2.5, 0], [0.5, 0.376, 3.3, 0]], wide: [[0.71, 0.5, 2.5, 0], [0.71, 0.5, 3.3, 0]] },
+      { lay: "split", view: [[0.5, 0.376, 1.33, 0], [0.5, 0.376, 1.5, 0]], wide: [[0.7, 0.5, 1.5, 0], [0.66, 0.5, 1.3, 0]] },
+      { lay: "hero", view: [[0.5, 0.376, 1.5, 0.1], [0.5, 0.376, 1.9, 0]], wide: [[0.71, 0.5, 1.6, 0.1], [0.71, 0.5, 2, 0]], veil: "#12041077" },
+    ],
+    bulkhead: [
+      { lay: "home", view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1.12, 0]] },
+      { lay: "tunnel", view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1.5, 0.3]] },
+      { lay: "full", view: [[0.5, 0.5, 1.7, 0.2], [0.5, 0.5, 1.15, 0]], veil: "#12051066" },
+      { lay: "hang", view: [[0.5, 0.42, 1.35, 0], [0.5, 0.56, 1.35, 0]], veil: "#12051044" },
+    ],
+    incident: [
+      { lay: "full", snap: 0, view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1, 0]] },
+      { lay: "spine", snap: 0, view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1, 0]] },
+      { lay: "reel", snap: 0, view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1, 0]] },
+      { lay: "hero", snap: 0, view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1, 0]] },
+    ],
+    nightmare: [
+      { lay: "home", view: [[0.5, 0.42, 1, 0.04], [0.5, 0.4, 1.12, -0.05]] },
+      { lay: "hero", view: [[0.5, 0.4, 1.5, 0.16], [0.5, 0.34, 1.9, -0.05]], wide: [[0.7, 0.5, 1.4, 0.1], [0.72, 0.46, 1.8, 0]], veil: "#1a020833" },
+      { lay: "split", view: [[0.5, 0.4, 1.1, -0.05], [0.5, 0.41, 1.3, 0.06]] },
+    ],
+    testimony: [
+      { lay: "home", view: [[0.5, 0.5, 1, 0], [0.5, 0.48, 1.08, 0]] },
+      { lay: "steps", view: [[0.5, 0.4, 1.5, 0], [0.5, 0.36, 1.3, 0]], wide: [[0.62, 0.4, 1.3, 0], [0.6, 0.42, 1.15, 0]] },
+    ],
+    mayday: [
+      { lay: "tape", view: [[0.5, 0.5, 1, 0.05], [0.5, 0.5, 1.14, -0.05]] },
+      { lay: "split", view: [[0.5, 0.56, 1, 0], [0.5, 0.62, 1.14, 0]] },
+      { lay: "hero", view: [[0.5, 0.5, 1.5, 0.2], [0.5, 0.5, 1.2, 0]], veil: "#0a010a77" },
+    ],
+    dropout: [{ lay: "home", view: [[0.5, 0.5, 1, 0], [0.5, 0.5, 1, 0]] }],
+  };
+  // Shots without words get the same rooms from other seats.
+  const subject = { absent: [0.5, 0.36], proximity: [0.5, 0.62], ration: [0.5, 0.6], optic: [0.5, 0.38], gargle: [0.5, 0.68], kitchen: [0.5, 0.68], nightmare: [0.5, 0.4], testimony: [0.5, 0.36] };
+  const drifts = [[0, 0, 1, 0, 0, -0.02, 1.2, 0.02], [-0.05, 0, 1.5, -0.07, 0, 0, 1.08, 0], [-0.14, 0, 1.4, 0.02, 0.12, 0, 1.3, 0], [0, -0.06, 1.25, 0.05, 0, 0.05, 1.45, -0.02]];
+  function drift(kind, i, wide) {
+    const [x, y] = subject[kind] ? wide ? [0.71, 0.5] : subject[kind] : [0.5, 0.5], [a, b, c, d, e, f, z, r] = drifts[i % drifts.length];
+    return [[x + a, y + b, c, d], [x + e, y + f, z, r]];
+  }
+  const suits = {
+    tunnel: (n, c, d) => n > 1 && n < 10 && d / n > 0.2, cards: (n, c, d) => n > 1 && d / n > 0.17, pupil: (n, c, d) => n > 1 && d / n > 0.17,
+    hero: (n, c) => n > 1 && n < 9 && c < 42, split: (n, c) => n > 1 && c < 48, steps: (n, c) => n > 2 && c < 46, floor: (n) => n > 2, hall: (n) => n > 2,
+    ring: (n, c, d) => n > 1 && c > 8 && c < 40 && d > 0.7, smile: (n, c) => n > 1 && c > 6 && c < 36, candles: (n, c) => c < 36, hang: (n, c) => n > 1 && c < 40,
+    reel: (n, c) => c > 17, spine: (n, c) => c < 42, full: (n, c) => c > 8, tape: (n) => n > 1,
+  };
+  const sizeUp = (words) => [words.length, lengthOf(words), max(...words.map((w) => w.end)) - words[0].start];
+  const crossing = (words) => words.some((w, i) => i && w.start < words[i - 1].start);
+  /** The next way to play a room that suits these words, and isn't laid out like either of the two shots before. */
+  function casting(scene, words, from, recent) {
+    const list = takes[scene], fits = (i) => !suits[list[i].lay] || suits[list[i].lay](...sizeUp(words));
+    const order = list.map((_, i) => (from + i) % list.length), good = order.filter(fits);
+    // The title gets the whole screen wherever it's sung.
+    const big = titled(words) && scene !== "deadbolt" ? good.find((i) => list[i].lay === "hero") : undefined;
+    if (big !== undefined) return big;
+    return good.find((i) => !recent.includes(list[i].lay)) ?? good.find((i) => list[i].lay !== recent[0]) ?? good[0] ?? order[0];
+  }
+
+  function scene({ W, H }, words, { shot: s, until, title }) {
+    const kind = s.scene, n = s.visit || 0, wide = W > 1.15 * H, S = min(W, H);
+    const start = s.from || 0, end = until ?? s.until ?? start + 3, span = max(0.001, end - start);
+    const copy = s.billing ? [{ text: title || "Headlock", start: start + 0.35, end }] : words, empty = !copy.length;
+    const take = empty ? { lay: "home", view: kind === "dropout" ? takes.dropout[0].view : drift(kind, s.seat ?? n, wide) } : takes[kind][(s.take || 0) % takes[kind].length];
+    const lock = titled(words), star = empty ? null : lock || subjectOf(copy), cue = star ? max(start, star.start) : null;
+    const door = kind === "deadbolt" && lock;
+    // Two voices at once can't be shown a card or a row at a time.
+    const lay = kind === "deadbolt" ? (door ? "vise" : "home") : crossing(copy) && /tunnel|cards|pupil|reel/.test(take.lay) ? "full" : take.lay;
+
+    // The blow in the picture lands on the word that matters: the jaws meet, the eye shuts, the axe goes in, the mascot lunges.
+    const blow = { deadbolt: 0.47, optic: 0.26, kitchen: 0.29, nightmare: 0.3, bulkhead: 0.36 }[kind];
+    function progress(t) {
+      const late = cue != null && blow && (door || cue - start > 0.25) && cue < end - 0.1;
+      if (!late) return clamp((t - start) / span);
+      if (t < cue) {
+        const x = clamp((t - start) / max(0.001, cue - start));
+        if (!door) return blow * x;
+        // The jaws creep, and then they don't.
+        const v = 0.3 * x + 0.7 * clamp(1 - (cue - t) / min(0.24, max(0.05, cue - start))) ** 3;
+        return blow * (0.5 - sin(Math.asin(1 - 2 * v) / 3));
+      }
+      const x = clamp((t - cue) / max(0.001, end - cue)), left = 1 - blow;
+      return blow + left * (kind === "bulkhead" || kind === "nightmare" ? 0.6 * out((t - cue) / 0.25) + 0.4 * x : x);
     }
-    function box(x,y,w,h,angle=0){return {x:x*W,y:y*H,w:w*W,h:h*H,angle}}
-    function placement(){
-      switch(kind){
-        case "viewport":return box(.5,wide?.308:.272,.812,wide?.268:.235);
-        case "mayday":return box(.5,n%2?.305:.436,.781,.308);
-        case "crossdeck":return box(.5,.485,.844,.507);
-        case "manifest":return box(.5,.465,.803,.245,-.083);
-        case "testimony":return wide?box(.245,.52,.396,.408):box(.5,.819,.87,.265);
-        case "nightmare":
-        case "absent":return wide?box(.245,.50,.40,.65,-.05):box(.5,.79,.839,.266,-.051);
-        case "kitchen":
-        case "ration":return wide?box(.24,.50,.41,.58):box(.50,.246,.822,.254);
-        case "proximity":return wide?box(.225,.48,.37,.617):box(.5,H>W*1.55?.206:.17,.8,H>W*1.55?.257:.22);
-        case "deadbolt":return box(.5,.5,.884,.304);
-        case "gargle":return wide?box(.239,.5,.407,.62,-.09):box(.503,.213,.828,.297,-.091);
-        case "optic":return wide?box(.224,.493,.385,.562):box(.5,.789,.853,.256);
-        case "bulkhead":return box(.5,.5,.772,.305,-.036);
-        default:return box(.5,.492,.81,.354);
+    const box = (x, y, w, h, turn = 0) => ({ x: x * W, y: y * H, w: w * W, h: h * H, turn });
+    function placement() {
+      switch (kind) {
+        case "viewport": return box(0.5, wide ? 0.32 : 0.27, 0.84, wide ? 0.34 : 0.3);
+        case "mayday": return box(0.5, n % 2 ? 0.305 : 0.436, 0.84, 0.36);
+        case "crossdeck": return box(0.5, 0.485, 0.88, 0.56);
+        case "manifest": return box(0.5, 0.465, 0.84, 0.27, -0.083);
+        case "testimony": return wide ? box(0.245, 0.52, 0.42, 0.5) : box(0.5, 0.815, 0.89, 0.28);
+        case "nightmare": case "absent": return wide ? box(0.245, 0.5, 0.42, 0.72, -0.05) : box(0.5, 0.8, 0.88, 0.3, -0.051);
+        case "kitchen": case "ration": return wide ? box(0.24, 0.5, 0.42, 0.7) : box(0.5, 0.235, 0.88, 0.34);
+        case "proximity": return wide ? box(0.225, 0.48, 0.38, 0.7) : box(0.5, 0.205, 0.86, 0.29);
+        case "deadbolt": return box(0.5, 0.5, 0.884, 0.304);
+        case "gargle": return wide ? box(0.239, 0.5, 0.42, 0.7, -0.09) : box(0.503, 0.215, 0.88, 0.33, -0.091);
+        case "optic": return wide ? box(0.224, 0.493, 0.39, 0.66) : box(0.5, 0.8, 0.88, 0.29);
+        case "bulkhead": return box(0.5, 0.5, 0.8, 0.4, -0.036);
+        default: return box(0.5, 0.492, 0.84, 0.4);
       }
     }
-    const b=placement();
-    const copy=s.billing?[{text:title||"Headlock",start,end}]:words;
-    const items=fit(copy,b,kind,n);
-    function art(g,t){
-      let hit=0,count=0;
-      for(const w of words)if(t>=w.start){hit=max(hit,exp((w.start-t)*7));count++;}
-      television(g,W,H,t,progress(t),hit,n,count,kind);
+    const count = empty ? 0 : lengthOf(copy), lean = (s.take || 0) % 2 ? 1 : -1, groups = [];
+    function put(ws, b, more = {}) {
+      if (!ws.length) return;
+      // Turned, the words run up the box.
+      if (more.turned) b = { ...b, w: b.h, h: b.w, turn: b.turn - PI / 2 };
+      const o = { words: ws, box: b, first: min(...ws.map((w) => w.start)), ...more };
+      const own = ws.includes(star) ? star : more.lead ? subjectOf(ws) : null;
+      o.pieces ||= fit(ws, b, kind, n, { star: own, reach: more.reach, most: more.most });
+      groups.push(o);
     }
-    function lyrics(g,t){
-      if(!items.length)return;
-      const u=progress(t);
-      if(kind==="testimony")behind(g,W,H,t,u,n,items);
-      g.save();g.translate(b.x,b.y);g.rotate(b.angle);
-      if(kind==="deadbolt"){
-        const squash=1.28-.28*latch(u);g.scale(1,squash);
-      }else if(kind==="manifest")g.translate(0,(u-.5)*.064*min(W,H));
-      else if(kind==="gargle")g.rotate(.017*cos(t*3));
-      else if(kind==="bulkhead")g.scale(1-.072*u,1-.14*u);
-      else if(kind==="crossdeck"){
-        const k=.905+.117*u;g.scale(k,k);g.rotate(.014*sin(3*t));
+    /** Rows of about the same length, small words with the next one. */
+    function rows(k) {
+      const list = [[]], goal = count / k;
+      copy.forEach((w, i) => {
+        const row = list.at(-1), so = lengthOf(row);
+        if (row.length && list.length < k && so + says(w).length / 2 > goal && !small(row.at(-1)) && copy[i - 1].space !== false) list.push([w]); else row.push(w);
+      });
+      return list;
+    }
+    /** As few words at a time as can be read. */
+    function phrases(least) {
+      const list = [];
+      for (const w of copy) { const c = list.at(-1); if (c && (w !== lock || c.at(-1).space === false) && (w.start - c[0].start < least || c.at(-1).space === false || (small(c.at(-1)) && lengthOf(c) < 8))) c.push(w); else list.push([w]); }
+      if (list.length > 1 && end - list.at(-1)[0].start < least * 0.8) list.at(-2).push(...list.pop());
+      return list;
+    }
+    const oneByOne = (b, more) => { const c = phrases(0.36); c.forEach((ws, i) => put(ws, typeof b === "function" ? b(i) : b, { lead: 1, reach: 2.6, most: 3, from: ws[0].start, until: (c[i + 1]?.[0].start ?? Infinity) + (more?.passing || 0), next: c[i + 1]?.[0].start ?? Infinity, ...more })); };
+    if (!empty) {
+      const [a0, a1] = whole(copy, star), before = copy.slice(0, a0), main = copy.slice(a0, a1), after = copy.slice(a1);
+      if (lay === "vise") {
+        // What comes before the title is in the way of the door. The title is what's left when it shuts.
+        const side = take.door === "side", slant = take.door === "slant" ? slope(W, H) : 0;
+        const shut = side ? box(0.5, 0.5, 0.37, 0.94) : slant ? { x: W / 2, y: H / 2, w: wide ? W * 0.76 : W * 0.88, h: (W * sin(-slant) + H * cos(slant)) * 0.33, turn: slant } : box(0.5, 0.5, 0.96, 0.37);
+        const open = side ? box(0.5, 0.5, 0.86, wide ? 0.8 : 0.6) : slant ? { x: W / 2, y: H / 2, w: W * 0.94, h: H * (wide ? 0.66 : 0.6), turn: slant * 0.3 } : box(0.5, 0.5, 0.9, 0.62);
+        put(before, open, { lead: 1, reach: 2.4, until: main[0].start, crush: side ? "x" : "y" });
+        const turned = side && !wide, cut = after.length ? 0.64 : 1;
+        if (turned) { put(main, { ...shut, h: shut.h * cut, y: shut.y + shut.h * (1 - cut) / 2 }, { reach: 3.4, turned }); put(after, { ...shut, h: shut.h * 0.32, y: shut.y - shut.h * 0.34 }, { reach: 2, turned }); }
+        else { put(main, { ...shut, h: shut.h * cut, y: shut.y - shut.h * (1 - cut) / 2 }, { reach: 4.4 }); put(after, { ...shut, h: shut.h * 0.32, y: shut.y + shut.h * 0.34 }, { reach: 2 }); }
+      } else if (lay === "horizon") put(copy, { ...box(0.5, wide ? 0.27 : 0.3, 0.88, wide ? 0.42 : 0.36), sits: 1 }, { reach: 2.1, mirror: 1 });
+      else if (lay === "hero" && copy.length > main.length) {
+        // The word that matters takes the screen, and the rest makes way.
+        const a = before.length ? (wide ? 0.25 : 0.2) : 0.03, b = after.length ? (wide ? 0.25 : 0.19) : 0.03, turned = !wide && lengthOf(main) > 5;
+        put(before, box(0.5, 0.03 + a / 2, 0.88, a - 0.05, 0.03 * lean), { reach: 1.9 });
+        put(main, box(0.5, a + (1 - a - b) / 2 + 0.01, wide ? 0.88 : 0.84, 1 - a - b - 0.05, 0.03 * lean), { reach: 2.6, turned, swell: 1 });
+        put(after, box(0.5, 0.975 - b / 2, 0.88, b - 0.05, 0.03 * lean), { reach: 1.9 });
+      } else if (lay === "split") {
+        const parts = rows(2);
+        if (parts.length < 2) put(copy, placement(), { reach: 2 });
+        else if (wide) { put(parts[0], box(0.17, 0.5, 0.3, 0.8, -0.04), { reach: 2 }); put(parts[1], box(0.83, 0.5, 0.3, 0.8, 0.04), { reach: 2 }); }
+        else { put(parts[0], box(0.5, 0.15, 0.9, 0.23, -0.04), { reach: 2 }); put(parts[1], box(0.5, 0.855, 0.9, 0.23, -0.04), { reach: 2 }); }
+      } else if (lay === "cards") oneByOne((i) => box(0.5, 0.5, 0.88, wide ? 0.76 : 0.54, i % 2 ? 0.06 : -0.07));
+      else if (lay === "tunnel") oneByOne(box(0.5, 0.5, 0.82, wide ? 0.7 : 0.5), { passing: 0.15, depth: 1 });
+      else if (lay === "pupil") oneByOne(box(0.5, 0.5, wide ? 0.72 * H / W : 0.7, wide ? 0.44 : 0.5 * W / H));
+      else if (lay === "steps") {
+        const parts = rows(min(copy.length, count > 26 && !wide ? 4 : 3)), k = parts.length;
+        parts.forEach((r, i) => put(r, box(0.5 + (i % 2 ? 1 : -1) * lean * (wide ? 0.09 : 0.03), 0.07 + 0.86 * (i + 0.5) / k, wide ? 0.7 : 0.86, 0.86 / k * 0.84, (i % 2 ? 0.055 : -0.055) * lean), { reach: 2.2, most: 2 }));
+      } else if (lay === "floor" || lay === "hall") {
+        // On the water the nearer row is the bigger one. In the corridor there's a ceiling as well as a floor.
+        const parts = rows(min(copy.length, wide ? 3 : 4)), k = parts.length, top = lay === "hall" ? 0.05 : wide ? 0.2 : 0.26;
+        const q = parts.map((_, i) => lay === "hall" ? 1 + abs(i - (k - 1) / 2) * 0.9 : 1.36 ** i), sum = q.reduce((a, b) => a + b, 0), most = max(...q);
+        let y = top;
+        parts.forEach((r, i) => { const h = (0.96 - top) * q[i] / sum; put(r, box(0.5, y + h / 2, lerp(wide ? 0.42 : 0.5, 0.92, k < 2 ? 1 : (q[i] - 0.4) / (most - 0.4)), h * 0.86), { reach: 2.3, most: 2 }); y += h; });
+      } else if (lay === "hang") {
+        const parts = rows(wide ? min(4, copy.length) : count > 20 ? 3 : 2), k = parts.length;
+        parts.forEach((r, i) => wide ? put(r, box(0.03 + 0.94 * (i + 0.5) / k, 0.5 + 0.03 * (i % 2 ? 1 : -1), 0.94 / k * 0.9, 0.84), { reach: 2.6 })
+          : put(r, box(0.05 + 0.9 * (i + 0.5) / k, 0.5 + 0.015 * (i % 2 ? 1 : -1), 0.9 / k * 0.88, 0.9), { reach: 2.2, turned: 1, most: 1 }));
+      } else if (lay === "spine") put(copy, box(0.5, 0.5, wide ? 0.9 : 0.8, wide ? 0.76 : 0.92), { turned: !wide, reach: 2.2, most: 3 });
+      else if (lay === "candles") {
+        // Each word is a candle on the cake, lit when it's sung.
+        const wax = rows(min(4, copy.length));
+        const k = wax.length;
+        wax.forEach((ws, i) => put(ws, { ...box((wide ? 0.27 : 0.5) + (i - (k - 1) / 2) * min(wide ? 0.13 : 0.3, 0.92 / k), (wide ? 0.54 : 0.33) + 0.018 * (i % 2), min(wide ? 0.13 : 0.3, 0.92 / k) * 0.9, wide ? 0.72 : 0.56), sits: 0 }, { turned: 1, reach: 2.1, most: 1, wax: 1 }));
+      } else if (lay === "reel") put(copy, box(0.5, 0.5, 0.9, count > 26 ? (wide ? 1.7 : 1.2) : wide ? 1.2 : 0.9), { reach: 2.1, most: 8, scroll: 1 });
+      else if (lay === "full") put(copy, box(0.5, 0.5, 0.92, kind === "incident" ? 0.8 : 0.88, kind === "incident" ? 0 : 0.03 * lean), { reach: 2.3, most: 7 });
+      else if (lay === "ring") {
+        const [a, b = []] = rows(2);
+        groups.push({ words: copy, first: copy[0].start, spin: 1, box: { x: W / 2, y: H / 2, w: S, h: S, turn: 0 }, pieces: curve(copy, [{ words: a }, ...b.length ? [{ words: b, under: 1 }] : []], kind, n, star, { x: 0, y: 0, r: S * 0.335, size: S * 0.0024 }) });
+      } else if (lay === "smile") {
+        // Rows of teeth.
+        const teeth = rows(min(copy.length, count > 15 ? 3 : 2)), r = wide ? H * 0.62 : W * 0.72;
+        groups.push({ words: copy, first: copy[0].start, sway: 1, box: { x: W * (wide ? 0.29 : 0.5), y: H * (wide ? 0.4 : 0.16) - r, w: S, h: S, turn: 0 }, pieces: curve(copy, teeth.map((ws, i) => ({ words: ws, under: 1, out: i })), kind, n, star, { x: 0, y: 0, r, size: S * 0.0036, fan: wide ? 0.27 : 0.18, tall: 1.6 }) });
+      } else if (lay === "tape") {
+        const parts = rows(min(copy.length, wide ? 2 : count > 22 ? 4 : 3)), k = parts.length;
+        parts.forEach((r, i) => put(r, box(0.5, 0.5 + (i - (k - 1) / 2) * min(0.23, 0.86 / k), 0.9, min(0.23, 0.86 / k) * 0.66, (i % 2 ? 0.1 : -0.085)), { reach: 1.7, most: 1, tape: i + 1 }));
+      } else put(copy, copy.length === 1 && kind !== "viewport" && kind !== "manifest" ? { ...placement(), h: placement().h * 1.15 } : placement(), { reach: kind === "deadbolt" || kind === "crossdeck" ? 2 : 1.6, tilt: 1 });
+    }
+    for (const o of groups) if (o.scroll) {
+      const stops = [];
+      for (const p of o.pieces) if (!stops[p.row]) stops[p.row] = { at: p.w.start, y: p.y - 0.36 * p.up * p.sy };
+      const high = max(...o.pieces.map((p) => p.y)) - min(...o.pieces.map((p) => p.y - p.up * p.sy));
+      o.stops = high > H * 0.6 && stops.length > 1 ? stops : null;
+    }
+
+    const gaze = (t) => kind === "optic" && n % 2 === 0 ? 0.46 * Math.tanh(14 * sin(3.43 * progress(t) + 1.83)) * S * (wide ? 0.308 : 0.344) / W : 0;
+    /** Look somewhere in the picture without ever seeing past its edges. */
+    function look(g, w, h, t) {
+      const [[ax, ay, az, ar], [bx, by, bz, br]] = (wide && take.wide) || take.view, v = clamp((t - start) / span), u = 0.5 * v + 0.5 * (1 - (1 - v) ** 2);
+      const a = lerp(ar, br, u), need = abs(cos(a)) + abs(sin(a)) * max(W / H, H / W);
+      const near = cue == null || cue - start < 0.3 ? 0 : (take.snap ?? 0.07) * out((t - cue) / 0.26);
+      const zoom = max(az * (bz / az) ** u, need) * (1 + near), q = 0.5 * need / zoom;
+      const x = clamp(lerp(ax, bx, u) + (take.follow ? gaze(t) : 0), min(0.5, q), max(0.5, 1 - q)), y = clamp(lerp(ay, by, u), min(0.5, q), max(0.5, 1 - q));
+      g.translate(w / 2, h / 2); g.rotate(a); g.scale(zoom, zoom); g.translate(-w * x, -h * y);
+    }
+    function art(g, t) {
+      let hit = 0, sung = 0;
+      for (const w of words) if (t >= w.start) { hit = max(hit, exp((w.start - t) * 7)); sung++; }
+      television(g, W, H, t, progress(t), hit, n, sung, kind, { look, door: door ? take.door : !empty && (kind === "incident" || (kind === "manifest" && lay !== "home")) ? "bare" : "", veil: empty ? null : take.veil });
+    }
+    function lyrics(g, t) {
+      if (empty) return;
+      const u = progress(t);
+      let recent;
+      for (const w of copy) if (t >= w.start && (!recent || w.start > recent.start)) recent = w;
+      if (!recent) return;
+      const since = t - recent.start;
+      if (kind === "testimony") behind(g, W, H, t, u, n, groups.flatMap((o) => o.pieces), look);
+      g.save();
+      if (take.ride) look(g, W, H, t);
+      for (const o of groups) {
+        if (t < o.first || t < (o.from ?? -Infinity) || t >= (o.until ?? Infinity)) continue;
+        const b = o.box, age = t - o.first;
+        g.save(); g.translate(b.x, b.y); g.rotate(b.turn);
+        if (o.crush) {
+          // As much room as the jaws leave.
+          const room = (0.98 - 0.582 * latch(u)) * 0.92 / ((o.crush === "x" ? b.w / W : b.h / H));
+          g.scale(o.crush === "x" ? min(1, room) : 1, o.crush === "y" ? min(1, room) : 1);
+        } else if (lay === "vise") { const k = 1 + 0.045 * smooth((t - cue) / max(0.4, end - cue)) + 0.05 * spring(t - cue, 34, 9); g.scale(k, 2 - k); }
+        if (o.depth) {
+          const gone = max(0, t - o.next), k = lerp(0.35, 1, out(age / 0.18)) * (1 + 0.1 * min(1.6, age)) * (1 + 90 * gone ** 1.7);
+          g.scale(k, k); g.globalAlpha = (1 - clamp(gone / 0.15)) ** 2; g.rotate((copy.indexOf(o.words[0]) % 2 ? 1 : -1) * (0.05 * exp(-6 * age) + gone * 0.8));
+        } else if (o.swell || lay === "cards" || lay === "pupil") { const k = 1 + 0.05 * smooth(age / 1.6); g.scale(k, k); }
+        if (o.spin) g.rotate(0.05 * sin(age * 1.3) - 0.03);
+        if (o.sway) g.rotate(0.035 * sin(t * 2.6));
+        if (o.tilt) {
+          if (kind === "manifest") g.translate(0, (u - 0.5) * 0.064 * S);
+          else if (kind === "bulkhead") g.scale(1 - 0.072 * u, 1 - 0.14 * u);
+          else if (kind === "crossdeck") { const k = 0.92 + 0.12 * u; g.scale(k, k); }
+          g.rotate(0.012 * sin(t * 1.9));
+        }
+        if (o.stops) {
+          let y = o.stops[0].y;
+          for (let i = 1; i < o.stops.length; i++) y = lerp(y, o.stops[i].y, smooth((t - o.stops[i].at + 0.06) / 0.24));
+          g.translate(0, -y);
+        }
+        // The others give way a little when a word lands.
+        if (!o.words.includes(recent) && since < 0.6 && lay !== "vise") g.translate(0, spring(since, 22, 8) * S * 0.008);
+        if (o.tape) {
+          const p = o.pieces[0], h = b.h * 1.22, x = lerp(o.tape % 2 ? -1 : 1, 0, out(age / 0.2)) * W * 1.4, dark = o.tape % 2 === 0;
+          g.save(); g.translate(x, p.y - 0.36 * p.up * p.sy);
+          rect(g, dark ? "#0b0109" : "#c40d14", -W, -h / 2, 2 * W, h);
+          for (const e of [-1, 1]) for (let i = -18; i < 19; i++) { const q = i * W * 0.075 + fract(t * 0.35) * W * 0.075 * (o.tape % 2 ? 1 : -1), y = e * h * 0.44; poly(g, dark ? "#f20b16" : "#0b0109", q, y - h * 0.06, q + W * 0.036, y - h * 0.06, q + W * 0.06, y + h * 0.06, q + W * 0.024, y + h * 0.06); }
+          g.restore();
+        }
+        if (o.mirror) {
+          g.save(); g.translate(0, b.h / 2); g.scale(1, -0.62); g.translate(0, -b.h / 2); g.globalAlpha = 0.34;
+          for (const p of o.pieces) letter(g, p, t, kind, n, { ripple: 1 });
+          g.restore();
+        }
+        if (o.wax) {
+          // The flame moves up the candle as its words are sung.
+          const p = o.pieces.findLast((q) => t >= q.w.start), age = t - p.w.start, x = p.x + p.width * p.sx / 2, r = min(b.h * 0.55, S * 0.05) * out(age / 0.2), y = p.y - 0.36 * p.up * p.sy;
+          g.save(); g.translate(x + r * 0.5, y); halo(g, r * 0.7, 0, r * 3.4, "#ffb53d88");
+          g.rotate(0.12 * sin(t * 9 + x)); oval(g, r * 0.9, 0, r * (1.05 + 0.12 * sin(t * 13 + x)), r * 0.44, 0, "#ff8a2b"); oval(g, r * 0.72, 0, r * 0.62, r * 0.27, 0, "#fff3c4"); g.restore();
+        }
+        for (const p of o.pieces) letter(g, p, t, kind, n, { chop: kind === "kitchen" && n % 3 === 1 && p.w === star ? star.start + min(0.3, p.lasts * 0.6) : 0 });
+        if (kind === "proximity" && o.words.includes(recent) && lay !== "ring") {
+          // The sights close on whatever is being sung.
+          const p = o.pieces.find((q) => q.w === recent), k = lerp(1.7, 1, out(since / 0.2)), x = (p.width * p.sx / 2 + S * 0.018) * k, y = (p.up * p.sy / 2 + S * 0.016) * k, m = p.y - p.up * p.sy / 2, l = min(x, y, S * 0.05);
+          g.translate(p.x, m);
+          for (const i of [-1, 1]) for (const j of [-1, 1]) wire(g, n % 2 ? "#ffdf58" : "#ff633b", max(1.6, S * 0.006), i * x, j * (y - l), i * x, j * y, i * (x - l), j * y);
+        }
+        g.restore();
       }
-      for(const p of items)letter(g,p,t,kind,n);
       g.restore();
     }
-    return Object.assign((g,t)=>{art(g,t);lyrics(g,t)}, {art,lyrics});
+    return Object.assign((g, t) => { art(g, t); lyrics(g, t); }, { art, lyrics });
   }
   const inserts=["viewport","crossdeck","absent","proximity","ration","manifest","optic","bulkhead","gargle","kitchen","deadbolt","nightmare","testimony","mayday","incident"];
+  // The door is kept for the title. Between its visits something else in the ship closes on the word.
+  const quiet=inserts.filter(x=>x!=="deadbolt"&&x!=="incident");
+  const clamps=["deadbolt","optic","deadbolt","kitchen","deadbolt","bulkhead"];
+  // Which version of a room the title needs: the eye rather than the lens, the axe rather than the packets.
+  const wants={optic:v=>v%2===0,kitchen:v=>v%3===1};
   function script({lines=[],duration=0}){
     // Reassemble host phrases before matching, without mutating anyone's
     // spelling or stored word timing. Keep overlapping vocals together.
@@ -1608,17 +1990,22 @@ Show.tailor((kit) => {
     let walk=0, rest=0;
     function phrase(scene,l,words){
       const first=max(0,words[0].start), last=max(first+.001,...words.map(w=>w.end??w.start));
-      program.push({scene,words,first,last,label:l.label,chorus:l.chorus});
+      program.push({scene,words,first,last,label:l.label,chorus:l.chorus,loose,title:!!titled(words)});
     }
-    const trail=["viewport","crossdeck","manifest","absent","kitchen","ration","proximity","gargle","optic","bulkhead","incident","deadbolt"];
-    const passes={};
+    const trail=["viewport","crossdeck","manifest","absent","kitchen","ration","proximity","gargle","optic","bulkhead","incident"];
+    const passes={},recent=[];
+    let loose=false,titles=0;
     function cycle(key,...sets){
-      const i=passes[key]||0;passes[key]=i+1;
+      const i=passes[key]||0;passes[key]=i+1;loose=true;
       return sets[i%sets.length];
     }
     function choose(text) {
       // These small anchors survive a different transcription or phrasing.
-      if(/\b(headlock|head lock|sealed)\b/.test(text))return "deadbolt";
+      loose=false;
+      if(/\b(headlock|head lock|sealed)\b/.test(text)){
+        const set=clamps[titles++%clamps.length],prev=program.at(-1);
+        return prev?.scene===set&&!prev.loose?(set==="deadbolt"?"optic":"deadbolt"):set;
+      }
       if(/\b(warning|emergency|alarm|distress|half|patient|curly|mayday)\b/.test(text))return "mayday";
       if(/\b(eyes?|watch|watching|monitor\w*|machines?|faces?)\b/.test(text))return "optic";
       if(/\b(blame|testimony|fault|responsibility|doubt|excuses?)\b/.test(text))return "testimony";
@@ -1637,6 +2024,7 @@ Show.tailor((kit) => {
       if(/\b(late|start|heart|afraid)\b/.test(text))return cycle("run","proximity","crossdeck","absent","kitchen","bulkhead","manifest","ration","optic");
       if(/\b(believe|belief)\b/.test(text))return cycle("doubt","testimony","incident","mayday","testimony","gargle","mayday");
       if(/\b(better|know)\b/.test(text))return cycle("reply","ration","viewport","crossdeck","ration","viewport");
+      loose=true;
       if(trail[walk%trail.length]===program.at(-1)?.scene)walk++;
       return trail[walk++%trail.length];
     }
@@ -1655,23 +2043,35 @@ Show.tailor((kit) => {
       if(j>0&&w[j].start-l.start>=.67&&l.end-w[j].start>=.415&&
          w[j-1].space!==false&&w[j].start>=max(...w.slice(0,j).map(p=>p.end))-.001){
         const a=w.slice(0,j),b=w.slice(j);
-        let first=choose(clean(a)),next=choose(clean(b));
-        if(first===next)first=first==="crossdeck"?"manifest":"crossdeck";
-        phrase(first,l,a);phrase(next,l,b);
+        phrase(choose(clean(a)),l,a);phrase(choose(clean(b)),l,b);
       }else phrase(choose(clean(w)),l,w);
     }
+    // A line that only fills in moves over when its room has just been seen, or is about to be.
+    const near=i=>[program[i-3],program[i-2],program[i-1],program[i+1]].map(x=>x?.scene);
+    program.forEach((x,i)=>{
+      const clash=[program[i-1],program[i-2],program[i+1]].some(o=>o?.scene===x.scene);
+      if(!x.loose||x.title||!clash)return;
+      const seen=k=>program.slice(0,i).findLastIndex(o=>o.scene===k),free=trail.filter(k=>!near(i).includes(k));
+      x.scene=free.sort((a,b)=>seen(a)-seen(b))[0]||x.scene;
+    });
     function add(scene,from,part){
       const key=part?scene:"rest-"+scene;
-      const visit=uses[key]||0;
+      let visit=uses[key]||0;
+      if(part?.title&&wants[scene])while(!wants[scene](visit))visit++;
       uses[key]=visit+1;
-      shots.push({scene,from,way:0,visit,thing:visit%3,words:part?.words||[],label:part?.label||"Headlock",chorus:part?.chorus,wipe:"cut"});
+      let take=0;
+      if(part){
+        take=casting(scene,part.words,uses["take-"+scene]||0,recent);uses["take-"+scene]=take+1;
+        recent.unshift(takes[scene][take].lay);recent.length=min(2,recent.length);
+      }
+      shots.push({scene,from,way:0,visit,take,seat:rest,thing:visit%3,words:part?.words||[],label:part?.label||"Headlock",chorus:part?.chorus,wipe:"cut"});
     }
     function interlude(a,b,following){
       if(b<=a)return;
       const count=max(1,Math.round((b-a)/3.35));
       for(let j=0;j<count;j++){
         let set;
-        do set=inserts[rest++%inserts.length];while(set===shots.at(-1)?.scene||(j===count-1&&set===following&&shots.length));
+        do set=quiet[rest++%quiet.length];while(set===shots.at(-1)?.scene||(j===count-1&&set===following&&shots.length));
         add(set,a+(b-a)*j/count);
       }
     }
@@ -1695,7 +2095,7 @@ Show.tailor((kit) => {
     return shots;
   }
   function stage(shots,end){
-    shots.forEach((s,i)=>Object.assign(s,{scene:inserts[i%inserts.length],way:0,visit:Math.floor(i/inserts.length),
+    shots.forEach((s,i)=>Object.assign(s,{scene:inserts[i%inserts.length],way:0,visit:Math.floor(i/inserts.length),take:Math.floor(i/inserts.length)%takes[inserts[i%inserts.length]].length,seat:i,
       wipe:"cut",until:shots[i+1]?.from??end}));
   }
   return {
@@ -1703,7 +2103,7 @@ Show.tailor((kit) => {
     match:(title,artists)=>/^headlock(?:$|\s*[-–—(\[])/i.test(title.trim())&&artists.some(a=>/^imogen heap$/i.test(a.trim())),
     casts:[{loud:["anton"],voice:"instrument",odd:"vt"}],
     needs:[...new Set(Object.values(editions).flatMap(([a,b])=>[a,b]))],
-    hits:["stamp"],knock:0,shout:0,gusto:0,life:0,grit:0,ways:[0],wipes:["cut"],
+    hits:["stamp"],knock:0,shout:0,gusto:.8,life:0,grit:0,ways:[0],wipes:["cut"],
     only:{viewport:1},titles:["viewport"],rest:"viewport",photos:["jimmy","curly"],
     inks:[{ground:"#150916",hero:ivory,a:"#ff6435",b:"#9cf5ef",mode:"source-over"}],
     scenes:Object.fromEntries(Object.keys(editions).map(id=>[id,scene])),
