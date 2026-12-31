@@ -258,9 +258,11 @@ Show.tailor((kit) => {
       glint(g, 652, 197, 15 + Math.cos(t * 5) * 7, milk);
       g.restore();
     };
+    // Each half only paints its own side of the cut.
+    if (split) { g.save(); g.beginPath(); g.moveTo(-600, 1012); g.lineTo(1580, -78); g.lineTo(1580, 2200); g.lineTo(-600, 2200); g.closePath(); g.clip(); }
     print(0);
     if (split) {
-      g.save();
+      g.restore(); g.save();
       poly(g, ink, -600, 1010, 1580, -80, 1580, -1200, -600, -1200); g.clip();
       rect(g, gradient(g, -125, 900, ink, moon ? "#132c48" : "#273547", moon ? lake : "#cc5240", moon ? blue : hot), -2200, -1800, 5400, 2750);
       print(split);
@@ -465,16 +467,6 @@ Show.tailor((kit) => {
     }
     g.restore();
   }
-  function spin(g, s, t, u, hit) {
-    const dt = t - s.run, speed = s.scene === "wall";
-    g.save(); g.translate(500, 485);
-    const zoom = 1.03 + 0.041 * hit + Math.cos(dt * 2) * 0.075;
-    g.scale(zoom, zoom);
-    record(g, dt * 2.1, t);
-    rush(g, t, dt * 1.65, hit, speed);
-    sparks(g, 195, 115, t, 0.46 + hit * 0.22);
-    g.restore();
-  }
   function screw(g, x, y, r) {
     disc(g, ink, x, y, r);
     disc(g, lake, x, y, r * 0.74);
@@ -581,132 +573,381 @@ Show.tailor((kit) => {
     const x = W * (0.08 + p * 0.84);
     poly(g, red, x, top + h * 0.15, x - h * 0.62, top + h, x + h * 0.62, top + h);
   }
-  // Set a complete line before revealing its words. Nothing reflows mid-verse,
-  // even when six syllables arrive between two pulses of the machinery.
-  function lettering(g, words, box, fast, index) {
+  /* ---------- The words ---------- */
+
+  // They're part of the set. In the city they're buildings, and the needle leaves them as cut as it leaves the skyline.
+  // At the drive-in they're on the sign, in the groove the needle plays them, on the meter they go into the red.
+  const ACTS = globalThis.Moves?.ACTS || {}, FACES = ["anton", "any100", "any150"], SLOPE = -0.46;
+  const says = (w) => (kit.says ? kit.says(w) : span(w));
+  const SMALL = /^(an?|the|of|to|in|on|at|by|for|and|or|but|as|if|so|is|it|its|im|ill|my|me|we|he|be|you|your|with|from|that|this|was|are|am|do|up)$/i;
+  const small = (w) => SMALL.test(says(w).replace(/[^\p{L}]/gu, ""));
+  const graphemes = (s) => (typeof Intl !== "undefined" && Intl.Segmenter ? Array.from(new Intl.Segmenter("en", { granularity: "grapheme" }).segment(s), (q) => q.segment) : Array.from(s));
+  const spring = (u, f = 24, d = 9) => Math.exp(-Math.max(0, u) * d) * Math.cos(Math.max(0, u) * f);
+
+  let ruler;
+  /** Rows that fill the box from edge to edge, each in the cut of type that suits it, with every letter's place. Sizes are out of 100. */
+  function typeset(words, box, { most = 6, faces = FACES, air = 13, pad = 0, reach = 1.75, spare = 20 } = {}) {
     if (!words.length) return [];
-    const size = 160, letters = words.reduce((n, w) => n + span(w).length, 0);
-    const face = letters <= 10 && words.length <= 2 && index % 4 === 2 ? "any125" : "anton";
-    const font = size + 'px "' + face + '", sans-serif';
-    g.save(); g.font = font; g.textAlign = "left"; g.textBaseline = "alphabetic";
-    const gap = size * (face === "anton" ? 0.235 : 0.3);
-    const bits = words.map((w, i) => {
-      const text = span(w).toUpperCase(), m = g.measureText(text);
-      const width = Math.max(1, m.width, m.actualBoundingBoxRight || 0);
-      return { w, text, font, width, left: Math.max(0, m.actualBoundingBoxLeft || 0),
-        top: Math.max(size * 0.68, m.actualBoundingBoxAscent || 0), bottom: Math.max(0, m.actualBoundingBoxDescent || 0),
-        sep: i && words[i - 1].space !== false ? gap : 0 };
-    });
-    g.restore();
-    // Balance by measured ink, including the accents. Keep a wide single word intact.
-    const total = bits.reduce((a, b) => a + b.width + b.left + b.sep, 0);
-    const count = Math.min(bits.length, fast ? 4 : 3, Math.max(1, Math.round(Math.sqrt(total * box.h / (size * box.w * 0.91)))));
-    const rows = [];
-    let left = total;
-    for (let a = 0; a < bits.length;) {
-      const slots = count - rows.length, target = left / slots;
-      let j = a, width = 0, top = 0, bottom = 0;
-      while (j < bits.length - slots + 1) {
-        const b = bits[j], adv = b.width + b.left + (j > a ? b.sep : 0);
-        if (j > a && slots > 1 && width + adv * 0.5 > target) break;
-        width += adv; top = Math.max(top, b.top); bottom = Math.max(bottom, b.bottom); j++;
+    ruler ??= board(1, 1).getContext("2d");
+    const n = words.length, glue = words.map((w, i) => i > 0 && words[i - 1].space === false);
+    // Little words travel with the next one when there are too many ways to set a line.
+    for (let i = 1, free = glue.filter((x) => !x).length; i < n && free > 10; i++) if (!glue[i] && small(words[i - 1])) { glue[i] = true; free--; }
+    const cut = Object.fromEntries(faces.map((face) => {
+      ruler.font = `100px "${face}", sans-serif`;
+      return [face, words.map((w) => { const text = says(w).toUpperCase(), m = ruler.measureText(text); return { text, w: Math.max(1, m.width), up: Math.max(60, m.actualBoundingBoxAscent || 0), down: Math.max(0, m.actualBoundingBoxDescent || 0) }; })];
+    }));
+    const row = (a, b, face) => {
+      let w = pad * 2 + spare, up = 0, down = 0;
+      for (let i = a; i < b; i++) { const c = cut[face][i]; w += c.w + (i > a && words[i - 1].space !== false ? 23 : 0); up = Math.max(up, c.up); down = Math.max(down, c.down); }
+      return { a, b, face, w, up: up + pad, down: down + pad };
+    };
+    const known = new Map(), ends = []; for (let i = 1; i < n; i++) if (!glue[i]) ends.push(i);
+    const gaps = ends.length > 11 ? ends.filter((_, i) => i % Math.ceil(ends.length / 11) === 0) : ends;
+    let best;
+    for (let bits = 0; bits < 1 << gaps.length; bits++) {
+      const at = [0, ...gaps.filter((_, i) => bits & (1 << i)), n], count = at.length - 1;
+      if (count > most) continue;
+      const share = box.h / count, rows = [];
+      for (let i = 0; i < count; i++) {
+        const key = at[i] * 64 + at[i + 1] + count * 4096;
+        if (!known.has(key)) known.set(key, faces.map((f) => row(at[i], at[i + 1], f)).reduce((x, y) => (Math.abs(Math.log((box.w / y.w) * (y.up + y.down) / share)) < Math.abs(Math.log((box.w / x.w) * (x.up + x.down) / share)) ? y : x)));
+        rows.push(known.get(key));
       }
-      const parts = bits.slice(a, j);
-      rows.push({ parts, width, top, height: top + bottom });
-      left -= width + (a ? bits[a].sep : 0); a = j;
+      const wide = rows.map((r) => box.w / r.w), least = Math.min(...wide), k = wide.map((x) => Math.min(x, least * 2.9));
+      const high = rows.reduce((s, r, i) => s + (r.up + r.down + (i ? air : 0)) * k[i], 0), fit = Math.min(1, box.h / high), tall = clamp(box.h / (high * fit), 1, reach);
+      const alone = rows.filter((r) => count > 1 && words.slice(r.a, r.b).every(small)).length;
+      const full = rows.reduce((s, r, i) => s + (r.w * k[i] * fit * (r.up + r.down) * k[i] * fit * tall) / (box.w * box.h), 0);
+      const score = (0.2 + full) * (least * fit) ** 0.35 * 0.62 ** alone;
+      if (!best || score > best.score) best = { rows, k: k.map((x) => x * fit), tall, high: high * fit * tall, score };
     }
-    const row = box.h / rows.length;
-    return rows.map(({ parts, width, top, height }, i) => {
-      const sy = Math.min(row * 0.85 / height, 2.45 * box.w / width);
-      const sx = Math.min(box.w / width, sy * (fast ? 1.24 : 1.48)), h = sy * height;
-      let x = -sx * width * 0.5;
-      for (const [k, b] of parts.entries()) {
-        x += sx * (b.left + (k ? b.sep : 0)); b.x = x; x += sx * b.width;
+    const out = []; let y = -best.high / 2;
+    best.rows.forEach((r, i) => {
+      const k = best.k[i], kt = k * best.tall; y += ((i ? air : 0) + r.up) * kt;
+      let x = -(r.w * k) / 2 + (pad + spare * 0.55) * k;
+      ruler.font = `100px "${r.face}", sans-serif`;
+      for (let j = r.a; j < r.b; j++) {
+        const c = cut[r.face][j], word = words[j]; if (j > r.a && words[j - 1].space !== false) x += 23 * k;
+        let head = "", from = 0; const glyphs = [];
+        if (kit.RTL?.test(c.text)) glyphs.push({ s: c.text, x: 0, w: c.w });
+        else for (const s of graphemes(c.text)) { head += s; const to = ruler.measureText(head).width; glyphs.push({ s, x: from, w: to - from }); from = to; }
+        out.push({ word, i: j, glyphs, w: c.w, x: x + (c.w * k) / 2, y, sx: k, sy: kt, up: r.up, down: r.down, row: i, rows: best.rows.length, font: `100px "${r.face}", sans-serif`, wide: r.w * k,
+          lasts: Math.max(0.05, Math.min(word.end, words[j + 1]?.start > word.start ? words[j + 1].start : word.end) - word.start) });
+        x += c.w * k;
       }
-      const y = row * (i + 0.5 - rows.length / 2);
-      return { parts, y: y + sy * top - h / 2, sx, sy, h };
+      y += r.down * kt;
     });
+    return out;
   }
-  function inkWords(g, rows, box, t, fast, cool, tilt, black) {
-    const edge = cool ? lake : red, face = cool ? blue : hot;
-    g.save(); g.translate(box.x, box.y); g.rotate(tilt);
-    g.textBaseline = "alphabetic"; g.textAlign = "left"; g.lineJoin = "round";
-    for (const { parts, y, sx, sy, h } of rows) {
-      for (const b of parts) {
-        const age = t - b.w.start;
-        if (age < 0) continue;
-        const contact = fast ? 0 : burst(age * 1.7), on = t < b.w.end;
-        g.save();
-        g.translate(b.x - h * 0.035 * contact, y - h * 0.059 * contact);
-        g.transform(sx, 0, -0.068 * sy, sy * (1 + contact * 0.045), 0, 0);
-        g.font = b.font;
-        const d = fast ? 3 : 7;
-        g.lineWidth = fast ? 5 : 6; g.strokeStyle = black ? milk : ink;
-        g.strokeText(b.text, -d, d);
-        g.fillStyle = black ? rust : edge; g.fillText(b.text, -d, d);
-        g.strokeText(b.text, 0, 0);
-        g.fillStyle = black ? (on ? "#8f1320" : ink) : on ? face : milk;
-        g.fillText(b.text, 0, 0);
-        g.restore();
-      }
+
+  // How each letter arrives, `v` seconds after its cue: [dx, dy, turn, width, height], in hundredths of its size.
+  // All of it is there from the first frame, and in place within a tenth of a second or so.
+  const ENTER = {
+    // Up out of the ground, a floor too far, and back.
+    tower: (v) => { const p = 1 - (1 - clamp(v / 0.085)) ** 3; return [0, 0, 0, lerp(1.1, 1, p), lerp(0.55, 1, p) + 0.13 * spring(v - 0.08, 26, 11) * clamp((v - 0.05) / 0.04)]; },
+    slam: (v, i) => { const p = 1 - (1 - clamp(v / 0.09)) ** 3, s = lerp(1.45, 1, p); return [0, lerp(-12, 0, p), lerp(i % 2 ? 0.1 : -0.1, 0, p) + 0.025 * spring(v), s, s * (1 - 0.1 * spring(v, 30, 12) * clamp(v / 0.05))]; },
+    skid: (v) => { const p = 1 - (1 - clamp(v / 0.12)) ** 3; return [lerp(74, 0, p) - 5 * spring(v - 0.09, 28, 12) * clamp((v - 0.06) / 0.05), 0, 0, lerp(1.32, 1, p), 1]; },
+    hook: (v, i) => { const p = 1 - (1 - clamp(v / 0.08)) ** 2; return [0, lerp(-26, 0, p) + 2.5 * spring(v, 34, 11), 0.11 * spring(v, 19, 5.5) * (i % 2 ? 1 : -1) * p, 1, 1]; },
+    peak: (v) => { const p = clamp(v / 0.05), s = 1 + 0.32 * (1 - p); return [0, 0, 0, s, s + 0.2 * Math.exp(-v * 11) * p]; },
+    snap: (v) => { const s = lerp(1.14, 1, 1 - (1 - clamp(v / 0.06)) ** 2); return [0, 0, 0, s, s]; },
+  };
+
+  /** One word. `coat` says what it's made of, `after` keeps it alive once it has landed. */
+  function strike(g, p, t, { enter, coat, after, quick }) {
+    const u = t - p.word.start;
+    if (u < 0) return;
+    const n = p.glyphs.length, act = !quick && ACTS[p.word.act], over = p.word.over !== undefined || p.word.run;
+    const step = over ? 0 : quick ? Math.min(0.006, (0.12 * p.lasts) / n) : Math.min(0.017, (0.3 * p.lasts) / n), long = p.lasts > 0.42 && !quick ? ease((u - 0.12) / (p.lasts * 0.9)) : 0;
+    const poses = [], room = clamp(1.15 - (p.w * p.sx) / p.wide * 0.95, 0.15, 1);
+    for (let i = 0; i < n; i++) {
+      const c = p.glyphs[i], v = u - (over ? kit.lag(p.word, i) : step * i);
+      if (v < 0) continue;
+      const off = (c.x + c.w / 2 - p.w / 2) / 100;
+      let [dx, dy, r, kx, ky] = ENTER[enter](v, i + p.i);
+      // A long note pulls the word taller for as long as it's held.
+      ky *= 1 + 0.12 * long * (u < p.lasts ? 1 : Math.exp(-(u - p.lasts) * 5));
+      if (after) { const m = after(p, i, v, u); dx += m[0]; dy += m[1]; r += m[2]; ky *= m[3]; }
+      if (act) { const m = act(v, i, n, p.lasts, (i * 0.37) % 1, off); dx += m[0] * 60 * room; dy += m[1] * 46 * room; r += m[2] * 0.6 * room; kx *= lerp(1, m[3], 0.7 * room); ky *= lerp(1, m[4], 0.7 * room); }
+      poses.push([c, dx, dy, r, kx, ky]);
     }
+    g.save();
+    g.translate(p.x, p.y); g.transform(p.sx, 0, coat.lean * p.sy, p.sy, 0, 0);
+    g.font = p.font; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.lineJoin = "round";
+    const pass = (paint) => {
+      for (const [c, dx, dy, r, kx, ky] of poses) {
+        g.save();
+        g.translate(c.x + c.w / 2 - p.w / 2 + dx, dy);
+        if (r) { g.translate(0, -36); g.rotate(r); g.translate(0, 36); }
+        g.scale(kx, ky);
+        paint(c.s, -c.w / 2); g.restore();
+      }
+    };
+    coat.lay(g, p, pass, u, t);
     g.restore();
   }
 
-  const painters = { skyline: harbour, rampage: harbour, blood: harbour, jaws: trench, billboard: driveIn, breath: spin, wall: spin };
+  // Rhymes keep a colour. It's the family's own, and comes on when the second one lands.
+  const KIN = [hot, blue, "#ff8d6b"];
+  const shade = (p, t, sung, rest) => (t < p.word.start + p.lasts ? sung : p.rings && t >= p.rings ? KIN[p.word.rhyme % KIN.length] : rest);
+  const block = (cool, depth) => ({
+    lean: -0.075,
+    lay(g, p, pass, u, t) {
+      // Depth first, all of it, so a letter never stands in front of the one before.
+      const side = cool ? "#2b6d78" : rust;
+      g.fillStyle = side; g.strokeStyle = ink; g.lineWidth = 9;
+      pass((s, x) => g.strokeText(s, x - depth, depth));
+      for (let i = depth; i > 0; i -= 3) pass((s, x) => g.fillText(s, x - i, i));
+      g.lineWidth = 5; pass((s, x) => g.strokeText(s, x, 0));
+      g.fillStyle = shade(p, t, cool ? blue : hot, milk); pass((s, x) => g.fillText(s, x, 0));
+    },
+  });
+  const tile = {
+    lean: 0,
+    lay(g, p, pass, u, t) {
+      g.fillStyle = t < p.word.start + p.lasts ? "#c4141f" : p.rings && t >= p.rings ? "#8d2a10" : ink;
+      pass((s, x) => g.fillText(s, x, 0));
+    },
+  };
+  // Too loud for the plate: the red channel jumps out of the black one and comes back.
+  const drive = (damage) => ({
+    lean: -0.05,
+    lay(g, p, pass, u, t) {
+      const jump = (7 + 4 * damage) * Math.exp(-u * 9) + 1.6 * damage, on = t < p.word.start + p.lasts;
+      g.strokeStyle = milk; g.lineWidth = 7; pass((s, x) => g.strokeText(s, x, 0));
+      g.fillStyle = "#e4281c"; pass((s, x) => g.fillText(s, x - jump, jump * 0.5));
+      g.fillStyle = on ? "#9b1019" : p.rings && t >= p.rings ? "#7c2212" : ink; pass((s, x) => g.fillText(s, x, 0));
+    },
+  });
+  const flash = (sung, rest, edge) => ({
+    lean: -0.06,
+    lay(g, p, pass, u, t) {
+      g.strokeStyle = edge; g.lineWidth = 9; pass((s, x) => g.strokeText(s, x - 2, 3));
+      g.fillStyle = shade(p, t, sung, rest); pass((s, x) => g.fillText(s, x, 0));
+    },
+  });
+
+  /** Draw something in two halves, slid along the cut. */
+  function halved(g, box, slip, paint) {
+    if (slip < 0.4) return paint(0);
+    const L = box.w + box.h, c = Math.cos(SLOPE), s = Math.sin(SLOPE);
+    for (const side of [-1, 1]) {
+      g.save(); g.beginPath();
+      g.moveTo(-L * c, -L * s); g.lineTo(L * c, L * s); g.lineTo(L * c - side * L * s * 2, L * s + side * L * c * 2); g.lineTo(-L * c - side * L * s * 2, -L * s + side * L * c * 2);
+      g.closePath(); g.translate((side * slip * c) / 2, (side * slip * s) / 2); g.clip(); paint(side); g.restore();
+    }
+  }
+
+  /** The sign under the screen: a lit box with a rail for every row, and bulbs that run round it. */
+  function sign(g, box, rows, t, hit, cool) {
+    const m = Math.min(box.w, box.h) * 0.055, w = box.w / 2 + m, h = box.h / 2 + m, b = m * 0.2;
+    rect(g, "#00000066", -w + m * 0.4, -h + m * 0.7, 2 * w, 2 * h);
+    rect(g, ink, -w, -h, 2 * w, 2 * h); rect(g, cool ? "#1d5663" : rust, -w + b, -h + b, 2 * w - 2 * b, 2 * h - 2 * b); rect(g, ink, -w + m * 0.82, -h + m * 0.82, 2 * w - m * 1.64, 2 * h - m * 1.64);
+    rect(g, gradient(g, -h, 2 * h, "#fff6d8", "#ffeebf", "#ffdf9a"), -w + m * 0.95, -h + m * 0.95, 2 * w - m * 1.9, 2 * h - m * 1.9);
+    // Tubes behind the glass.
+    for (let i = -2; i <= 2; i++) rect(g, "#ffffff59", (i * w) / 2.7 - w * 0.045, -h + m, w * 0.09, 2 * h - 2 * m);
+    for (const p of rows) if (p.i === rows.find((x) => x.row === p.row).i) for (const y of [p.y - p.up * p.sy - m * 0.07, p.y + p.down * p.sy + m * 0.02]) { rect(g, "#c08b4f", -box.w / 2, y, box.w, m * 0.1); rect(g, "#fffbe8", -box.w / 2, y + m * 0.1, box.w, m * 0.05); }
+    const across = Math.round(w / m / 0.72), down = Math.round(h / m / 0.72), all = 2 * (across + down), run = Math.floor(t * 9);
+    for (let i = 0; i < all; i++) {
+      const [x, y] = i < across ? [lerp(-w, w, (i + 0.5) / across), -h + m * 0.46] : i < across + down ? [w - m * 0.46, lerp(-h, h, (i - across + 0.5) / down)] : i < 2 * across + down ? [lerp(w, -w, (i - across - down + 0.5) / across), h - m * 0.46] : [-w + m * 0.46, lerp(h, -h, (i - 2 * across - down + 0.5) / down)];
+      const on = mod(i - run, 3) === 0 || hit > 0.5; disc(g, on ? "#fff8d6" : cool ? "#3f8c97" : "#c9552f", x, y, m * (on ? 0.21 : 0.16));
+    }
+  }
+
+  const painters = { skyline: harbour, rampage: harbour, blood: harbour, jaws: trench, billboard: driveIn };
+  /* ---------- Camera and staging ---------- */
+
+  // Where the words go and what the camera does with the rest: [x, y, size, turn] in the artwork, from and to.
+  const VIEWS = {
+    skyline: [[[540, 455, 0.94, -0.03], [500, 440, 1.08, 0.025]], [[660, 380, 1.3, 0.07], [560, 470, 1.02, -0.02]], [[330, 560, 1.32, -0.05], [560, 450, 1.05, 0.02]], [[497, 425, 1.45, 0.05], [510, 440, 1.0, -0.035]]],
+    rampage: [[[600, 380, 1.42, 0.09], [530, 440, 1.02, -0.02]], [[640, 330, 1.2, -0.08], [520, 430, 1.1, 0.03]]],
+    blood: [[[800, 400, 1.12, 0.06], [470, 455, 1.0, -0.05]], [[740, 420, 1.3, -0.07], [500, 440, 1.06, 0.05]]],
+    jaws: [[[560, 470, 0.95, 0.05], [545, 500, 1.06, -0.03]], [[560, 590, 1.55, -0.1], [520, 540, 1.2, 0.03]], [[760, 330, 1.25, 0.12], [560, 500, 1.02, -0.02]]],
+    billboard: [[[490, 420, 0.98, 0.05], [480, 430, 1.1, -0.02]], [[560, 400, 1.36, -0.07], [470, 430, 1.04, 0.03]], [[400, 520, 1.2, 0.08], [480, 430, 1.05, 0]]],
+  };
+  const STAGES = 4;
   function scene({ W, H }, words, { shot: s, until }) {
-    const fast = s.scene === "breath" || s.scene === "wall";
-    const panel = s.scene === "overload";
-    const wide = W / H > 1.12, landscape = wide && !fast;
-    const tail = s.scene === "fin", full = tail && !words.length;
-    const flip = !fast && !tail && s.scene !== "rampage" && s.scene !== "blood" && s.index % 5 === 2;
-    const side = full ? Math.min(W * 0.822, H * 0.982) : landscape ? Math.min(1.11 * H, 0.655 * W) : Math.min(W * 1.13, H * 0.721);
-    const cx = full ? W / 2 : landscape ? W * (flip ? 0.274 : 0.726) : W / 2;
-    const cy = full || landscape ? H / 2 : H * (flip ? 0.704 : 0.312);
-    const box = panel ? { x: W / 2, y: H * (wide ? 0.475 : 0.505), w: W * 0.746, h: H * (wide ? 0.391 : 0.362) }
-      : fast ? { x: W / 2, y: H / 2, w: W * 0.82, h: Math.min(H * 0.69, W * 1.04) }
-      : landscape ? { x: W * (flip ? 0.747 : 0.253), y: H * 0.51, w: W * 0.415, h: H * 0.686 }
-      : { x: W / 2, y: H * (flip ? 0.213 : 0.767), w: W * 0.834, h: H * 0.332 };
-    const tilt = panel ? -0.02 : fast ? 0 : (flip ? 0.035 : -0.055) * (wide ? 0.75 : 1);
-    const end = until ?? s.until ?? s.next?.from ?? s.from + 4;
-    let rows;
+    const wide = W / H > 1.12, name = s.scene, fast = name === "breath" || name === "wall", panel = name === "overload";
+    const tail = name === "fin", empty = !words.length, full = tail && empty, home = s.home || 0, damage = s.damage || 0;
+    const from = s.from || 0, end = until ?? s.until ?? s.next?.from ?? from + 4;
+    const lay = empty ? "none" : s.lay || "low", up = lay === "high", over = lay === "full" || lay === "hero";
+    const turned = lay === "hero" && !wide, cool = !!s.moon, leg = Math.min(STAGES - 1, s.leg || 0);
+    // Room for the words. During the sprint it's always the same place, whatever happens around it.
+    const box = panel ? { x: W / 2, y: H * (wide ? 0.42 : 0.4), w: W * (wide ? 0.74 : 0.8), h: H * (wide ? 0.52 : 0.52) }
+      : fast ? { x: W / 2, y: H * 0.51, w: W * (wide ? 0.8 : 0.88), h: H * (wide ? 0.66 : 0.52) }
+      : turned ? { x: W * 0.52, y: H / 2, w: H * 0.84, h: W * 0.56 }
+      : over ? { x: W / 2, y: H / 2, w: W * (name === "blood" ? 0.82 : wide ? 0.86 : 0.88), h: H * (wide ? 0.76 : 0.8) }
+      : wide ? { x: W * (up ? 0.735 : 0.265), y: H * 0.51, w: W * (name === "billboard" ? 0.41 : 0.46), h: H * (name === "billboard" ? 0.68 : 0.8) }
+      : { x: W / 2, y: H * (up ? 0.245 : 0.752), w: W * (name === "billboard" ? 0.82 : 0.9), h: H * (name === "billboard" ? 0.33 : 0.4) };
+    const tilt = panel || fast || turned ? 0 : (name === "jaws" ? -0.075 : name === "billboard" ? -0.035 : up ? 0.035 : -0.04) * (wide ? 0.8 : 1);
+    const unit = wide ? (over ? Math.max(W / 1050, H / 700) : (H * 1.24) / 1000) : over ? Math.max((W / 620) * 1.3, H / 920) : Math.min(W / 620, (H * 0.56) / 680);
+    const at = empty || over ? [0.5, 0.48] : wide ? [up ? 0.26 : 0.75, 0.5] : [0.5, up ? 0.71 : 0.3];
+    const views = VIEWS[name] || VIEWS.skyline, [A, B] = s.opening ? [[540, 470, 0.94, 0], [510, 440, 1.04, 0]] : views[home % views.length];
+    // What the camera reacts to: the words that carry the line, not every "the".
+    const beats = words.filter((w, i) => !small(w) || w.end - w.start > 0.3 || i === words.length - 1).map((w, i) => ({ t: w.start, side: (i + home) % 2 ? 1 : -1 }));
+    const kick = (t) => { let z = 0, x = 0; for (const b of beats) { const u = t - b.t; if (u >= 0 && u < 0.6) { z = Math.max(z, Math.exp(-u * 11)); x += b.side * Math.exp(-u * 10) * Math.sin(Math.min(1, u * 14) * 1.57); } } return [z, clamp(x, -1.3, 1.3)]; };
+    const hitAt = (t) => { let hit = 0; for (const w of words) if (t >= w.start) hit = Math.max(hit, burst(t - w.start)); return hit; };
+    function camera(t) {
+      const q = clamp((t - from) / Math.max(0.3, end - from)), e = 1 - (1 - q) ** 2.4, [z, x] = kick(t), m = Math.min(W, H);
+      return { x: lerp(A[0], B[0], e), y: lerp(A[1], B[1], e), z: lerp(A[2], B[2], e) * (1 + 0.035 * z), r: lerp(A[3], B[3], e) + 0.007 * Math.sin(t * 1.3 + home) + 0.006 * x, dx: m * 0.016 * x + m * 0.006 * Math.sin(t * 1.9 + home), dy: m * 0.012 * z + m * 0.006 * Math.cos(t * 1.5) };
+    }
+    let rows, road;
+    function set() {
+      if (rows) return rows;
+      rows = typeset(words, box, name === "billboard" ? { most: wide ? 4 : 4, faces: ["anton", "any75", "any125"], air: 24, pad: 5, spare: 0, reach: 1.45 } : fast ? { most: leg === 1 ? (wide ? 3 : 5) : wide ? 4 : 6, air: 11 } : { most: turned ? 1 : over && !wide ? 7 : wide ? 4 : 5, reach: over ? 2.1 : 1.75 });
+      // Whoever rhymed a moment ago still counts.
+      const kin = new Map(); for (const p of rows) if (p.word.rhyme >= 0) kin.set(p.word.rhyme, [...(kin.get(p.word.rhyme) || []), p.word.start]);
+      for (const p of rows) { const c = Math.cos(SLOPE), d = Math.sin(SLOPE), high = (p.up + p.down) * p.sy; p.lean = (p.y - (p.up * p.sy) / 2) * c - (p.x) * d; p.reach = (high * 0.75 * c - (p.w * p.sx * d) / 2) * 1.15 + 14 * p.sy; }
+      for (const p of rows) { const f = kin.get(p.word.rhyme); p.rings = !f ? 0 : s.kin?.includes(p.word.rhyme) ? p.word.start : f[1] || 0; }
+      return rows;
+    }
     function art(g, t) {
-      const u = clamp((t - s.from) / Math.max(0.01, end - s.from));
-      let hit = 0;
-      for (const w of words) if (t >= w.start) hit = Math.max(hit, burst(t - w.start));
+      const u = clamp((t - from) / Math.max(0.01, end - from)), hit = hitAt(t), c = camera(t);
       g.save(); g.globalCompositeOperation = "source-over";
       rect(g, ink, -W, -H, 3 * W, 3 * H);
-      if (panel) meter(g, W, H, s, t, u, hit);
-      else {
-        g.save();
-        const push = fast ? Math.max(W, H) / 987 : side / 1000 * (tail ? 1 : 1 + (u - 0.5) * 0.048 + hit * 0.012);
-        g.translate(cx, fast ? H / 2 : cy); g.scale(push, push); g.translate(-500, -500);
-        if (tail) deck(g, t, clamp((t - s.pull) / Math.max(0.01, s.stop - s.pull)), full);
-        else if (s.opening) harbour(g, s, t, u, hit);
-        else painters[s.scene](g, s, t, u, hit);
-        g.restore();
+      if (panel) {
+        g.save(); g.translate(W / 2 + c.dx, H / 2 + c.dy); g.scale(1 + 0.03 * kick(t)[0] + 0.03 * u, 1 + 0.03 * kick(t)[0] + 0.03 * u); g.rotate(c.r * 0.12); g.translate(-W / 2, -H / 2);
+        meter(g, W, H, { ...s, index: s.index || 0, damage }, t, u, hit); g.restore();
+      } else if (tail) {
+        const side = full ? Math.min(W * 0.822, H * 0.982) : wide ? Math.min(1.11 * H, 0.655 * W) : Math.min(W * 1.13, H * 0.721);
+        g.save(); g.translate(full ? W / 2 : wide ? W * 0.726 : W / 2, full || wide ? H / 2 : H * 0.312); g.scale(side / 1000, side / 1000); g.translate(-500, -500);
+        deck(g, t, clamp((t - (s.pull ?? from)) / Math.max(0.01, (s.stop ?? end) - (s.pull ?? from))), full); g.restore();
+      } else if (fast) {
+        sprint(g, W, H, s, t, hit, leg);
+      } else {
+        g.save(); g.translate(W * at[0] + c.dx, H * at[1] + c.dy); g.rotate(c.r); g.scale(unit * c.z, unit * c.z); g.translate(-c.x, -c.y);
+        const pose = { ...s, damage, index: s.index || 0, poster: s.poster || 0 };
+        (s.opening ? harbour : painters[name] || harbour)(g, pose, t, u, hit); g.restore();
       }
-      if (fast) {
-        const grad = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.61);
-        grad.addColorStop(0, "#05070ec4"); grad.addColorStop(0.54, "#04081193"); grad.addColorStop(1, "#04091322");
-        rect(g, grad, 0, 0, W, H);
-        counter(g, W, H, s, t);
-      } else if (!full && !panel) {
-        const shade = landscape ? g.createLinearGradient(W * (flip ? 0.46 : 0.54), 0, W * (flip ? 0.74 : 0.26), 0)
-          : g.createLinearGradient(0, H * (flip ? 0.523 : 0.50), 0, H * (flip ? 0.27 : 0.68));
-        shade.addColorStop(0, "#070c1200"); shade.addColorStop(1, ink);
-        rect(g, shade, 0, 0, W, H);
+      if (over) rect(g, "#070c128f", 0, 0, W, H);
+      else if (!full && !panel && !fast && !empty) {
+        const dim = wide ? g.createLinearGradient(W * (up ? 0.4 : 0.6), 0, W * (up ? 0.72 : 0.28), 0) : g.createLinearGradient(0, H * (up ? 0.58 : 0.44), 0, H * (up ? 0.3 : 0.68));
+        dim.addColorStop(0, "#070c1200"); dim.addColorStop(0.55, "#070c1299"); dim.addColorStop(1, "#070c12de");
+        rect(g, dim, 0, 0, W, H);
       }
+      if (name === "billboard" && !empty) { g.save(); place(g, t); sign(g, box, set(), t, hit, cool); g.restore(); }
       paper(g, W, H);
       g.restore();
     }
+    // The words are in the picture, so they go where the camera goes, only less far.
+    function place(g, t) {
+      const c = camera(t), z = (c.z / Math.max(A[2], B[2])) ** 0.4, dull = panel || fast ? 0.3 : 1;
+      g.translate(box.x + c.dx * 0.8 * dull, box.y + c.dy * 0.8 * dull); g.rotate(tilt + (c.r - B[3]) * 0.35 * dull); if (turned) g.rotate(-Math.PI / 2); if (!fast) g.scale(z, z);
+    }
+    const slip = (t) => {
+      if (name === "rampage") return Math.min(box.w, box.h) * 0.045 * (damage + 0.6 * ease((t - from) * 5 - 0.8));
+      if (name !== "blood") return 0;
+      const u = clamp((t - from) / Math.max(0.01, end - from)); return Math.min(box.w, box.h) * (0.028 * damage + 0.062 * ease(u * 1.5));
+    };
+    const cut = name === "blood" || name === "rampage", ordinary = block(cool, wide ? 9 : 11), meterInk = drive(damage);
+    const inks = [flash(hot, milk, ink), flash(blue, milk, ink), flash("#ffd36b", milk, "#5d0d10"), flash(hot, milk, "#1c0405")][leg];
+    function living(p, i, v, u) {
+      const x = p.x / 100 + i * 0.6;
+      // Towers sway from the top, and every later landing goes through the ground they stand on.
+      let shock = 0; for (const b of beats) { const a = t0 - b.t - Math.abs(p.row) * 0.02; if (b.t > p.word.start && a > 0 && a < 0.5) shock += Math.exp(-a * 9) * Math.sin(a * 30); }
+      if (name === "jaws") { const on = u < p.lasts ? 1 : Math.exp(-(u - p.lasts) * 7); return [0, (3.4 * on + 0.9) * Math.sin(x * 2.4 - t0 * 34), 0, 1 + 0.05 * on * Math.sin(x * 1.7 - t0 * 27)]; }
+      if (name === "billboard") return [0, 0.5 * shock * 4, 0.018 * Math.sin(t0 * 2.2 + i * 1.7 + p.i) + 0.05 * shock * (i % 2 ? 1 : -1), 1];
+      if (panel) return [0, 0, 0, 1 + 0.05 * Math.sin(t0 * 9 - x * 1.6) + 0.12 * shock];
+      return [0, 0, 0, 1 + 0.03 * Math.sin(t0 * 2.6 - x * 0.9) + 0.09 * shock];
+    }
+    let t0 = 0;
     function lyrics(g, t) {
-      rows ??= lettering(g, words, box, fast, s.index);
-      inkWords(g, rows, box, t, fast, s.moon || s.scene === "breath", tilt, panel);
+      if (empty) return;
+      t0 = t; const all = set();
+      g.save(); g.globalCompositeOperation = "source-over"; place(g, t);
+      if (fast && leg === 1) crawl(g, all, t);
+      else if (fast && leg === 3) slabs(g, all, t);
+      else {
+        if (name === "jaws" || (fast && leg === 2)) tracks(g, all, t);
+        const enter = fast ? "snap" : panel ? "peak" : name === "jaws" ? "skid" : name === "billboard" ? "hook" : cut ? "slam" : "tower";
+        const coat = fast ? inks : panel ? meterInk : name === "billboard" ? tile : ordinary;
+        // Only words the cut goes through need setting twice.
+        const paint = (side) => { for (const p of all) if (!side || side * p.lean > -p.reach) strike(g, p, t, { enter, coat, after: fast ? null : living, quick: fast }); };
+        if (cut) { halved(g, box, slip(t), paint); scar(g, t); } else paint();
+      }
+      g.restore();
+    }
+    /** The needle goes through the words where it went through the town. */
+    function scar(g, t) {
+      const q = clamp((t - from) / (name === "blood" ? Math.max(0.2, (end - from) * 0.6) : 0.22)), L = Math.hypot(box.w, box.h) * 0.8, c = Math.cos(SLOPE), s1 = Math.sin(SLOPE), a = lerp(1, -1, ease(q)) * L;
+      if (q >= 1) return;
+      const m = Math.min(W, H);
+      line(g, red, m * 0.012 * (1 - q), L * c, L * s1, a * c, a * s1); line(g, milk, m * 0.004, lerp(L, a, 0.6) * c, lerp(L, a, 0.6) * s1, a * c, a * s1);
+      flare(g, a * c, a * s1, m * 0.16, "#ff3926c0"); glint(g, a * c, a * s1, m * 0.13, milk);
+    }
+    /** A groove under every row. It's flat until it's been played. */
+    function tracks(g, all, t) {
+      for (let r = 0; r < all[0].rows; r++) {
+        const own = all.filter((p) => p.row === r), a = own[0], y = a.y + (a.down + 7) * a.sy, m = Math.min(W, H) * 0.006;
+        if (t < a.word.start) continue;
+        const now = own.filter((p) => p.word.start <= t).at(-1), k = clamp((t - now.word.start) / now.lasts), head = now.x + ((k - 0.5) * now.w) * now.sx;
+        line(g, "#4e95a266", m * 0.6, -box.w * 0.6, y, box.w * 0.6, y);
+        g.beginPath(); for (let x = -box.w * 0.6; x <= head; x += m * 2) { const near = Math.exp(-(head - x) / (box.w * 0.16)); g.lineTo(x, y + m * (0.7 + 2.3 * near) * Math.sin(x / m / 1.5) * Math.sin(x / m / 6.1 + r)); }
+        g.strokeStyle = cool ? blue : red; g.lineWidth = m * 0.8; g.stroke();
+        if (now === all.filter((p) => p.word.start <= t).at(-1)) { flare(g, head, y, m * 13, "#ff3a22b0"); glint(g, head, y, m * 7, milk); }
+      }
+    }
+    /** Rows come up the road one after another. The one being sung is always on the same spot. */
+    function crawl(g, all, t) {
+      road ??= Array.from({ length: all[0].rows }, (_, r) => { const own = all.filter((p) => p.row === r), a = own[0], left = Math.min(...own.map((p) => p.x - (p.w * p.sx) / 2)), right = Math.max(...own.map((p) => p.x + (p.w * p.sx) / 2)), k = Math.min(box.w / (right - left), 2.2); const high = box.h * (wide ? 0.4 : 0.3), sy = Math.min(high / (a.up + a.down), a.sx * k * 2.1);
+        return { at: a.word.start, high: (a.up + a.down) * sy, own: own.map((p) => ({ ...p, x: (p.x - (left + right) / 2) * k, y: p.up * sy, sx: p.sx * k, sy })) }; });
+      let now = 0; for (let r = 1; r < road.length; r++) now += ease((t - road[r].at + 0.03) / 0.09);
+      let y = box.h * (wide ? 0.42 : 0.3);
+      for (let r = Math.min(road.length - 1, Math.ceil(now)); r >= 0; r--) {
+        const d = now - r, z = 0.86 ** Math.max(0, d), q = road[r];
+        y -= (q.high * z + box.h * 0.035 * z) * (d < 0 ? 1 + d : 1);
+        if (t < q.at) continue;
+        g.save(); g.translate(0, y); g.scale(z, z); for (const p of q.own) strike(g, p, t, { enter: "snap", coat: inks, quick: true }); g.restore();
+      }
+    }
+    /** Last lap: every row is a slab, black and white by turns. */
+    function slabs(g, all, t) {
+      for (let r = 0; r < all[0].rows; r++) {
+        const own = all.filter((p) => p.row === r), a = own[0], u = t - a.word.start; if (u < 0) continue;
+        const dark = (r + (s.index || 0)) % 2 === 0, y = a.y - (a.up + 6) * a.sy, h = (a.up + a.down + 12) * a.sy, side = r % 2 ? 1 : -1, q = 1 - (1 - clamp(u / 0.06)) ** 2, wideness = Math.max(W, H) * 1.3;
+        g.save(); g.transform(1, side * 0.012, 0, 1, 0, 0);
+        rect(g, dark ? ink : milk, side < 0 ? -wideness : wideness - 2 * wideness * lerp(0.7, 1, q), y, 2 * wideness * lerp(0.7, 1, q), h);
+        const coat = { lean: -0.05, lay(g, p, pass) { g.fillStyle = t < p.word.start + p.lasts ? (dark ? hot : "#d01b1b") : dark ? milk : ink; pass((c, x) => g.fillText(c, x, 0)); } };
+        for (const p of own) strike(g, p, t, { enter: "snap", coat, quick: true });
+        g.restore();
+      }
     }
     const paint = (g, t) => { art(g, t); lyrics(g, t); };
     return Object.assign(paint, { art, lyrics });
   }
+
+  // Four laps: down into the label, along the street, in the groove under the needle, and out the other side, all red.
+  function sprint(g, W, H, s, t, hit, leg) {
+    const run = s.run ?? s.from ?? 0, dt = Math.max(0, t - run), p = clamp(dt / Math.max(1, (s.stop ?? run + 30) - run)), m = Math.max(W, H);
+    g.save(); g.translate(W / 2, H / 2);
+    const k = (m / 987) * (1.03 + 0.05 * hit + 0.05 * Math.cos(dt * 2));
+    if (leg === 2) {
+      g.save(); g.scale(k * 1.12, k * 1.12); g.rotate(0.05 * Math.sin(dt * 1.7)); g.translate(-500, -560);
+      trench(g, { ...s, moon: false }, t * 1.8, 0.45 + 0.2 * Math.sin(dt * 0.8), hit); g.restore();
+    } else {
+      if (leg === 3) { rect(g, gradient(g, -H / 2, H, "#ff5a2c", red, "#c2161b"), -W, -H, 2 * W, 2 * H); }
+      g.scale(k, k);
+      if (leg !== 1) { g.save(); const z = leg === 3 ? 0.62 + 0.06 * hit : 1 + 0.12 * clamp(dt / 9); g.scale(z, z); record(g, dt * (leg === 3 ? 4.4 : 2.1), t); g.restore(); }
+      else { flare(g, 0, 0, 560, "#ff3a22c8"); g.save(); const z = 0.8 + 0.05 * hit + 0.22 * clamp((dt - 8) / 9); g.scale(z, z); g.translate(0, 26); g.beginPath(); g.arc(0, 0, 173, 0, TAU); g.clip(); g.rotate(0.05 * Math.sin(dt * 2.2)); g.drawImage(vinyl(), -600, -600); g.restore(); }
+      rush(g, t, dt * (1.5 + 1.6 * p), hit, leg === 3);
+      if (leg !== 1) sparks(g, 195, 115, t, 0.46 + hit * 0.22);
+    }
+    g.restore();
+    const grad = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, m * 0.61), deep = leg === 3 ? ["#4a060a99", "#4a060a66", "#4a060a00"] : leg === 1 ? ["#05070e8c", "#04081166", "#04091300"] : ["#05070ec4", "#040811a0", "#04091322"];
+    grad.addColorStop(0, deep[0]); grad.addColorStop(0.54, deep[1]); grad.addColorStop(1, deep[2]); rect(g, grad, 0, 0, W, H);
+    counter(g, W, H, { run, stop: s.stop ?? run + 30 }, t);
+  }
+
+  /** When the song goes flat out, and stays there until it's over. */
+  function flatOut(all, length) {
+    const last = all.at(-1).start, span = 6, rate = (t) => all.reduce((n, w) => n + (w.start >= t && w.start < t + span ? 1 : 0), 0) / span;
+    const early = []; for (let t = all[0].start; t < length * 0.68; t += 1.5) early.push(rate(t));
+    early.sort((a, b) => a - b);
+    const usual = early[early.length >> 1] || 0, late = all.filter((w) => w.start >= length * 0.68 && w.start < length * 0.92);
+    let at = Infinity;
+    // Backwards from the end: as far as it keeps well above the usual pace.
+    for (const w of [...late].reverse()) { if (w.start > last - span) continue; if (rate(w.start) < usual * 1.17) break; at = w.start; }
+    return Number.isFinite(at) && length - at > 8 ? at : length * 0.84;
+  }
+
   // The cut belongs to the free air between phrases. Coalesce overlapping
   // voices, retaining the original objects, spelling, timings and source order.
   function script({ lines, duration }) {
@@ -722,13 +963,9 @@ Show.tailor((kit) => {
       } else chunks.push({ start, end, words: l.words.slice(), chorus: l.chorus, opens: l.opens, label: l.label || l.text });
     }
     if (!chunks.length) return [];
-    const last = chunks.at(-1).end, length = Math.max(last, duration || 0);
-    // Find sustained acceleration in the closing stretch. The old 84% cue
-    // remains a fallback for tap timings with little detail.
-    const all = chunks.flatMap((l) => l.words);
-    const onset = all.find((w, i) => w.start >= length * 0.68 && all[i + 11]?.start - w.start < 1.62);
-    const fast = Math.min(length * 0.84, onset?.start ?? Infinity);
+    const last = chunks.at(-1).end, length = Math.max(last, duration || 0), fast = flatOut(chunks.flatMap((l) => l.words), length);
     const shots = [], add = (scene, from, arg) => shots.push({ scene, from, index: shots.length, way: 0, wipe: "cut", words: [], label: "", ...arg });
+    const homes = new Map(), used = {}, kin = [];
     let visit = 0, damage = 0, step = 0, poster = 0, speed = 0, run, chorusShot = 0;
     if (chunks[0].start > 1.7) add("skyline", 0);
     for (let i = 0; i < chunks.length; i++) {
@@ -736,6 +973,7 @@ Show.tailor((kit) => {
       const from = !shots.length ? 0 : Math.max(l.start - 0.11, prev?.end ?? 0);
       const quick = l.start >= fast - 1e-6 || (l.end > fast && l.end - fast > 0.5 * (l.end - l.start));
       if (prev && from - prev.end > 2.8) add("billboard", prev.end + 0.63, { poster: poster++ });
+      const recent = kin.slice(-24);
       if (quick) {
         run ??= from;
         // Hold one point of view across fast lines. Start a fresh page before
@@ -746,10 +984,12 @@ Show.tailor((kit) => {
           chunks[i + 1].start - chunks[i].end < 0.44 && chunks[i + 1].end - l.start < 2.45) {
           part.push(chunks[++i]); count += chunks[i].words.length;
         }
-        add(speed++ % 2 ? "wall" : "breath", from, { run, stop: last, words: part.flatMap((p) => p.words), label: part.map((p) => p.label).join(" ") });
+        const ws = part.flatMap((p) => p.words); kin.push(...ws.filter((w) => w.rhyme >= 0).map((w) => w.rhyme));
+        add(speed++ % 2 ? "wall" : "breath", from, { run, stop: last, leg: Math.min(STAGES - 1, Math.floor(((l.start - run) / Math.max(1, last - run)) * STAGES)), kin: recent, words: ws, label: part.map((p) => p.label).join(" ") });
         continue;
       }
-      const said = l.words.map(span).join(" ");
+      const said = l.words.map(says).join(" "), key = l.words.map((w) => w.text).join(" ").toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "");
+      kin.push(...l.words.filter((w) => w.rhyme >= 0).map((w) => w.rhyme));
       if (l.chorus && (l.opens || !prev?.chorus)) { visit++; chorusShot = 0; }
       const moon = /\bmoon\b/i.test(said) || (l.chorus ? visit % 2 === 0 : Math.floor(step / 3) % 2 === 1);
       let name;
@@ -759,7 +999,12 @@ Show.tailor((kit) => {
           : ["rampage", "skyline", "jaws", "overload", "rampage", "billboard"][chorusShot % 6];
         chorusShot++;
       } else name = ["skyline", "billboard", "overload", "skyline", "jaws", "billboard", "skyline", "overload", "jaws"][step++ % 9];
-      add(name, from, { opening: i === 0 && name === "jaws", words: l.words, label: l.label, chorus: l.chorus, moon, damage, poster });
+      // A line that comes back is staged the way it was, so all you notice is the damage.
+      const nth = (used[name] = (used[name] ?? -1) + 1), again = homes.get(name + key), home = again ?? nth;
+      homes.set(name + key, home);
+      const alone = l.words.length === 1 && says(l.words[0]).length <= 9 && i > 0;
+      const lay = alone ? "hero" : name === "blood" ? "full" : name === "rampage" || (i === 0 && name === "jaws") ? "low" : name === "billboard" ? ["low", "high"][home % 2] : name === "skyline" ? ["low", "full", "high"][home % 3] : name === "jaws" ? ["low", "high", "full"][home % 3] : "low";
+      add(name, from, { opening: i === 0 && name === "jaws", words: l.words, label: l.label, chorus: l.chorus, moon, damage, poster, home, lay, kin: recent });
       if (name === "billboard") poster++;
       if (name === "blood" || (l.chorus && !chunks[i + 1]?.chorus)) damage = Math.min(3, Math.max(damage, visit));
     }
@@ -786,7 +1031,7 @@ Show.tailor((kit) => {
     id: "godzilla", name: "Godzilla",
     match: (title, artists) => /^godzilla$/i.test(title) && artists.some((a) => /^eminem$/i.test(a.trim())),
     casts: [{ loud: ["anton", "any"], voice: "anton", odd: "any" }],
-    hits: ["stamp"], knock: 0, shout: 0, life: 0, gusto: 0, grit: 0, ways: [0], wipes: ["cut"],
+    hits: ["stamp"], knock: 0, shout: 0, life: 0, gusto: 0.7, grit: 0, ways: [0], wipes: ["cut"],
     only: { skyline: 1 }, titles: ["skyline"], rest: "skyline", photos: ["snarl", "spines", "gape"],
     inks: [{ ground: ink, hero: milk, a: red, b: blue, mode: "source-over" }],
     scenes: { overload: scene, skyline: scene, jaws: scene, rampage: scene, blood: scene, billboard: scene, breath: scene, wall: scene, fin: scene },

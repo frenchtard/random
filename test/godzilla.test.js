@@ -6,6 +6,7 @@ const { cleanTitle } = require("../lyrics.js");
 
 const ctx = vm.createContext({ Moves: { ACTS: {} }, document: { createElement: () => ({ getContext: () => ({}) }) } });
 ctx.window = ctx;
+ctx.Image = class { addEventListener() {} decode() { return Promise.resolve(); } };
 const load = (file) => vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), ctx, { filename: file });
 load("show.js");
 const { Show } = ctx, register = Show.tailor;
@@ -87,13 +88,32 @@ test("rehearsing artwork alone never stamps a lyric, even on the level meter", (
   try {
     const words = line(0, 1, "tin glass").words;
     words[1].sung = "Éclat!";
-    const shot = { scene: "overload", from: 0, index: 2, until: 2, damage: 1 };
-    const draw = film.scenes.overload({ W: 390, H: 844 }, words, { shot });
-    const textAt = (t) => { written.length = 0; draw.lyrics(g, t); return [...new Set(written)]; };
-    draw.art(g, 1.24); assert.deepEqual(written, []);
-    assert.deepEqual(textAt(1.19), ["TIN"]);
-    assert.deepEqual(textAt(1.2), ["TIN", "ÉCLAT!"]);
-    assert.deepEqual(textAt(0.99), []);
-    assert.deepEqual(textAt(1.19), ["TIN"]);
+    // Letters are set one by one, so what's on screen is read back a letter at a time.
+    for (const scene of Object.keys(film.scenes)) for (const [W, H] of [[390, 844], [844, 390]]) for (const lay of ["low", "high", "full"]) for (const leg of [0, 1, 2, 3]) {
+      const shot = { scene, lay, leg, from: 0, index: 2, until: 2, damage: 1, run: 0, stop: 2 }, draw = film.scenes[scene]({ W, H }, words, { shot });
+      const textAt = (t) => { written.length = 0; draw.lyrics(g, t); return [...new Set(written)].sort().join(""); };
+      const where = [scene, W, lay, leg].join(" ");
+      written.length = 0; draw.art(g, 1.24); assert.deepEqual(written, [], where);
+      assert.equal(textAt(1.19), "INT", where); assert.equal(textAt(1.39), "!ACILNTÉ", where);
+      assert.equal(textAt(0.99), "", where); assert.equal(textAt(1.19), "INT", where + " after a rewind");
+    }
   } finally { ctx.document.createElement = original; }
+});
+
+test("the sprint starts where the voice stops easing off, and goes through four laps", () => {
+  // Slow, then a quick burst with a breather after it, then flat out to the end.
+  const lines = [], add = (from, to, step) => { for (let t = from, i = 0; t < to; t += step * 8 + 0.02, i++) lines.push(line(lines.length, t, "ash tin ice oak map fog jar ink", step)); };
+  add(0, 140, 0.24); add(140, 146, 0.13); add(148, 170, 0.24); add(172, 206, 0.13);
+  const shots = film.script({ lines, duration: 210 }), run = shots.filter((s) => s.run != null && s.words.length);
+  assert.ok(run[0].from > 160 && run[0].from < 175, "started at " + run[0].from);
+  assert.deepEqual([...new Set(run.map((s) => s.leg))], [0, 1, 2, 3]);
+  assert.ok(run.every((s) => s.scene === "breath" || s.scene === "wall" || s.scene === "fin"));
+  assert.equal(shots.filter((s) => s.scene === "breath" && s.from < 160).length, 0);
+});
+
+test("a line that comes back is staged the way it was", () => {
+  const text = ["copper wire", "red moon", "ink for blood", "alley cat lamp"], lines = [...text, ...text].map((x, i) => ({ ...line(i, i * 2, x), chorus: i % 4 < 3, opens: i % 4 === 0 }));
+  const shots = film.script({ lines, duration: 40 });
+  for (let i = 0; i < 3; i++) for (const k of ["scene", "lay", "home"]) assert.equal(shots[i + 4][k], shots[i][k], k + " of line " + i);
+  assert.ok(shots[5].damage > shots[1].damage);
 });
