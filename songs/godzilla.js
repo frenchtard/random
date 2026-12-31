@@ -1120,7 +1120,7 @@ Show.tailor((kit) => {
     const step = over ? 0 : quick ? Math.min(0.006, (0.12 * p.lasts) / n) : Math.min(0.017, (0.3 * p.lasts) / n), long = p.lasts > 0.42 && !quick ? ease((u - 0.12) / (p.lasts * 0.9)) : 0;
     const poses = [], room = clamp(1.15 - (p.w * p.sx) / p.wide * 0.95, 0.15, 1);
     for (let i = 0; i < n; i++) {
-      const c = p.glyphs[i], v = u - (over ? (kit.lag?.(p.word, i) || 0) : step * i);
+      const c = p.glyphs[i], v = u - (over ? (kit.lag?.(p.word, (p.nth || 0) + i) || 0) : step * i);
       if (v < 0) continue;
       const off = (c.x + c.w / 2 - p.w / 2) / 100;
       let [dx, dy, r, kx, ky] = ENTER[enter](v, i + p.i);
@@ -1375,10 +1375,11 @@ Show.tailor((kit) => {
   /** The next way to play a set that suits these words and isn't how the last two shots were laid out. */
   function pick(name, words, at, lays, not) {
     const list = takes[name], n = words.length, c = lengthOf(words), d = Math.max(...words.map((w) => w.end)) - Math.min(...words.map((w) => w.start));
-    for (const back of [2, 1, 0]) for (let j = 0; j < list.length; j++) {
+    for (const back of [2, 1, 0, -1]) for (let j = 0; j < list.length; j++) {
       const i = (at + j) % list.length, { lay } = list[i];
-      if (back && (i === not || (lay === "home" && c > 39 && /primer|xerox|thrust|jaws|snakeeyes/.test(name)))) continue;
-      if ( (suits[lay] && !suits[lay](n, c, d)) || lays.slice(0, back).includes(lay)) continue;
+      if (back >= 0 && i === not) continue;
+      if (back > 0 && lay === "home" && c > 39 && /primer|xerox|thrust|jaws|snakeeyes/.test(name)) continue;
+      if ((suits[lay] && !suits[lay](n, c, d)) || lays.slice(0, max(0, back)).includes(lay)) continue;
       return i;
     }
     return 0;
@@ -1505,7 +1506,7 @@ Show.tailor((kit) => {
           const chars = graphemes(says(w).toUpperCase()), lasts = max(0.05, w.end - w.start);
           chars.forEach((c, i) => {
             const wide = ruler.measureText(c).width + 4, turn = a + (dir * wide * k) / R / 2; a += (dir * wide * k) / R;
-            pieces.push({ word: w, i: words.indexOf(w), glyphs: [{ s: c, x: 0, w: wide - 4 }], w: wide - 4, x: cos(turn) * r, y: sin(turn) * r, rot: turn + (dir * PI) / 2, sx: k, sy: k * 1.36, up: 78, down: 6, row: half, rows: 2, font, wide: m, lasts, lead: min(0.017, (0.3 * lasts) / chars.length) * i });
+            pieces.push({ word: w, i: words.indexOf(w), glyphs: [{ s: c, x: 0, w: wide - 4 }], w: wide - 4, x: cos(turn) * r, y: sin(turn) * r, rot: turn + (dir * PI) / 2, sx: k, sy: k * 1.36, up: 78, down: 6, row: half, rows: 2, font, wide: m, lasts, nth: i, lead: w.run || w.over !== undefined ? 0 : min(0.017, (0.3 * lasts) / chars.length) * i });
           });
           a += (dir * gap(w) * k) / R;
         }
@@ -1712,15 +1713,18 @@ Show.tailor((kit) => {
       if (held) name = lastShot.scene;
       if (again && !(lastShot?.words.length && lastShot.scene === again.scene)) name = again.scene;
       if (name !== lastShot?.scene) changed = from;
-      const home = again ? again.home : used[name] || 0;
-      const damage = l.chorus ? visit - 1 : visit;
+      const back = again && name === again.scene, home = back ? again.home : held ? lastShot.home : used[name] || 0;
+      const damage = held ? lastShot.damage : l.chorus ? visit - 1 : visit;
       // Warm each wildlife print independently through show.js's idle rehearsal.
       const thing = name === "xerox" ? home % 3 : undefined;
-      // A line that returns finds its set again, played another way.
-      const take = held ? lastShot.take : i ? cast(name, l.words, again?.take) : 0;
-      add(name, from, { thing, take, was: held ? undefined : lastShot?.scene, tint: l.chorus ? Math.min(2, damage) : (used[name] || 0) % 3, words: l.words, label: l.label, chorus: l.chorus, home, damage, kin: recent, opening: again ? again.opening : !i });
-      if (l.chorus && !again) homes.set(key, shots.at(-1));
-      used[name] = home + 1;
+      // A line that returns finds its set again, played another way than last time.
+      const take = held ? lastShot.take : i ? cast(name, l.words, back ? again.take : undefined) : 0;
+      // While a set is held, so are its colours: only the words change.
+      const tint = held ? lastShot.tint : l.chorus ? Math.min(2, damage) : (used[name] || 0) % 3;
+      add(name, from, { thing, take, was: held ? undefined : lastShot?.scene, tint, words: l.words, label: l.label, chorus: l.chorus, home, damage, kin: recent, opening: back ? again.opening : held ? lastShot.opening : !i });
+      if (back) again.take = take;
+      else if (l.chorus && !again) homes.set(key, { scene: name, home, take, opening: !i });
+      if (!held) used[name] = (used[name] || 0) + 1;
     }
     // If playback stops on a word, keep that word and drop the mic beneath it.
     if (length - last > 0.84) add("fin", last + 0.08, { was: shots.at(-1).scene });

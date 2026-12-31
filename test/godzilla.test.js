@@ -160,8 +160,24 @@ test("a verse can change sets and faces without relying on literal keywords", ()
 test("a burst of tiny cues holds the backdrop", () => {
   const lines = ["bomb", "jet", "mouth", "roll", "film", "wire"].map((x, i) => line(i, 0.1 * i, x, 0.08));
   const active = film.script({ lines, duration: 2 }).filter((s) => s.words.length);
-  assert.equal(new Set(active.map((s) => s.scene)).size, 1);
+  // Its colours, its photo and its staging too, or the whole screen flashes with every word.
+  for (const k of ["scene", "tint", "thing", "home", "damage", "take"]) assert.equal(new Set(active.map((s) => s[k])).size, 1, k);
   check(lines, 2);
+  const posters = film.script({ lines: ["film", "oak", "tin", "ash", "ice"].map((x, i) => line(i, 0.1 * i, x, 0.08)), duration: 2 }).filter((s) => s.words.length);
+  assert.deepEqual([...new Set(posters.map((s) => [s.scene, s.thing, s.tint].join()))].length, 1);
+});
+
+test("a chorus that keeps coming back is staged differently from the time before", () => {
+  for (const other of ["alley ", "tin lamp hill "]) {
+    const lines = Array.from({ length: 24 }, (_, i) => ({ ...line(i, i * 2, i % 4 < 3 ? ["moon silver", "copper wire", "bomb gold"][i % 4] : other + i, 0.4), chorus: i % 4 < 3, opens: i % 4 === 0 }));
+    const shots = film.script({ lines, duration: 60 }).filter((s) => s.words.length);
+    for (const k of [0, 1, 2]) {
+      const back = shots.filter((s) => s.label === lines[k].label);
+      assert.equal(back.length, 6);
+      assert.equal(new Set(back.map((s) => s.scene + s.home)).size, 1, "its set stays its own");
+      for (let i = 1; i < back.length; i++) assert.notEqual(back[i].take, back[i - 1].take, `${lines[k].label}, time ${i + 1}: ${back.map((s) => s.take)}`);
+    }
+  }
 });
 
 test("no set follows itself, and no layout does either, all the way through a verse", () => {
@@ -195,6 +211,29 @@ test("every way of playing a set shows each word on its own cue, two voices incl
         assert.equal(at(w.start + 0.17), now, where + " after a rewind");
       }
       draw.art(g, 1);
+    }
+  } finally { ctx.document.createElement = original; }
+});
+
+test("a held word spells itself out along the eclipse as slowly as everywhere else", () => {
+  let written = [];
+  const g = new Proxy({
+    fillText: (s) => written.push(s), strokeText() {}, measureText: (text) => ({ width: text.length * 52 }), getTransform: () => ({ a: 1 }),
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+  }, { get: (o, k) => k in o ? o[k] : () => {} });
+  const original = ctx.document.createElement;
+  ctx.document.createElement = () => ({ getContext: () => g });
+  try {
+    for (const change of [{ over: 0.9 }, { run: [1, 4], sung: "MOOOOON" }]) for (const [W, H] of [[390, 844], [844, 390]]) {
+      const words = line(0, 4, "MOON SILVER", 1).words; Object.assign(words[0], change);
+      const seen = [0, 1].map((take) => {
+        const draw = film.scenes.rampage({ W, H }, words, { shot: { scene: "rampage", take, from: 3.9, index: 1, until: 7, tint: 0, was: "jaws" } });
+        const at = (t) => { written = []; draw.lyrics(g, t); return written.length; };
+        return [4.05, 4.2, 4.45, 4.7, 4.95, 4.2].map(at);
+      });
+      assert.deepEqual(seen[1], seen[0], JSON.stringify(change) + " at " + W);
+      assert.ok(seen[0][1] < seen[0][4], "it spells itself out");
+      assert.equal(seen[1][5], seen[1][1], "after a rewind");
     }
   } finally { ctx.document.createElement = original; }
 });
