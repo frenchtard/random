@@ -2257,7 +2257,7 @@
       }
       // Start a transition in silence. Starting every soft fade 450 ms
       // early used to jump over entire short lines in the binary search.
-      const from = calm || isTailored(mood)
+      const from = isTailored(mood)
         ? (mood.soft ? line.start - 0.45 : Math.max(line.start - 0.18, prev ? Math.min(prev.end, line.start) - 0.04 : -1))
         : Math.max(line.start - (mood.soft ? .45 : .23), prev ? Math.min(prev.end, line.start) : -1);
       const moment = moments.get(i);

@@ -310,6 +310,21 @@ test("rapid lines keep their active word even when two crossfades would overlap"
   }
 });
 
+test("rapid lines keep their active word with reduced motion too, played or sought", () => {
+  const said = [], env = page(), names = ["Mercury", "Venus", "Earth", "Mars", "Saturn"], lines = names.map((text, i) => line(text, 1 + i * 0.2, 0.2));
+  for (const { id: mood } of env.Show.moods) {
+    const show = env.Show.create(board(said));
+    show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood, lines, duration: 3 }); show.setCalm(true);
+    for (const [t, i] of [[1.05, 0], [1.19, 0], [1.25, 1], [1.39, 1], [1.45, 2], [1.85, 4], [1.05, 0], [1.25, 1]]) {
+      said.length = 0;
+      const back = show.paint(t), text = said.join("").toLowerCase(), at = `${mood} at ${t} s`;
+      assert.ok(text.includes(names[i].toLowerCase()), `${at} should draw ${names[i]}, drew ${text}`);
+      for (const other of names) if (other !== names[i]) assert.ok(!text.includes(other.toLowerCase()), `${at} also drew ${other}`);
+      assert.equal(show.now.words[0].text, names[i], at); assert.equal(back, names[i], at);
+    }
+  }
+});
+
 test("a beat can move a cut into silence but never onto the preceding syllable", () => {
   const env = page(), show = env.Show.create(board());
   const lines = [line("Mercury", 1, 1.02), line("Venus", 2.1, 0.65), line("Earth", 3.2, 0.6)];
