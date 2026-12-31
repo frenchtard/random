@@ -59,103 +59,377 @@ Show.ground(({ clamp, lerp, TAU, dice, blend, light, glow, lamp, spring }) => {
   const near = (way, c, p) => blend(way.ground, c, p);
   function drift(g, sheet, W, H, size, x, y, alpha) { g.globalAlpha = alpha; for (let a = wrap(x, size) - size; a < W; a += size) for (let b = wrap(y, size) - size; b < H; b += size) g.drawImage(sheet, a, b, size + 1, size + 1); g.globalAlpha = 1; }
   // Light and smoke have no edges to lose, so they're painted small and laid down in one go.
-  const haze = board(1), hz = haze.getContext("2d"), SMALL = 5, SPILL = 0.07;
-  function softly(g, W, H, paint) {
-    const x = W * SPILL, y = H * SPILL, w = Math.ceil((W + 2 * x) / SMALL), h = Math.ceil((H + 2 * y) / SMALL);
+  const haze = board(1), hz = haze.getContext("2d"), SPILL = 0.07;
+  function softly(g, W, H, paint, scale = 5) {
+    const x = W * SPILL, y = H * SPILL, w = Math.ceil((W + 2 * x) / scale), h = Math.ceil((H + 2 * y) / scale);
     if (haze.width !== w || haze.height !== h) { haze.width = w; haze.height = h; }
-    hz.setTransform(1, 0, 0, 1, 0, 0); hz.globalAlpha = 1; hz.clearRect(0, 0, w, h); hz.setTransform(1 / SMALL, 0, 0, 1 / SMALL, x / SMALL, y / SMALL);
-    hz.save(); paint(hz); hz.restore(); g.drawImage(haze, -x, -y, w * SMALL, h * SMALL);
+    hz.setTransform(1, 0, 0, 1, 0, 0); hz.globalAlpha = 1; hz.clearRect(0, 0, w, h); hz.setTransform(1 / scale, 0, 0, 1 / scale, x / scale, y / scale);
+    hz.save(); paint(hz); hz.restore(); g.drawImage(haze, -x, -y, w * scale, h * scale);
   }
   // Something that never moves is painted once.
   const still = new Map();
-  function once(g, key, W, H, paint) {
-    const k = `${key} ${W} ${H}`, z = Math.min(2, Math.hypot(g.getTransform().a, g.getTransform().b) || 1), x = W * SPILL;
-    if (!still.has(k)) { if (still.size > 5) still.clear(); const c = document.createElement("canvas"); c.width = Math.ceil((W + 2 * x) * z); c.height = Math.ceil(H * z); const o = c.getContext("2d"); o.setTransform(z, 0, 0, z, x * z, 0); paint(o); still.set(k, c); }
-    g.drawImage(still.get(k), -x, 0, W + 2 * x, H);
+  const budget = 4 * 1024 * 1024; // RGBA backs together stay under 16 MiB
+  let pixels = 0;
+  function once(g, key, W, H, density, paint) {
+    // A zoom changes the current transform on every frame. Cache at render
+    // resolution, independent of the camera. Bound one sheet as well as the sum.
+    const dpr = density || Math.hypot(g.getTransform().a, g.getTransform().b) || 1;
+    const x = W * SPILL, size = W + 2 * x;
+    const z = Math.min(2, Math.round(dpr * 2) / 2 || .5, Math.sqrt((budget * .49) / (size * H)));
+    const width = Math.ceil(size * z), height = Math.ceil(H * z);
+    const k = `${key} ${W} ${H} ${width} ${height}`;
+    let c = still.get(k);
+    if (!c) {
+      while (still.size && (still.size >= 6 || pixels + width * height > budget)) {
+        const first = still.keys().next().value, old = still.get(first);
+        pixels -= old.width * old.height;
+        still.delete(first);
+      }
+      c = document.createElement("canvas"); c.width = width; c.height = height;
+      const o = c.getContext("2d"); o.setTransform(z, 0, 0, z, x * z, 0);
+      paint(o); still.set(k, c); pixels += width * height;
+    }
+    g.drawImage(c, -x, 0, size, H);
   }
   // The cards rearrange themselves every few seconds, and go at slightly different times.
   const step = (t, every, i) => { const u = t / every + at(i, 40), n = Math.floor(u); return [n, spring((u - n) * every, 7, 0.24)]; };
 
+  // Mix the two cover inks at full chroma if their brightness is close to
+  // the paper. Keep a smaller contrast budget than the voice on top of it.
+  function ink(way, colour, strength, limit = 0.22) {
+    const difference = Math.abs(light(colour) - light(way.ground));
+    return near(way, colour, Math.min(strength, limit / Math.max(0.01, difference)));
+  }
+  function strip(g, x, y, w, h, ...colours) {
+    const shade = g.createLinearGradient(x, y, x + w, y + h);
+    colours.forEach((c, i) => shade.addColorStop(i / (colours.length - 1), c));
+    return shade;
+  }
+  function ring(g, x, y, r, width, colour) {
+    g.beginPath(); g.arc(x, y, r, 0, TAU);
+    g.strokeStyle = colour; g.lineWidth = width; g.stroke();
+  }
+
+  // A shaft of light catches airborne motes. Closed-form paths also run backwards.
+  function dust(g, W, H, phase, t, colour) {
+    const m = Math.min(W, H);
+    g.fillStyle = colour;
+    for (let i = 0; i < 38; i++) {
+      const x = at(i, 2 + phase) * W + m * 0.03 * Math.sin(i + t * 0.38);
+      const age = wrap(at(i, 37) + t * (0.008 + 0.025 * at(i, 54)), 1);
+      const r = m * (0.001 + 0.003 * at(i, 99) ** 3);
+      g.globalAlpha = (0.34 + 0.32 * Math.sin(t + i)) * Math.sin(age * Math.PI);
+      g.beginPath(); g.arc(x, (1 - age) * H, r, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
   const backdrops = {
-    // Pop: halftone dots swelling round a light that wanders past.
-    dots(g, { W, H, way, phase }, t, jolt) {
-      solid(g); const m = Math.min(W, H), cell = m / 15, far = Math.max(W, H) * 0.7, lx = W * (0.5 + 0.55 * Math.sin(t * 0.23 + phase)), ly = H * (0.5 + 0.55 * Math.cos(t * 0.19 + phase * 1.7)), tilt = 0.4;
-      softly(g, W, H, (g) => lamp(g, lit(near(way, light(way.ground) > 0.6 ? "#ffffff" : way.a, 0.5)), W - lx, H - ly, far * 1.9, 0.5));
-      g.save(); g.translate(W / 2, H / 2); g.rotate(tilt); const cx = (lx - W / 2) * Math.cos(tilt) + (ly - H / 2) * Math.sin(tilt), cy = (ly - H / 2) * Math.cos(tilt) - (lx - W / 2) * Math.sin(tilt), n = Math.ceil(far / cell);
-      g.fillStyle = near(way, way.b, 0.55); g.beginPath();
-      for (let j = Math.floor((cy - far) / cell); j <= (cy + far) / cell; j++) for (let i = Math.floor((cx - far) / cell); i <= (cx + far) / cell; i++) { const x = i * cell, y = j * cell, r = cell * 0.62 * (1 - Math.hypot(x - cx, y - cy) / far) ** 1.3 * (1 + 0.22 * jolt + 0.12 * Math.sin(t * 1.4 - (i + j) * 0.35)); if (!(r > cell * 0.05)) continue; const px = W / 2 + x * Math.cos(tilt) - y * Math.sin(tilt), py = H / 2 + x * Math.sin(tilt) + y * Math.cos(tilt); if (px < -cell * 2 || px > W + cell * 2 || py < -cell * 2 || py > H + cell * 2) continue; g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
-      if (n) g.fill(); g.restore();
-    },
-    // Heavy: smoke, lit from underneath.
-    smoke(g, { W, H, way, phase }, t, jolt) {
-      solid(g); const big = Math.max(W, H);
-      softly(g, W, H, (g) => {
-        lamp(g, lit(near(way, way.a, 0.75)), W * (0.5 + 0.2 * Math.sin(t * 0.3 + phase)), H * 1.05, big * 1.5, 0.55 + 0.3 * jolt);
-        drift(g, cloud(near(way, way.b, 0.8)), W, H, big * 1.25, t * W * 0.022 + phase * 99, -t * H * 0.05, 0.6); drift(g, cloud(near(way, light(way.ground) > 0.5 ? way.hero : "#000000", 0.45)), W, H, big * 0.8, -t * W * 0.035, -t * H * 0.08 + phase * 60, 0.42);
-      });
-    },
-    // Hip-hop: a wall that's been pasted over for years.
-    paste(g, { W, H, way, phase }, t, jolt) {
-      solid(g); const m = Math.max(W, H), dark = light(way.ground) < 0.5;
-      for (let i = 0; i < 9; i++) {
-        const w = m * (0.22 + 0.24 * at(i, 1 + phase)), h = m * (0.16 + 0.24 * at(i, 2 + phase)), x = W * (1.2 * at(i, 3 + phase) - 0.1) + Math.sin(t * 0.2 + i) * m * 0.006, y = H * (1.2 * at(i, 4 + phase) - 0.1) - t * 0;
-        g.save(); g.translate(x, y); g.rotate((at(i, 5 + phase) - 0.5) * 0.36 + 0.004 * Math.sin(t * 0.9 + i * 2) + 0.006 * jolt * (i % 2 ? 1 : -1));
-        const edge = () => { g.beginPath(); for (let k = 0; k <= 9; k++) g.lineTo((k / 9 - 0.5) * w, -h / 2 + (at(k + i * 20, 6) - 0.5) * m * 0.012); for (let k = 9; k >= 0; k--) g.lineTo((k / 9 - 0.5) * w, h / 2 + (at(k + i * 20, 7) - 0.5) * m * 0.03); g.closePath(); };
-        g.save(); g.translate(m * 0.004, m * 0.006); g.fillStyle = "rgba(0,0,0,.16)"; edge(); g.fill(); g.restore();
-        g.fillStyle = near(way, [way.b, way.a, dark ? "#ffffff" : "#000000"][i % 3], [0.34, 0.2, 0.07][i % 3]); edge(); g.fill(); g.strokeStyle = near(way, "#ffffff", dark ? 0.22 : 0.5); g.lineWidth = m * 0.0016; g.stroke(); g.restore();
+    // Two halftone plates wrap around a wave. The second ink slips on a hit.
+    dots(g, { W, H, way, phase }, t, jolt = 0) {
+      solid(g);
+      const m = Math.min(W, H), cell = Math.max(m / 18, Math.max(W, H) / 46);
+      const beat = clamp(jolt), angle = 0.36 + 0.07 * Math.sin(phase + t * 0.35);
+      const c = Math.cos(angle), s = Math.sin(angle), reach = Math.hypot(W, H) * 0.5;
+      const focus = phase + 1.3 * Math.sin(t * 0.53 + phase);
+      const x0 = Math.cos(focus) * m * 0.44, y0 = Math.sin(focus) * m * 0.48;
+      const a = ink(way, way.a, 0.59), b = ink(way, way.b, 0.69, 0.25);
+      softly(g, W, H, (g) => lamp(g, lit(a), W / 2 - x0, H / 2 - y0, 1.85 * reach, 0.64));
+      g.save(); g.translate(W / 2, H / 2); g.rotate(angle);
+      const n = Math.ceil(reach / cell);
+      for (let layer = 0; layer < 2; layer++) {
+        const shift = layer ? 0 : cell * (0.24 + 0.22 * beat);
+        g.fillStyle = layer ? b : a; g.beginPath();
+        for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+          const x = cell * i, y = cell * j;
+          if (Math.abs(x * c - y * s) > W * 0.5 + cell * 2 || Math.abs(x * s + y * c) > H * 0.5 + cell * 2) continue;
+          const d = Math.sqrt((x - x0) ** 2 + (y - y0) ** 2);
+          const wave = 0.5 + 0.5 * Math.cos(9 * d / m - t * 1.17 + phase);
+          const radius = cell * (0.045 + wave ** 1.7 * (0.36 + beat * 0.064));
+          const u = x + shift, v = y + cell * (wave * 0.68 - 0.34) - shift * 0.2;
+          g.moveTo(u + radius, v); g.arc(u, v, radius, 0, TAU);
+        }
+        g.fill();
       }
+      g.restore();
+    },
+
+    // Stage fog rolling up over a footlight. Ash drifts faster than the fog
+    // and catches the light only as it crosses the hot part of the column.
+    smoke(g, { W, H, way, phase }, t, jolt = 0) {
+      solid(g);
+      const big = Math.max(W, H), m = Math.min(W, H), beat = clamp(jolt);
+      const centre = W * (0.5 + 0.24 * Math.sin(t * 0.31 + phase));
+      const cold = ink(way, way.b, 0.65, 0.27), heat = ink(way, way.a, 0.92, 0.37);
+      const deep = near(way, "#000000", light(way.ground) < 0.5 ? 0.8 : 0.14);
       softly(g, W, H, (g) => {
-        drift(g, cloud(near(way, "#000000", 0.6)), W, H, m * 0.9, phase * 200 + t * 3, phase * 90, dark ? 0.4 : 0.22);
-        lamp(g, lit(near(way, dark ? way.a : "#ffffff", 0.5)), W * (0.5 + 0.5 * Math.sin(t * 0.35 + phase)), H * 0.1, m * 1.1, 0.3 + 0.2 * jolt);
+        drift(g, cloud(cold), W, H, big, t * W * 0.021 + phase * 99, -t * H * 0.045, 0.68);
+        lamp(g, lit(heat), centre, H * (0.94 - beat * 0.04), big * (1.17 + beat * 0.14), 0.72);
+        drift(g, cloud(deep), W, H, big * 0.68, -t * W * 0.036, -t * H * 0.085 + phase * 60, 0.83);
+        for (let i = 0; i < 13; i++) {
+          const k = i / 12, x = centre + m * k * 0.15 * Math.sin(t * 1.7 + k * 11 + phase);
+          lamp(g, lit(heat), x, H * (1 - k * 0.47), m * (0.53 - k * 0.25), (1 - k) ** 2 * (0.48 + beat * 0.22));
+        }
       });
-    },
-    // Country: the boards of a barn, with the light moving over them.
-    boards(g, { W, H, way, phase }, t) {
-      solid(g); const n = H > W ? 7 : 5, h = H / n, big = Math.max(W, H), dark = light(way.ground) < 0.5, fibre = WEAR.wood(near(way, dark ? "#ffffff" : "#000000", 0.3));
-      once(g, `boards ${way.ground} ${way.b}`, W, H, (g) => { for (let i = -1; i <= n; i++) {
-        g.fillStyle = near(way, i % 2 ? way.b : "#000000", i % 2 ? 0.16 + 0.12 * at(i, 21) : 0.03 + 0.05 * at(i, 21)); g.fillRect(-W * 0.1, i * h, W * 1.2, h + 1);
-        g.save(); g.beginPath(); g.rect(-W * 0.1, i * h, W * 1.2, h); g.clip(); g.globalAlpha = 0.55; for (let x = -at(i, 22) * h * 6 - W * 0.1; x < W * 1.1; x += h * 6) g.drawImage(fibre, x, i * h - at(i, 23) * h, h * 6, h * 2.4); g.restore();
-        g.fillStyle = `rgba(0,0,0,${dark ? 0.5 : 0.2})`; g.fillRect(-W * 0.1, i * h - 1, W * 1.2, Math.max(2, h * 0.02)); g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(-W * 0.1, i * h + h * 0.02, W * 1.2, 1.5);
-      } });
-      softly(g, W, H, (g) => lamp(g, lit(near(way, dark ? blend(way.a, "#ffd9a0", 0.4) : "#fff4d8", 0.7)), W * (0.5 + 0.55 * Math.sin(t * 0.22 + phase)), H * (0.35 + 0.2 * Math.cos(t * 0.17)), big * 1.3, 0.55));
-    },
-    // Jazz: cut paper that keeps changing its mind about where to be.
-    blocks(g, { W, H, way, phase }, t, jolt) {
-      solid(g); const m = Math.min(W, H), inks = [near(way, way.b, 0.5), near(way, way.a, 0.36), near(way, way.hero, 0.1)];
-      for (let i = 0; i < 4; i++) {
-        const [n, p] = step(t, 3.4, i + phase * 9), spot = (k, q) => at(k * 7 + i * 13 + q, 31 + phase), x = lerp(spot(n - 1, 1), spot(n, 1), p) * W, y = lerp(spot(n - 1, 2), spot(n, 2), p) * H, turn = (lerp(Math.floor(spot(n - 1, 3) * 4), Math.floor(spot(n, 3) * 4), p) * Math.PI) / 2, s = m * (0.42 + 0.3 * at(i, 33)) * (1 + 0.04 * jolt);
-        g.fillStyle = inks[i % 3]; g.save(); g.translate(x, y); g.rotate(turn + 0.03 * Math.sin(t * 0.7 + i)); g.beginPath();
-        if (i === 0) { g.moveTo(-s / 2, -s / 2); g.arc(-s / 2, -s / 2, s, 0, Math.PI / 2); } else if (i === 1) g.arc(0, 0, s * 0.42, 0, TAU); else if (i === 2) for (let k = 0; k < 5; k++) g.rect(-s * 0.7, (k - 2.5) * s * 0.17, s * 1.4, s * 0.085); else g.rect(-s * 0.16, -s, s * 0.32, s * 2);
-        g.fill(); g.restore();
+      const spark = ink(way, blend(way.a, way.hero, 0.56), 0.88, 0.48);
+      g.strokeStyle = spark;
+      for (let i = 0; i < 52; i++) {
+        const age = wrap(at(i, 2) + t * (0.05 + 0.19 * at(i, 3)), 1);
+        const turn = t * 1.8 + age * 5 + i, y = H * (1 - age);
+        const x = centre + (at(i, 7) - 0.5) * (m * 0.52 + age * W) + 0.09 * m * Math.sin(turn);
+        const len = m * (0.003 + 0.022 * at(i, 6) ** 3) * (1 + 0.5 * beat);
+        g.globalAlpha = Math.sin(Math.sqrt(age) * Math.PI) * (0.52 + 0.38 * Math.sin(turn * 1.9));
+        g.lineWidth = m * (0.0016 + 0.003 * at(i, 9));
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x - len * Math.cos(turn), y + len); g.stroke();
       }
-    },
-    // Indie: light getting into the camera.
-    leak(g, { W, H, way, phase }, t, jolt) {
-      solid(g); const big = Math.max(W, H), dark = light(way.ground) < 0.5, warm = near(way, blend(way.a, "#ff8a4c", 0.35), 0.75), other = near(way, way.b, 0.7);
-      softly(g, W, H, (g) => {
-        drift(g, cloud(near(way, dark ? "#000000" : "#ffffff", 0.5)), W, H, big * 1.3, t * 9 + phase * 80, phase * 50, 0.4);
-        const side = Math.floor(phase * 7) % 2; g.save(); g.translate(W / 2, H / 2); g.rotate(0.34 * (side ? 1 : -1) + 0.07 * Math.sin(t * 0.24)); g.scale(1, 3.2);
-        const x = W * (side ? 0.52 : -0.52); lamp(g, lit(warm), x + W * 0.13 * Math.sin(t * 0.5 + phase), 0, big * 0.85, 0.75 + 0.14 * Math.sin(t * 2.3) + 0.1 * jolt); lamp(g, lit(blend(warm, "#fff0c0", 0.5)), x * 1.12 + W * 0.05 * Math.sin(t * 0.8), 0, big * 0.36, 0.55); lamp(g, lit(other), -x + W * 0.12 * Math.cos(t * 0.37), 0, big * 0.75, 0.55); g.restore();
-      });
-    },
-    // Quiet: late sun through a window, and something growing outside it.
-    pane(g, { W, H, way, phase }, t) {
-      solid(g); const big = Math.max(W, H), m = Math.min(W, H), dark = light(way.ground) < 0.5, sun = near(way, dark ? way.a : "#fffaf0", dark ? 0.35 : 0.85), shade = near(way, dark ? "#000000" : way.hero, dark ? 0.35 : 0.13);
-      const v = g.createLinearGradient(0, 0, W, H); v.addColorStop(0, shade); v.addColorStop(1, near(way, way.b, 0.25)); g.fillStyle = v; g.fillRect(-W, -H, W * 3, H * 3);
-      g.save(); g.translate(W * (0.42 + 0.03 * Math.sin(t * 0.11 + phase)), H * 0.5); g.transform(1, 0.16, -0.42, 1, 0, 0); const w = big * 0.23, h = m * 0.42, gap = m * 0.035;
-      // Soft at the edges, as shadows are once they've crossed a room.
-      for (const [grow, a] of [[m * 0.018, 0.3], [m * 0.007, 0.4], [0, 0.75]]) { g.globalAlpha = a; g.fillStyle = sun; for (const i of [-1, 0]) for (const j of [-1, 0]) g.fillRect(i * (w + gap) + gap / 2 - grow, j * (h + gap) + gap / 2 - grow, w + grow * 2, h + grow * 2); }
-      g.restore(); g.fillStyle = shade;
-      for (let i = 0; i < 26; i++) { const wind = Math.sin(t * 0.9 + i * 0.4) + 0.5 * Math.sin(t * 2.1 + i), x = W * (0.55 + 0.5 * at(i, 61)) + wind * m * 0.01, y = H * (0.05 + 0.7 * at(i, 62)); g.globalAlpha = 0.32; g.beginPath(); g.ellipse(x, y, m * (0.05 + 0.05 * at(i, 63)), m * 0.018, at(i, 64) * 1.6 - 0.2 + wind * 0.07, 0, TAU); g.fill(); }
       g.globalAlpha = 1;
     },
-    // Punk: the copier's own dirt, and its lamp going past.
-    copier(g, { W, H, way, phase }, t, jolt) {
-      solid(g); const big = Math.max(W, H), dark = light(way.ground) < 0.5, n = Math.floor(t * 8), dirt = near(way, dark ? way.b : way.hero, dark ? 0.6 : 0.26);
-      drift(g, cloud(dirt), W, H, big * 0.72, phase * 300 + (n % 3) * 4, phase * 170 + (n % 2) * 5, 0.5);
-      g.fillStyle = dirt; for (let i = 0; i < 7; i++) { g.globalAlpha = 0.25 + 0.4 * at(i, 51); g.fillRect(W * at(i, 52 + phase) + (at(n, i) - 0.5) * 3, -H * 0.1, big * (0.001 + 0.004 * at(i, 53)), H * 1.2); }
-      const x = W * (wrap(t * 0.24 + phase, 1.7) - 0.35), w = W * 0.2, bar = g.createLinearGradient(x - w, 0, x + w * 0.25, 0), glare = near(way, dark ? way.a : "#ffffff", 0.75); bar.addColorStop(0, `${glare}00`); bar.addColorStop(0.8, glare); bar.addColorStop(1, `${glare}00`);
-      g.globalAlpha = 0.55 + 0.25 * jolt; g.fillStyle = bar; g.fillRect(x - w, -H * 0.1, w * 1.25, H * 1.2); g.globalAlpha = 1;
+
+    // Flyposters on an alley wall. Each layer has a printed face, a ragged
+    // underside and a real edge of paper. Wind lifts the loose corners.
+    paste(g, { W, H, way, phase }, t, jolt = 0) {
+      solid(g);
+      const m = Math.max(W, H), beat = clamp(jolt);
+      const face = [ink(way, way.a, 0.48), ink(way, way.b, 0.56), ink(way, way.hero, 0.14)];
+      const paper = ink(way, way.hero, 0.35), shadow = ink(way, "#000000", 0.42);
+      for (let i = 0; i < 9; i++) {
+        const w = m * (0.32 + 0.21 * at(i, 1 + phase)), h = m * (0.27 + 0.26 * at(i, 2 + phase));
+        const x = W * ((i % 3) + at(i, 3 + phase)) / 3, y = H * (Math.floor(i / 3) + at(i, 4 + phase)) / 3;
+        const lift = w * (0.075 + 0.029 * Math.sin(t * 1.3 + i) + beat * 0.055);
+        const edge = () => {
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(w, 0);
+          for (let k = 17; k >= 0; k--) g.lineTo(k / 17 * w, h * (0.89 + 0.11 * at(k + i * 18, 8)));
+          g.closePath();
+        };
+        g.save(); g.translate(x, y); g.rotate((at(i, 5 + phase) - 0.5) * 0.53);
+        g.translate(-w / 2, -h / 2); g.save(); g.translate(w * 0.018, lift * 0.22);
+        g.fillStyle = shadow; edge(); g.fill(); g.restore();
+        g.fillStyle = face[i % 3]; edge(); g.fill();
+        g.strokeStyle = paper; g.lineWidth = w * 0.008; g.stroke(); g.clip();
+        if (i % 2) {
+          for (let k = 0; k < 6; k++) ring(g, w * 0.4, h * 0.52, w * (0.074 + 0.087 * k), w * 0.035, way.ground);
+        } else {
+          g.fillStyle = way.ground;
+          for (let k = 0; k < 10; k++) g.fillRect(w * 0.06, h * (0.1 + k * 0.077), w * (k % 3 ? 0.88 : 0.63), h * 0.052);
+        }
+        g.fillStyle = strip(g, 0, h * 0.79, 0, h * 0.18, paper + "00", paper + "77", paper);
+        g.fillRect(0, h * 0.79, w, h * 0.22);
+        g.fillStyle = strip(g, w - lift, 0, lift, -lift, shadow, paper, face[(i + 1) % 3]);
+        g.beginPath(); g.moveTo(w - lift, 0); g.lineTo(w, lift); g.lineTo(w, 0); g.fill();
+        g.fillStyle = shadow; g.translate(w * 0.16, 0); g.rotate(-0.2); g.fillRect(0, -w * 0.03, w * 0.31, w * 0.09);
+        g.restore();
+      }
+      softly(g, W, H, (g) => {
+        drift(g, cloud(way.ground), W, H, m * 0.9, phase * 200 + t * 3, phase * 90, 0.48);
+        lamp(g, lit(face[0]), W * (0.5 + 0.5 * Math.sin(t * 0.35 + phase)), H * 0.1, m, 0.25 + 0.22 * beat);
+      });
+    },
+
+    // Hand-planed boards. Grain curves round the knots and grazes the nail heads.
+    boards(g, { W, H, way, phase, dpr }, t, jolt = 0) {
+      solid(g);
+      const n = H > W ? 7 : 5, h = H / n, m = Math.min(W, H), big = Math.max(W, H);
+      const edge = ink(way, "#000000", 0.67), rim = ink(way, "#ffffff", 0.64);
+      const grain = ink(way, way.b, 0.38), lightInk = ink(way, way.a, 0.64);
+      once(g, `boards ${way.ground} ${way.b}`, W, H, dpr, (g) => {
+        for (let i = 0; i < n; i++) {
+          const y = i * h, knot = W * (0.13 + at(i, 21) * 0.74), size = h * (0.07 + 0.11 * at(i, 20));
+          g.fillStyle = strip(g, 0, y, 0, h, edge, i % 2 ? way.ground : grain, way.ground, edge);
+          g.fillRect(-W * 0.1, y, W * 1.2, h + 1);
+          g.strokeStyle = grain; g.beginPath();
+          for (let j = -12; j <= 12; j++) {
+            const v = y + h * (0.5 + j / 26), bulge = Math.sign(j) * size * 1.55 * Math.exp(-Math.abs(j) / 4);
+            g.moveTo(-W * 0.1, v);
+            g.bezierCurveTo(knot * 0.5, v + size * Math.sin(i + j), knot - size * 2.5, v + bulge, knot, v + bulge);
+            g.bezierCurveTo(knot + size * 3, v + bulge, knot + W * 0.23, v + size * Math.sin(j), W * 1.1, v);
+          }
+          g.lineWidth = h * 0.008; g.stroke();
+          g.save(); g.translate(knot, y + h * 0.5); g.scale(2.36, 1);
+          g.fillStyle = edge; g.beginPath(); g.arc(0, 0, size * 0.51, 0, TAU); g.fill();
+          ring(g, 0, 0, size * 0.64, h * 0.011, grain);
+          ring(g, 0, 0, size * 0.79, h * 0.01, edge);
+          ring(g, size * 0.09, 0, size * 0.97, h * 0.016, grain);
+          g.restore();
+          g.fillRect(-W * 0.1, y, W * 1.2, h * 0.032); g.fillStyle = rim; g.fillRect(-W * 0.1, y + h * 0.032, W * 1.2, h * 0.009);
+          for (const x of [m * 0.053, W - m * 0.053]) for (const k of [0.2, 0.8]) {
+            const cy = y + k * h, r = m * 0.009;
+            g.fillStyle = strip(g, x, cy - r, 0, r * 2, rim, edge, way.ground);
+            g.beginPath(); g.arc(x, cy, r, 0, TAU); g.fill();
+            ring(g, x, cy, r, r * 0.22, edge);
+          }
+        }
+      });
+      softly(g, W, H, (g) => {
+        g.translate(W * (0.46 + 0.17 * Math.sin(t * 0.23 + phase)), H * 0.5); g.rotate(0.47);
+        g.globalAlpha = 0.52 + 0.08 * clamp(jolt);
+        for (let i = -1; i < 2; i++) {
+          const x = i * big * 0.19;
+          g.fillStyle = strip(g, x, 0, big * 0.12, 0, lightInk + "00", lightInk, lightInk, lightInk + "00");
+          g.fillRect(x, -big, big * 0.12, big * 2);
+        }
+      });
+    },
+
+    // A jazz sleeve in pieces. The record turns; each hinged flap catches
+    // on its own beat before it swings into the next composition.
+    blocks(g, { W, H, way, phase }, t, jolt = 0) {
+      solid(g);
+      const m = Math.min(W, H), beat = clamp(jolt);
+      const a = ink(way, way.a, 0.79), b = ink(way, way.b, 0.82), rim = ink(way, way.hero, 0.19);
+      const shade = ink(way, "#000000", 0.55, 0.12);
+      for (let i = 0; i < 4; i++) {
+        const [n, p] = step(t, 3.4, i + phase * 9), spot = (k, q) => at(k * 7 + i * 13 + q, 31 + phase);
+        const slide = (k) => lerp(spot(n - 1, k), spot(n, k), p);
+        const x = W * ((i % 2) * 0.48 + 0.08 + slide(1) * 0.36);
+        const y = H * ((i >> 1) * 0.5 + 0.07 + slide(2) * 0.36);
+        const turn = (slide(3) - 0.5) * 2.4 + 0.031 * Math.sin(t * 0.73 + i);
+        const r = m * (0.27 + 0.075 * at(i, 33)) * (1 + 0.045 * beat);
+        g.save(); g.translate(x, y); g.rotate(turn);
+        if (i === 0) {
+          g.fillStyle = shade; g.fillRect(-r * 0.79, -r * 0.79, 1.8 * r, 1.8 * r);
+          g.fillStyle = a; g.fillRect(-r * 0.9, -r * 0.9, 1.8 * r, 1.8 * r);
+          g.fillStyle = way.ground; g.beginPath(); g.moveTo(-r * 0.9, -r * 0.9);
+          g.arc(-r * 0.9, -r * 0.9, 1.37 * r, 0, Math.PI / 2); g.fill();
+        } else if (i === 1) {
+          g.fillStyle = b; g.fillRect(-r * 0.7, -r, 1.4 * r, r * 2);
+          g.fillStyle = way.ground;
+          for (let j = 0; j < 5; j++) g.fillRect(-r * 0.7, r * (j * 0.36 - 0.88), r * (j % 2 ? 0.92 : 1.2), r * 0.16);
+        } else if (i === 2) {
+          for (let j = 0; j < 6; j++) {
+            g.rotate(-0.2); g.fillStyle = j % 3 === 1 ? rim : a;
+            g.fillRect(0, -r * 1.34, r * 0.093, r * 2.7);
+          }
+        } else {
+          g.rotate(t * 0.92);
+          g.fillStyle = strip(g, -r, -r, 2 * r, 2 * r, shade, b, way.ground, b, shade);
+          g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
+          for (let j = 0; j < 10; j++) ring(g, 0, 0, r * (0.41 + 0.059 * j), r * 0.008, way.ground);
+          ring(g, 0, 0, r * 0.2, r * 0.29, a);
+          g.fillStyle = rim; g.beginPath(); g.arc(0, 0, r * 0.35, 0.05, 2.9); g.fill();
+        }
+        g.restore();
+      }
+    },
+
+    // Fogged 35 mm stock. The strip stays fixed in the gate while the
+    // sprockets slip by and a curved wash of light creeps under the edge.
+    leak(g, { W, H, way, phase }, t, jolt = 0) {
+      solid(g);
+      const m = Math.min(W, H), big = Math.max(W, H), beat = clamp(jolt);
+      const warm = ink(way, way.a, 0.92, 0.35), cool = ink(way, way.b, 0.78);
+      const flare = ink(way, blend(way.hero, way.a, 0.49), 0.86, 0.42);
+      const driftX = m * (0.12 + 0.068 * Math.sin(t * 0.47 + phase) + 0.028 * beat);
+      g.save();
+      if (Math.floor(phase * 7) % 2) { g.translate(W, 0); g.scale(-1, 1); }
+      softly(g, W, H, (g) => {
+        drift(g, cloud(cool), W, H, big, t * 9 + phase * 80, phase * 50, 0.36);
+        lamp(g, lit(cool), W * (1 + 0.12 * Math.cos(t * 0.37)), H * 0.35, big * 0.91, 0.75);
+        lamp(g, lit(warm), driftX, H * (0.65 + 0.2 * Math.sin(t * 0.28)), big * 1.13, 0.82);
+        g.save(); g.translate(driftX, H * 0.52); g.rotate(0.17 * Math.cos(t * 0.45 + phase)); g.scale(1, big / m * 4);
+        lamp(g, lit(flare), 0, 0, m * 0.38, 0.83);
+        lamp(g, lit(flare), m * 0.12, m * 0.02, m * 0.088, 0.56);
+        g.restore();
+      });
+      const pitch = Math.max(0.112 * m, H / 34), side = pitch * 0.78;
+      g.fillStyle = way.ground; g.globalAlpha = 0.53; g.fillRect(0, 0, side, H);
+      g.globalAlpha = 0.76; g.fillStyle = flare;
+      for (let y = -pitch + wrap(t * 0.23 + phase, 1) * pitch; y < H; y += pitch) {
+        g.fillRect(side * 0.23, y, side * 0.54, pitch * 0.37);
+      }
+      g.globalAlpha = 0.44;
+      for (let i = 0; i < 3; i++) {
+        const x = side + m * (0.01 + at(i, 27 + phase) * 0.23);
+        g.fillRect(x, wrap(at(i, 14) + t * 0.16, 1.5) * H - H * 0.5, m * 0.002, H * 0.5);
+      }
+      dust(g, W, H, phase, t * 1.1, flare); g.restore();
+    },
+
+    // Dappled light. Project a swaying branch onto a skewed window of sun.
+    // Paint the shadow at low resolution so even the finest stems have a penumbra.
+    pane(g, { W, H, way, phase }, t, jolt = 0) {
+      solid(g);
+      const m = Math.min(W, H), dark = light(way.ground) < 0.5;
+      const sun = ink(way, dark ? blend(way.a, way.hero, 0.29) : "#ffffff", 0.88, 0.24);
+      const shade = ink(way, dark ? "#000000" : way.hero, 0.5, 0.16);
+      g.fillStyle = strip(g, 0, 0, W, H, shade, way.ground, ink(way, way.b, 0.4));
+      g.fillRect(0, 0, W, H);
+      softly(g, W, H, (g) => {
+        g.save(); g.translate(W * (0.47 + 0.055 * Math.sin(t * 0.11 + phase)), H * 0.49);
+        g.transform(1, 0.17, -0.42, 1, 0, 0);
+        const w = W * 0.39, h = H * 0.38, gap = m * 0.048;
+        g.fillStyle = sun;
+        for (const i of [-1, 0]) for (const j of [-1, 0]) g.fillRect(i * (w + gap) + gap / 2, j * (h + gap) + gap / 2, w, h);
+        g.restore();
+        g.fillStyle = shade; g.strokeStyle = shade; g.globalAlpha = 0.73;
+        for (let i = 0; i < 5; i++) {
+          const wind = 0.06 * Math.sin(t * 0.78 + phase + i) + 0.03 * Math.sin(t * 1.9 + i);
+          g.save(); g.translate(W + m * 0.05, H * (0.16 + 0.21 * i));
+          g.rotate(-0.12 + 0.84 * at(i, 41 + phase) + wind);
+          const length = m * (0.41 + at(i, 7) * 0.46);
+          g.lineWidth = m * 0.008;
+          g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-length * 0.5, -length * 0.26, -length, 0); g.stroke();
+          for (let j = 1; j <= 12; j++) {
+            const u = j / 12;
+            g.save(); g.translate(-length * u, -length * 0.52 * u * (1 - u));
+            g.rotate((j % 2 ? -1 : 1) * (0.47 + 0.52 * at(j, i)) + u * wind * 1.9);
+            const size = m * (0.23 - 0.14 * u) * (0.67 + 0.38 * at(j, 40 + i));
+            g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-size * 0.58, size * 0.29, -size, 0);
+            g.quadraticCurveTo(-size * 0.36, -size * 0.39, 0, 0); g.fill(); g.restore();
+          }
+          g.restore();
+        }
+      }, 2.5);
+      dust(g, W, H, phase, t, ink(way, way.hero, 0.35 + 0.05 * clamp(jolt), 0.38));
+    },
+
+    // The roller drags torn registration marks through the scanning beam.
+    // Stray toner, streaks and a badly aligned proof survive the next pass.
+    copier(g, { W, H, way, phase }, t, jolt = 0) {
+      solid(g);
+      const m = Math.min(W, H), big = Math.max(W, H), n = Math.floor(t * 8), beat = clamp(jolt);
+      const dirt = ink(way, way.b, 0.69), proof = ink(way, way.hero, 0.21);
+      const glare = ink(way, way.a, 0.94, 0.36);
+      drift(g, cloud(dirt), W, H, big * 0.72, phase * 300 + (n % 3) * 3, phase * 170 + (n % 2) * 3, 0.56);
+      g.save(); g.translate(m * 0.013 * beat, 0);
+      for (const x of [m * 0.091, W - m * 0.091]) for (const y of [m * 0.091, H - m * 0.091]) {
+        ring(g, x, y, m * 0.027, m * 0.004, proof);
+        g.fillStyle = proof;
+        g.fillRect(x - m * 0.051, y, m * 0.102, m * 0.003);
+        g.fillRect(x, y - m * 0.051, m * 0.003, m * 0.102);
+      }
+      for (let i = 0; i < 54; i++) {
+        g.fillStyle = i % 4 ? dirt : proof;
+        const w = i % 4 ? 0.027 : 0.063;
+        g.fillRect((0.16 + 0.68 * i / 54) * W, m * 0.037, m * 0.003, m * w);
+        g.fillRect((0.16 + 0.68 * i / 54) * W, H - m * 0.073, m * 0.009, m * 0.052 * at(i, 16));
+      }
+      g.translate(W * (phase > 3 ? 0.08 : 0.92), H * 0.69);
+      g.rotate(-0.41);
+      // A torn fragment of screening still clings to one corner.
+      g.globalAlpha = 0.63;
+      const dot = m * 0.009;
+      g.beginPath();
+      for (let i = -10; i <= 10; i++) {
+        const half = Math.floor(Math.sqrt(105 - i * i));
+        for (let j = -half; j <= half; j++) {
+          const r = dot * (0.36 + 0.94 * at(i, j));
+          g.moveTo(j * dot * 3 + r, i * dot * 3); g.arc(j * dot * 3, i * dot * 3, r, 0, TAU);
+        }
+      }
+      g.fillStyle = proof; g.fill();
+      g.restore();
+      g.fillStyle = dirt;
+      for (let i = 0; i < 13; i++) {
+        g.globalAlpha = 0.25 + 0.45 * at(i, 51);
+        const x = W * at(i, 52 + phase) + (at(n, i) - 0.5) * 2;
+        g.fillRect(x, 0, m * (0.001 + 0.007 * at(i, 53)), H);
+      }
+      const x = W * (wrap(t * 0.24 + phase, 1.7) - 0.35), w = m * 0.24;
+      g.fillStyle = strip(g, x - w, 0, w * 1.25, 0, glare + "00", glare + "38", glare + "8c", glare, glare + "00");
+      g.globalAlpha = 0.6 + 0.14 * beat; g.fillRect(x - w, 0, w * 1.25, H);
+      g.fillStyle = proof; g.globalAlpha = 0.84;
+      for (let i = 0; i < 80; i++) g.fillRect(x, i * H / 80, m * (0.004 + 0.057 * at(i, n / 8) ** 4), H / 80 + 0.4);
+      g.globalAlpha = 1;
     },
   };
 

@@ -293,3 +293,90 @@ test("a held word only counts as held when somebody timed it", () => {
   assert.equal(a.filter((s) => s.scene === "windup").length, 0); assert.ok(b.some((s) => s.scene === "windup"), "the same times, measured");
   assert.ok(a.filter((s) => s.words.length).every((s) => s.words.every((w) => w.loose) || !s.words.some((w) => w.text === "hurry")));
 });
+
+test("rapid lines keep their active word even when two crossfades would overlap", () => {
+  const env = page(), seen = [];
+  env.Show.share(() => ({ scenes: { probe: (_, words) => () => seen.push(words[0].text) }, odds: {}, busy: [] }));
+  const lines = ["Mercury", "Venus", "Earth", "Mars", "Saturn"].map((text, i) => line(text, 1 + i * 0.2, 0.2));
+  for (const mood of ["haze", "hush", "silk", "pop", "street"]) {
+    const show = env.Show.create(board());
+    show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood, lines, duration: 3 });
+    for (const shot of show.shots) shot.scene = "probe";
+    for (const l of [...lines, lines[1]]) {
+      seen.length = 0;
+      show.paint(l.start + 0.05);
+      assert.deepEqual(seen, [l.text], mood + " should hold " + l.text);
+    }
+  }
+});
+
+test("rapid lines keep their active word with reduced motion too, played or sought", () => {
+  const said = [], env = page(), names = ["Mercury", "Venus", "Earth", "Mars", "Saturn"], lines = names.map((text, i) => line(text, 1 + i * 0.2, 0.2));
+  for (const { id: mood } of env.Show.moods) {
+    const show = env.Show.create(board(said));
+    show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood, lines, duration: 3 }); show.setCalm(true);
+    for (const [t, i] of [[1.05, 0], [1.19, 0], [1.25, 1], [1.39, 1], [1.45, 2], [1.85, 4], [1.05, 0], [1.25, 1]]) {
+      said.length = 0;
+      const back = show.paint(t), text = said.join("").toLowerCase(), at = `${mood} at ${t} s`;
+      assert.ok(text.includes(names[i].toLowerCase()), `${at} should draw ${names[i]}, drew ${text}`);
+      for (const other of names) if (other !== names[i]) assert.ok(!text.includes(other.toLowerCase()), `${at} also drew ${other}`);
+      assert.equal(show.now.words[0].text, names[i], at); assert.equal(back, names[i], at);
+    }
+  }
+});
+
+test("a beat can move a cut into silence but never onto the preceding syllable", () => {
+  const env = page(), show = env.Show.create(board());
+  const lines = [line("Mercury", 1, 1.02), line("Venus", 2.1, 0.65), line("Earth", 3.2, 0.6)];
+  const beat = { at: 0, period: 0.5, ok: [[0, 5]] };
+  show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood: "pop", lines, duration: 4, beat });
+  const [, second, third] = show.shots;
+  assert.ok(second.from >= lines[0].end && second.from <= lines[1].start, "2.0 s is still occupied");
+  assert.equal(third.from, 3, "the next beat is clear");
+});
+
+test("the scene and label follow the displayed word through a very short gap", () => {
+  const env = page(), show = env.Show.create(board());
+  const lines = [line("Mercury", 1, .98), line("Venus", 2, .5)];
+  show.load({ title: "Solar", artists: ["Atlas"], key: "orbits", style: null, mood: "pop", lines, duration: 3 });
+  const [a, b] = show.shots;
+  b.wipe = "iris";
+  assert.equal(show.paint(1.99), a.label);
+  assert.equal(show.now, a);
+  assert.equal(show.paint(2), b.label);
+  assert.equal(show.now, b);
+});
+
+test("ordinary performances use the shared poses, films and reduced motion skip them", () => {
+  const env = page({ films: true }), show = env.Show.create(board());
+  const lines = [line("Home", 1, .8), line("Velvet", 2, .5)];
+  const song = { title: "Studio", artists: ["Atlas"], key: "checks", mood: "pop", style: null, duration: 3, lines };
+  let poses = 0;
+  const fn = env.Effects.pose;
+  env.Effects.pose = (...args) => { poses++; return fn(...args); };
+  show.load(song);
+  show.shots[0].scene = "crowd";
+  show.paint(1.06);
+  assert.ok(poses > 0);
+  poses = 0;
+  show.setCalm(true);
+  show.paint(1.06);
+  assert.equal(poses, 0);
+  show.setCalm(false);
+  show.load({ ...song, mood: "sweetest", title: "Sweetest Pie", artists: ["Dua Lipa"] });
+  show.paint(1.06);
+  assert.equal(poses, 0);
+});
+
+test("a hook that comes back to the torn paper finds how often it has been there, in the listener's spelling", () => {
+  const env = page({ edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { SCENES, setType, tallest, ") : code) }), T = require("../trail.js"), texts = ["Open the window", "Seven grey boxes", "Open the window", "Nobody counted them", "Open the window"];
+  env.inside.MOODS.pop.choose = () => "slam";
+  const run = (edits = {}) => { const show = env.Show.create(board()); show.load({ key: "test0", look: 0, title: "Sequence", artists: ["Tester"], duration: 17, mood: "pop", style: null, lines: T.sing(texts.map((t, i) => line(t, 1 + i * 3)), { auto: false, edits }) }); return [...show.shots].filter((s) => s.scene === "slam" && s.words.length === 3 && s.words[0].start % 6 === 1).map((s) => s.visits); };
+  assert.deepEqual(run(), [0, 1, 2]);
+  assert.deepEqual(run({ [T.keyOf({ text: texts[0] }, 2)]: "door" }), [0, 1, 2], "every one of them was corrected");
+});
+
+test("a held word is measured at its tallest, so it can grow inside its box", () => {
+  const { inside } = page({ edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { setType, tallest, ") : code) }), of = (long) => inside.tallest(inside.setType([{ text: "harbour", start: 1, end: 1 + long, space: true }], "anton", true));
+  assert.equal(of(0.3), 1); assert.ok(of(2.4) > 1.3 && of(2.4) < 1.6);
+});

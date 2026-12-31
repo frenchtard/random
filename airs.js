@@ -24,77 +24,293 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
   const wrap = (x) => ((x % 1) + 1) % 1;
   const at = (i, k) => wrap(Math.sin(i * 127.1 + k * 311.7) * 43758.5); // the same scatter every time
   const soft = (g) => (g.globalCompositeOperation = "source-over");
-  const bright = (way, c, p) => (light(way.ground) > 0.5 ? blend(c, way.ground, 1 - p) : c);
+  // Scene inks come from the song. Choose the exposure from the paper
+  // brightness, so a light cover has the same silhouette as a dark one.
+  function tint(way, colour, power, limit = 0.26) {
+    const delta = Math.abs(light(way.ground) - light(colour));
+    return blend(way.ground, colour, Math.min(power, limit / Math.max(delta, 0.01)));
+  }
+  function gradient(g, x, y, dx, dy, ...colours) {
+    const f = g.createLinearGradient(x, y, x + dx, y + dy);
+    colours.forEach((c, i) => f.addColorStop(i / (colours.length - 1), c));
+    return f;
+  }
+  function dot(g, x, y, r) {
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  // Pin catches are confined to the edges or to a very small area.
+  function star(g, x, y, radius, colour, strength) {
+    if (strength < 0.012) return;
+    g.save(); g.translate(x, y); g.rotate(0.19); g.globalAlpha = strength;
+    g.fillStyle = colour;
+    for (let k = 0; k < 2; k++) {
+      g.beginPath(); g.ellipse(0, 0, radius * 0.052, radius * (k ? 0.58 : 1), 0, 0, TAU);
+      g.fill(); g.rotate(Math.PI / 2);
+    }
+    g.restore();
+  }
 
   const AIR = {
-    // Two low lights that flicker, and smoke curling between them.
-    candle(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const big = Math.max(W, H), flick = 0.9 + 0.06 * Math.sin(t * 7.3) + 0.04 * Math.sin(t * 13.1 + 2);
-      lamp(g, lit(bright(way, way.a, 0.6)), W * (0.22 + 0.06 * Math.sin(t * 0.31 + phase)), H * (0.95 + 0.05 * Math.sin(t * 0.23)), big * 1.25, (0.75 + 0.2 * jolt) * flick);
-      lamp(g, lit(bright(way, blend(way.b, "#ff5a3c", 0.25), 0.6)), W * (0.85 + 0.07 * Math.cos(t * 0.27 + phase)), H * (0.15 + 0.06 * Math.sin(t * 0.37)), big * 1.05, (0.55 + 0.15 * jolt) * (1.9 - flick));
-      const smoke = lit(blend(way.hero, way.a, 0.5));
-      for (let k = 0; k < 2; k++) for (let i = 0; i < 16; i++) { const p = i / 15, y = 1.1 - p * 1.25; lamp(g, smoke, W * (0.3 + k * 0.42 + (0.05 + 0.13 * p) * Math.sin(p * 5 - t * 0.7 + k * 2.4 + phase)), H * y, Math.min(W, H) * (0.16 + 0.34 * p), 0.085 * Math.sin(p * Math.PI)); }
+    // Candlelight washes up from the hem of two silk drapes. Wind in a fold
+    // moves the narrow specular edge first; the wide reflected pool lags it.
+    candle(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g);
+      const m = Math.min(W, H), beat = clamp(jolt);
+      const flick = 0.9 + 0.06 * Math.sin(t * 7.3) + 0.04 * Math.sin(t * 13.1 + 2);
+      const fold = tint(way, "#000000", light(way.ground) > 0.5 ? 0.13 : 0.72);
+      const highlight = tint(way, blend(way.a, way.hero, 0.43), 0.85, 0.36);
+      for (let side = 0; side < 2; side++) {
+        const c = tint(way, side ? way.b : way.a, 0.79);
+        const flow = t * 0.42 + phase + side * 2.4;
+        g.save();
+        if (side) { g.translate(W, H); g.rotate(Math.PI); }
+        const x = W * 0.15 + m * 0.046 * Math.sin(flow);
+        lamp(g, lit(c), x, H * 0.87, Math.max(W, H) * 1.15, 0.78);
+        for (let j = 0; j < 5; j++) {
+          const left = W * 0.42 - m * j * 0.09;
+          const bend = m * (0.25 + 0.13 * Math.sin(flow + j * 0.6));
+          g.fillStyle = gradient(g, left - m * 0.27, H * 0.43, m * 0.23, m * 0.12, fold, c, highlight, fold);
+          g.globalAlpha = 0.42 + 0.05 * beat;
+          g.beginPath(); g.moveTo(-m, -H * 0.1); g.lineTo(left * 0.36, -H * 0.1);
+          g.bezierCurveTo(left + bend, H * 0.31, left - bend, H * 0.48, left, H * 1.12);
+          g.lineTo(-m, H * 1.12); g.fill();
+        }
+        g.save(); g.translate(x, H * 0.92); g.rotate(0.14 * Math.sin(flow * 3)); g.scale(0.53, 1.7);
+        lamp(g, lit(highlight), 0, 0, m * 0.68, flick * (0.72 + 0.2 * beat));
+        lamp(g, lit("#ffffff"), 0, 0, m * 0.22, 0.38 * flick);
+        g.restore(); g.restore();
+      }
     },
-    // Lacquered balls, like sweets or nail varnish, that hop when a word lands. The small ones are further off.
-    gloss(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const m = Math.min(W, H), skins = [blend(way.a, way.ground, 0.12), blend(way.b, way.ground, 0.15), blend(way.a, way.hero, 0.3)], n = 12;
-      for (let i = 0; i < n; i++) {
-        const near = i / (n - 1), r = m * (0.045 + 0.15 * near ** 1.6), hop = Math.abs(Math.sin(t * (2.1 - 0.8 * near) + i * 1.7 + phase)), side = i % 2 ? 1 : -1;
-        // They keep to the edges, so the words have the middle.
-        const x = W * (0.5 + side * (0.2 + 0.32 * at(i, 23))) + m * 0.02 * Math.sin(t * 0.6 + i), y = H * (0.1 + 0.86 * at(i, 22)) - m * (0.08 * hop + 0.05 * jolt * (0.4 + near));
-        // One squashes as it touches down and stretches on the way up.
-        const flat = 1 + 0.12 * (0.5 - hop) + 0.05 * jolt;
-        g.globalAlpha = 0.55 + 0.4 * near; g.drawImage(ball(skins[i % 3]), x - r * flat, y - r / flat, r * 2 * flat, (r * 2) / flat);
+
+    // Lacquered sweets. Each big drop has a little bead running round it,
+    // travelling behind it as well as in front. Their shadows stay on the paper.
+    gloss(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g);
+      const m = Math.min(W, H), beat = clamp(jolt);
+      const skins = [way.a, way.b, blend(way.a, way.hero, 0.3)].map(c => ball(tint(way, c, 0.88, 0.35)));
+      const shade = lit(tint(way, "#000000", 0.64));
+      for (let i = 0; i < 10; i++) {
+        const near = i / 9, side = i % 2 ? 1 : -1;
+        const r = m * (0.037 + 0.154 * near ** 1.8);
+        const u = wrap(t * (0.31 - 0.12 * near) + at(i, 22) + phase);
+        const hop = 4 * u * (1 - u), flat = 1 + 0.12 * (1 - hop) ** 3 - 0.035 * hop + 0.042 * beat;
+        const x = W * (0.5 + side * (0.29 + 0.22 * at(i, 23))) + m * 0.025 * Math.sin(t * 0.6 + i);
+        const base = H * (0.13 + Math.floor(i / 2) * 0.19 + at(i, 7) * 0.08);
+        const y = base - m * (0.09 * hop + 0.046 * beat * (0.5 + near));
+        const angle = phase + t * (0.89 + near) + i * 0.82;
+        const bx = x + r * Math.cos(angle) * 1.38, by = y + r * Math.sin(angle - 1) * 0.71;
+        const d = r * (0.4 + 0.11 * Math.sin(angle));
+        const bead = () => g.drawImage(skins[(i + 1) % 3], bx - d / 2, by - d / 2, d, d);
+        lamp(g, shade, x + r * 0.32, base + r * 0.34, r * 2.36, 0.62 - 0.28 * hop);
+        g.globalAlpha = 0.34 + 0.45 * near;
+        if (Math.sin(angle) < 0) bead();
+        g.drawImage(skins[i % 3], x - r * flat, y - r / flat, r * 2 * flat, r * 2 / flat);
+        if (Math.sin(angle) >= 0) bead();
+        if (i > 5) star(g, x - r * 0.47, y - r * 0.43, r * 0.47, "#ffffff", Math.max(0, Math.cos(angle)) ** 8 * 0.71);
       }
       g.globalAlpha = 1;
     },
-    // Lights out of focus, drifting up.
-    bokeh(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const m = Math.min(W, H), inks = [way.a, way.b, blend(way.a, way.hero, 0.3)];
-      for (let i = 0; i < 18; i++) { const near = 0.35 + at(i, 1), y = 1.2 - 1.4 * wrap(at(i, 2) + t * 0.018 * near), x = at(i, 3) + 0.03 * Math.sin(t * 0.4 + i + phase); lamp(g, lit(inks[i % 3], true), W * x, H * y, m * 0.3 * near, (0.2 + 0.14 * Math.sin(t * 0.8 + i * 1.9) + 0.1 * jolt) * near); }
+
+    // Two festoons of faraway lamps cross out of focus. A rack of the lens
+    // brings one line of them briefly to pinpoints as its partner swells.
+    bokeh(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g);
+      const m = Math.min(W, H), beat = clamp(jolt);
+      const colours = [way.a, way.b, blend(way.a, way.hero, 0.36)].map(c => tint(way, c, 0.92, 0.35));
+      for (let k = 0; k < 2; k++) {
+        const focus = 0.5 + 0.5 * Math.sin(t * 0.65 + phase + Math.PI * k);
+        const sag = 0.09 + 0.038 * Math.sin(t * 0.41 + k + phase);
+        for (let j = 0; j < 11; j++) {
+          const u = (j - 5) / 9, x = W * (0.5 + u + 0.028 * Math.cos(t * 0.42 + k));
+          const y = H * ((k ? 0.74 : 0.16) + sag * (1 - 4 * u * u) + u * (k ? -0.26 : 0.29));
+          const c = colours[(j + k) % 3], s = m * (0.059 + 0.23 * focus) * (0.72 + 0.42 * at(j, 2 + k));
+          const a = 0.41 + 0.14 * Math.cos(t * 0.75 + j * 1.47) + 0.13 * beat;
+          lamp(g, lit(c), x, y, s * 2.1, a * 0.59);
+          lamp(g, lit(c, true), x, y, s, a);
+          lamp(g, lit(way.hero), x, y, s * 0.62, a * (1 - focus) * 0.58);
+        }
+      }
+      for (let i = 0; i < 14; i++) {
+        const p = wrap(at(i, 2) + t * 0.023);
+        lamp(g, lit(colours[i % 3], true), W * at(i, 3), H * (1 - p), m * (0.07 + 0.29 * at(i, 4)), 0.32 * Math.sin(p * Math.PI));
+      }
     },
-    // A wet window at night: lights beyond it, drops running down.
-    rain(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const m = Math.min(W, H);
-      for (let i = 0; i < 6; i++) lamp(g, lit(i % 2 ? way.a : way.b, true), W * (at(i, 5) + 0.02 * Math.sin(t * 0.2 + i)), H * (0.25 + 0.6 * at(i, 6)), m * (0.35 + 0.35 * at(i, 7)), 0.2 + 0.08 * jolt);
-      g.strokeStyle = way.hero; g.lineCap = "round";
-      for (let i = 0; i < 54; i++) {
-        // A drop hangs, then lets go.
-        const own = at(i, 8), p = wrap(t * (0.05 + 0.08 * own) + at(i, 9)), y = p < 0.35 ? p * 0.12 : 0.042 + ((p - 0.35) / 0.65) ** 1.7 * 1.15, x = W * at(i, 10) + Math.sin(y * 19 + i) * m * 0.006 + phase, long = H * (0.012 + (p > 0.35 ? 0.16 * (p - 0.35) : 0)) * (0.6 + own);
-        g.globalAlpha = 0.13 + 0.17 * own; g.lineWidth = m * (0.0025 + 0.004 * own); g.beginPath(); g.moveTo(x, H * (y - 0.02) - long); g.lineTo(x, H * (y - 0.02)); g.stroke();
+
+    // Streetlights refract through a window. Some drops remain pinned, others
+    // swell, release and accelerate along a winding track. No previous frame needed.
+    rain(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g); g.save();
+      const m = Math.min(W, H), beat = clamp(jolt);
+      const colours = [way.a, way.b].map(c => tint(way, c, 0.88, 0.29));
+      for (let i = 0; i < 12; i++) {
+        const x = W * (at(i, 5) + 0.04 * Math.sin(t * 0.27 + i + phase)), y = H * (0.35 + 0.45 * at(i, 6));
+        const s = m * (0.13 + 0.56 * at(i, 7)), c = colours[i % 2];
+        lamp(g, lit(c), x, y, s * 1.68, 0.39);
+        lamp(g, lit(c, true), x, y, s, 0.28 + 0.13 * beat);
+      }
+      const glint = tint(way, way.hero, 0.6, 0.41), shade = tint(way, "#000000", 0.8, 0.21);
+      g.lineCap = "round";
+      for (let i = 0; i < 96; i++) {
+        const speed = at(i, 8), p = wrap(t * (0.04 + 0.11 * speed) + at(i, 9));
+        const drop = clamp((p - 0.35) / 0.65), pinned = i >= 40;
+        const v = pinned ? at(i, 11) : p * 0.12 + drop ** 1.8 * 1.05 - 0.015;
+        const x = W * at(i, 10) + Math.sin(v * 19 + i + phase) * m * 0.009, y = H * v;
+        const r = m * (0.0025 + 0.0083 * speed ** 2) * (pinned ? 0.81 : 1 + 0.5 * Math.min(1, p / 0.35));
+        if (!pinned) {
+          const length = H * (0.018 + drop * 0.17);
+          g.strokeStyle = glint; g.lineWidth = r * 0.79; g.globalAlpha = 0.46;
+          g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + r * Math.sin(v * 12), y - length / 2, x - r * 0.7, y - length); g.stroke();
+        }
+        g.globalAlpha = 0.75; g.fillStyle = shade; dot(g, x, y + r * 0.15, r);
+        g.fillStyle = colours[i % 2]; dot(g, x, y, r * 0.82);
+        g.fillStyle = glint; dot(g, x + r * 0.24, y + r * 0.32, r * 0.43);
+        dot(g, x - r * 0.37, y - r * 0.4, r * 0.19);
+        if (!pinned && speed > 0.62) {
+          g.strokeStyle = glint; g.lineWidth = r * 0.13;
+          g.beginPath(); g.arc(x, y, r * 0.9, 3.6, 5.3); g.stroke();
+        }
+      }
+      g.restore();
+    },
+
+    // A long arcade of pillars disappearing into a floor of fog.
+    fog(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g);
+      const m = Math.min(W, H), big = Math.max(W, H);
+      const cold = tint(way, way.b, 0.73), glow = tint(way, way.a, 0.81);
+      const shade = tint(way, "#000000", 0.75, 0.18);
+      const centre = W * 0.5 + m * 0.07 * Math.cos(t * 0.23 + phase);
+      lamp(g, lit(cold), centre, H * 0.58, big * 1.26, 0.82);
+      for (let i = 1; i <= 6; i++) {
+        const p = i / 6;
+        for (const sign of [-1, 1]) {
+          const x = centre + sign * W * (0.11 + p * p * 0.4), w = W * 0.16 * p * p;
+          g.fillStyle = gradient(g, x, 0, -w * sign, 0, shade, way.ground, cold);
+          g.globalAlpha = p * 0.83;
+          g.fillRect(x - (sign === 1 ? w : 0), 0, w, H * (0.61 + 0.34 * p * p));
+        }
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = gradient(g, 0, H * 0.51, 0, H * 0.49, way.ground + "00", way.ground + "b8", way.ground);
+      g.fillRect(0, H * 0.51, W, H * 0.49);
+      g.save(); g.translate(0, H * 0.78); g.scale(1.7, 0.58);
+      for (let i = 0; i < 10; i++) {
+        const p = wrap(at(i, 11) + t * (0.013 + 0.022 * at(i, 12)) * (i % 2 ? 1 : -1));
+        const x = W * (p * 1.45 - 0.47), y = H * (0.47 * at(i, 13) - 0.1 + 0.061 * Math.sin(t * 0.53 + i + phase));
+        lamp(g, lit(i % 3 ? cold : glow), x, y, big * (0.5 + 0.35 * at(i, 14)), Math.sin(Math.PI * p) * (0.62 + 0.19 * clamp(jolt)));
+      }
+      g.restore();
+      const v = g.createRadialGradient(W / 2, H * 0.48, m * 0.25, W / 2, H * 0.48, big * 0.67);
+      v.addColorStop(0, shade + "00"); v.addColorStop(1, shade + "b8"); g.fillStyle = v; g.fillRect(0, 0, W, H);
+    },
+
+    // A white-hot seam of coals breaks apart. The sparks spiral upwards,
+    // leaving a tapered wake in the same colour as their point of origin.
+    embers(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g);
+      const m = Math.min(W, H), big = Math.max(W, H), beat = clamp(jolt);
+      const fire = tint(way, way.a, 0.91, 0.29), core = tint(way, blend(way.a, way.hero, 0.57), 0.86, 0.49);
+      lamp(g, lit(fire), W * (0.5 + 0.16 * Math.sin(t * 0.7 + phase)), H * 1.17, big * (1.45 + 0.24 * beat), 0.84);
+      for (let j = 0; j < 3; j++) {
+        g.fillStyle = gradient(g, 0, H * 0.84, 0, H * 0.16, core, fire, way.ground);
+        g.beginPath(); g.moveTo(0, H);
+        for (let i = 0; i <= 48; i++) {
+          const heat = 0.035 * at(i, j) + 0.014 * Math.sin(t * 2.3 + i + phase);
+          g.lineTo(W * i / 48, H * (0.91 + 0.036 * j - heat - 0.023 * beat));
+        }
+        g.lineTo(W, H); g.fill();
+      }
+      for (let i = 0; i < 38; i++) {
+        const x = at(i, 22) * W, y = H * (0.91 + 0.11 * at(i, 27));
+        const s = m * (0.014 + at(i, 44) * 0.067);
+        g.save(); g.translate(x, y); g.rotate(at(i, 33) - 0.5);
+        g.fillStyle = gradient(g, 0, -s * 0.57, 0, s, core, fire, way.ground);
+        g.globalAlpha = 0.54 + 0.27 * Math.sin(i + t * 1.9) + 0.14 * beat;
+        g.beginPath(); g.moveTo(-s, 0); g.lineTo(-s * 0.37, -s * 0.5);
+        g.lineTo(s, -s * 0.21); g.lineTo(s * 0.72, s * 0.33); g.lineTo(-s * 0.67, s * 0.25);
+        g.fill(); g.restore();
+      }
+      for (let i = 0; i < 67; i++) {
+        const own = at(i, 15), p = wrap(at(i, 16) + t * (0.16 + 0.28 * own));
+        const turn = p * 9 + i + phase, x = W * (at(i, 17) + 0.075 * Math.sin(turn));
+        const r = m * (0.0016 + 0.004 * own) * (1 - p * 0.63);
+        const y = H * (0.97 - 1.02 * p), len = r * (3 + 9 * own + 6 * beat);
+        const a = (1 - p) * (0.65 + 0.35 * Math.sin(t * 7 * (0.5 + own) + i));
+        if (own > 0.7) lamp(g, lit(core), x, y, r * 19, a * 0.48);
+        g.globalAlpha = a; g.fillStyle = core; g.beginPath(); g.moveTo(x - r, y);
+        g.lineTo(x + r, y - r); g.lineTo(x - 0.66 * len * Math.cos(turn), y + len); g.fill();
       }
       g.globalAlpha = 1;
     },
-    // Fog along the floor, and the edges closing in.
-    fog(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const big = Math.max(W, H);
-      for (let i = 0; i < 9; i++) { const x = 1.6 * wrap(at(i, 11) + t * (0.008 + 0.014 * at(i, 12)) * (i % 2 ? 1 : -1)) - 0.3; lamp(g, lit(i % 3 ? way.b : way.a), W * x, H * (0.72 + 0.35 * at(i, 13) + 0.03 * Math.sin(t * 0.3 + i + phase)), big * (0.5 + 0.35 * at(i, 14)), 0.42 + 0.16 * jolt); }
-      const v = g.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.3, W / 2, H * 0.48, big * 0.72); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, `rgba(0,0,0,${0.5 + 0.1 * Math.sin(t * 0.9)})`); g.fillStyle = v; g.fillRect(-W, -H, W * 3, H * 3);
-    },
-    // Something burning just out of frame.
-    embers(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const m = Math.min(W, H), big = Math.max(W, H);
-      lamp(g, lit(way.a), W * (0.5 + 0.1 * Math.sin(t * 0.7 + phase)), H * 1.2, big * (1.25 + 0.2 * jolt), 0.6 + 0.3 * jolt);
-      g.fillStyle = blend(way.a, way.hero, 0.45);
-      for (let i = 0; i < 60; i++) { const own = at(i, 15), p = wrap(at(i, 16) + t * (0.16 + 0.3 * own)), x = W * (at(i, 17) + 0.05 * Math.sin(p * 9 + i)), r = m * (0.0025 + 0.005 * own) * (1 - p * 0.6); g.globalAlpha = (1 - p) * (0.5 + 0.5 * Math.sin(t * 11 * (0.5 + own) + i)); g.save(); g.translate(x, H * (1.05 - 1.15 * p)); g.rotate(0.35 * Math.sin(p * 9 + i)); g.fillRect(-r, -r * 2.6, r * 2, r * 5.2); g.restore(); }
-      g.globalAlpha = 1;
-    },
-    // A mirror ball: rows of light sliding round the room.
-    mirrorball(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const m = Math.min(W, H), inks = [way.a, way.hero, way.b];
-      for (let row = -3; row <= 3; row++) for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * TAU + t * 0.42 + row * 0.21 + phase, z = Math.cos(a); if (z < -0.1) continue;
-        const lat = row * 0.36, x = W / 2 + Math.sin(a) * Math.cos(lat) * W * 0.68, y = H / 2 + Math.sin(lat) * H * 0.72, s = m * (0.035 + 0.05 * z);
-        g.globalAlpha = clamp((z + 0.1) * 0.34 * (0.7 + 0.3 * Math.sin(t * 2.3 + i * 2 + row)) + 0.2 * jolt * z); g.fillStyle = inks[(i + row + 6) % 3]; g.save(); g.translate(x, y); g.rotate(Math.sin(a) * lat); g.beginPath(); g.ellipse(0, 0, s * (0.35 + 0.65 * Math.abs(z)), s, 0, 0, TAU); g.fill(); g.restore();
+
+    // Reflecting tiles on a rotating ball. Each column narrows at the limb.
+    // The projected spots turn twice as fast as the mirrors that cast them.
+    mirrorball(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g);
+      const m = Math.min(W, H), beat = clamp(jolt);
+      const inks = [way.a, way.hero, way.b].map(c => tint(way, c, 0.89));
+      const spin = t * 0.31 + phase;
+      const r = m * 0.34, cx = phase > 3 ? W - r * 0.36 : r * 0.36, cy = r * 0.32;
+      for (let row = -3; row <= 3; row++) for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * TAU + spin * 2 + row * 0.21, z = Math.cos(a);
+        if (z <= 0) continue;
+        const lat = row * 0.35, x = W * (0.5 + Math.sin(a) * Math.cos(lat) * 0.61);
+        const y = H * (0.49 + Math.sin(lat) * 0.55 + 0.119 * z), s = m * (0.05 + 0.095 * z);
+        lamp(g, lit(inks[(i + row + 6) % 3], true), x, y, s, z * (0.49 + 0.19 * beat));
       }
-      g.globalAlpha = 1;
+      g.save(); g.translate(cx, cy); g.rotate(-0.2);
+      g.fillStyle = tint(way, "#000000", 0.75, 0.13); dot(g, 0, 0, r);
+      const step = TAU / 28;
+      for (let j = -6; j <= 6; j++) {
+        const y = r * Math.sin(j * step), c = Math.cos(j * step);
+        for (let i = 0; i < 28; i++) {
+          const turn = spin + i * step, z = Math.cos(turn);
+          if (z <= 0) continue;
+          const x = r * c * Math.sin(turn), w = r * step * c * z * 0.87, h = r * step * c * 0.87;
+          const catchLight = Math.cos(turn * 5 + j * 0.68) ** 10;
+          g.save(); g.translate(x, y); g.transform(1, 0, -Math.sin(turn) * Math.sin(j * step), 1, 0, 0);
+          g.fillStyle = inks[(i + j + 6) % 3]; g.globalAlpha = 0.36 + 0.34 * at(i, j) + 0.3 * catchLight;
+          g.fillRect(-w / 2, -h / 2, w, h);
+          if (catchLight > 0.79 && (i + j) % 4 === 0) star(g, 0, 0, r * 0.21, "#ffffff", catchLight * z * 0.8);
+          g.restore();
+        }
+      }
+      const rim = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      rim.addColorStop(0, "#ffffff3b"); rim.addColorStop(0.52, "#ffffff00");
+      rim.addColorStop(0.92, "#00000052"); rim.addColorStop(1, "#ffffff26");
+      g.fillStyle = rim; dot(g, 0, 0, r);
+      g.restore();
     },
-    // Sun through a window, with somebody walking past the lens.
-    daylight(g, { W, H, way, phase }, t, jolt) {
-      soft(g); const big = Math.max(W, H), sun = blend(way.a, "#fff3c4", 0.45);
-      lamp(g, lit(sun), W * (0.12 + 0.05 * Math.sin(t * 0.3 + phase)), -H * 0.02, big * (1.3 + 0.1 * jolt), 0.85); lamp(g, lit(way.b), W * (1 + 0.06 * Math.sin(t * 0.21)), H * (0.9 + 0.08 * Math.cos(t * 0.26)), big * 0.8, 0.5);
-      g.fillStyle = sun; for (let i = 0; i < 5; i++) { const a = 0.42 + i * 0.21 + 0.04 * Math.sin(t * 0.35 + i), w = 0.035 + 0.03 * at(i, 18); g.globalAlpha = 0.2 + 0.1 * Math.sin(t * 0.6 + i * 2.1); g.beginPath(); g.moveTo(-W * 0.05, -H * 0.1); g.lineTo(Math.cos(a - w) * big * 1.7, Math.sin(a - w) * big * 1.7); g.lineTo(Math.cos(a + w) * big * 1.7, Math.sin(a + w) * big * 1.7); g.fill(); }
-      g.globalAlpha = 1;
+
+    // A prism in late sun. The sun falls in narrow ribbons, with a second
+    // reflection travelling across the lens in the opposite direction.
+    daylight(g, { W, H, way, phase }, t, jolt = 0) {
+      soft(g);
+      const m = Math.min(W, H), big = Math.max(W, H), beat = clamp(jolt);
+      const sun = tint(way, blend(way.a, way.hero, 0.33), 0.9, 0.37), cool = tint(way, way.b, 0.74, 0.27);
+      const x = W * (0.11 + 0.067 * Math.sin(t * 0.3 + phase)), y = -H * 0.02;
+      lamp(g, lit(sun), x, y, big * (1.3 + 0.1 * beat), 0.9);
+      lamp(g, lit(cool), W * (1 + 0.06 * Math.sin(t * 0.21)), H * (0.9 + 0.08 * Math.cos(t * 0.26)), big * 0.84, 0.73);
+      g.save(); g.translate(x, y);
+      for (let i = 0; i < 8; i++) {
+        const a = 0.34 + i * 0.17 + 0.04 * Math.sin(t * 0.35 + i);
+        const w = 0.023 + 0.044 * at(i, 18);
+        g.fillStyle = i % 3 ? sun : cool;
+        g.globalAlpha = 0.25 + 0.13 * Math.sin(t * 0.6 + i * 2.1);
+        g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, big * 1.6, a - w, a + w); g.fill();
+      }
+      g.restore();
+      for (let i = 0; i < 7; i++) {
+        const d = at(i, 45) * 1.56, r = m * (0.019 + 0.09 * at(i, 87));
+        const u = x + (W / 2 - x) * d, v = H * 0.53 * d;
+        const shade = i % 2 ? sun : cool;
+        lamp(g, lit(shade, true), u, v, r * 2.9, 0.24 + 0.06 * beat);
+        g.save(); g.translate(u, v); g.rotate(t * 0.09 + i);
+        g.beginPath();
+        for (let j = 0; j < 6; j++) g.lineTo(r * Math.cos(j * TAU / 6), r * Math.sin(j * TAU / 6));
+        g.closePath(); g.fillStyle = shade; g.globalAlpha = 0.25; g.fill();
+        g.strokeStyle = sun; g.lineWidth = m * 0.002; g.globalAlpha = 0.47; g.stroke(); g.restore();
+      }
     },
   };
 
