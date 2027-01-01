@@ -2673,7 +2673,7 @@
       // Anything measured before its typeface arrived has to be set again.
       (mood.photos || []).forEach(develop);
       const arrived = Promise.all([loadCast(cast, mood.needs), loadCast(lead), story && loadCast({ loud: [story.face] }), ...shots.map((s) => s.vacant || s.changed || s.pair).filter(Boolean).map((s) => loadCast({ loud: [s.face] }))]);
-      dressing = Promise.all([arrived, ...(mood.photos || []).map((p) => develop(p).arrived)]).catch(() => {});
+      dressing = Promise.all([arrived, ...(mood.photos || []).map((p) => develop(p).arrived), mood.warm && mood.warm()]).catch(() => {});
       arrived.then(() => { if (mine === ready) { scrap(cut); if (story) story.ready = 1; } letter = null; }).then(() => mood.photos && rehearse(cut, () => mine === ready));
     }
 
