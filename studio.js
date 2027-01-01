@@ -325,6 +325,7 @@
 
     function buttons() {
       const { edit, tap } = s, state = edit.now, any = state.energy.some((e) => e != null);
+      if (!any) s.rub = false; // nothing left to rub out, so the mouse draws again
       $("studio-undo").disabled = !(tap ? tap.count() : edit.canUndo); $("studio-redo").disabled = Boolean(tap) || !edit.canRedo;
       $("studio-save").disabled = !edit.changed && !(tap && tap.count());
       $("studio-close").textContent = edit.changed ? "Discard" : "Close";
@@ -427,7 +428,7 @@
       s.touched = performance.now();
       const row = rowAt(e);
       // While you tap along, a click is a tap. On the ruler it still goes there.
-      if (s.tap && row) { e.preventDefault(); return s.tap.press(e, e.pointerId); }
+      if (s.tap && row) { e.preventDefault(); lane.setPointerCapture(e.pointerId); return s.tap.press(e, e.pointerId); }
       if (!row || folded(row)) return seek(e);
       if (!e.target.closest("button")) { e.preventDefault(); if (row === "energy") hill.focus({ preventScroll: true }); if (row === "beat") grid.focus({ preventScroll: true }); }
       const hold = HOLDS[row](e);
@@ -489,26 +490,27 @@
         back() { taps.back(); keep(); },
         hint() {
           if (!s.playing) return "Paused. Press play to carry on.";
-          if (taps.over) return "That was the last line. Press Done, or click the ruler to go back.";
+          if (taps.over) return act.untimed() ? "That was the last line with a time. Press Done and save, then Tap timing under Adjust has the rest." : "That was the last line. Press Done, or click the ruler to go back.";
           const t = s.time, wait = taps.waiting(t) ? Math.ceil(taps.until(t)) : 0;
           return wait ? `Next line in ${wait}` : taps.each === "line" ? "Press space or click as each line starts." : "Press space or click as each word starts, and hold for long notes.";
         },
         /** `gone`: the clock already belongs to another song. */
         end(gone) { if (!gone && s.playing) settle(); if (s.due) s.due.classList.remove("due"); s.due = null; const lines = taps.done ? taps.result() : null; return lines && lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end))) ? { lines } : null; } };
     }
-    // The app knows what makes a beat: tapBeat.start(), press(e, finger), release(finger), undo(), end(gone) -> { beat } or { why }, and hint().
+    // The app knows what makes a beat: tapBeat.start(), press(e, finger), release(finger), undo(), end(gone) -> { beat, ear } or { why }, and hint().
     function tapBeat() {
       const t = act.tapBeat, self = { what: "beat", taps: [], found: null, count: () => self.taps.length,
         press(e, finger) { if (s.playing) look(t.press(e, finger)); }, release(e, finger) { t.release(finger); }, follow() {}, back() { look(t.undo()); }, hint: () => (s.playing ? t.hint() : "Paused. Press play to carry on."),
-        end(gone) { const { beat, why } = t.end(gone); if (why) note(why); return beat ? { beat } : null; } };
+        end(gone) { const { why, ...change } = t.end(gone); if (why) note(why); return change.beat ? change : null; } };
       const look = (to) => { Object.assign(self, to); draw(); buttons(); };
       t.start();
       return self;
     }
     function finishTap(gone = false) {
       if (!s || !s.tap) return;
-      const change = s.tap.end(gone);
-      s.tap = null; s.live = null;
+      const { tap } = s;
+      s.tap = null; s.live = null; // first, or whatever it has to say would be lost behind its own hint
+      const change = tap.end(gone);
       if (change) put(change); else show();
     }
 
@@ -586,7 +588,7 @@
     $("studio-tap-words").onclick = () => startTap("words");
     $("studio-tap-beat").onclick = () => startTap("beat");
     $("studio-each").onclick = () => { s.each = s.each === "line" ? "word" : "line"; if (s.tap && s.tap.taps) s.tap.taps.each = s.each; act.each(s.each); buttons(); };
-    $("studio-no-beat").onclick = () => { if (s.tap) finishTap(); put({ beat: act.noBeat(s.edit.now) }); };
+    $("studio-no-beat").onclick = () => { if (s.tap) finishTap(); put({ beat: act.noBeat(s.edit.now), ear: null }); };
     $("studio-film").onclick = () => { if (s.tap) finishTap(); stop(); act.film(s.clip); };
     text.oninput = () => spellAs(text.value.replace(/\s+/g, " ").trim() || null);
     text.onblur = () => { if (s) read(); };

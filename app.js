@@ -1057,7 +1057,7 @@ function markSnap() {
 $("snap").onclick = () => {
   const s = song;
   if (!canSnap(s)) return;
-  if (!beatOf(s)) return void tell(s, "This song needs a beat to snap to. Tap one with Tap beat first.");
+  if (!beatOf(s)) return void tell(s, `This song needs a beat to snap to. Tap one ${canStudio(song) ? "in the Studio" : "with Tap beat"} first.`);
   const on = !snaps(s);
   store.set(`snap.${s.key}`, on ? "on" : "off");
   stageSong(s);
@@ -1382,8 +1382,8 @@ $("speller").onclose = () => {
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
 function offerTaps() {
-  const one = canStudio(song); // it does all of these
-  $("tap").hidden = one || !canTap(song); $("spell").hidden = one || !canSpell(song); $("beat").hidden = one || !canBeat(song); $("feel").hidden = one || !canFeel(song); $("clip").hidden = one || !canClip(song);
+  const one = canStudio(song); // it does all of these, but for lines nobody has timed yet
+  $("tap").hidden = (one && !song.plain) || !canTap(song); $("spell").hidden = one || !canSpell(song); $("beat").hidden = one || !canBeat(song); $("feel").hidden = one || !canFeel(song); $("clip").hidden = one || !canClip(song);
   $("retime").hidden = !one; $("files").hidden = !desk || !connected;
   markSnap(); markLetters();
   offerTabs();
@@ -1533,7 +1533,7 @@ $("hear-file").onchange = async () => {
   const { kept, lost } = Heard.keep(store, songs), s = song, here = s && !s.demo && Heard.find(store, s);
   const loaded = kept ? `${kept} ${kept === 1 ? "song" : "songs"} loaded.` : "Nothing was loaded.";
   const room = lost ? ` This browser has no room for ${kept ? `${lost} more` : lost === 1 ? "it" : `those ${lost} songs`}.` : "";
-  showHeard(loaded + room + (!here ? "" : s.own ? ` ${s.title} is one of them, but the timing you made yourself wins. To use this one, open Tap timing and remove yours.` : ` You're hearing one now: ${s.title}.`));
+  showHeard(loaded + room + (!here ? "" : s.own ? ` ${s.title} is one of them, but the timing you made yourself wins. To use this one, ${canStudio(s) ? "open the Studio and press Original timing" : "open Tap timing and remove yours"}.` : ` You're hearing one now: ${s.title}.`));
   if (here && !s.own) fetchLyrics(s);
 };
 $("hear-forget").onclick = () => {
@@ -1557,7 +1557,18 @@ const canStudio = (s) => desk && canSpell(s) && s.lines.some((l) => l.words.leng
 function settings(s, lines) {
   const drawn = Shape.unpack(store.get(`energy.${s.key}`));
   return { lines, energy: drawn ? drawn.dots : [], beat: store.get(`beat.${s.key}`), spell: editsOf(s), letters: store.get(`letters.${s.key}`) || "",
-    genre: store.get(choiceKey(s)) || "", vibe: store.get(`vibe.${s.key}`) || "", offset, stretch: stretches() };
+    genre: store.get(choiceKey(s)) || "", vibe: store.get(`vibe.${s.key}`) || "", offset, stretch: stretches(), ear: null };
+}
+/**
+ * Tapping a beat also tells us how far behind the clock is. `ear` is that, { run, by }, as a setting like any other so it
+ * can be taken back. It only holds for the stretch of playing it was tapped in.
+ */
+function setEar(ear) {
+  const mine = studio.ear && studio.ear.run === clock.run ? studio.ear : (studio.ear = { run: clock.run, by: 0, pin: clock.pin });
+  const by = ear && ear.run === clock.run ? ear.by : 0;
+  if (by === mine.by) return;
+  if (by) clock.shift(by - mine.by); else clock.unshift(mine.by, mine.pin);
+  mine.by = by;
 }
 /** What of it has changed, the way it's kept. Words and sync are kept their own way. */
 function draftOf(s, now, first) {
@@ -1578,6 +1589,7 @@ const bench = Studio.create(document, {
     mine.draft = draftOf(s, state, first);
     Object.assign(s, had, state.lines !== first.lines && { lines: state.lines, exact: true }, !dressed && { kept: undefined, tried: undefined });
     showOffset(state.offset);
+    setEar(state.ear);
     $("studio-stretch").checked = state.stretch;
     // Planning the show again takes a moment, so it waits for a lull, though not for long.
     const now = performance.now();
@@ -1607,10 +1619,11 @@ const bench = Studio.create(document, {
       const b = studio.taps, made = beatMade(b, leaving);
       studio.taps = null;
       if (!made) return b.rounds.length ? { why: b.found.why && b.found.why !== "few" ? beatHint(b) : `That's too few taps to go on. It takes ${Beat.ENOUGH} in a row.` } : {};
-      if (made.here) clock.shift(made.nudge);
-      return { beat: made.text };
+      const { ear } = bench.state, had = ear && ear.run === clock.run ? ear.by : 0;
+      return { beat: made.text, ...(made.here && { ear: { run: clock.run, by: had + made.nudge } }) };
     },
   },
+  untimed: () => Boolean(studio.song.plain),
   beatButton(state) {
     const kept = Beat.unpack(state.beat);
     return state.beat === "off" ? "Turn on" : kept ? (kept.rounds.length ? "Clear taps" : "Put back") : studio.song.heard ? "Turn off" : "";
@@ -1656,7 +1669,7 @@ function startStudio(row) {
   if (!canStudio(song) || asking()) return;
   const s = song, lines = timed(s, beatOf(s)).filter((l) => l.words.length), state = settings(s, lines);
   panel.show(false);
-  studio = { song: s, had: { lines: s.lines, exact: s.exact, kept: s.kept, tried: s.tried }, draft: {}, taps: null, restage: 0, since: 0 };
+  studio = { song: s, had: { lines: s.lines, exact: s.exact, kept: s.kept, tried: s.tried }, draft: {}, taps: null, ear: null, restage: 0, since: 0 };
   document.body.classList.add("studio");
   for (const [id, { label }] of beside.genre.chips) if (id) { const { family, size } = Show.sign(id); label.style.fontFamily = family; label.style.fontSize = `${size}em`; }
   $("studio-stretch").checked = state.stretch;
@@ -1670,6 +1683,7 @@ function endStudio(keep, { leaving = false, words = true } = {}) {
   if (keep) bench.finish(leaving);
   const { song: s, had } = studio, { state, first } = bench, { lines } = state, draft = keep ? draftOf(s, state, first) : {};
   const timed = keep && words && lines !== first.lines && lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)));
+  if (!keep) setEar(null);
   clearTimeout(studio.restage);
   bench.close();
   document.body.classList.remove("studio");

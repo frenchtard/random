@@ -79,6 +79,20 @@ test("an answer without a position leaves the clock where it was", () => {
   assert.equal(clock.length, 180);
 });
 
+test("a shift the listener takes back leaves no trace", () => {
+  let t = 0;
+  const clock = create(() => t), plain = create(() => t), hear = (at, pos, fresh) => { t = at * 1000; for (const c of [clock, plain]) c.sync(pos, t, t, true, 200, fresh); };
+  hear(0, 0, true); hear(3, 2.9);
+  const pin = clock.pin;
+  clock.shift(-0.1);
+  hear(6, 5.95);
+  assert.ok(clock.pin !== null && Math.abs(clock.now() - plain.now()) > 0.05);
+  clock.unshift(-0.1, pin);
+  assert.equal(clock.pin, null);
+  hear(9, 8.95); hear(12, 11.95);
+  assert.ok(Math.abs(clock.now() - plain.now()) < 0.02, `${clock.now()} ${plain.now()}`);
+});
+
 test("the log measures each report against the stretch it belongs to, and says what the clock really did", () => {
   let t = 0;
   const clock = create(() => t), hear = (at, pos, fresh) => { t = at * 1000; const was = clock.now(); clock.sync(pos, t, t, true, 200, fresh); return clock.now() - was; };

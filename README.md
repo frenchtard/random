@@ -85,7 +85,7 @@ The strip at the bottom only has the song, **Remix** and **Adjust**, and hides w
 - **Words**: how fast letters appear, and how words are spelled.
 - **More**: saving a clip, installing, forgetting your taste, disconnecting.
 
-On a computer, once a song has timed words, everything with a place in the song moves into the **Studio** instead: tapping, energy, the beat, spelling, letter speed and clips. `B`, `E` and `C` open it at the right row. **Adjust** keeps the quick things.
+On a computer, once a song has timed words, everything with a place in the song moves into the **Studio** instead: tapping, energy, the beat, spelling, letter speed and clips. `B`, `E` and `C` open it at the right row. **Adjust** keeps the quick things, and **Tap timing** for as long as some lines have no time yet.
 
 The panel is in `panel.js`.
 

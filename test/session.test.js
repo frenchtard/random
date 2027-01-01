@@ -567,6 +567,41 @@ test('What the Studio changes shows at once, and is only kept once it is saved',
   }
 });
 
+test('What tapping a beat in the Studio does to the clock can be taken back', async () => {
+  const app = await allowed();
+  app.read(`studio = { song, had: {}, ear: null, restage: 0 }; clock.jump(18, true); clock.pin = null;`);
+  const at = () => JSON.parse(app.read('JSON.stringify([+clock.now().toFixed(4), clock.pin === null])'));
+  const ear = by => app.read(`setEar({ run: clock.run, by: ${by} })`);
+  ear(-0.1); assert.deepEqual(at(), [17.9, false]);
+  ear(-0.1); assert.deepEqual(at(), [17.9, false], 'once is enough');
+  ear(-0.13); assert.deepEqual(at(), [17.87, false], 'a second go adds to it');
+  ear(-0.1); assert.deepEqual(at(), [17.9, false], 'undo takes back only that');
+  app.read('setEar(null)'); assert.deepEqual(at(), [18, true], 'and then everything, pin included');
+  ear(0.2); app.read('globalThis.was = { run: clock.run, by: 0.2 }; clock.jump(40, true); setEar(null)');
+  assert.deepEqual(at(), [40, true], 'somewhere else in the song there is nothing to take back');
+  app.read('setEar(was)'); assert.deepEqual(at(), [40, true], 'and redo leaves it alone too');
+});
+
+test('Discarding the Studio puts the clock back, and saving leaves it', async () => {
+  for (const keep of [false, true]) {
+    const app = await allowed();
+    app.read(`song.lines = Lyrics.buildTimeline([{start: 2, text: 'paper moons'}], 100); clock.jump(18, true);
+      studio = { song, had: { lines: song.lines }, draft: {}, ear: null, restage: 0 };
+      { const first = settings(song, song.lines); Object.defineProperty(bench, 'first', { value: first }); Object.defineProperty(bench, 'state', { value: { ...first, ear: { run: clock.run, by: -0.1 } } }); }
+      setEar(bench.state.ear); endStudio(${keep})`);
+    assert.equal(app.read('+clock.now().toFixed(4)'), keep ? 17.9 : 18);
+  }
+});
+
+test('A song that is only partly timed keeps Tap timing next to the Studio', async () => {
+  const app = await allowed();
+  const hidden = () => JSON.parse(app.read(`offerTaps(), JSON.stringify([$('tap').hidden, $('retime').hidden])`));
+  app.read(`song.lines = Lyrics.buildTimeline([{start: 2, text: 'paper moons'}], 100); song.plain = 'over the harbour'`);
+  assert.deepEqual(hidden(), [false, false]);
+  app.read(`song.plain = ''`);
+  assert.deepEqual(hidden(), [true, false]);
+});
+
 test('Words placed in the Studio are shown exactly there, beat or no beat', async () => {
   const app = await allowed();
   app.read(`
