@@ -190,13 +190,15 @@ On a computer, the **Studio** does this on a timeline. See [The Studio](#the-stu
 
 ### Timing songs from your own files
 
-On a computer, drop a song anywhere on the window, or several, or a folder. Big lyrics listens to it and works out when every word starts and ends. If that song is playing, its words move into place at once. **Adjust**, **Timing**, **From your files** has a button that does the same.
+On a computer, drop a song anywhere on the window, or several, or a folder. Big lyrics listens to it and works out when every word starts and ends, and where the beat falls. If that song is playing, its words move into place at once. **Adjust**, **Timing**, **From your files** has a button that does the same.
 
-The first time, it downloads 468 MB to listen with and keeps that in the browser. It runs on the graphics card, in the background, while the show goes on. Without a graphics card it still works, but takes many minutes a song.
+The first time, it downloads 469 MB to listen with and keeps that in the browser. It runs on the graphics card, in the background, while the show goes on. Without a graphics card it still works, but takes many minutes a song.
 
 It never downloads music, and the songs stay on your computer. Only the title, artist, album and length go out, to find the words on LRCLIB. Songs bought from a shop or ripped from a CD work; Spotify's own downloads are locked and don't. It goes by the file's tags, or else by a name like `Artist - Title.mp3`, and takes a file for the song that's playing if the two agree on name and length. A copy that's more than three seconds longer or shorter is another version, and isn't used.
 
 The voice is separated from the music ([Demucs](https://github.com/adefossez/demucs)), a model that knows what letters sound like ([MMS](https://docs.pytorch.org/audio/stable/tutorials/forced_alignment_for_multilingual_data_tutorial.html)) finds the words in it, and the ends come from where the voice lets go. It listens three times in slightly different ways. Words the three don't agree on are marked as guesses, hollow in the **Studio**, so you know where to look. Ad-libs that aren't in the lyrics are passed over. Songs it can't follow are left out, with the reason.
+
+The beat is found separately, by networks trained to tap along ([madmom](https://github.com/CPJKU/madmom)) and a search for the run of beats that fits what they hear best (`foot.js`). It doesn't need the song to keep one tempo: a drummer who drifts, speeds up or changes tempo halfway is followed. Stretches where there's no clear beat are left without one. See [The beat](#the-beat).
 
 Your own timing always wins over this, and this wins over LRCLIB. Songs are matched by title, artist and length, and if your copy starts later than Spotify's, the words are moved to fit. Like everything else you add, it's kept in that browser only.
 
@@ -205,21 +207,24 @@ Your own timing always wins over this, and this wins over LRCLIB. Songs are matc
 | `drop.js` | Reads tags, recognises the song and works through the queue |
 | `listener.js` | The worker: fetches the models once, checks them and runs them |
 | `ear.js` | Everything around the models, from the sound to a time for every word |
+| `foot.js` | Finds the beat |
 | `heard.js` | Keeps the results and finds them again |
 
-The models and the engine that runs them ([ONNX Runtime](https://github.com/microsoft/onnxruntime)) are on the branch `listening-models`, which is never merged. `listener.js` names the exact commit and the SHA-256 of every part. Meta shares the MMS model for non-commercial use only.
+The models and the engine that runs them ([ONNX Runtime](https://github.com/microsoft/onnxruntime)) are on the branch `listening-models`, which is never merged. `listener.js` names the exact commit and the SHA-256 of every part. Meta shares the MMS model for non-commercial use only, and the same goes for madmom's networks ([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)).
 
-There's also an older helper that does the same outside the browser, `helper/timing.py`. It needs [uv](https://docs.astral.sh/uv/) and about 5 GB. Run `uv run helper/timing.py "/path/to/songs"`, or on Windows drop a folder on `helper/Time my songs.bat`, then load the `Big lyrics timing.json` it leaves there with **Load timing file**. It also takes words from a `.lrc` or `.txt` file with the same name as the song.
+There's also an older helper that does the same outside the browser, `helper/timing.py`. It doesn't listen for the beat. It needs [uv](https://docs.astral.sh/uv/) and about 5 GB. Run `uv run helper/timing.py "/path/to/songs"`, or on Windows drop a folder on `helper/Time my songs.bat`, then load the `Big lyrics timing.json` it leaves there with **Load timing file**. It also takes words from a `.lrc` or `.txt` file with the same name as the song.
 
 ### The beat
 
 **Tap beat** (`B`) is for songs that keep one tempo. Tap along for at least eight beats, and cuts, pulses and slow movement land on them; calm songs breathe with the beat instead of being knocked by it. Words only move if they were within about six hundredths of a second of a beat or half beat. Taps are never perfectly even, so one round is only sure for a while either side of it, which the bar at the bottom shows. Another round further on carries it through the song. If the taps don't make one steady tempo, it says so and saves nothing.
 
-**Snap to beat** (`S`) goes further, for lyrics that are a little sloppy: every word moves to the nearest beat, half beat or quarter beat, by at most about a sixth of a second. It places a line at a time, so words never swap or pile up, and it allows for taps that are all a bit late. It needs a beat, tapped or looked up, and leaves lines alone where the beat isn't known or the words are too fast. It starts switched on for songs you timed yourself with **Tap timing**, and off for the rest, because a singer who drifts off the beat on purpose gets straightened out. The app remembers your choice for each song.
+**Snap to beat** (`S`) goes further, for lyrics that are a little sloppy: every word moves to the nearest beat, half beat or quarter beat, by at most about a sixth of a second. It places a line at a time, so words never swap or pile up, and it allows for taps that are all a bit late. It needs a beat, tapped, heard or looked up, and leaves lines alone where the beat isn't known or the words are too fast. It starts switched on for songs you timed yourself with **Tap timing**, and off for the rest, because a singer who drifts off the beat on purpose gets straightened out. The app remembers your choice for each song.
 
 Spotify's idea of where you are is off by a slightly different amount every play. Eight taps on a beat you saved before show by how much, and move the lyrics to match until you pause or skip. That lines things up with the play you first tapped on, so get the lyrics in sync before you tap. The beat is kept in that browser, per song. The sums are in `beat.js`. Songs with their own film keep their own cuts.
 
-Many songs released before 2022 need no tapping. The app looks the recording up on MusicBrainz by its ISRC, then asks [AcousticBrainz](https://acousticbrainz.org) for its list of beats. That project stopped collecting in 2022, and it can take most of a minute to answer the first time. A list is only used if it was measured on a copy within 0.2 seconds of Spotify's length, because other copies can start half a beat off. **Tap beat** still works on those songs: one round corrects the whole list, and you can turn the looked-up beat off.
+Songs you've [dropped on the window](#timing-songs-from-your-own-files) need no tapping, even if their beat isn't even. Your taps still win: one round moves the whole beat that was heard. If you've timed the words yourself, those stay and only the beat comes from the file.
+
+Many other songs released before 2022 need no tapping either. The app looks the recording up on MusicBrainz by its ISRC, then asks [AcousticBrainz](https://acousticbrainz.org) for its list of beats. That project stopped collecting in 2022, and it can take most of a minute to answer the first time. A list is only used if it was measured on a copy within 0.2 seconds of Spotify's length, because other copies can start half a beat off. **Tap beat** still works on those songs: one round corrects the whole list, and you can turn the looked-up beat off.
 
 ### How a song goes
 

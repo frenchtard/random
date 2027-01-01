@@ -666,6 +666,32 @@ test('What was heard in a dropped song waits for the Studio to close', async () 
   assert.deepEqual([app.read('song.listened'), app.read('song.lines[0].text'), app.read('unheard')], [true, 'river', null]);
 });
 
+test('The beat heard in a dropped song is used, even under words they timed themselves, until it is forgotten', async () => {
+  const app = await setup({pc: true});
+  await app.polls[0](Response.json({ currently_playing_type: 'track', is_playing: true, progress_ms: 1000,
+    item: { name: 'Lanterns', uri: 'spotify:track:L', artists: [{name: 'Example'}], duration_ms: 100000 } }));
+  await flush();
+  app.read(`store.set('taps.spotify:track:L', Tap.pack([{text:'mine', words:[{text:'mine', space:true, start:4, end:5}]}])); void fetchLyrics(song)`); await flush();
+  assert.equal(app.read('beatOf(song)'), null);
+  app.read(`var times = Array.from({length: 40}, (_, i) => i < 20 ? i * .5 : 10 + (i - 20) * .4);
+    Heard.keep(store, [{ title: 'Lanterns', artists: ['Example'], length: 100, shift: 0, timing: { v: 1, rest: [], lines: [['river', 0, [['river', 1, 2, 3]]]] }, beat: { times, ok: [[0, 20], [20, 39]] } }]);
+    useHeard(song)`); await flush();
+  assert.deepEqual([app.read('song.own'), app.read('song.lines[0].text'), app.read('song.pulse')], [true, 'mine', 'file']);
+  assert.equal(app.read('Beat.when(beatOf(song), 30)').toFixed(3), '14.000', 'where the tempo has changed');
+  // Newer timing for the song that has no beat: what had been looked up is used again, without waiting for the next play.
+  app.read(`store.set('pulse.spotify:track:L', packBeats(Array.from({length: 200}, (_, i) => i * .5)));
+    var file = (beat) => Heard.keep(store, [{ title: 'Lanterns', artists: ['Example'], length: 100, shift: 0, timing: { v: 1, rest: [], lines: [['river', 0, [['river', 1, 2, 3]]]] }, ...(beat && { beat }) }]);
+    file(null); useHeard(song)`); await flush();
+  assert.deepEqual([app.read('song.pulse'), app.read('song.lines[0].text'), app.read('beatOf(song).times.length')], [null, 'mine', 200]);
+  app.read(`file(null); useHeard(song); file({ times, ok: [[0, 20], [20, 39]] }); useHeard(song)`); await flush();
+  assert.deepEqual([app.read('song.pulse'), app.read('beatOf(song).times.length')], ['file', 40], 'and never over a newer one from a file');
+  app.read(`store.set('pulse.spotify:track:L', '-'); pulsing.clear()`);
+  app.read(`store.set('beat.spotify:track:L', 'off')`); assert.equal(app.read('beatOf(song)'), null, 'it can be turned off');
+  app.read(`store.set('beat.spotify:track:L', null); confirm = () => true`);
+  app.node('hear-forget').onclick(); await flush();
+  assert.deepEqual([app.read('beatOf(song)'), app.read('song.lines[0].text')], [null, 'mine']);
+});
+
 // Loads the helper's file for a song called Lanterns, while the library's answer about it is still on its way.
 async function importing() {
   const app = await setup({pc: true});
@@ -709,5 +735,23 @@ test('Forgetting the files takes their words off the screen, whatever the librar
     if (ending === 'empty') library(''); else if (ending === 'fail') app.read('fail(new Error("offline"))');
     await flush();
     assert.deepEqual(state(), ['', false, false, ''], ending);
+  }
+});
+
+test('Forgetting the files takes their beat off the stage too, whatever the library says', async () => {
+  for (const [looked, left] of [['-', null], [null, 200]]) for (const ending of ['empty', 'fail', 'pending']) {
+    const { app, library } = await importing();
+    app.read(`confirm = () => true; var beats = [], load = show.load.bind(show); show.load = (s, img) => { beats.push(s.beat ? s.beat.times.length : null); return load(s, img); };
+      store.set('pulse.spotify:track:L', ${looked ? `'${looked}'` : 'packBeats(Array.from({ length: 200 }, (_, i) => i * .5))'}); pulsing.clear();
+      Heard.keep(store, [{ title: 'Lanterns', artists: ['Example'], length: 100, shift: 0, timing: { v: 1, rest: [], lines: [['paper', 0, [['paper', 1, 2, 3]]]] },
+        beat: { times: Array.from({ length: 40 }, (_, i) => i * .4), ok: [[0, 39]] } }]);
+      useHeard(song)`); await flush();
+    assert.equal(app.read('beats.at(-1)'), 40);
+    app.read('beats.length = 0'); app.node('hear-forget').onclick();
+    assert.equal(app.read('beats[0]'), null, 'gone from the first picture after it');
+    if (ending === 'empty') library(''); else if (ending === 'fail') app.read('fail(new Error("offline"))');
+    await flush();
+    assert.ok(!app.read('beats.includes(40)'), ending);
+    assert.equal(app.read('beats.at(-1)'), left, `${ending}: what was looked up takes over`);
   }
 });

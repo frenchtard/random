@@ -173,7 +173,7 @@
           heard = await listen(sound, lines, news);
         }
         if (gone()) return;
-        if (!keep({ title: who.title, artists: who.artists, length: Math.round(sound.length * 100) / 100, shift: heard.shift, timing: heard.timing }, who)) throw new Skip("this browser has no room left for its timing");
+        if (!keep({ title: who.title, artists: who.artists, length: Math.round(sound.length * 100) / 100, shift: heard.shift, timing: heard.timing, ...(heard.beat && { beat: heard.beat }) }, who)) throw new Skip("this browser has no room left for its timing");
         kept.push(who);
       } catch (e) {
         if (gone()) return;

@@ -152,15 +152,16 @@
 
   /** The same beats, moved to where somebody tapped them, and as often; null if the taps are for something else. */
   function moved(b, tapped, rounds) {
-    const step = [0.5, 1, 2].find((x) => Math.abs((tapped.period / b.period) / x - 1) < 0.04);
+    const each = rounds.map((r) => warmed(r.taps).map((t) => t - (tapped.ahead[r.run] || 0))).filter((r) => r.length > 1), taps = each.flat();
+    // Beats needn't come evenly, so it's the tempo where they tapped that counts, and not what happens between two rounds.
+    const over = (f) => each.reduce((sum, r) => sum + f(Math.max(...r)) - f(Math.min(...r)), 0), here = over((t) => t) / over((t) => countAt(b, t)), step = [0.5, 1, 2].find((x) => Math.abs((tapped.period / here) / x - 1) < 0.04);
     if (!step) return null;
     let { times } = b;
     if (step === 0.5) times = times.flatMap((t, i) => (i + 1 < times.length ? [t, (t + times[i + 1]) / 2] : [t]));
-    const taps = rounds.flatMap((r) => warmed(r.taps).map((t) => t - (tapped.ahead[r.run] || 0)));
     // Every other beat, when they tapped half as often: whichever half is nearer.
     const ways = step === 2 ? [0, 1].map((odd) => times.filter((_, i) => i % 2 === odd)) : [times];
     const tries = ways.map((ts) => {
-      const way = { ...b, period: tapped.period, times: ts, at: ts[0] }, off = taps.filter((t) => sure(way, t)).map((t) => late(way, t));
+      const way = { ...b, period: b.period * step, times: ts, at: ts[0] }, off = taps.filter((t) => sure(way, t)).map((t) => late(way, t));
       if (off.length < ENOUGH) return null;
       // Averaged round the clock, since half a beat late is also half a beat early.
       let x = 0, y = 0;
