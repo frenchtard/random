@@ -42,16 +42,53 @@
     // Too far into a line to start tapping it from its first word.
     const gone = (k, t) => t > due(k) + Math.min(2, 0.6 * (due(k + 1) - due(k)));
     const go = (line, word = 0) => { i = line; j = word; };
-    // When the words of line `k` are sung, as far as we can tell: [start, end] each. Taps say so for sure, and the words after them follow at the pace they had.
-    const paced = new Map();
-    function sung(k) {
-      const l = lines[k], t = taps[k], n = t.length;
-      if (l.start == null && !n) return null;
-      if (l.start == null && !paced.has(k)) paced.set(k, L.buildTimeline([{ text: l.text, start: 0 }, { text: "", start: 8 }])[0].words);
-      const old = l.start == null ? paced.get(k) : l.words;
-      if (!old || old.length !== l.words.length) return null;
-      const by = n ? t[n - 1].at - old[n - 1].start : shift();
-      return old.map((w, m) => (m >= n ? [w.start + by, w.end + by] : [t[m].at, t[m].down ? Infinity : t[m].end || t[m].at + w.end - w.start]));
+    // Every line as it would be saved right now: null for the ones without a time.
+    function timed() {
+      const start = (k) => (taps[k][0] ? taps[k][0].at : lines[k].start);
+      const out = lines.map(() => null);
+      let free = 0;
+      lines.forEach((l, k) => {
+        if (start(k) == null) return;
+        let limit = Infinity;
+        for (let n = k + 1; n < lines.length; n++) if (start(n) != null) { limit = start(n); break; }
+        const t = taps[k], n = t.length;
+        if (!n) {
+          // Left alone, unless the line before now runs into it.
+          const by = Math.max(0, free - l.start);
+          out[k] = by ? { ...l, start: l.start + by, end: l.end + by, words: l.words.map((w) => ({ ...w, start: w.start + by, end: w.end + by })) } : l;
+          free = by ? l.end + by : 0;
+          return;
+        }
+        const from = t[n - 1].at;
+        limit = Math.max(limit, from + 0.2 * (l.words.length - n + 1));
+        // Words after the last tap keep the pace they had, squeezed in if there's no room.
+        const rest = l.words.slice(n - 1).map((w) => w.text + (w.space ? " " : "")).join("").trim();
+        const old = l.start != null ? l.words.slice(n - 1) : L.buildTimeline([{ text: rest, start: 0 }, { text: "", start: Math.min(limit - from, 8) }])[0].words;
+        const zero = old[0].start, span = old[old.length - 1].end - zero, pace = Math.min(1, (limit - from) / span);
+        const words = l.words.map((w, m) => {
+          const guess = old[m - n + 1], at = m < n ? t[m].at : from + (guess.start - zero) * pace;
+          const nextAt = m + 1 < n ? t[m + 1].at : m + 1 < l.words.length ? from + (old[m - n + 2].start - zero) * pace : limit;
+          const natural = m < n && n > 1 ? at + 0.6 : from + (guess.end - zero) * pace; // a quick tap is a short word
+          return { text: w.text, space: w.space, ...((m >= n || n === 1) && !(t[m] && t[m].end) && { loose: true }), start: at, end: Math.max(at + 0.05, Math.min(nextAt, (t[m] && t[m].end) || natural)) };
+        });
+        const end = words[words.length - 1].end;
+        out[k] = { text: l.text, start: words[0].start, end, words, tapped: true };
+        free = end;
+      });
+      return out;
+    }
+    let kept = null; // what `timed` said, until the next tap
+    // When the words of line `k` are sung: [start, end] each, or null if nobody knows. Going by what would be saved, so what lights up is what you get.
+    function sung(k, each) {
+      const l = (kept || (kept = timed()))[k], n = taps[k] ? taps[k].length : 0, tap = taps[k] && taps[k][n - 1];
+      if (!l) return null;
+      const times = l.words.map((w) => [w.start, w.end]);
+      if (!tap) return times;
+      // Tapping every word, a held one goes on until you say so, whatever was expected to come after it.
+      const next = times[n], over = each === "word" && next && (tap.down || (k === i && j === n && tap.end > next[0]));
+      if (over) { times[n - 1][1] = tap.end ?? Infinity; for (let m = n; m < times.length; m++) times[m] = [Infinity, Infinity]; }
+      if (tap.down && (over || !next)) times[n - 1][1] = Infinity;
+      return times;
     }
 
     return {
@@ -65,12 +102,12 @@
 
       /** What to light up in line `k`: the last word that has been begun (-1: none), and whether it's still being sung. */
       lit(k, t) {
-        const times = sung(k) || [], word = times.findLastIndex(([from]) => from <= t);
+        const times = sung(k, this.each) || [], word = times.findLastIndex(([from]) => from <= t);
         return { word, on: word >= 0 && t < times[word][1] };
       },
       /** The line being sung, which may be one that's been tapped already. -1 if nobody sings. */
       singing(t) {
-        for (let k = Math.min(i, lines.length - 1); k >= 0; k--) { const times = sung(k); if (times && times[0][0] <= t) return t < times[times.length - 1][1] ? k : -1; }
+        for (let k = Math.min(i, lines.length - 1); k >= 0; k--) { const times = sung(k, this.each); if (times && times[0][0] <= t) return t < times[times.length - 1][1] ? k : -1; }
         return -1;
       },
 
@@ -83,6 +120,7 @@
         if (Math.abs(by) > 1e-4) {
           for (const line of [...taps, ...before.values()]) for (const tap of line) if (tap && tap.run === run) { tap.at += by; if (tap.end !== null) tap.end += by; }
           last += by;
+          kept = null;
         }
         if (by || run !== place.run) place = { run, zero };
       },
@@ -125,6 +163,7 @@
         made.set(spot, (taps[i][j] = { at: t, end: null, down: true, run: place.run }));
         order.push(spot);
         last = t;
+        kept = null;
         if (this.each === "line" || j === lines[i].words.length - 1) go(i + 1); else j++;
         return spot;
       },
@@ -133,52 +172,21 @@
       release(spot, t) {
         const tap = spot && made.get(spot);
         if (tap) tap.down = false;
+        kept = null;
         if (tap && t - tap.at >= HELD) tap.end = t;
       },
 
       back() {
         const spot = order.pop();
         if (!spot) return;
+        kept = null;
         if (before.has(spot)) { taps[spot[0]] = before.get(spot); before.delete(spot); } else taps[spot[0]].length = Math.min(taps[spot[0]].length, spot[1]);
         go(...spot);
         last = clock ?? -9;
       },
 
       /** Every line that has a time, tapped or not. */
-      result() {
-        const start = (k) => (taps[k][0] ? taps[k][0].at : lines[k].start);
-        const out = [];
-        let free = 0;
-        lines.forEach((l, k) => {
-          if (start(k) == null) return;
-          let limit = Infinity;
-          for (let n = k + 1; n < lines.length; n++) if (start(n) != null) { limit = start(n); break; }
-          const t = taps[k], n = t.length;
-          if (!n) {
-            // Left alone, unless the line before now runs into it.
-            const by = Math.max(0, free - l.start);
-            out.push(by ? { ...l, start: l.start + by, end: l.end + by, words: l.words.map((w) => ({ ...w, start: w.start + by, end: w.end + by })) } : l);
-            free = by ? l.end + by : 0;
-            return;
-          }
-          const from = t[n - 1].at;
-          limit = Math.max(limit, from + 0.2 * (l.words.length - n + 1));
-          // Words after the last tap keep the pace they had, squeezed in if there's no room.
-          const rest = l.words.slice(n - 1).map((w) => w.text + (w.space ? " " : "")).join("").trim();
-          const old = l.start != null ? l.words.slice(n - 1) : L.buildTimeline([{ text: rest, start: 0 }, { text: "", start: Math.min(limit - from, 8) }])[0].words;
-          const zero = old[0].start, span = old[old.length - 1].end - zero, pace = Math.min(1, (limit - from) / span);
-          const words = l.words.map((w, m) => {
-            const guess = old[m - n + 1], at = m < n ? t[m].at : from + (guess.start - zero) * pace;
-            const nextAt = m + 1 < n ? t[m + 1].at : m + 1 < l.words.length ? from + (old[m - n + 2].start - zero) * pace : limit;
-            const natural = m < n && n > 1 ? at + 0.6 : from + (guess.end - zero) * pace; // a quick tap is a short word
-            return { text: w.text, space: w.space, ...((m >= n || n === 1) && !(t[m] && t[m].end) && { loose: true }), start: at, end: Math.max(at + 0.05, Math.min(nextAt, (t[m] && t[m].end) || natural)) };
-          });
-          const end = words[words.length - 1].end;
-          out.push({ text: l.text, start: words[0].start, end, words, tapped: true });
-          free = end;
-        });
-        return inOrder(out);
-      },
+      result: () => inOrder(timed().filter(Boolean)),
 
       /** Lines that still have no time at all. */
       rest: () => lines.filter((l, k) => l.start == null && !taps[k].length).map((l) => l.text),
