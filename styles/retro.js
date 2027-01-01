@@ -19,10 +19,12 @@ Show.style((kit) => {
     const items = gather(words, tall ? 6 : 9, tall ? 0.35 : 0.6).map((b, i) => { const type = setType(b, face(env, i), roll() < env.mood.shout); return { type, f: fit(type, W * (tall ? 0.92 : 0.86), H * (tall ? 0.36 : 0.44), tall ? 2.8 : 1.35) }; });
     return (g, t, age) => {
       solid(g); const jolt = joltAt(words, t), sky = g.createLinearGradient(0, 0, 0, line); sky.addColorStop(0, top); sky.addColorStop(0.6, mid); sky.addColorStop(1, low); g.fillStyle = sky; g.fillRect(-W, -H, W * 3, H + line);
+      env.encore?.(g, "sky", mid, [-W, -H, W * 3, H + line]);
       g.fillStyle = "#ffffff"; for (const [x, y, s, k] of stars) { g.globalAlpha = 0.35 + 0.3 * Math.sin(t * 1.6 + k); g.fillRect(x, y, s, s); } g.globalAlpha = 1;
       const cy = line - R * 0.42; g.save(); g.beginPath(); g.rect(0, -H, W, H + line); g.clip(); const s = g.createLinearGradient(0, cy - R, 0, cy + R); s.addColorStop(0, mixInk(way.hero, 0.3)); s.addColorStop(1, hot); g.fillStyle = s;
       for (let i = 0; i < 12; i++) { const y = cy - R + (i * R * 2) / 12, slit = clamp((i - 3) / 9) * 0.62; g.save(); g.beginPath(); g.rect(W / 2 - R, y, R * 2, (R / 6) * (1 - slit) + 0.6 * (slit === 0)); g.clip(); g.beginPath(); g.arc(W / 2, cy, R, 0, TAU); g.fill(); g.restore(); } g.restore();
       g.fillStyle = deep(way.ground, 0.62); g.fillRect(-W, line, W * 3, H * 2);
+      env.encore?.(g, "floor", deep(way.ground, 0.62), [-W, line, W * 3, H * 2]);
       for (const [wide, a] of [[5, 0.16], [1.4, 0.95]]) {
         g.strokeStyle = thin(hot, a); g.beginPath();
         for (let i = 0; i < 14; i++) { const p = ((i + t * 1.5) % 14) / 14, y = line + (H * 1.05 - line) * p ** 2.6; g.moveTo(-W * 0.1, y); g.lineTo(W * 1.1, y); }
@@ -50,6 +52,7 @@ Show.style((kit) => {
       if (tape.width !== Math.round(W * k * 2) || tape.height !== Math.round(H * k * 2)) { tape.width = Math.round(W * k * 2); tape.height = Math.round(H * k * 2); }
       const jolt = joltAt(words, t), tick = Math.floor(t * 18), roll2 = dice(tick + 5), slip = Math.min(W, H) * (0.007 + 0.03 * jolt);
       v.setTransform(k * 2, 0, 0, k * 2, 0, 0); v.globalCompositeOperation = "source-over"; const bg = v.createLinearGradient(0, 0, W, H); const dim = kit.light(way.ground) > 0.4 ? 0.62 : 0; bg.addColorStop(0, deep(way.ground, Math.max(0.25, dim))); bg.addColorStop(1, deep(blend(way.ground, way.b, 0.45), dim)); /* a tape only glows in the dark */ v.fillStyle = bg; v.fillRect(0, 0, W, H);
+      env.encore?.(v, "wall", deep(way.ground, Math.max(0.25, dim)));
       v.textAlign = "left"; v.globalCompositeOperation = "screen"; for (const [c, dx] of [[red, -slip * 1.6], [blue, slip * 1.6], [kit.light(way.hero) > 0.6 ? way.hero : "#fff6e6", 0]]) { v.fillStyle = c; for (const r of rows) { v.save(); v.translate(W / 2 + dx, r.y); draw(v, r.f.cut, r.f.w, r.f.h, t, "punch"); v.restore(); } }
       v.globalCompositeOperation = "source-over"; const osd = Math.min(W, H) * 0.075; v.font = `${osd}px "vt", monospace`; v.fillStyle = "#ffffff"; v.textBaseline = "alphabetic"; v.textAlign = "left"; v.globalAlpha = 0.9; v.fillText("PLAY \u25b6", osd * 0.8, osd * 1.35); v.textAlign = "right"; v.fillText(`0:${pad(t / 60)}:${pad(t % 60)}`, W - osd * 0.8, H - osd * 0.8); v.globalAlpha = 1;
       // Played back in strips: a slow wobble, one torn band, and rubbish along the bottom.

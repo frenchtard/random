@@ -30,7 +30,8 @@ Show.extend("neon", ({ clamp, lerp, out, fit, setType, draw, gather, bites, face
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), roll() < 0.7); return { type, f: fit(type, W * 0.86, H * (tall ? 0.36 : 0.62), tall ? 1.9 : 1.5) }; }), rigs = [[0.08, -0.03], [0.92, -0.03], [0.36, 1.03], [0.64, 1.03]];
     return (g, t) => {
       let i = 0; while (i < items.length - 1 && t >= items[i + 1].type.start - FLIGHT) i++; const it = items[i], since = t - it.type.start, jolt = joltAt(words, t); let swing = 0; items.forEach((x) => (swing += out((t - x.type.start + 0.06) / 0.22)));
-      g.globalCompositeOperation = "source-over"; g.fillStyle = blend(way.ground, "#000000", 0.55); g.fillRect(-W, -H, W * 3, H * 3); g.globalCompositeOperation = "screen";
+      g.globalCompositeOperation = "source-over"; const dark = blend(way.ground, "#000000", 0.55); g.fillStyle = dark; g.fillRect(-W, -H, W * 3, H * 3);
+      env.encore?.(g, "wall", dark); g.globalCompositeOperation = "screen";
       rigs.forEach(([x, y], k) => {
         const down = y < 0.5, base = down ? Math.PI / 2 : -Math.PI / 2, side = x < 0.5 ? 1 : -1, n = down ? 9 : 5, spread = (down ? 0.5 : 0.24) + 0.2 * Math.sin(swing * 1.9 + k), aim = base + side * (down ? -0.42 : 0.2) + 0.34 * Math.sin(swing * 1.35 + k * 1.7) + 0.05 * Math.sin(t * 0.9 + k), c = hot[k % 2];
         for (let j = 0; j < n; j++) { const a = aim + (j / (n - 1) - 0.5) * spread * 2, ex = Math.cos(a), ey = Math.sin(a); for (const [wide, al] of [[0.02, 0.09], [0.0045, 0.34 + 0.2 * jolt]]) { g.fillStyle = thin(c, al); g.beginPath(); g.moveTo(W * x, H * y); g.lineTo(W * x + ex * R - ey * R * wide, H * y + ey * R + ex * R * wide); g.lineTo(W * x + ex * R + ey * R * wide, H * y + ey * R - ex * R * wide); g.fill(); } }

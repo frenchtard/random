@@ -133,6 +133,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
       let turned = start + spin * age * 0.55; items.forEach((it, j) => (turned += (j ? 1 : 0) * spin * 1.25 * spring(t - it.t + FLY, 5, 0.42)));
       const vx = W * (0.5 + (tall ? 0.6 : 0.46) * Math.cos(turned)), vy = H * (0.5 + 0.5 * Math.sin(turned));
       over(g); const sky = g.createRadialGradient(vx, vy, 0, vx, vy, Math.max(W, H) * 0.85); for (let k = 0; k <= 6; k++) sky.addColorStop(k / 6, halo[k]); g.fillStyle = sky; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.2);
+      env.encore?.(g, "wall", ground);
       // Rows share the height of the frame. The new one takes what it needs and the older ones are squeezed.
       const rows = []; let sum = 0;
       for (let j = 0; j <= i + 1 && j < items.length; j++) {
@@ -244,6 +245,12 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
     }
   }
 
+  // Reuse the projected face as a mask before drawing any letters on it.
+  function surface(env, g, kind, colour) {
+    if (!env.encore) return;
+    g.save(); g.clip(); env.encore(g, kind, colour); g.restore();
+  }
+
   /* ---------- Cube ---------- */
   // A block as big as the frame. Every word turns it onto its next face, and it comes round with some weight.
   function cube(env, words) {
@@ -265,6 +272,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
       const lean = 0.35 + 0.65 * clamp(u / 0.6), yaw = lean * ((tall ? 0.11 : 0.15) * Math.sin(t * 0.8 + it.a)), pitch = lean * 0.1 * Math.sin(t * 0.63 + it.a * 1.7), rush = u < 0 ? 0 : Math.exp(-u / 0.22);
       const back = half * 0.62 * away + m * 0.05 * (1 - rush) * clamp(u / 0.3) - m * (it.held > 0.7 ? 0.1 : 0.04) * clamp(u / Math.max(0.8, it.held)), e = eye({ x: 0, y: 0, z: 0, F, cx: W / 2, cy: H / 2 }), mid = F + half + back;
       const sky = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75); for (let k = 0; k <= 6; k++) sky.addColorStop(k / 6, halo[k]); g.fillStyle = sky; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.2);
+      env.encore?.(g, "hall", room);
       const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), spin = ([x, y, z]) => { const a = x * cy + z * sy, b = z * cy - x * sy; return [a, y * cp - b * sp, y * sp + b * cp]; };
       const faceAt = (a) => { // the side of the block that is `a` round from the front
         const c = Math.cos(a), s = Math.sin(a) * it.sign, n = it.across ? [s, 0, -c] : [0, s, -c], uu = it.across ? [c, 0, s] : [1, 0, 0], vv = it.across ? [0, 1, 0] : [0, c, s], N = spin(n), o = [N[0] * half, N[1] * half, mid + N[2] * half]; return sheet(e, o, spin(uu), spin(vv), N);
@@ -273,6 +281,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
       const two = [[before, faceAt(-angle)], [it, faceAt(Math.PI / 2 - angle)]].filter(([, P]) => shows(P)).sort((a, b) => b[1].O[2] - a[1].O[2]);
       for (const [x, P] of two) {
         const v = clamp((lightOn(P.N, LIT) - 0.5) * 2), paper = x ? x.paper : plain, lit = 0.12 + 0.78 * v; g.fillStyle = shade(paper, lit); g.beginPath(); trace(g, P, whole, 0); g.fill();
+        surface(env, g, "tile", shade(paper, lit));
         if (!x) continue;
         g.fillStyle = shade(x.side, lit); g.beginPath(); trace(g, P, edge, 0); trace(g, P, hole, 0); g.fill("evenodd");
         const w = t - x.t, sides = [], tops = [], [ka, kd, kx, ky] = filling(x, t, x.bw, x.bh, 1.7, tall ? 2.6 : 2);
@@ -313,9 +322,12 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
       const lit = (list) => { const f = g.createRadialGradient(hx, hy, 0, hx, hy, reach); for (let k = 0; k <= 5; k++) { const d = Math.min(1, (F / Math.max(0.01, (k / 5) * reach)) / FAR); f.addColorStop(k / 5, list[Math.round(16 * d ** 0.8)]); } return f; };
       // Sky, then the two walls and the road, all fading into the same light at the far end.
       g.fillStyle = mist; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.2);
+      env.encore?.(g, "sky", mist);
       const L = sheet(e, [-1, 0, z], [0, 0, 1], [0, 1, 0], [1, 0, 0]), R = sheet(e, [1, 0, z], [0, 0, -1], [0, 1, 0], [-1, 0, 0]), G = sheet(e, [0, FLOOR, z], [1, 0, 0], [0, 0, 1], [0, -1, 0]);
       g.fillStyle = lit(WALL); g.beginPath(); trace(g, L, rect(-1, -TOP, 60, FLOOR), 0); trace(g, R, rect(-60, -TOP, 1, FLOOR), 0); g.fill();
+      surface(env, g, "paper", stone);
       g.fillStyle = lit(ROAD); g.beginPath(); trace(g, G, rect(-1, -1, 1, 60), 0); g.fill();
+      surface(env, g, "floor", ROAD[0]);
       g.fillStyle = lit(INK); g.beginPath(); const lane = 1.1; for (let k = Math.floor(z / lane); k < (z + FAR) / lane; k++) for (const x of [-0.62, 0.62]) trace(g, G, rect(x - 0.02, k * lane - z, x + 0.02, k * lane + 0.55 - z), 0); g.fill();
       // A wave of light goes down the walls each time a word lands.
       let wave = -9, since = 9; for (const w of words) if (t >= w.start) { since = t - w.start; wave = since * 16; }
@@ -361,9 +373,11 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
       const e = eye({ x: Math.sin(pan) * D * 1.05, y: -LOW + hit * 0.008, z: -0.07 + pull, yaw: -pan, pitch: PITCH + 0.03 * Math.sin(t * 0.5) + 0.02 * slow, tilt: 0.022 * Math.sin(t * 0.37 + env.phase), F, cx: W / 2, cy: H / 2, near: 0.03 });
       const sun = 0.75 * Math.sin(t * 0.33 + env.phase * 2), at = e.turn(sun, -0.12, 2.2), sx = W / 2 + (at[0] / at[2]) * F, sy = H / 2 + (at[1] / at[2]) * F, R = Math.hypot(W, H) * 0.82;
       let f = g.createRadialGradient(sx, sy, 0, sx, sy, R); sky.forEach((c, k) => f.addColorStop(k / 6, c)); g.fillStyle = f; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.2);
+      env.encore?.(g, "sky", mist);
       g.fillStyle = veil(mist, dark ? 0.2 : 0.34); g.beginPath();
       for (const r of rays) { const a = r.a + t * r.v, w = r.w * (1 + 0.5 * Math.sin(t * 0.6 + r.a * 5)); if (Math.sin(a) > 0.2) continue; g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a - w) * R, sy + Math.sin(a - w) * R); g.lineTo(sx + Math.cos(a + w) * R, sy + Math.sin(a + w) * R); g.closePath(); } g.fill();
       const G = sheet(e, [0, 0, 0], [1, 0, 0], [0, 0, 1], [0, -1, 0]); f = g.createLinearGradient(0, Math.min(sy, H * 1.05), 0, Math.max(sy + 1, H * 1.1)); f.addColorStop(0, mist); f.addColorStop(0.35, blend(mist, earth, 0.7)); f.addColorStop(1, earth); g.fillStyle = f; g.beginPath(); trace(g, G, rect(-40, -0.2, 40, 60), 0); g.fill();
+      surface(env, g, "floor", earth);
       const LIT = [Math.cos(t * 0.5 + env.phase) * 0.8, -0.5, -0.35], stand = (x, k, up, drop) => { // k: how many have come since
         const far = k <= 0 ? 0 : k, near1 = Math.min(1, far), size = 1 + (tall ? 1.9 : 1.15) * near1 + 0.9 * Math.max(0, far - 1), ox = x.side * (tall ? 0.1 : 0.34) * near1 * (1 + 0.6 * Math.max(0, far - 1)), oz = D + 0.62 * far; if (far > 3.2) return;
         const w = t - x.t, held = x.held > 0.6 ? clamp(w / x.held) : 0, high = x.high * size * (1 + 0.16 * held + 0.03 * clamp(w / 3)), [a, d, X, Y] = filling(x, t, WIDE * size, high, 2.6, tall ? 3.6 : 2.8), P = sheet(e, [ox, drop, oz], [1, 0, 0], [0, 1, 0], [0, 0, -1]), fog = far ? clamp(0.7 * out(far * 1.3) + 0.08 * far, 0, 0.92) : 0, foot = span(x, t)[3] * d + Y, tops = [];
@@ -409,9 +423,11 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
         const r = R * 1.35 * Math.exp(-s * slope + v), a = dir * (s + v * slope) + env.phase, f = 1 - Math.min(1, r / R), b = f * f; ox = cx + r * Math.cos(a) + dx * b; oy = cy + r * Math.sin(a) + dy * b;
       };
       flood(g, W, H, deep); const END = Math.log((R * 1.35) / (m * 0.085)) / slope;
+      env.encore?.(g, "hall", deep);
       // The band itself, darker the deeper it goes.
       const f = g.createRadialGradient(cx, cy, 0, cx, cy, R); for (let q = 0; q <= 5; q++) f.addColorStop(q / 5, blend(hole, band, out((q / 5) * 1.05))); g.fillStyle = f; g.beginPath();
       const half = PULL * 0.47; for (let s = 0; s <= END; s += 0.16) { wrap(s, half); if (s) g.lineTo(ox, oy); else g.moveTo(ox, oy); } for (let s = END; s >= 0; s -= 0.16) { wrap(s, -half); g.lineTo(ox, oy); } g.closePath(); g.fill();
+      surface(env, g, "paper", band);
       // The band slides inwards, so the strip is found by counting back from where it is now.
       for (let n = Math.floor(-S / LONG) - 1; n * LONG + S < END; n++) strip.letters.forEach((l, q) => {
         const s0 = n * LONG + S + (l.x + strip.w / 2) * k; if (s0 < -0.4 || s0 > END) return; wrap(s0, 0); { const big = Math.hypot(ox - cx, oy - cy) * TALL; if (ox < -big || oy < -big || ox > W + big || oy > H + big) return; } const o = owner[q], gone = t - leftAt[o], flash = gone > 0 ? clamp(gone / 0.3) : 0, d = clamp(1 - Math.exp(-s0 * slope) * 1.35), mid = 0.5 + 0.5 * Math.sin(s0 * 0.5 - t * 3);
@@ -458,11 +474,13 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, gather, le
       const step = (j) => (j < 0 ? [0, 0] : [tops[Math.min(j, i)][0], j * DEEP]), climb = calm ? inOut(clamp((u + FLY) / (FLY + 0.35))) : spring(u + FLY * 0.55, 7.5, 0.2), a = step(i - 1), b = step(i), ty = lerp(a[0], b[0], climb), tz = lerp(a[1], b[1], climb), yaw = sideways * (tall ? 0.3 : 0.26) + 0.13 * Math.sin(t * 0.5 + env.phase), pitch = 0.44 + 0.06 * Math.sin(t * 0.41 + 1), dist = FAR * (1 - 0.05 * clamp(u / 1.5)), hit = u > 0 && !calm ? 0.012 * Math.exp(-u / 0.1) * Math.sin(u * 38) : 0;
       const cp = Math.cos(pitch), e = eye({ x: -Math.sin(yaw) * cp * dist, y: ty - Math.sin(pitch) * dist + hit, z: tz - Math.cos(yaw) * cp * dist, yaw, pitch: -pitch, tilt: 0.02 * Math.sin(t * 0.6), F, cx: W / 2, cy: H * (tall ? 0.27 : 0.25), near: 0.1 });
       const sky = g.createRadialGradient(W * 0.5, H * 0.1, 0, W * 0.5, H * 0.1, Math.max(W, H) * 0.95); air.forEach((x, k) => sky.addColorStop(k / 6, x)); g.fillStyle = sky; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.2);
+      env.encore?.(g, "hall", room);
       const right = yaw > 0 ? -1 : 1, LONG = DEEP * 6;
       for (let j = Math.max(0, i - (tall ? 9 : 6)); j <= i; j++) {
         const x = items[j], v = t - x.t, drop = v < 0 ? (1 - clamp(1 + v / FLY) ** 2) * (tall ? 1.2 : 0.7) : 0, [y0, h] = tops[j], z = j * DEEP, top = y0 - drop, P = sheet(e, [0, top + h / 2, z], [1, 0, 0], [0, 1, 0], [0, 0, -1]), T = sheet(e, [0, top, z], [1, 0, 0], [0, 0, 1], [0, -1, 0]), E = sheet(e, [right * 0.5, top, z], [0, 0, 1], [0, 1, 0], [right, 0, 0]), depth = clamp((i - j) * 0.09), lit = 0.95 - depth * 0.7;
         g.fillStyle = blend(x.side, room, depth); g.beginPath(); trace(g, E, rect(0, 0, LONG, h), 0); g.fill();
         g.fillStyle = shade(x.top, lit * 0.9); g.beginPath(); trace(g, T, rect(-0.5, 0, 0.5, LONG), 0); g.fill();
+        surface(env, g, "ridge", x.paper);
         // The next slab's shadow closes up on the step as it comes down.
         const n = items[j + 1], fall = n && t < n.t ? clamp(1 - (n.t - t) / FLY) ** 1.5 : n ? 1 : 0; if (fall > 0.02) { g.save(); g.globalAlpha = 0.34 * fall; g.fillStyle = "#000000"; g.beginPath(); trace(g, T, rect(-0.5, DEEP * lerp(0.75, 0.62, fall), 0.5, DEEP + 0.02), 0); g.fill(); g.restore(); }
         g.fillStyle = shade(x.face, lit); g.beginPath(); trace(g, P, rect(-0.5, -h / 2, 0.5, h / 2), 0); g.fill();

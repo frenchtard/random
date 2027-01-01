@@ -65,7 +65,7 @@ Show.share((kit) => {
     const lip = (k, c) => (rim[k] ||= dyedAs(mask(k), c)), one = { ...s, x: s.w / 2, y: s.h / 2 };
     return {
       ground, on: ground,
-      back(g, t) { flood(g, W, H, ground); g.fillStyle = grain ||= g.createPattern(pulp(), "repeat"); g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 2); const a = 0.9 + 0.5 * Math.sin(t * 0.5 + env.phase), big = Math.max(W, H); lamp(g, dusk, W / 2 + Math.cos(a) * W * 0.55, H / 2 + Math.sin(a) * H * 0.8, big * 1.5, 0.5); lamp(g, sun, W / 2 - Math.cos(a) * W * 0.4, H / 2 - Math.sin(a) * H * 0.6, big * 1.4, dark ? 0.55 : 0.8); },
+      back(g, t) { flood(g, W, H, ground); env.encore?.(g, "paper", ground); g.fillStyle = grain ||= g.createPattern(pulp(), "repeat"); g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 2); const a = 0.9 + 0.5 * Math.sin(t * 0.5 + env.phase), big = Math.max(W, H); lamp(g, dusk, W / 2 + Math.cos(a) * W * 0.55, H / 2 + Math.sin(a) * H * 0.8, big * 1.5, 0.5); lamp(g, sun, W / 2 - Math.cos(a) * W * 0.4, H / 2 - Math.sin(a) * H * 0.6, big * 1.4, dark ? 0.55 : 0.8); },
       mark(g, t, n, p = 1) {
         if (n < 1) return; const a = 0.9 + 0.5 * Math.sin(t * 0.5 + env.phase), d = Math.min(m * 0.022, stem * 0.42), dx = Math.cos(a) * d, dy = Math.sin(a) * d, sx = stem * 0.05 * Math.sin(t * 0.62), sy = stem * 0.05 * Math.cos(t * 0.47);
         z.setTransform(s.K, 0, 0, s.K, 0, 0); over(z); z.globalAlpha = 1; z.fillStyle = inks[n]; z.fillRect(0, 0, s.w, s.h);
@@ -94,6 +94,7 @@ Show.share((kit) => {
       sg.setTransform(0.25, 0, 0, 0.25, 0, 0); over(sg); sg.fillStyle = night; sg.fillRect(0, 0, L, F); sg.globalCompositeOperation = "screen"; const up = 0.36 + 0.2 * Math.min(1.2, n / of);
       for (const [x, yy, r, c, p] of lights) { const X = L * ((((x + t * ((c % 2) - 0.5) * (0.014 + r * 0.14)) % 1.4) + 1.4) % 1.4 - 0.2), Y = F * (yy + 0.012 * Math.cos(t * 0.4 + p)), on = (0.62 + 0.25 * Math.sin(t * 0.8 + p)) * up; lamp(sg, lamps[c], X, Y, m * r * 8, on * 0.8); lamp(sg, drops[c], X, Y, m * r * 2.6, on); }
       over(g); g.drawImage(street, x0, 0, L, F);
+      env.encore?.(g, "mist", night);
     };
     const fogged = (t, n, live, since) => {
       z.setTransform(K, 0, 0, K, -x0 * K, 0); z.globalCompositeOperation = "copy"; const thick = 0.95 - 0.27 * (n / of), f = z.createLinearGradient(x0, 0, W * 0.6, F); f.addColorStop(0, veil(mist, thick)); f.addColorStop(1, veil(blend(mist, way.a, 0.4), thick - 0.1)); z.fillStyle = f; z.fillRect(x0, 0, L, F);
@@ -128,7 +129,7 @@ Show.share((kit) => {
     const front = (g, t, n, a) => { if (a <= 0) return; const i = n - 1, hum = 0.94 + 0.06 * Math.sin(t * 2.3); g.globalCompositeOperation = "screen"; g.globalAlpha = 0.6 * a * hum; for (const k of [1.05, 1.0]) put(g, tone(i, 4), s, 0, 0, k); g.globalAlpha = a; put(g, tone(i, 2), s, 0, 0, 1.01); over(g); g.globalAlpha = a; put(g, (film[`c${i % 3}`] ||= dyedAs(mask, blend(inks[i % 3], "#ffffff", 0.72))), s); g.globalAlpha = 1; };
     return {
       ground: night, on: night, steps: true,
-      back(g, t, n = 1) { flood(g, W, H, night); g.globalCompositeOperation = "screen"; lamp(g, room[1], W * (0.5 + 0.2 * Math.sin(t * 0.3)), H * 0.42, Math.max(W, H) * 1.3, 0.1 + 0.16 * (n / of)); lamp(g, room[2], W * 0.5, H * 1.04, Math.max(W, H) * 0.9, 0.08 + 0.12 * (n / of)); over(g); },
+      back(g, t, n = 1) { flood(g, W, H, night); env.encore?.(g, "wall", night); g.globalCompositeOperation = "screen"; lamp(g, room[1], W * (0.5 + 0.2 * Math.sin(t * 0.3)), H * 0.42, Math.max(W, H) * 1.3, 0.1 + 0.16 * (n / of)); lamp(g, room[2], W * 0.5, H * 1.04, Math.max(W, H) * 0.9, 0.08 + 0.12 * (n / of)); over(g); },
       mark(g, t, n, p = 1, { step = 1 } = {}) { if (n < 1) return; at(g, t, n, step); front(g, t, n, p); over(g); g.globalAlpha = 1; },
       // Just before: everything so far has moved back a place, and the front is empty.
       waiting(g, t, n, step) { at(g, t, n + 1, step); over(g); g.globalAlpha = 1; if (step < 1 && n > 0) front(g, t, n, 1 - step); },
@@ -146,7 +147,7 @@ Show.share((kit) => {
   function beyond(env, s, target, colour) {
     const { W, H, way } = env, m = Math.min(W, H), dark = light(target) < 0.5, edge = canvasOf(s, (z) => { draw(z, s.f.cut, s.f.w, s.f.h, EVER, "slam", { stroke: 12, still: true }); z.globalCompositeOperation = "destination-out"; draw(z, s.f.cut, s.f.w, s.f.h, EVER, "slam", { still: true }); }), rings = [way.a, way.ground, way.b].map((c) => dyedAs(edge, legible(c, target, dark ? "#ffffff" : "#0a0810", 0.12))), solid = dyedAs(maskOf(s), colour), sun = glow(blend(target, "#ffffff", dark ? 0.22 : 0.8));
     return (g, t, age, p) => {
-      g.save(); g.globalAlpha = p; g.fillStyle = target; g.fillRect(-W, -H, W * 3, H * 3); g.globalAlpha = 1; lamp(g, sun, W / 2, H / 2, Math.max(W, H) * 1.3, 0.7 * p);
+      g.save(); g.globalAlpha = p; g.fillStyle = target; g.fillRect(-W, -H, W * 3, H * 3); env.encore?.(g, "mist", target); g.globalAlpha = 1; lamp(g, sun, W / 2, H / 2, Math.max(W, H) * 1.3, 0.7 * p);
       for (let i = 6; i >= 0; i--) { const d = ((i + age * 0.55) % 7) + 0.15; g.globalAlpha = p * 0.42 * clamp(1.15 - d / 6) * clamp(d * 2) * clamp(age * 1.6 - d * 0.22); if (g.globalAlpha > 0.01) put(g, rings[i % 3], s, 0, 0, 1.24 ** d); }
       const b = clamp(p * 1.2), pop = 1 + 0.16 * (1 - out(clamp(age / 0.5))) + 0.012 * Math.sin(t * 1.4); g.globalAlpha = b; put(g, solid, s, 0, m * 0.004 * Math.sin(t), pop); g.restore();
     };

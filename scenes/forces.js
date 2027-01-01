@@ -131,6 +131,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, gather, bite
       const see = (x, y, d) => { const Y = y - D * S, Z = d - look + D * C, q = D / Math.max(D * 0.12, Z * C - Y * S); return [W / 2 + x * q, H / 2 - (Y * C + Z * S) * q]; }, quad = (c, ...p) => { g.fillStyle = c; g.beginPath(); p.forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); g.fill(); };
       // A tiled floor, so there's somewhere to fall and you can tell you're moving.
       g.fillStyle = floor[1]; g.beginPath(); for (let j = Math.floor((look - D * 0.62) / tile); j * tile < look + D * 0.8; j++) for (let i = -9 + (j & 1); i < 9; i += 2) { const p = [see(i * tile, 0, j * tile), see((i + 1) * tile, 0, j * tile), see((i + 1) * tile, 0, (j + 1) * tile), see(i * tile, 0, (j + 1) * tile)]; if (p.every((q) => q[0] < -m * 0.2) || p.every((q) => q[0] > W + m * 0.2)) continue; g.moveTo(...p[0]); g.lineTo(...p[1]); g.lineTo(...p[2]); g.lineTo(...p[3]); g.closePath(); } g.fill();
+      env.encore?.(g, "wall", bed);
       const fall = g.createRadialGradient(W / 2, H * 0.55, m * 0.2, W / 2, H * 0.55, Math.max(W, H) * 0.75); fall.addColorStop(0, `${bed}00`); fall.addColorStop(1, blend(bed, "#000000", 0.35)); g.fillStyle = fall; g.fillRect(-W, -H, W * 3, H * 3);
       slabs.forEach((s, i) => {
         const u = t - s.t; if (s.z - look > D * 0.9 || s.z - look < -D * 0.75) return;

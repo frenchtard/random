@@ -113,7 +113,11 @@ On 144 other songs it picks a fitting vibe about 7 times in 10 when it answers, 
 
 Genre and vibe are settled together when an artist's tags fit several genres.
 
-A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour. If it misreads a song, pick another vibe under **Adjust**, **Look**, or **None**; that's remembered for the song. Songs with their own film have no vibe.
+A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour.
+
+Every vibe except Hopeful also has a place of its own behind all of that: rain on a window, a pool, lanterns over a lake, an eclipse. It's one moving picture for the whole song, so it carries on through the cuts, and each scene shows it its own way: on the wall, in the floor, through a panel. Capri painted them (`encore-art.js`), and `encore.js` puts them on the scenes. It holds back where the picture comes close to the brightness of the words, and redraws less often on a device that's struggling. [ENCORE.md](ENCORE.md) explains how to add a scene. Songs with their own film, Hopeful and Reduce Motion do without.
+
+If it misreads a song, pick another vibe under **Adjust**, **Look**, or **None**; that's remembered for the song. Songs with their own film have no vibe.
 
 Hopeful goes further and takes the whole song outdoors (`hopeful.js`): words stand on ridges, in clouds and long grass, in sea foam and under water, in the genre's own lettering. A day goes by over the song. Verses wait for the light, a chorus is a sunrise, a bridge is the night before the last one, and the cover tints the sky. The landscapes are in `outdoors.js`, worked out by the graphics card with no drawings or photos, and drawn with more or fewer points depending on what the device can keep up with. A song has to be about hope to get this by itself, but you can pick it for any song.
 

@@ -82,6 +82,7 @@ Show.share(({ meant, screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, d
 
       const zoom = 1.03 + 0.004 * age; g.save(); g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
       flood(g, W, H, night); g.globalAlpha = 0.5; g.imageSmoothingQuality = "high"; g.drawImage(street, 0, 0, W, F); g.globalAlpha = 1;
+      env.encore?.(g, "wall", night);
       for (const r of rows) { const a = 0.62 * clamp((t - r.marks[0].t + 0.25) / 0.3); if (a > 0) { g.globalAlpha = a; g.drawImage(shade, r.x - r.w * 0.72, r.y - r.h * 0.95, r.w * 1.44, r.h * 1.9); } } g.globalAlpha = 1;
 
       // The wet: a film over the glass, then the beads, each with a little upside-down street in it.
@@ -146,7 +147,7 @@ Show.share(({ meant, screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, d
     const LEVELS = 4, bins = tones.map(() => Array.from({ length: LEVELS }, () => []));
     return (g, t, age) => {
       const sung = clamp((t - key.start + 0.08) / 0.4), lets = t - Math.max(key.end, key.start + 0.7), arm = Math.sin(beat(t) * Math.PI);
-      flood(g, W, H, night); const zoom = 1.02 + 0.005 * age; g.save(); g.translate(W / 2, H * 0.6); g.scale(zoom, zoom); g.translate(-W / 2, -H * 0.6);
+      flood(g, W, H, night); env.encore?.(g, "wall", night); const zoom = 1.02 + 0.005 * age; g.save(); g.translate(W / 2, H * 0.6); g.scale(zoom, zoom); g.translate(-W / 2, -H * 0.6);
       // The rig, sweeping over them.
       g.globalCompositeOperation = "lighter"; for (const b of beams) { const a = Math.sin(t * 0.5 + b.p) * 0.42, x0 = b.x, x1 = b.x + Math.tan(a) * F * 0.7, wide = m * 0.2, f = g.createLinearGradient(x0, 0, x1, F * 0.95); f.addColorStop(0, veil(lamps[b.c], 0.34)); f.addColorStop(0.55, veil(lamps[b.c], 0.13)); f.addColorStop(1, veil(lamps[b.c], 0)); g.fillStyle = f; g.beginPath(); g.moveTo(x0 - 3, -9); g.lineTo(x0 + 3, -9); g.lineTo(x1 + wide, F); g.lineTo(x1 - wide, F); g.fill(); }
       over(g); g.drawImage(dark, 0, 0, W, F);

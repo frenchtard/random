@@ -29,9 +29,10 @@ Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU
     // The camera frames the word being sung and, when there's room, the one it grew from.
     const frame = laid.map((it, i) => { const x1 = it.x + (it.d ? 1 : it.s.length), y1 = it.y + (it.d ? it.s.length : 1), p = laid[i - 1], both = p && [Math.min(it.x, p.x), Math.min(it.y, p.y), Math.max(x1, p.x + (p.d ? 1 : p.s.length)), Math.max(y1, p.y + (p.d ? p.s.length : 1))]; const b = both && Math.max((both[2] - both[0]) / W, (both[3] - both[1]) / H) * m < 5.6 ? both : [it.x, it.y, x1, y1]; return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, Math.min((W * 0.84) / (b[2] - b[0]), (H * 0.8) / (b[3] - b[1]), m * 0.3)]; });
     const lean = (roll() - 0.5) * 0.12;
-    if (!laid.length) return (g) => flood(g, W, H, bed);
+    if (!laid.length) return (g) => { flood(g, W, H, bed); env.encore?.(g, "hall", bed); };
     return (g, t, age) => {
       flood(g, W, H, bed); let [x, y, s] = frame[0]; for (let i = 1; i < laid.length; i++) { const p = spring(t - laid[i].t + 0.16, 9, 0.13); x += (frame[i][0] - x) * p; y += (frame[i][1] - y) * p; s += (frame[i][2] - s) * clamp(p); }
+      env.encore?.(g, "wall", bed);
       s *= 1 + 0.02 * Math.sin(age * 0.8); g.translate(W / 2, H / 2); g.rotate(lean + 0.025 * Math.sin(age * 0.6)); g.scale(s, s); g.translate(-x, -y);
       // Empty squares all round, a few of them blacked out.
       const reach = Math.hypot(W, H) / 2 / s + 1; g.lineWidth = 0.03; g.strokeStyle = blend(bed, way.hero, 0.22); g.beginPath(); for (let q = Math.floor(x - reach); q <= x + reach; q++) { g.moveTo(q, y - reach); g.lineTo(q, y + reach); } for (let q = Math.floor(y - reach); q <= y + reach; q++) { g.moveTo(x - reach, q); g.lineTo(x + reach, q); } g.stroke();
@@ -67,6 +68,7 @@ Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU
     return (g, t, age) => {
       over(g); const i = nowAt(items, t, 0.1), it = items[i], u = t - it.t + 0.1, jolt = joltAt(it.type.words, t), zoom = 1.015 + 0.012 * Math.sin(age * 0.7) + 0.018 * jolt; if (u > 0.2 && items[i + 1]) lit(items[i + 1]); lit(it);
       g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.rotate(0.006 * Math.sin(age * 0.9)); g.translate(-W / 2, -H / 2); g.fillStyle = wall; g.fillRect(-W, -H, W * 3, H * 3); g.drawImage(dark, 0, 0, W, H);
+      env.encore?.(g, "mist", wall);
       g.save(); g.globalCompositeOperation = "lighter";
       const show = (x, p, back) => { // bulbs come on in the order the board is wired
         const pic = lit(x), n = 26; if (p >= 1 !== back && (back ? p <= 0 : p >= 1)) { if (!back) g.drawImage(pic, 0, 0, W, H); return; }
@@ -104,6 +106,7 @@ Show.share(({ asSet, packed, screen, vivid, settle, clamp, lerp, out, inOut, TAU
     }
     return (g, t, age) => {
       over(g); g.save(); const pull = sway(words, t) * 0.012; g.translate(W / 2, H / 2); g.rotate(pull * 0.4 + 0.006 * Math.sin(age * 0.7)); g.scale(1.03 + pull, 1.03 - pull); g.translate(-W / 2, -H / 2); if (!weave.fill) weave.fill = g.createPattern(weave, "repeat"); g.save(); g.scale(1 / q, 1 / q); g.fillStyle = weave.fill; g.fillRect(-W * q, -H * q, W * 3 * q, H * 3 * q); g.restore();
+      env.encore?.(g, "paper", cloth);
       // The cloth hangs, and the light finds its folds.
       for (let k = 0; k < 5; k++) { const x = W * (0.1 + 0.22 * k) + W * 0.05 * Math.sin(t * 0.6 + k * 1.9), w = W * 0.16, v = g.createLinearGradient(x - w, 0, x + w, 0), a = 0.09 + 0.03 * Math.sin(t * 0.8 + k); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(0.42, `rgba(0,0,0,${a})`); v.addColorStop(0.58, `rgba(255,255,255,${a * 0.9})`); v.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = v; g.fillRect(x - w, -H, w * 2, H * 3); }
       const ahead = items.find((it) => !it.pic); if (ahead && ahead.t - t < 1.2) sew(ahead);
