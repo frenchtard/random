@@ -582,27 +582,40 @@ Show.tailor((kit) => {
       const heartIndex=at(/^\W*heart/i,set.length-1), hit=set[heartIndex]?.start ?? first;
       const pairIndex=at(/^another/i,set.length-1), paired=set[pairIndex]?.start ?? last;
       const lift=set[at(/^(?:help|lift|light)/i,set.length-1)]?.start ?? last;
-      // Words in `k` runs of about the same length, for shots that travel from one to the next.
-      const runs=k=>{
-        const out=[], total=set.reduce((a,w)=>a+say(w).length+1,0);
-        let used=0;
-        for(const w of set){const i=min(k-1,floor(used/total*k));(out[i]||=[]).push(w);used+=say(w).length+1;}
-        return out.filter(Boolean);
+      const letters=run=>run.reduce((a,w)=>a+say(w).length+1,0);
+      // Every way to part the words in `k` runs, the most even first, for shots that travel from one to the next.
+      const splits=k=>{
+        const part=(list,k)=>k<2 ? [[list]] : list.slice(0,1-k).flatMap((w,i)=>part(list.slice(i+1),k-1).map(rest=>[list.slice(0,i+1),...rest]));
+        const size=way=>Math.max(...way.map(letters));
+        return part(set,k).sort((a,b)=>size(a)-size(b));
       };
       const start=(run,otherwise=last)=>run&&run.length?run[0].start:otherwise;
       let keys=[[0,.5,.5]], skip=0;
-      // From one run of words to the next, each with a place to look at. The camera starts on the first, doesn't leave
-      // a run before its last letter is there, and hurries when the next word follows closely.
-      const travel=(stops,long,lead=0)=>{
+      // From one run of words to the next, each with a place to look at. `go` says how far along a move may be when the
+      // last letter of the old run has faded in, how far it has to be at the first letter of the new one, and how much
+      // further once half of that run is sung. Says no when one of the gaps is too short for that.
+      const sung=run=>run.at(-1).start+(run.at(-1).over||0);
+      const half=run=>{let n=0;const w=run.find(w=>(n+=say(w).length+1)*2>=letters(run));return w.start+(w.over||0);};
+      const travel=(stops,longest,lead=0,[leave,meet,reach]=[.33,.54,.1])=>{
         stops=stops.filter(([run])=>run&&run.length);
-        keys=[[0,...(stops[0]||[0,.5,.5]).slice(1)]];
+        const path=[[0,...(stops[0]||[0,.5,.5]).slice(1)]];
         for(let i=1;i<stops.length;i++) {
-          const [run,x,y,z=1,r=0]=stops[i], before=stops[i-1][0].at(-1), to=run[0].start, rest=max(0,to-before.start-(before.over||.1));
-          keys.push([to+.04-min(lead+.04,rest*.3),x,y,z,r,min(long,.4+rest*.9)]);
+          const [run,x,y,z=1,r=0]=stops[i], to=run[0].start, rest=to-sung(stops[i-1][0])-.1;
+          const long=min(longest,rest/(meet-leave),reach ? (half(run)-to)/reach : longest);
+          if(long<.55)return false;
+          path.push([to-(meet-.5)*long-min(lead,rest-(meet-leave)*long),x,y,z,r,long]);
         }
+        keys=path;return true;
       };
-      // Fewer stops when the line goes by quickly, and none at all when it's nearly rapped.
-      const quick=set.length>1&&(last-first)/(set.length-1)<.35, floors=quick ? 1 : min(3,1+floor((last-first)/.9)), knot=quick ? 2 : n%3;
+      // As many stops as the singing leaves time for, parting the line where it pauses.
+      const climb=(place,...how)=>{
+        for(let k=min(3,set.length,1+floor((last-first)/.9));k>1;k--) {
+          const found=splits(k).find(way=>travel(way.map(place),...how));
+          if(found)return found;
+        }
+        travel([set].map(place));return [set];
+      };
+      let knot=n%3;
 
       /* Where the words go, and where the camera goes to read them. */
       // The side the words are on, and the balloon's: left and right on a wide screen, below and above on a phone.
@@ -629,9 +642,9 @@ Show.tailor((kit) => {
           }
           break;
         case "low": { // every few words a storey down, next to the drop
-          const r=runs(floors);
+          const r=climb((run,i)=>[run,.5,(tall?[.5,1.2,1.9]:[.5,1.3,2.1])[i],1,[0,.012,-.012][i]],1.4,.35);
           r.forEach((run,i)=>put(run,tall?.5:[.33,.37,.31][i],(tall?[.30,1.00,1.70]:[.5,1.3,2.1])[i],tall?.86:.56,tall?.3:.48,"instrument",ink,{slant:-.11,mode:"sink",rows:tall?3:2}));
-          travel(r.map((run,i)=>[run,.5,(tall?[.5,1.2,1.9]:[.5,1.3,2.1])[i],1,[0,.012,-.012][i]]),1.4,.35);break;
+          break;
         }
         case "hop":
           put(set,tall?.5:.725,tall?.74:.5,tall?.88:.49,tall?.40:.80,"grace",ink,{mode:"bounce",rows:4,tilt:-.06});
@@ -674,22 +687,24 @@ Show.tailor((kit) => {
           put(set,X,Y,tall?.86:.52,tall?.36:.66,"instrument",warm,{mode:"climb",rows:2,slant:-.16});
           keys=[[0,.5,.5,1.06],[last,.5,.5,1,0,1.2],[max(done+1.2,end-2.3),.5,flip?1.42:-.42,1,0,2.3]];break;
         case "another": {
-          const way=knot, c=max(0,pairIndex-(pairIndex>1&&/^to$/i.test(say(set[pairIndex-1]))?1:0));
+          const c=max(0,pairIndex-(pairIndex>1&&/^to$/i.test(say(set[pairIndex-1]))?1:0));
           const her=at(/^(?:her|she|his|he)\b/i,-1), b=her>0&&her<c ? her : Math.ceil(c/2);
           const A=set.slice(0,b), B=set.slice(b,c), C=set.slice(c);
           // With nothing in the middle, the end of the line moves up into its place.
-          if(!B.length)skip=way===0 ? (tall?1.05:.71) : way===1 ? (tall?.80:.79) : 0;
+          if(!B.length)skip=knot===0 ? (tall?1.05:.71) : knot===1 ? (tall?.80:.79) : 0;
+          // Along her ribbon, down the string, or, when there's no time to go anywhere, all in one place.
+          if(!(knot===0 ? travel([[A,.5,.5],[B,tall?1.55:1.4,.5],[C,(tall?2.60:2.11)-skip,.5]],tall?1.4:2,tall?.35:.2,tall?[.17,.56,.3]:[.3,.54,.2])
+            : knot===1&&travel([[A,.5,.47],[B,.5,tall?1.34:1.26,1,.012],[C,.5,2.05-skip,1,-.01]],tall?1.5:2.1,tall?.35:.2)))knot=2;
+          const way=knot;
           if(way===0) { // along her ribbon to where it goes
             put(A,tall?.5:.68,tall?.70:.5,tall?.84:.50,tall?.3:.56,"instrument",ink,{rows:2,slant:-.12,mode:"script"});
             put(B,tall?1.55:1.45,.76,tall?.86:.72,tall?.28:.36,"instrument",cool,{rows:2,slant:-.12,mode:"script"});
             put(C,(tall?2.62:2.16)-skip,.76,tall?.86:.62,tall?.24:.36,"instrument",rust,{rows:tall?2:1,slant:-.12,mode:"script"});
-            travel([[A,.5,.5],[B,tall?1.55:1.4,.5],[C,(tall?2.60:2.11)-skip,.5]],tall?1.4:2,tall?.35:.2);
             if(!tall)keys.push([max(done+1.5,end-4.6),1.33-skip/2,.5,skip?.55:.40,0,3]);
           } else if(way===1) { // down the string, from the two of them to him
             put(A,tall?.5:.28,tall?.72:.45,tall?.84:.46,tall?.26:.56,"instrument",ink,{rows:2,slant:-.12,mode:"script"});
             put(B,tall?.5:.38,tall?1.32:1.25,tall?.88:.62,tall?.34:.62,"instrument",cool,{rows:2,slant:-.12,mode:"script"});
             put(C,tall?.5:.63,(tall?2.17:2.06)-skip,tall?.88:.60,tall?.24:.46,"instrument",warm,{rows:tall?2:1,slant:-.12,mode:"script"});
-            travel([[A,.5,.47],[B,.5,tall?1.34:1.26,1,.012],[C,.5,2.05-skip,1,-.01]],tall?1.5:2.1,tall?.35:.2);
             keys.push([done+1.8,tall?.5:.44,2.05-skip,1.1,-.02,4]);
           } else {
             put(set.slice(0,pairIndex),tall?.5:.255,tall?.60:.34,tall?.86:.43,tall?.2:.50,"grace",ink,{rows:tall?2:3,tilt:-.04,mode:"script"});
@@ -709,9 +724,9 @@ Show.tailor((kit) => {
           put(set,X,Y,tall?.86:.54,tall?.38:.84,"instrument",ink,{mode:"shove",slant:.102,rows:2,tilt:.03});
           keys=[[0,.5,.5,1.06,-.03],[last+.35,.5,.5,1,.075,1.3]];break;
         case "help": { // and up: he pushes, a few words at a time
-          const r=runs(floors);
+          const r=climb((run,i)=>[run,.5,(tall?[.5,-.1,-.7]:[.5,-.2,-.9])[i],1,[0,-.012,.012][i]],1.4,tall?.1:.35,[.33,.56,0]);
           r.forEach((run,i)=>put(run,tall?.5:[.70,.66,.71][i],(tall?[.74,.14,-.46]:[.5,-.2,-.9])[i],tall?.86:.54,tall?.3:.46,"grace",ink,{mode:"climb",rows:tall?3:2,tilt:-.041}));
-          travel(r.map((run,i)=>[run,.5,(tall?[.5,-.1,-.7]:[.5,-.2,-.9])[i],1,[0,-.012,.012][i]]),1.4,tall?.1:.35);break;
+          break;
         }
         case "stubborn": {
           const a=at(/^stubborn/i,0), z=max(a+1,heartIndex+1);

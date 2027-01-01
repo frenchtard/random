@@ -98,16 +98,24 @@ function surveyor() {
   return {film,letters(p,t){m=[1,0,0,1,0,0];seen=[];p.lyrics(pen,t);return seen;}};
 }
 
-/** Every letter, at the moment it's sung, has to be inside the frame. */
-function watch(letters,p,words,[W,H],what) {
+/** Every letter has to be inside the frame when it's sung, and every word as a whole once its last letter has faded in. */
+function watch(letters,make,words,[W,H],what) {
+  const p=make(), order=[];
   for (let k=0;k<40;k++) letters(p,words[0].start-.1+k*.001); // foil letters are inflated one a frame
+  const inside=(l,w,t)=>assert.ok(l.x>-.01*W&&l.x<1.01*W&&l.y>-.02*H&&l.y<1.02*H,
+    `${what} at ${W}: "${l.text}" of "${w.text}" is at ${(l.x/W).toFixed(2)}, ${(l.y/H).toFixed(2)} at ${t.toFixed(2)} s`);
   for (const w of words) for (let k=0;k<w.text.length;k++) {
-    // Rows can be drawn in any order, so look for the letters that weren't there a moment ago.
+    // Rows can be drawn in any order, so look for the letter that wasn't there a moment ago.
     const t=w.start+k*w.over/Math.max(1,w.text.length-1), old=letters(p,t-.001), all=letters(p,t+.001);
-    const fresh=all.filter(l=>!old.some(o=>o.text===l.text&&Math.hypot(o.x-l.x,o.y-l.y)<.01*W));
     assert.equal(all.length,old.length+1,`${what}: one more letter for "${w.text}"`);
-    for (const l of fresh) assert.ok(l.x>-.01*W&&l.x<1.01*W&&l.y>-.02*H&&l.y<1.02*H,
-      `${what} at ${W}: "${l.text}" of "${w.text}" is at ${(l.x/W).toFixed(2)}, ${(l.y/H).toFixed(2)}`);
+    let i=0;
+    while (i<old.length&&old[i].text===all[i].text&&Math.hypot(old[i].x-all[i].x,old[i].y-all[i].y)<.01*W) i++;
+    order.splice(i,0,{w,t}); inside(all[i],w,t);
+  }
+  for (const w of words) for (const t of [w.start+w.over+.001,w.start+w.over+.1]) {
+    const there=order.filter(o=>o.t<t), all=letters(p,t);
+    assert.equal(all.length,there.length,`${what}: the letters at ${t}`);
+    all.forEach((l,i)=>{if(there[i].w===w)inside(l,w,t);});
   }
 }
 const STAGINGS={ask:3,lover:4,shine:4,lose:2,another:3,others:3}; // the other scenes have one
@@ -120,7 +128,7 @@ test("Borrowed Air has the camera on every word as it's sung, whatever the line,
     "all the little paper lanterns on the long way home tonight","belongs to","belongs to another","she belongs to another","well now her kettle belongs to another"];
   for (const scene of Object.keys(film.scenes)) if (!calm.includes(scene)) for (const line of lines) for (const pace of [.22,.6,1.1]) for (const size of SCREENS) for (let n=0;n<(STAGINGS[scene]||1);n++) {
     const words=sing(line,pace), until=words.at(-1).end+.8;
-    watch(letters,film.scenes[scene]({W:size[0],H:size[1]},words,{shot:{scene,n,from:0,until},until,title:"Sample"}),words,size,`${scene} ${n}, "${line}" at ${pace}`);
+    watch(letters,()=>film.scenes[scene]({W:size[0],H:size[1]},words,{shot:{scene,n,from:0,until},until,title:"Sample"}),words,size,`${scene} ${n}, "${line}" at ${pace}`);
   }
 });
 
@@ -134,7 +142,41 @@ test("Borrowed Air keeps a three-word line in the frame, also when you jump stra
       const jumped=letters(make(),from+.3); // a fresh scene, as after a seek
       assert.equal(jumped.length,7);
       for (const l of jumped) assert.ok(l.x>0&&l.x<size[0]&&l.y>0&&l.y<size[1],`${cut.n} at ${size[0]}: ${l.text} after a jump`);
-      watch(letters,make(),cut.words,size,`another ${cut.n}`);
+      watch(letters,make,cut.words,size,`another ${cut.n}`);
+    }
+  }
+});
+
+test("Borrowed Air keeps whole words in the frame when a line is quick in one place and slow in another", () => {
+  const line=(texts,starts,overs)=>texts.split(" ").map((text,i)=>({text,start:starts[i],end:starts[i+1]??starts[i]+.6,over:overs[i],space:true}));
+  const quickStart=line("she belongs to another",[1,1.2,1.4,2.4],[.1,.18,.05,.3]);
+  for (const size of SCREENS) {
+    const {film,letters}=surveyor();
+    const [cut]=film.script({lines:[{line:0,words:quickStart,end:3}],duration:6}).filter(s=>s.scene==="another");
+    for (const n of [0,1,2]) {
+      const make=()=>film.scenes.another({W:size[0],H:size[1]},cut.words,{shot:{...cut,n},until:cut.until,title:"Sample"});
+      watch(letters,make,cut.words,size,`another ${n}`);
+      for (const t of [1.381,1.471]) { // straight into the middle word
+        const all=letters(make(),t);
+        assert.equal(all.length,t<1.4?10:12);
+        for (const l of all) assert.ok(l.x>0&&l.x<size[0]&&l.y>0&&l.y<size[1],`another ${n} at ${size[0]}: ${l.text} at ${t}`);
+      }
+    }
+    // A burst in the middle of the second stop.
+    const burst=line("well now her kettle belongs to another",[.3,.5,1.4,1.6,1.8,3.3,4.06],[.17,.28,.14,.07,.46,.12,.08]);
+    for (const n of [0,1,2]) watch(letters,()=>film.scenes.another({W:size[0],H:size[1]},burst,{shot:{scene:"another",n,from:0,until:5.5},until:5.5,title:"Sample"}),burst,size,`another ${n}, burst`);
+    // And any mixture of quick and slow words.
+    let seed=7; const dice=()=>(seed=seed*16807%2147483647)/2147483647;
+    for (const scene of ["low","help","another","lover","lose","ramble","wrong"]) for (let round=0;round<60;round++) {
+      let t=.3;
+      const words=["she belongs to another","well now her kettle belongs to another","some paper moons go under","belongs to another"][round%4].split(" ").map(text=>{
+        const long=[.16,.2,.3,.5,.9,1.6][Math.floor(dice()*6)], start=t, over=Math.min(.14*(text.length-1),long*(.3+.6*dice()));
+        t+=long+(dice()<.2?.6:0);
+        return {text,start,end:start+long,over,space:true};
+      });
+      const until=words.at(-1).end+.8, n=round%(STAGINGS[scene]||1);
+      watch(letters,()=>film.scenes[scene]({W:size[0],H:size[1]},words,{shot:{scene,n,from:0,until},until,title:"Sample"}),words,size,
+        `${scene} ${n}, ${words.map(w=>`${w.text} ${w.start.toFixed(2)}+${w.over.toFixed(2)}`).join(", ")}`);
     }
   }
 });
