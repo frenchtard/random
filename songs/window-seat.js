@@ -252,11 +252,11 @@ function village(g,x,y,w,k,id){
 // One piece a frame is made before it's needed: `spare.left` says whether this
 // frame still has time for one.
 // `lean`: [how far, from which height], for grass in the wind.
-const pieces=new Map(),spare={left:0,turn:0},used=[];
+const pieces=new Map(),spare={left:0,turn:0,keep:16},used=[];
 function blank(w,h){
- const i=used.findIndex(c=>c.width===w&&c.height===h);
+ let i=-1;used.forEach((c,j)=>{if(c.width===w&&c.height>=h&&c.height<=h+128&&(i<0||c.height<used[i].height))i=j});
  if(i<0)return board(w,h);
- const c=used.splice(i,1)[0],q=c.getContext('2d');q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;q.clearRect(0,0,w,h);return c
+ const c=used.splice(i,1)[0],q=c.getContext('2d');q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;q.clearRect(0,0,w,c.height);return c
 }
 function strip(g,key,d,A,top,high,paint,lean){
  const px=round(min(1500,g.canvas.height*(A<1?.7:1))),W=.5,e=2/px,cw=ceil((W+2*e)*px),ch=ceil(high*px);
@@ -265,7 +265,7 @@ function strip(g,key,d,A,top,high,paint,lean){
   if(p)pieces.delete(id);
   else{
    if(g.idle&&spare.left--<1)return null;
-   p=blank(cw,ch);const q=p.getContext('2d');
+   p=blank(cw,ceil(ch/64)*64);const q=p.getContext('2d'); // a few sizes, so that boards can be used again
    q.scale(px,px);q.translate(e-c*W,-top);paint(q,c*W-e,(c+1)*W+e);
   }
   p.seen=spare.turn;pieces.set(id,p);return p
@@ -273,23 +273,22 @@ function strip(g,key,d,A,top,high,paint,lean){
  let c=floor((d-A/2-.03)/W);
  if(lean&&!g.idle){g.save();g.transform(1,0,-lean[0],1,lean[0]*lean[1],0)}
  for(;c*W-d<A/2+.03;c++){
-  const p=piece(c);if(p&&!g.idle)g.drawImage(p,c*W-d-e,top,cw/px,ch/px)
+  const p=piece(c);if(p&&!g.idle)g.drawImage(p,0,0,cw,ch,c*W-d-e,top,cw/px,ch/px)
  }
  if(lean&&!g.idle)g.restore();
  // The next one along, before it's needed. `piece` does its own counting when idle.
  if(pieces.has(key+'/'+c+'/'+px))piece(c);else if(spare.left>0){if(!g.idle)spare.left--;piece(c)}
- // Oldest first, but never one that the last frame used or got ready.
- const most=A<1?150:260; // a phone has less room for them
- if(pieces.size>most)for(const [id,p] of pieces){if(pieces.size<=most-20||p.seen>=spare.turn-1)break;pieces.delete(id);if(used.length<24)used.push(p)}
+ // Nothing scrolls back, so a board that's been out of sight for a moment is free for the next picture. Oldest first.
+ for(const [id,p] of pieces){if(p.seen>=spare.turn-spare.keep)break;pieces.delete(id);used.push(p);if(used.length>24)used.shift()}
 }
 // Goes through the motions of a view that isn't on yet, for its pieces.
 const idle=new Proxy({idle:true,canvas:{height:0}},{get:(o,k)=>k in o?o[k]:k==='createRadialGradient'||k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{},set:()=>true});
-function ahead(v,A,height){
+function ahead(v,A,height,t=0){
  idle.canvas.height=height;
- if(v!==5&&v!==3)foreshore(idle,v,0,A);
+ if(v!==5&&v!==3)foreshore(idle,v,t,A);
  if(v===1||v===8)meadow(idle,0,A,v===8);
  if(v===4)blooms(idle,0,A);
- if(v===0||v===10)rain(idle,0,A)
+ if(v===0||v===10)rain(idle,t,A)
 }
 function foreshore(g,v,t,A){
  const k=LIKE[v];

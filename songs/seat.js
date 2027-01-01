@@ -180,6 +180,8 @@ Show.tailor((kit) => {
     }
     // The opening starts with its nose on the glass, and has looked up by the time anybody sings.
     const first = s.stop === "pane" ? s.sung ?? 0 : 0, sharp = first > 4 ? ramp(first * 0.42, first * 0.66, u) : 1, pic = sharp < 1 ? blurred(a, v, u) : null;
+    // While it's all a blur, what it sharpens into is got ready.
+    if (!sharp) { const at = first * 0.42; A.ahead(v, a, g.canvas.height, at); if (TREES[v]) trees(A.idle, v, at, a, TREES[v]); }
     near(() => { if (sharp) outside(g, v, s.stop === "flock" ? u + 1.1 : u, a); });
     if (pic) { g.globalAlpha = 1 - sharp; g.imageSmoothingQuality = "high"; g.drawImage(pic, -a / 2 - 0.01, -0.005, a + 0.02, 1.01); g.globalAlpha = 1; }
     if (stop.into && s.since > 0) stop.into(g, t - s.since);
@@ -290,7 +292,7 @@ Show.tailor((kit) => {
       };
       if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); }
       // One new picture for every sixtieth of a second passed since the last frame (counted whole, so none are lost to rounding), so that a slower screen is ready in time too.
-      const A = look(), tick = floor(t * 60), share = clamp(tick - lastly, 1, 4); lastly = tick; A.spare.left = share; A.spare.turn++;
+      const A = look(), tick = floor(t * 60), share = clamp(tick - lastly, 1, 4); lastly = tick; A.spare.left = share; A.spare.keep = 16; A.spare.turn++;
       draw(g, s, t, f.a, put);
       // The next view gets a share of its own, or a busy meadow would leave it none.
       if (s.then && s.till - t < 4.5) { const v = STOPS[s.then].v; A.spare.left = share; A.ahead(v, f.a, g.canvas.height); if (TREES[v]) trees(A.idle, v, 0, f.a, TREES[v]); }
@@ -357,7 +359,7 @@ Show.tailor((kit) => {
   function still(env, words, { shot }) {
     const f = frame(env); let last = shot; while (last.next) last = last.next;
     const stop = WAY.filter((k) => k !== "berth")[floor(clamp(shot.from / max(1, last.from + 0.01)) * (WAY.length - 1.001))], s = { stop, since: shot.from - 2.5, till: shot.from + 5, sung: 0 }, at = (STOPS[stop].at || [[0, 0.3]])[0], line = lay(words.map((w) => ({ ...w, start: w.start, over: 0, run: undefined })), f.A, [at[0], at[1] * f.share, f.share]);
-    return (g, t) => show(g, f, env.W, () => { const A = look(); A.spare.left = 0; A.spare.turn++; g.save(); if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); } draw(g, s, s.since + 2.5, f.a); g.restore(); write(g, line, t > 1e8 ? t : max(t, words[0].start > 1e8 ? 2e9 : t), f.px, 0); });
+    return (g, t) => show(g, f, env.W, () => { const A = look(); A.spare.left = 0; A.spare.keep = 1; A.spare.turn++; g.save(); if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); } draw(g, s, s.since + 2.5, f.a); g.restore(); write(g, line, t > 1e8 ? t : max(t, words[0].start > 1e8 ? 2e9 : t), f.px, 0); });
   }
 
   return {

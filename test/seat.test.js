@@ -12,7 +12,7 @@ function load(made = []) {
   let style;
   globalThis.window = globalThis;
   globalThis.setInterval = () => 0; globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
-  const board = (w, h) => { const g = paper(); made.push(g); return { width: w, height: h, getContext: () => g, get letters() { return g.drawn.length > 0; } }; };
+  const board = (w, h) => { const g = paper(); g.canvas = { width: w, height: h }; made.push(g); return { width: w, height: h, getContext: () => g, get letters() { return g.drawn.length > 0; } }; };
   globalThis.makeWindowSeat = Object.assign((b) => { const art = (globalThis.seatArt = real(b)); for (let i = 0; i < 11; i++) art.cache[i] = { width: 1940, height: 1030 }; return art; });
   globalThis.Show = { tailor: (make) => (style = make({ clamp, lerp: (a, b, t) => a + (b - a) * t, TAU: Math.PI * 2, board, says: (w) => w.sung ?? w.text, lag: (w, k) => ((w.over || 0) * k) / Math.max(1, w.text.length - 1) })) };
   delete require.cache[require.resolve("../songs/seat.js")];
@@ -175,6 +175,13 @@ test("a view is ready before the cut, so nothing stops for it", () => {
     const frames = play(Math.max(0, cut.from - 4.6), cut.from + 0.5, rate), after = frames.filter((f) => f.t >= cut.from);
     assert.ok(Math.max(...after.map((f) => f.made)) <= 12, `${cut.stop} at ${rate} a second: ${Math.max(...after.map((f) => f.made))} pictures in one frame`);
   }
+});
+
+test("the opening looks up without a stop, and boards are used again", () => {
+  const first = play(0, 12); first.forEach((f) => assert.ok(f.t < 0.1 || f.made <= 12, `${f.made} pictures in one frame at ${f.t.toFixed(2)}`));
+  const fast = play(0, 2, 360).filter((f) => f.t > 1).reduce((n, f) => n + f.made, 0); assert.ok(fast <= 6, `${fast} new boards in a second of blur on a 360 Hz screen`);
+  const s = load().script({ lines: song, duration: DURATION }).find((x) => x.stop === "poppies"), made = play(s.from + 1, s.from + 7).filter((f) => f.t > s.from + 4).reduce((n, f) => n + f.made, 0);
+  assert.ok(made <= 25, `${made} new boards in three seconds of the same field`);
 });
 
 test("the land, the grass and the rain are moved, not drawn again", () => {
