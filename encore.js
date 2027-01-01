@@ -1,6 +1,6 @@
 // The song owns time. A painter can expose the same moment on any number of surfaces.
 "use strict";
-window.Encore = (() => {
+globalThis.Encore = (() => {
   // These scenes leave the backdrop visible. The others have their own fills and
   // call env.encore inside the relevant clip, before drawing any live lettering.
   const ground = {
@@ -49,23 +49,133 @@ window.Encore = (() => {
     for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (left(m) >= goal) a = m; else b = m; }
     return a;
   }
-  function create(key, light) {
-    if (!window.EncoreArt || typeof Path2D !== "function") return null;
-    const paint = window.EncoreArt(key, board);
+  // Read once per song and kept small: looking at pixels makes a graphics card wait.
+  function sample(plate, make) {
+    const s = make(32, 18), x = s.getContext("2d", { willReadFrequently: true });
+    x.drawImage(plate, 0, 0, 32, 18);
+    const d = x.getImageData(0, 0, 32, 18).data, all = [];
+    for (let i = 0; i < d.length; i += 4) all.push([d[i], d[i + 1], d[i + 2]]);
+    all.sort((p, q) => bright(p) - bright(q));
+    return [all[Math.floor(all.length * .04)], all[Math.floor(all.length * .96)]];
+  }
+
+  // The worker and exact, synchronous clip export share this renderer.
+  // Keep the environment's textures alive between frames. Only the output changes owners.
+  function renderer(key, make) {
+    const paint = globalThis.EncoreArt(key, make);
     if (!paint) return null;
+    const plate = make(1, 1), pen = plate.getContext("2d", { alpha: false });
+    let tones;
+    return ({ t, pw, ph, signal }) => {
+      if (plate.width !== pw || plate.height !== ph) { plate.width = pw; plate.height = ph; }
+      const W = ph > pw ? 900 : 1600, H = ph > pw ? 1600 : 900;
+      const k = Math.max(pw / W, ph / H);
+      pen.save();
+      pen.setTransform(k, 0, 0, k, (pw - W * k) / 2, (ph - H * k) / 2);
+      try { paint(pen, W, H, Math.max(0, t), signal); }
+      finally { pen.restore(); }
+      tones ||= sample(plate, make);
+      return { plate, tones };
+    };
+  }
+
+  // Never enqueue a whole passage. One render can be running and one newer
+  // request can be waiting. Every picture that arrives is shown, late or not: scenery
+  // a moment behind goes unnoticed and a gap in it doesn't. After a seek or a resize the
+  // last one holds, and the newest request always comes through in the end.
+  function stream(worker, present, fallback) {
+    let running = null, waiting = null, last = null, disposed = false;
+    function stop() {
+      if (disposed) return;
+      disposed = true;
+      worker.terminate();
+      running = waiting = null;
+    }
+    function fail() {
+      if (disposed) return;
+      stop();
+      fallback(last);
+    }
+    function send(job) {
+      running = job;
+      try { worker.postMessage(job); } catch { fail(); }
+    }
+    worker.onerror = worker.onmessageerror = fail;
+    worker.onmessage = ({ data }) => {
+      if (disposed || !running) return data.bitmap.close();
+      present(data.bitmap, data.tones);
+      running = null;
+      if (waiting) { const next = waiting; waiting = null; send(next); }
+    };
+    function request(job) {
+      if (disposed) return;
+      last = job;
+      if (running) waiting = job;
+      else send(job);
+    }
+    return { request, stop };
+  }
+
+  // Direct calls and exports always finish before returning. Live playback
+  // can opt into a dedicated worker and an invalidation on a finished picture.
+  const workerURL = typeof document !== "undefined" && document.currentScript?.src
+    ? new URL("encore-worker.js", document.currentScript.src).href : "encore-worker.js";
+  const supported = typeof Worker === "function" && typeof OffscreenCanvas === "function" &&
+    typeof OffscreenCanvas.prototype.transferToImageBitmap === "function";
+  const mode = typeof location !== "undefined" && typeof URLSearchParams === "function"
+    ? new URLSearchParams(location.search).get("encore") : null;
+  function create(key, light, invalidate) {
+    if (!globalThis.EncoreArt || globalThis.EncoreArt.supports?.(key) === false || typeof Path2D !== "function") return null;
     const pale = key === "flirty" || key === "sunny";
-    const plate = board(1, 1), pen = plate.getContext("2d", { alpha: false });
     let target, base, gain, width, height, last = "", hero, tones = null, limits = new Map();
+    let plate = null, direct = null, lane = null, since = 0, rise = 1; // since: when the worker's first picture came. rise: how far it had faded in when it was last painted
+    function release() {
+      plate?.close?.();
+      plate = null;
+    }
+    function accept(bitmap, range) {
+      release();
+      plate = bitmap;
+      if (!since) { since = Date.now(); rise = 0; }
+      tones ||= range;
+      invalidate();
+    }
+    function sync(job) {
+      const result = direct(job);
+      plate = result.plate;
+      tones = result.tones;
+    }
+    function fallback(job) {
+      lane = null; rise = 1;
+      release();
+      direct = renderer(key, board);
+      limits.clear();
+      if (job) sync(job);
+      invalidate();
+    }
+    if (invalidate && supported && mode !== "sync") {
+      try { lane = stream(new Worker(workerURL), accept, fallback); }
+      catch { /* Local files and some webviews block workers. */ }
+    }
+    if (!lane) {
+      direct = renderer(key, board);
+      if (!direct) return null;
+    }
+    function dispose() {
+      lane?.stop();
+      release();
+      lane = direct = target = null;
+      limits.clear();
+    }
 
     // Called once, even during two-shot wipes and mid-line colour changes.
     // The plate is cheaper than live text. Do not downsample the text itself.
     function frame(t, shot, w, h, dpr, sharp, level, hit, hold, ink, weak) {
       width = w; height = h;
+      if (rise < 1) rise = clamp((Date.now() - since) / 500);
       if (hero !== ink) { hero = ink; limits.clear(); }
-      const tall = h > w, W = tall ? 900 : 1600, H = tall ? 1600 : 900;
       const scale = Math.min(dpr, (sharp ? 1600 : weak ? 900 : 1280) / Math.max(w, h));
       const pw = Math.max(1, Math.round(w * scale)), ph = Math.max(1, Math.round(h * scale));
-      if (plate.width !== pw || plate.height !== ph) { plate.width = pw; plate.height = ph; }
       const words = shot.words, lyrics = words.length > 0;
       const a = lyrics ? words[0].start : shot.from;
       const b = lyrics ? words[words.length - 1].end : shot.until ?? shot.next?.from ?? a + 4;
@@ -80,22 +190,9 @@ window.Encore = (() => {
       const now = `${t}/${w}x${h}/${pw}x${ph}/${Object.values(signal)}`;
       if (now === last) return;
       last = now;
-      // Crop to the viewport rather than stretching circles into ellipses.
-      const k = Math.max(pw / W, ph / H);
-      pen.save();
-      pen.setTransform(k, 0, 0, k, (pw - W * k) / 2, (ph - H * k) / 2);
-      try { paint(pen, W, H, Math.max(0, t), signal); }
-      finally { pen.restore(); }
-      tones ||= sample();
-    }
-    // Read once per song and kept small: looking at pixels makes a graphics card wait.
-    function sample() {
-      const s = board(32, 18), x = s.getContext("2d", { willReadFrequently: true });
-      x.drawImage(plate, 0, 0, 32, 18);
-      const d = x.getImageData(0, 0, 32, 18).data, all = [];
-      for (let i = 0; i < d.length; i += 4) all.push([d[i], d[i + 1], d[i + 2]]);
-      all.sort((p, q) => bright(p) - bright(q));
-      return [all[Math.floor(all.length * .04)], all[Math.floor(all.length * .96)]];
+      const job = { key, t, pw, ph, signal };
+      if (lane) lane.request(job);
+      else sync(job);
     }
     const room = bg => { if (!limits.has(bg)) { if (limits.size > 200) limits.clear(); limits.set(bg, most(bg, hero, tones)); } return limits.get(bg); };
 
@@ -106,11 +203,11 @@ window.Encore = (() => {
       base = g && g.getTransform();
     }
     function put(g, kind, bg, rect) {
-      if (!target || !gain) return;
+      if (!target || !plate || !gain) return;
       const main = g === target, w = main ? width : g.canvas.width, h = main ? height : g.canvas.height;
       if (!w || !h) return;
       const high = typeof bg === "string" && bg.length === 7 && light(bg) > .55;
-      const opposite = high !== pale, wish = gain * strength[kind], amount = Math.min(wish, room(bg) / (opposite ? .52 : 1)), held = amount / wish;
+      const opposite = high !== pale, wish = gain * strength[kind], amount = Math.min(wish, room(bg) / (opposite ? .52 : 1)) * rise, held = amount / wish;
       g.save();
       try {
         // A cell turns with its screen. A clipped sheet is a window onto the room.
@@ -147,8 +244,8 @@ window.Encore = (() => {
         }
       } finally { g.restore(); }
     }
-    return { key, frame, enter, put };
+    return { key, frame, enter, put, dispose, get isolated() { return !!lane; }, get rising() { return rise < 1; } };
   }
-  // Off until it's cheap enough: painting a whole place again for every frame made every song stutter.
-  return { create, ground, most, on: false };
+  // Trial on a separate URL. The ordinary player keeps the default from #70.
+  return { create, ground, most, renderer, on: mode === "1" || mode === "sync" };
 })();

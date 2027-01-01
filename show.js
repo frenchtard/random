@@ -2572,12 +2572,15 @@
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, lead = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     let dressing = Promise.resolve(), finish = null;
-    let encore = null, mix = window.Encore?.on ? .86 : 0, madeFor = null, tired = false; // tired: this device has been too slow at least once
+    let encore = null, mix = window.Encore?.on ? .86 : 0, madeFor = null, filming = false, tired = false;
     function atmosphere() {
       const key = mix && !calm && !mood.world && !isTailored(mood) && song.vibe;
-      if (!key) encore = null;
-      // A new song measures its own picture, even with the vibe of the one before.
-      else if (encore?.key !== key || madeFor !== song.key) { madeFor = song.key; encore = window.Encore?.create(key, light) || null; }
+      // Exports always use the requested time synchronously. A late live
+      // bitmap must not reach a new song, a clip, or reduced-motion playback.
+      if (key && encore?.key === key && madeFor === song.key && filming === !!screen.film) return;
+      encore?.dispose();
+      madeFor = song.key; filming = !!screen.film;
+      encore = key ? window.Encore?.create(key, light, filming ? null : () => version++) || null : null;
     }
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
     let at = null, choices = [null]; // where the song is on every scale, and the looks that suit it, best first (see mind.js)
@@ -2981,7 +2984,7 @@
         resize(false); if (song && replan) plan(); return show.dressed;
       },
       /** Goes up whenever the picture needs painting again, even if the time hasn't moved. */
-      get version() { return version; },
+      get version() { return encore?.rising ? NaN : version; }, // NaN, which equals nothing, while Encore fades in: that takes every frame
       /** Done once the lettering and pictures for this song have arrived. */
       get dressed() { return dressing; },
       /** The complete look this song has taken on, if any. */
@@ -3015,8 +3018,9 @@
         show.now = held ? before : s;
         if (encore) {
           const current = show.now, voice = current.words.length ? heard(current) : null;
-          // The scenery doesn't need a fast monitor's every frame, and on a device that's struggling every other one will do.
-          const weak = tired && !screen.film, rate = weak ? 30 : 60, at = screen.film ? t : Math.floor(t * rate + 1e-6) / rate;
+          // Keep the full playback plate in the worker. Only the original
+          // synchronous fallback uses the device's existing softening policy.
+          const weak = tired && !screen.film && !encore.isolated, rate = weak ? 30 : 60, at = screen.film ? t : Math.floor(t * rate + 1e-6) / rate;
           const energy = shape ? drive * lerp(.65, 1.12, shape.at(at)) : drive;
           encore.frame(at, current, W, screen.h, dpr, screen.film?.sharp, mix, joltAt(current.words, at, energy), voice ? voice.hold(at) : 0, ways[current.way]?.hero, weak);
         }
