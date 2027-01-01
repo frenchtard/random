@@ -725,9 +725,23 @@ function echo(state, sent, got) {
   return state.is_playing !== clock.playing || Math.abs(told - clock.now()) > 1.2;
 }
 
-/** Go to `to` (null: stay where we are), with the music `playing` or not. -> "", or what went wrong. */
-async function steer(to, playing) {
-  const s = song, go = async (what) => {
+let steering = null, wanted = null; // what Spotify is busy doing for us, and what to ask for after that
+/**
+ * Go to `to` (null: stay where we are), with the music `playing` or not. -> "", or what went wrong. One thing at a time, because
+ * answers can come back in any order. Ask for something else in the meantime and only the last of it happens; everybody hears how that went.
+ */
+function steer(to, playing) {
+  wanted = { song, to: to === null && wanted && wanted.song === song ? wanted.to : to, playing };
+  const all = async () => {
+    let trouble = "";
+    try { while (wanted) { const next = wanted; wanted = null; trouble = next.song === song ? await tellSpotify(next) : ""; } } finally { steering = null; }
+    return trouble;
+  };
+  return steering || (steering = all());
+}
+async function tellSpotify({ song: s, to, playing }) {
+  // Somebody wants to be somewhere else by now, or the song is over.
+  const overtaken = () => song !== s || (wanted && wanted.to !== null), go = async (what) => {
     const { status, body } = await spotify(`me/player/${what}`, undefined, false, "PUT"), why = (body && body.error && body.error.reason) || "";
     if (status >= 200 && status < 300) return "";
     if (status === 401 || (status === 403 && /scope/i.test((body && body.error && body.error.message) || ""))) { store.set("scope", null); return "Spotify wants you to sign in again before this can play or skip."; }
@@ -748,8 +762,8 @@ async function steer(to, playing) {
   let trouble = "";
   try {
     if (!playing && clock.playing) { trouble = await go("pause"); if (!trouble && song === s) { steered = performance.now(); clock.jump(clock.now(), false); } }
-    if (!trouble && to !== null) { to = clamp(to, 0, Math.max(0, clock.length - 0.5)); trouble = await go(`seek?position_ms=${Math.round(to * 1000)}`); if (!trouble && song === s) { steered = performance.now(); clock.jump(to, clock.playing); } }
-    if (!trouble && playing && !clock.playing) { trouble = await go("play"); if (!trouble && song === s) { steered = performance.now(); clock.jump(clock.now(), true); } }
+    if (!trouble && to !== null && !overtaken()) { to = clamp(to, 0, Math.max(0, clock.length - 0.5)); trouble = await go(`seek?position_ms=${Math.round(to * 1000)}`); if (!trouble && song === s) { steered = performance.now(); clock.jump(to, clock.playing); } }
+    if (!trouble && playing && !clock.playing && song === s && !wanted) { trouble = await go("play"); if (!trouble && song === s) { steered = performance.now(); clock.jump(clock.now(), true); } }
   } catch (e) {
     if (e instanceof SignedOut) { disconnect("Spotify signed you out. Connect again to carry on."); return "Spotify signed you out."; }
     trouble = e instanceof Stale ? "" : "Can't reach Spotify. Try again.";

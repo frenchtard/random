@@ -153,6 +153,18 @@ test("where a loop starts and ends gives you a run-up and a breath", () => {
   assert.deepEqual(Studio.round(line("go@0.2-0.4"), 20).map((x) => Math.round(x * 10) / 10), [0, 2.5]);
 });
 
+test("a line that overlaps another can't be slid off the end of the song", () => {
+  const two = [line("lead@92-98 tail@98-99.5"), line("second@96-97")];
+  assert.deepEqual(times(Studio.slid(two, 0, 2.5, false, 100)[0]), [[92.5, 98.5], [98.5, 100]]);
+  // Whatever you slide, every word stays inside the song and no line changes places.
+  const voices = () => [line("a@0.2-3 b@3-9"), line("c@1-2 d@2-4"), line("e@5-9.5"), line("f@9-9.8")], held = (l) => times(l).map(([a, b]) => Math.round((b - a) * 1000));
+  for (let i = 0; i < 4; i++) for (const by of [-20, -0.5, 0.5, 20]) for (const after of [false, true]) {
+    const now = Studio.slid(voices(), i, by, after, 10);
+    now.forEach((l, k) => { assert.ok(l.words.every((w) => w.start >= 0 && w.end <= 10 + 1e-9), `${i} by ${by}`); if (k) assert.ok(l.start >= now[k - 1].start); });
+    if (Math.abs(by) < 1) assert.deepEqual(held(now[i]), held(voices()[i])); // pushed all the way into the next line, its last word is cut short
+  }
+});
+
 test("a loop only covers what Spotify can play with the lyrics shifted", () => {
   // Shifted by 3 s, the song's first moment is 3 s into the lyrics.
   assert.equal(Studio.round(line("go@0.2-0.6"), 120, 3), null, "over before the song starts");

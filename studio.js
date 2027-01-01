@@ -47,9 +47,9 @@
 
   /** Line `i` moved by `by` in one piece, with every later line too if `after`. */
   function slid(lines, i, by, after, length) {
-    const l = lines[i], was = lastOf(lines[i - 1]), next = lines[i + 1] && lines[i + 1].words[0], end = after ? Math.max(...lines.slice(i).map((x) => lastOf(x).end)) : 0;
+    const l = lines[i], was = lastOf(lines[i - 1]), next = lines[i + 1] && lines[i + 1].words[0], end = Math.max(...lines.slice(i, after ? undefined : i + 1).flatMap((x) => x.words.map((w) => w.end)));
     const from = l.words[0].start, last = lastOf(l);
-    const lo = (was ? (was.start < from ? was : lines[i - 1]).start + GAP : 0) - from, hi = after || !next ? length - (after ? end : last.end) : next.start - GAP - (next.start > last.start ? last.start : from);
+    const lo = (was ? (was.start < from ? was : lines[i - 1]).start + GAP : 0) - from, hi = Math.min(length - end, after || !next ? Infinity : next.start - GAP - (next.start > last.start ? last.start : from));
     const go = clamp(by, Math.min(0, lo), Math.max(0, hi));
     if (Math.abs(go) < 1e-6) return lines;
     const out = lines.map((x, k) => {

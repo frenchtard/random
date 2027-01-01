@@ -515,6 +515,40 @@ test('A refusal to play or pause only counts as done if Spotify says it already 
   }
 });
 
+test('Asked to go somewhere else before Spotify has answered, the last place wins', async () => {
+  const app = await allowed(), answers = [];
+  app.told.reply = () => new Promise(done => answers.push(() => done(new Response(null, {status: 204}))));
+  app.read('globalThis.done = 0; for (const to of [10, 30, 50]) steer(to, true).then(() => { done++; })'); await flush();
+  assert.deepEqual(app.commands, ['seek?position_ms=10000'], 'one at a time, so they arrive in order');
+  answers.shift()(); await flush();
+  assert.deepEqual(app.commands, ['seek?position_ms=10000', 'seek?position_ms=50000'], 'and nobody needs the one in between');
+  assert.equal(app.read('done'), 0, 'still busy');
+  answers.shift()(); await flush();
+  assert.equal(app.read('done'), 3);
+  assert.equal(app.read('clock.now()'), 50);
+  await app.next(500);
+  await app.polls.at(-1)(track('A', 50500));
+  assert.ok(Math.abs(app.read('clock.now()') - 50.5) < 0.1);
+});
+
+test('Pressing play during a pause that was on its way somewhere still goes there', async () => {
+  const app = await allowed();
+  app.read('void steer(50, false); void steer(null, true)'); await flush();
+  assert.deepEqual(app.commands, ['pause', 'seek?position_ms=50000', 'play']);
+});
+
+test('Pausing while a jump is waiting still goes there, and a new song calls it off', async () => {
+  for (const change of [false, true]) {
+    const app = await allowed(), answers = [];
+    app.told.reply = () => new Promise(done => answers.push(() => done(new Response(null, {status: 204}))));
+    app.read('void steer(10, true); void steer(50, true); void steer(null, false)'); await flush();
+    if (change) app.read("setSong({...song, key: 'spotify:track:B', title: 'B'})");
+    while (answers.length) { answers.shift()(); await flush(); }
+    assert.deepEqual(app.commands.slice(1), change ? [] : ['pause', 'seek?position_ms=50000']);
+    if (!change) { assert.equal(app.read('clock.playing'), false); assert.equal(app.read('clock.now()'), 50); }
+  }
+});
+
 test('Words placed in the Studio are shown exactly there, beat or no beat', async () => {
   const app = await allowed();
   app.read(`
