@@ -1,6 +1,6 @@
 // Original Canvas 2D artwork. No page, transport, grain or typography here.
 "use strict";
-window.EncoreArt = (() => {
+globalThis.EncoreArt = (() => {
   // Three nocturnes. All motion is a function of the song clock.
   function NightVibes(board) {
   'use strict';
@@ -11,9 +11,12 @@ window.EncoreArt = (() => {
   function dot(g,col,x,y,r){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,T);g.fill()}
   function ramp(gr,...cs){cs.forEach((c,i)=>gr.addColorStop(i/(cs.length-1),c));return gr}
   function gradient(g,H,...colors){return ramp(g.createLinearGradient(0,0,0,H),...colors)}
+  const mists=new Map();
   function haze(g,x,y,w,h,col,op){
    g.save();g.translate(x,y);g.scale(w,h);g.globalAlpha*=op;
-   const z=g.createRadialGradient(0,0,0,0,0,1);z.addColorStop(0,col);z.addColorStop(.51,col+'5a');z.addColorStop(1,col+'00');rect(g,z,-1,-1,2,2);g.restore()
+   let z=mists.get(col);
+   if(!z){z=g.createRadialGradient(0,0,0,0,0,1);z.addColorStop(0,col);z.addColorStop(.51,col+'5a');z.addColorStop(1,col+'00');mists.set(col,z)}
+   rect(g,z,-1,-1,2,2);g.restore()
   }
   const flares=new Map();
   function spot(g,x,y,r,col,a=1,sy=1,blur=0){
@@ -32,7 +35,7 @@ window.EncoreArt = (() => {
    const f=g.createRadialGradient(0,0,.24,0,0,1);f.addColorStop(0,'#00010900');f.addColorStop(.63,'#00010958');f.addColorStop(1,'#000109f8');rect(g,f,-1,-1,2,2);g.restore()
   }
   // HEARTBROKEN • a side window, on the last bus across town
-  let pane,glass,night,cast,water,stamp;
+  let pane,glass,night,cast,water,stamp,sky,skyPalette;
   function lens(k){
    const c=board(88,116),g=c.getContext('2d'),r=rng(14+k);
    g.translate(44,61);g.rotate((r()-.5)*.51);
@@ -49,9 +52,9 @@ window.EncoreArt = (() => {
    g.strokeStyle='#e3faff72';g.lineWidth=1.35;g.stroke(p);return c
   }
   function wetPane(W,H){
-   if(pane?.width===W)return;
+   if(pane?.width===W&&pane.height===H)return;
    pane=board(W,H);glass=board(W,H);cast=board(W,H);night=board(W,H);water=board(W,H);
-   stamp=Array.from({length:7},(_,i)=>lens(i));
+   stamp ||= Array.from({length:7},(_,i)=>lens(i));
    const p=pane.getContext('2d'),m=glass.getContext('2d'),r=rng(14735);
    for(let i=0;i<7300;i++){
     const x=r()*W,y=r()*H,big=i<520;
@@ -66,11 +69,18 @@ window.EncoreArt = (() => {
   function city(g,W,H,t,v){
    const k=v.palette,bright=['#b5ebff','#ffddb6','#c7acff'][k],cold=['#1498e1','#d86523','#7337ff'][k],tail=['#ff2518','#fd1b43','#ff3288'][k],
    dawn=['#1b5684','#80434f','#32297f'][k],r=rng(62),tall=H>W;
-   rect(g,gradient(g,H,'#031022',dawn,'#11273e','#080d1a','#020713'),0,0,W,H);
+   // The lit city sky always starts at integer coordinates in the same full-size
+   // sensor. Only its foreground moves. Keep both pools of light in the plate.
+   if(!sky||sky.width!==W||sky.height!==H||skyPalette!==k){
+    sky=board(W,H);skyPalette=k;
+    const bg=sky.getContext('2d',{alpha:false});
+    rect(bg,gradient(bg,H,'#031022',dawn,'#11273e','#080d1a','#020713'),0,0,W,H);
+    bg.globalCompositeOperation='lighter';
+    haze(bg,W*.63,H*.32,W*.55,H*.34,cold,.34);
+    haze(bg,W*.04,H*.57,W*.46,H*.3,tail,.38);
+   }
+   g.drawImage(sky,0,0);
    const horizon=H*(.657+.008*sin(.52*t));
-   g.globalCompositeOperation='lighter';
-   haze(g,W*.63,H*.32,W*.55,H*.34,cold,.34);
-   haze(g,W*.04,H*.57,W*.46,H*.3,tail,.38);
    for(let i=0;i<34;i++){
     const x=fract(r()-t*.012)*(W+300)-150,y=horizon-H*(.07+r()*.72),w=48+124*r();
     g.globalCompositeOperation='source-over';rect(g,'#02091a85',x,y,w,horizon-y);
@@ -125,11 +135,15 @@ window.EncoreArt = (() => {
    }
    g.globalCompositeOperation='source-over'
   }
-  let breath;
+  let breath,writing;
   function condensation(g,W,H,t,v){
    const age=fract((t+1.53)/15)*15,side=W>H;
 
-   if(!breath)breath=board(800,800);
+   if(!breath){
+    breath=board(800,800);
+    writing=[new Path2D('M393 365 C369 259 244 230 237 321 C229 408 317 441 412 538'),
+             new Path2D('M382 352 C392 323 439 210 529 237 C596 260 555 364 520 420 Q476 484 410 558')];
+   }
    const z=breath.getContext('2d');z.clearRect(0,0,800,800);
    haze(z,400,400,396,372,'#b1d6e8',.38+.045*cos(t*.7));
    haze(z,409,420,297,282,'#c7e9f4',.27+.069*Number(v.chorus));
@@ -137,7 +151,8 @@ window.EncoreArt = (() => {
    // The paths are traced from the top and disappear independently.
    for(let j=0;j<2;j++){
     const fall=j?1-smooth((age-6.5)/3.2):1-smooth((age-10)/3),fraction=smooth((age-j*1.11)/(j?1.61:1.53));
-    const line=new Path2D(j?'M382 352 C392 323 439 210 529 237 C596 260 555 364 520 420 Q476 484 410 558':'M393 365 C369 259 244 230 237 321 C229 408 317 441 412 538');
+    if(fall===0||fraction===0)continue;
+    const line=writing[j];
     z.save();z.lineCap='round';z.lineJoin='round';z.setLineDash([max(.01,525*fraction),900]);
     function sweep(mode,col,d,x,y,alpha){
      z.save();z.translate(x,y);z.globalCompositeOperation=mode;z.globalAlpha=cl(alpha*fall);z.lineWidth=d;z.strokeStyle=col;z.stroke(line);z.restore()
@@ -165,10 +180,10 @@ window.EncoreArt = (() => {
   }
   function sad(g,W,H,t,v){
    wetPane(W,H);
-   const n=night.getContext('2d'),z=cast.getContext('2d'),drops=water.getContext('2d');
+   const n=night.getContext('2d',{alpha:false}),z=cast.getContext('2d'),drops=water.getContext('2d');
    city(n,W,H,t,v);
    // Out of focus behind the screen of water. Blur once, on a half-size sensor.
-   z.clearRect(0,0,W,H);z.drawImage(n.canvas,0,0,W*.38,H*.38);
+   z.clearRect(0,0,ceil(W*.558)+2,ceil(H*.38)+2);z.drawImage(n.canvas,0,0,W*.38,H*.38);
    z.drawImage(z.canvas,0,0,W*.38,H*.38,W*.46,0,W*.098,H*.098);
    g.drawImage(cast,W*.46,0,W*.098,H*.098,-11,-11,W+22,H+22);
    g.globalAlpha=.35;g.drawImage(cast,0,0,W*.38,H*.38,-11,-11,W+22,H+22);g.globalAlpha=1;
@@ -205,15 +220,31 @@ window.EncoreArt = (() => {
    if(vapour)return vapour;
    const c=board(768,320),g=c.getContext('2d'),im=g.createImageData(c.width,c.height),r=rng(211),data=im.data;
    const cells=Float32Array.from({length:65536},()=>r());
-   function noise(x,y,n){
-    const i=floor(x),j=floor(y),u=smooth(x-i),v=smooth(y-j),a=i%n,b=(i+1)%n;
-    return mix(mix(cells[a+j*256],cells[b+j*256],u),mix(cells[a+256*(j+1)],cells[b+256*(j+1)],u),v)
+   // Separable interpolation. Reuse adjacent lattice rows across every scanline
+   // in the same cell. The six octaves still accumulate in the original order.
+   const w=c.width,h=c.height,field=new Float64Array(w*h),u=new Float64Array(w);
+   let prev=new Float64Array(w),next=new Float64Array(w),am=.6;
+   for(let f=1;f<=32;f*=2){
+    const n=5*f;
+    const row=(dst,k)=>{
+     for(let i=0;i<w;i++){
+      const x=i/w*5*f,a=floor(x),b=(a+1)%n;
+      dst[i]=mix(cells[a+k*256],cells[b+k*256],u[i]);
+     }
+    };
+    for(let i=0;i<w;i++)u[i]=smooth(fract(i/w*5*f));
+    row(next,0);
+    let last=-1;
+    for(let j=0;j<h;j++){
+     const y=j/h*4*f,k=floor(y),v=smooth(y-k);
+     if(k!==last){const swap=prev;prev=next;next=swap;row(next,k+1);last=k}
+     for(let i=0;i<w;i++)field[j*w+i]+=mix(prev[i],next[i],v)*am;
+    }
+    am*=.52;
    }
-   for(let j=0;j<c.height;j++)for(let i=0;i<c.width;i++){
-    const x=i/c.width*5,y=j/c.height*4;
-    let p=0,am=.6;
-    for(let f=1;f<=32;f*=2){p+=noise(x*f,y*f,f*5)*am;am*=.52}
-    let idx=4*(i+j*c.width);data[idx]=data[idx+1]=data[idx+2]=0;data[idx+3]=255*smooth((p-.27)*1.44)*sin(PI*j/c.height)**.78
+   for(let j=0;j<h;j++){
+    const edge=sin(PI*j/h)**.78;
+    for(let i=0;i<w;i++){const idx=j*w+i;data[4*idx+3]=255*smooth((field[idx]-.27)*1.44)*edge}
    }
    g.putImageData(im,0,0);vapour=c;return c
   }
@@ -284,6 +315,7 @@ window.EncoreArt = (() => {
    g.lineTo(.84,dy*1.12-.091);g.lineTo(.9,dy*1.12-.035);
    g.quadraticCurveTo(.6,dy-.18,.27,-.015);g.lineTo(.068,.056);g.lineTo(-.12,.19+sweep*.03);g.lineTo(-.11,.105);g.closePath();g.fill();g.restore()
   }
+  let rays;
   function dark(g,W,H,t,v){
    const k=v.palette,tall=H>W;
    const [top,sky,fire,hot,bright]=[['#100813','#861324','#f03c18','#ffae4d','#fff3b7'],['#0e0511','#52112c','#c13452','#ff6f68','#fcebd8'],['#070e1c','#192d4a','#387294','#60d3cf','#e4ffff']][k];
@@ -299,10 +331,18 @@ window.EncoreArt = (() => {
    g.save();g.globalCompositeOperation='lighter';
    haze(g,x,y,R*3.1,R*2.7,fire,.86+pulse);
    haze(g,x,y,R*1.46,R*1.46,hot,.81);
-   let r=rng(532);
+   if(!rays){
+    const r=rng(532);
+    rays=Array.from({length:630},()=>{
+     const a=T*r();
+     return {a,cs:cos(a),sn:sin(a),p:r()**3,inner:.896+.08*r(),alpha:.06+.22*r(),width:.48+1.4*r()};
+    });
+   }
    for(let i=0;i<630;i++){
-    const a=T*r(),p=r()**3,w=R*(1.042+p*.33+.02*sin(a*22+t)),Y=R*(.896+.08*r());
-    g.globalAlpha=.06+.22*r();g.strokeStyle=i%6===0?bright:hot;g.lineWidth=.48+1.4*r();g.beginPath();g.moveTo(x+Y*cos(a),y+Y*sin(a));g.lineTo(x+w*cos(a+.016*sin(i+t)),y+w*sin(a+.016*sin(i+t)));g.stroke()
+    const {a,cs,sn,p,inner,alpha,width}=rays[i];
+    const w=R*(1.042+p*.33+.02*sin(a*22+t)),Y=R*inner,tip=a+.016*sin(i+t);
+    g.globalAlpha=alpha;if(i%6<2)g.strokeStyle=i%6===0?bright:hot;
+    g.lineWidth=width;g.beginPath();g.moveTo(x+Y*cs,y+Y*sn);g.lineTo(x+w*cos(tip),y+w*sin(tip));g.stroke()
    }
    g.globalAlpha=1;
    for(let i=0;i<6;i++){
@@ -322,7 +362,7 @@ window.EncoreArt = (() => {
     g.globalAlpha=[.52,.8,1][i];g.drawImage(cityLayers[i],-170-(10+25*i)*sin(.12*t),0);g.globalAlpha=1;
     if(i<2){haze(g,x,H*(.84+.07*i),W*.85,H*.17,fire,.48);fog(H*(.61+.102*i),W*.92,H*.46,22+i*12,.54)}
    }
-   g.fillStyle='#070712';r=rng(970);
+   g.fillStyle='#070712';const r=rng(970);
    for(let i=0;i<119;i++){
     const d=r(),u=6.28*r()+.24*t*(.57+d*.66),span=(.52+d*1.57)*(1+.24*v.chorus),a=X=>X*R*span;
     const X=x+a(cos(u))*(tall?1:1.55)+r()*60,Y=y+a(.46*sin(u)-.32*cos(u))+(r()-.53)*R*.95+10*sin(3*t+i);
@@ -344,25 +384,49 @@ window.EncoreArt = (() => {
    ['#0c020a','#310313','#7d031f','#df1335','#ff8465','#ffdd96','#ff3c33'],
    ['#100207','#4f0e03','#983111','#ed6125','#ffc17e','#fff4ba','#ff902a'],
    ['#050318','#150739','#39106b','#87288a','#f483c6','#ffe2d0','#fa50ad']];
+  // Keep the jitter from the seeded weave. No per-frame parsing or rounding of
+  // the palette endpoints and no quantisation of the animated colour ramp.
+  let weave,bytes,ramps;
+  function makeWeave(){
+   const r=rng(495);
+   bytes=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'));
+   ramps=satinSets.map(set=>set.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16))));
+   weave=Array.from({length:13},()=>{
+    const spread=225+135*r(),phase=r()*4;
+    const threads=Array.from({length:78},(_,j)=>{
+     const f=j/77;
+     return {f,m:sin(PI*f),alpha:smooth(7*(1-f))*smooth(f*3.2),jitter:.026*r()};
+    });
+    return {spread,phase,threads}
+   })
+  }
   function velvet(g,W,H,t,v,cols){
    const [black,shadow,half,mid,edge]=cols;
    rect(g,black,0,0,W,H);
-   const a=.43+.075*cos(.24*t),r=rng(495);
+   if(!weave)makeWeave();
+   const a=.43+.075*cos(.24*t),ramp=ramps[v.palette];
+   const halfW=W*.5+12,halfH=H*.5+12,ca=cos(a),sa=sin(a);
    g.save();g.translate(W*.5,H*.5);g.rotate(a);
    // Each fold has its own direction, trough and shifting grazing highlight.
    for(let i=0;i<13;i++){
-    const center=(i-6)*158,lean=sin(t*.423+i*1.4)*65,spread=225+135*r()+32*cos(t*.27+i*1.23),
-          base=center+72*sin(i+t*.31),phi=r()*4+t*.31,w=sin(phi),b=80*sin(phi*.9);
-    const x=base+88*w,dx=base+lean*2,dy=base+b+65*cos(phi);
+    const fold=weave[i],center=(i-6)*158,lean=sin(t*.423+i*1.4)*65,spread=fold.spread+32*cos(t*.27+i*1.23),
+          base=center+72*sin(i+t*.31),phi=fold.phase+t*.31,w=sin(phi),b=80*sin(phi*.9);
+    const cp=cos(phi),sp=sin(phi*.86+i),x=base+88*w,dx=base+lean*2,dy=base+b+65*cp;
     const glint=(.62+.23*w+.09*v.hold+.06*v.hit),shine=.52+.19*sin(phi+.14*t);
+    g.lineWidth=spread/77*2.15;
     for(let j=0;j<=77;j++){
-     let f=j/77,u=f*spread,m=sin(PI*f),X=x+u,D=dx+u*.88,E=dy+u*1.33,A=X+90*m*sin(phi*.86+i),B=E-84*m*cos(phi);
-     const p=new Path2D();p.moveTo(X,-1360);p.bezierCurveTo(A,-660,D+130+u*.44,30,E,400);p.quadraticCurveTo(B-120,750,D+u*.43,1350);
+     const {f,m,alpha,jitter}=fold.threads[j];
+     if(!alpha)continue;
+     const u=f*spread,X=x+u,D=dx+u*.88,E=dy+u*1.33,A=X+90*m*sp,B=E-84*m*cp;
+     const C=D+130+u*.44,F=D+u*.43;
+     // Every point lies in the convex hull of these six control points.
+     if(min(X,A,C,E,B-120,F)>halfW*ca+halfH*sa||max(X,A,C,E,B-120,F)<-halfW*ca-halfH*sa)continue;
+     const p=new Path2D();p.moveTo(X,-1360);p.bezierCurveTo(A,-660,C,30,E,400);p.quadraticCurveTo(B-120,750,F,1350);
      let bright=exp(-(((f-shine)/.115)**2)),fine=exp(-(((f-shine+.022)/.036)**2)),fall=exp(-(((f-shine-.14)/.28)**2));
-     const L=cl((.34*m+.19*fall+.33*bright+.21*fine)*glint+.026*r());
+     const L=cl((.34*m+.19*fall+.33*bright+.21*fine)*glint+jitter);
      const idx=L*4,n=min(3,floor(idx)),u1=idx-n;
-     g.strokeStyle=blendNight(cols[n],cols[n+1],u1);g.globalAlpha=smooth(7*(1-f))*smooth(f*3.2);
-     g.lineWidth=spread/77*2.15;g.stroke(p);
+     g.strokeStyle=blendNight(ramp[n],ramp[n+1],u1);g.globalAlpha=alpha;
+     g.stroke(p);
     }
    }
    g.globalAlpha=1;
@@ -371,7 +435,7 @@ window.EncoreArt = (() => {
    haze(g,W*.72,-9,W*.58,H*.43,black,.72);
    g.globalCompositeOperation='source-over'
   }
-  function blendNight(a,b,u){let c='#';for(let i=1;i<=5;i+=2)c+=Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),cl(u))).toString(16).padStart(2,'0');return c}
+  function blendNight(a,b,u){return '#'+bytes[Math.round(mix(a[0],b[0],u))]+bytes[Math.round(mix(a[1],b[1],u))]+bytes[Math.round(mix(a[2],b[2],u))]}
   function twinkle(g,x,y,r,a){
    if(a<.03)return;
    g.save();g.globalCompositeOperation='lighter';g.globalAlpha=cl(a);
@@ -390,22 +454,36 @@ window.EncoreArt = (() => {
    }
    g.drawImage(shell,x-r,y-r,2*r,2*r)
   }
-  function chain(g,t,X,Y,X2,Y2,S,R,beads,seed){
+  const links=new Map();
+  function chain(g,t,X,Y,X2,Y2,S,R,beads,seed,W,H){
    const len=hypot(X-X2,Y-Y2)+abs(S)*1.24;
    const num=ceil(len/(R*(beads?1.9:1))),r=rng(seed);
    g.beginPath();g.moveTo(X,Y);g.quadraticCurveTo((X+X2)/2,(Y+Y2)*.5+S*2,X2,Y2);
    g.lineWidth=R*.32;g.strokeStyle='#f8b05f';g.stroke();const gl=[];
+   const margin=R*1.5+8;
+   let shapes;
+   if(!beads){
+    if(!links.has(R))links.set(R,[.24,.66].map(s=>{const p=new Path2D();p.ellipse(0,0,R*1.05,R*s,0,0,T);return p}));
+    shapes=links.get(R);
+   }
    for(let i=0;i<=num;i++){
-    const p=i/num,x=mix(X,X2,p),y=mix(Y,Y2,p)+4*S*p*(1-p),bias=sin(i*1.719+t*1.9+seed);
-    if(beads)pearl(g,x,y,R);
-    else{
-     g.save();g.translate(x,y);g.rotate(atan2(Y2-Y+4*S*(1-2*p),X2-X));
-     g.strokeStyle=bias>.62?'#fffbd9':bias<-.1?'#8f4819':'#e2a04b';g.lineWidth=R*.48;
-     g.beginPath();g.ellipse(0,0,R*1.05,R*(i%2 ? .66:.24),0,0,T);g.stroke();
-     rect(g,'#ffe9b2',-R*.71,-R*.56,R*.73,R*.26);g.restore()
+    const p=i/num,x=mix(X,X2,p),y=mix(Y,Y2,p)+4*S*p*(1-p);
+    // Glints travel beyond the chain, so only cull the links themselves.
+    if(x>=-margin&&x<=W+margin&&y>=-margin&&y<=H+margin){
+     if(beads)pearl(g,x,y,R);
+     else{
+      const bias=sin(i*1.719+t*1.9+seed);
+      g.save();g.translate(x,y);g.rotate(atan2(Y2-Y+4*S*(1-2*p),X2-X));
+      g.strokeStyle=bias>.62?'#fffbd9':bias<-.1?'#8f4819':'#e2a04b';g.lineWidth=R*.48;
+      g.stroke(shapes[i%2]);
+      rect(g,'#ffe9b2',-R*.71,-R*.56,R*.73,R*.26);g.restore()
+     }
     }
-    const q=sin(r()*T+t*.89)**10;
-    if(r()>.88&&q>.32)gl.push([x-R*.3,y-R*.4,2.7*R*q,q*.84])
+    const phase=r()*T;
+    if(r()>.88){
+     const q=sin(phase+t*.89)**10;
+     if(q>.32)gl.push([x-R*.3,y-R*.4,2.7*R*q,q*.84])
+    }
    }
    for(const v of gl)twinkle(g,...v)
   }
@@ -442,13 +520,13 @@ window.EncoreArt = (() => {
    velvet(g,W,H,t,v,cols);
    const swing=sin(t*1.23+.6),x=W*(tall ? .72:.799)+swing*51,y=H*(tall ? .183:.301)+11*cos(t*2.46+1.2)-v.hold*9;
    haze(g,x,y+100,405,460,cols[6],.23+(v.chorus ? .19:0));
-   chain(g,t,-60,-88,W+112,-313,H*.34+24*sin(.57*t),5.5,false,65);
-   chain(g,t,x,y,W*1.15,-198,H*.047,7.8,false,67);
-   chain(g,t,x,y,W*.37,-193,H*.052,8,false,16);
+   chain(g,t,-60,-88,W+112,-313,H*.34+24*sin(.57*t),5.5,false,65,W,H);
+   chain(g,t,x,y,W*1.15,-198,H*.047,7.8,false,67,W,H);
+   chain(g,t,x,y,W*.37,-193,H*.052,8,false,16,W,H);
    jewel(g,x,y,tall?295:258,t,v,cols);
-   chain(g,t,-110,H*.52+27*sin(.72*t),W*1.12,H*.99,247+46*sin(t*.71),6.2,false,12);
-   chain(g,t,-80,H*.65,W*1.17,H*.78,255+28*cos(t*.62),17,true,88);
-   if(v.chorus)chain(g,t,W*.54,-125,W+178,.26*H,132+16*sin(t),12,true,43);
+   chain(g,t,-110,H*.52+27*sin(.72*t),W*1.12,H*.99,247+46*sin(t*.71),6.2,false,12,W,H);
+   chain(g,t,-80,H*.65,W*1.17,H*.78,255+28*cos(t*.62),17,true,88,W,H);
+   if(v.chorus)chain(g,t,W*.54,-125,W+178,.26*H,132+16*sin(t),12,true,43,W,H);
    vignette(g,W,H,.59)
   }
   return {sad,dark,sultry}
@@ -467,7 +545,18 @@ window.EncoreArt = (() => {
   const rad=(g,x,y,r,...stops)=>grad(g.createRadialGradient(x,y,0,x,y,r),stops);
   function rect(g,c,x,y,w,h){g.fillStyle=c;g.fillRect(x,y,w,h)}
   function oval(g,c,x,y,a,b=a,rot=0){g.beginPath();g.ellipse(x,y,a,b,rot,0,TAU);g.fillStyle=c;g.fill()}
-  function shape(g,p,c,s,w=1){if(typeof p==='string')p=new Path2D(p);if(c){g.fillStyle=c;g.fill(p)}if(s){g.lineWidth=w;g.strokeStyle=s;g.stroke(p)}return p}
+  // Leaves and twinkles repeat unchanged. Keep their outlines instead of reparsing SVG every frame.
+  const outlines=new Map();
+  function shape(g,p,c,s,w=1){
+    if(typeof p==='string'){
+      const id=p;
+      p=outlines.get(id);
+      if(!p){
+        p=new Path2D(id);
+        if(outlines.size<64)outlines.set(id,p)
+      }
+    }
+    if(c){g.fillStyle=c;g.fill(p)}if(s){g.lineWidth=w;g.strokeStyle=s;g.stroke(p)}return p}
   function halo(g,x,y,w,h,c){const f=plate('glow'+c,192,192,b=>rect(b,rad(b,96,96,96,c,[.22,c+'ae'],[.56,c+'40'],[1,c+'00']),0,0,192,192));g.drawImage(f,x-w,y-h,w*2,h*2)}
   function cross(g,x,y,r,turn,c='#ffdcc1',a=1){
    const art=plate('glint'+c,320,320,b=>{
@@ -497,13 +586,19 @@ window.EncoreArt = (() => {
    tiles.push(row)
   }
   function color(c){let x=parseInt(c.slice(1),16);return [x>>16,(x>>8)&255,x&255]}
-  function mirrored(g,t,X,Y,R,p,v){
+  const lights=clubs.map(p=>p.map(color));
+  function mirrored(g,t,X,Y,R,p,v,W){
    const chorus=v.chorus?sin(v.phase*PI)**2:0;
-   const cols=p.map(color),spin=t*(.26)+.08*sin(.9*t)+chorus*.37,s=sin(spin),c=cos(spin),tilt=-.235+.035*cos(t*.64)-chorus*.23,stars=[];
+   const cols=lights[v.palette],spin=t*(.26)+.08*sin(.9*t)+chorus*.37,s=sin(spin),c=cos(spin),tilt=-.235+.035*cos(t*.64)-chorus*.23,stars=[];
    g.save();g.translate(X,Y);g.rotate(tilt);g.scale(R,R);
    oval(g,rad(g,-.16,-.16,1.3,'#070310','#0b031d',p[1],p[5]),0,0,1.001);
    const flash=(v.chorus ? .2:0)+v.hit*.65;
+   // Mirror tiles on the far side of the crop cast no pixels. Keep their glints,
+   // which can still reach into frame. Allow for mitres, antialiasing and the tilt.
+   const ct=cos(tilt),st=sin(tilt),guard=.04*R+3,beamX=.11*sin(t);
+   g.lineWidth=.0029;
    const ax=.39+.15*sin(.7*t)-.54*chorus,ay=-.40+.12*sin(.39*t)+.18*chorus;
+   const spec=(x,y,k)=>max(0,1-(x*x+y*y)*k);
    for(const row of tiles){
     const {y,r,u,b,ru,rb}=row;
     for(const d of row.cols){
@@ -511,23 +606,23 @@ window.EncoreArt = (() => {
      const x=(d.S*c+d.C*s)*r,l=d.l*c+d.m*s,j=d.r*c+d.q*s;
      const lx=ru*l,rx=ru*j,bx=rb*j,bl=rb*l;
      const px=x+(d.k-.5)*.043,py=y+(d.f-.5)*.057;
-     const spec=(a,b,k)=>max(0,1-((px-a)*(px-a)+(py-b)*(py-b))*k);
-     const cold=spec(-.56,.42,4.7),warm=spec(ax,ay,6.1),pink=spec(-.53,-.42,5.1),lav=spec(.43,.64,9.5);
+     const cold=spec(px+.56,py-.42,4.7),warm=spec(px-ax,py-ay,6.1),pink=spec(px+.53,py+.42,5.1),lav=spec(px-.43,py-.64,9.5);
      const rim=pow(1-z*r,3);
      const horiz=py-.12*sin(px*5+t*.34)-.15*cos(px*1.6);
      const slat=min(1,max(0,2-abs(horiz)*33,1.3-abs(horiz-.116)*36));
-     const beam=min(1,max(0,1.55-abs(px-py*.64-.53-.11*sin(t))*22,1.5-abs(px-py*.64+.54)*28));
+     const beam=min(1,max(0,1.55-abs(px-py*.64-.53-beamX)*22,1.5-abs(px-py*.64+.54)*28));
      let k=2,hot=max(warm,cold,pink,lav);
      if(warm===hot&&hot>0)k=4;else if(cold===hot&&hot>0)k=2;else if(pink===hot&&hot>0)k=3;else if(lav===hot&&hot>0)k=5;
      else k=slat?4:(beam?5:px*py>0?3:2);
      const lit=cols[k],f=d.f*.7+d.k*.3;
      const a=(.043+f*f*.35+hot*(.27+f*1.24)+slat*.78+beam*.69+rim*.52)*(1+flash*.16);
      const bling=pow(hot,12)*(.47+f*1.04)+rim*.38+max(0,f-.85)*1.3+max(slat,beam)*f*f*f*.86;
+     if(bling>.29||d.k>.92)stars.push([x,y,bling,d.k,d.f,k]);
+     if(X+R*(ct*min(lx,rx,bx,bl)-st*u)>W+guard || Y+R*(st*min(lx,rx,bx,bl)+ct*b)<-guard)continue;
      const shine=round(bling*255);
      g.beginPath();g.moveTo(lx,u);g.lineTo(rx,u);g.lineTo(bx,b);g.lineTo(bl,b);g.closePath();
      g.fillStyle='rgb('+min(255,round(lit[0]*a)+shine+5)+','+min(255,round(lit[1]*a)+shine+2)+','+min(255,round(lit[2]*a)+shine+8)+')';g.fill();
-     g.beginPath();g.moveTo(bl,b);g.lineTo(lx,u);g.lineTo(rx,u);g.strokeStyle=a>.62?'#fff5fbca':'#f1e2ff54';g.lineWidth=.0029;g.stroke();
-     if(bling>.29||d.k>.92)stars.push([x,y,bling,d.k,d.f,k])
+     g.beginPath();g.moveTo(bl,b);g.lineTo(lx,u);g.lineTo(rx,u);g.strokeStyle=a>.62?'#fff5fbca':'#f1e2ff54';g.stroke();
     }
    }
    g.globalCompositeOperation='lighter';
@@ -554,16 +649,17 @@ window.EncoreArt = (() => {
     }
    });
    g.drawImage(bg,0,0);g.save();g.globalCompositeOperation='lighter';
+   const n=hypot(W,H)*1.1,beam=v.chorus&&lin(g,0,0,0,H,p[4],[.65,p[4]+'50'],[1,p[4]+'00']);
    const lamp=(sx,sy,rot,col,w,intensity)=>{
-    let n=hypot(W,H)*1.1;
     g.save();g.translate(sx,sy);g.rotate(rot);g.globalAlpha=intensity;
     let rays=plate('beam'+col,400,400,b=>{
+     const ray=lin(b,0,0,0,400,col,[.32,col+'8f'],[1,col+'00']);
      for(let i=0;i<2;i++){
       b.save();b.translate(200,0);b.scale(i===1?-1:1,1);
       for(let j=0;j<28;j++){
        let f=j/28;b.globalAlpha=.037;
        b.beginPath();b.moveTo(0,0);b.lineTo(198*(.04+f*f),400);b.lineTo(-1,400);
-       b.fillStyle=lin(b,0,0,0,400,col,[.32,col+'8f'],[1,col+'00']);b.fill()
+       b.fillStyle=ray;b.fill()
       }b.restore()
      }
     });
@@ -584,7 +680,7 @@ window.EncoreArt = (() => {
       const rot=PI+(bank?-1:1)*(.081+j*(.08+.088*show)+.14*sin(t*1.83+bank));
       lamp(X,Y,rot,p[j%2?4:5],58+11*(j%3),(.64+.32*flash)*(.18+.82*show));
       g.save();g.translate(X,Y);g.rotate(rot);g.globalAlpha=.44*show;
-      g.beginPath();g.moveTo(0,0);g.lineTo(-8,H);g.lineTo(9,H);g.fillStyle=lin(g,0,0,0,H,p[4],[.65,p[4]+'50'],[1,p[4]+'00']);g.fill();g.restore()
+      g.beginPath();g.moveTo(0,0);g.lineTo(-8,H);g.lineTo(9,H);g.fillStyle=beam;g.fill();g.restore()
      }
     }
    }
@@ -608,6 +704,7 @@ window.EncoreArt = (() => {
     const [a,b,c,d,e,f]=rand[i],z=b*b;
     const px=W*(((a+.085*t)%1)-.5)*(1+.64*z)+W*.5,py=H*(.78+.23*z);
     const col=p[c<show*.7?4:2+floor(c*4)],r=3+z*(7+28*e);
+    if(px+r*2 < -3 || px-r*2 > W+3 || py-r*.46 > H+3)continue;
     g.globalAlpha=(.15+.68*z)*(.38+.55*cos(t*1.81+d*27)**2)*(1+flash*.16);
     halo(g,px,py,r*2,r*.46,col);rect(g,col,px-r,py-r*.08,2*r,r*.16)
    }
@@ -616,7 +713,7 @@ window.EncoreArt = (() => {
      g.globalAlpha=1;cross(g,sx,sy,sz*(1.2+flash*.49),-.21,p[k])
    }
    g.globalAlpha=.58+.24*flash;halo(g,x,y,R*1.46,R*1.46,p[3]);g.restore();
-   mirrored(g,t,x,y,R,p,v);
+   mirrored(g,t,x,y,R,p,v,W);
   }
 
   const sweets=[
@@ -766,6 +863,7 @@ window.EncoreArt = (() => {
    const p=sweets[v.palette],tall=W<H;
    rect(g,lin(g,0,0,W,H,p[1],p[0],p[0],p[1]),0,0,W,H);
    const pop=v.hit*.9+v.energy*.3+(v.chorus ? .2:0);
+   const bands=[p[11],p[2],p[11],p[3],p[2],p[0],p[2],p[11],p[2],p[3],p[1],p[11],p[2],p[11],p[3]];
    // Peeling bands of color wind around the empty center.
    for(let k=0;k<2;k++){
     g.save();if(k){g.translate(W,H);g.rotate(PI)}
@@ -776,7 +874,7 @@ window.EncoreArt = (() => {
      wave.bezierCurveTo(W*.79,H*.86+off*.66,W*.60,H*.68+off,W*.29,H*.72+off);
      wave.bezierCurveTo(W*.09,H*.754+off,-.07*W+off*.24,H*.75+off,W*(-.002),H*.21+off*1.4);
      wave.closePath();
-     shape(g,wave,[p[11],p[2],p[11],p[3],p[2],p[0],p[2],p[11],p[2],p[3],p[1],p[11],p[2],p[11],p[3]][i])
+     shape(g,wave,bands[i])
     }
     g.restore()
    }
@@ -898,20 +996,24 @@ window.EncoreArt = (() => {
       coast(g,W*.37+50,165,c,R,false);coast(g,W*.272+50,tall?227:179,c,R,true);g.restore();
       stroke(g,iv+'93',2,W*.28,y,W*.83,y);
       // A very fine two-colour screen burn around the sky and sea.
+      const grain=[c[6]+'1d',iv+'29'];
       for(let i=0;i<26500;i++) {
         let u=R()*(W+100)-50,h=R()*(H+60)-30;
         let s=R()**5*3+.4;
-        fill(g,i%2?iv+'29':c[6]+'1d',u,h,s*(h>y?1.8:1),s*.72);
+        fill(g,grain[i%2],u,h,s*(h>y?1.8:1),s*.72);
       }
-      const marks=[];
+      const marks=[],inks=[c[8],c[9],c[10],c[6],c[9]];
       for(let i=0;i<346;i++){
         let z=R()**1.65,u=R()*(W+200)-100;
-        marks.push({z,u,w:(.07+z)*(20+150*R()),a:R()*TAU,s:.4+R()*1.7,j:2*R()-1,col:[c[8],c[9],c[10],c[6],c[9]][i%5]})
+        const w=(.07+z)*(20+150*R());
+        marks.push({u,w,a:R()*TAU,s:.4+R()*1.7,j:2*R()-1,col:inks[i%5],
+          base:y+z*(H-y),sway:6+z*28,rise:2+z*14,depth:.6+z*12})
       }
       const glints=[];
       for(let i=0;i<228;i++) {
         let z=R()**1.75,u=i%5?x+(R()+R()-1)*(.18+.21*z)*W:R()*W;
-        glints.push({u,z,w:6+R()*(28+68*z),a:R()*TAU,q:R()+.42});
+        glints.push({u,z,w:6+R()*(28+68*z),a:R()*TAU,rate:2.5+(R()+.42)*1.6,
+          base:y+z*(H-y),sway:11+17*z,h:1+z*4.4});
       }
       return scenic={w:W,h:H,p,bg,x,y,r,y0,marks,glints}
     }
@@ -927,16 +1029,16 @@ window.EncoreArt = (() => {
         g.globalAlpha=(1-i/15)*.71;poly(g,i%3?c[4]:c[3],q-w,h,q+w,h-.7,q+w*.81,h+2.7,q-w*.67,h+3)
       }
       for(const o of marks){
-        const {z,w,a,s:rate,j}=o,f=t*rate+a,q=sin(f);
-        const u=o.u+q*(6+z*28),h=y+z*(H-y)+(2+z*14)*cos(f*.71),b=(.6+z*12)*(1.2+.49*q);
+        const {w,a,s:rate,j}=o,f=t*rate+a,q=sin(f);
+        const u=o.u+q*o.sway,h=o.base+o.rise*cos(f*.71),b=o.depth*(1.2+.49*q);
         g.globalAlpha=(.28+.07*q)*(v.lyrics&&abs(u-W/2)<W*.27 ? .48:1);
         poly(g,o.col,u-w,h,u-w*.62,h-b*.61,u-w*.35,h-b*.4,u+w*.12,h-b,u+w*.32,h-b*.84,
           u+w,h+b*j,u+w*.22,h+b*.25,u-w*.28,h+b*.61,u-w*.09,h+b*.23)
       }
       for(let i=0;i<glints.length;i++){
-        const {z,u,w,a,q}=glints[i],f=t*(2.5+q*1.6)+a,q1=cos(f),shine=min(1,max(0,.34+.53*q1+.135*v.hit+.23*v.hold));
+        const {z,u,w,a,rate,base,sway,h}=glints[i],f=t*rate+a,q1=cos(f),shine=min(1,max(0,.34+.53*q1+.135*v.hit+.23*v.hold));
         if(shine<=.015)continue;
-        let X=u+sin(f*.67)*(11+17*z),Y=y+z*(H-y)+z*7*q1,r=w*shine,h=1+z*4.4;
+        const X=u+sin(f*.67)*sway,Y=base+z*7*q1,r=w*shine;
         const hush=v.lyrics&&abs(X-W/2)<W*.273&&Y>H*.32&&Y<H*.71;
         g.globalAlpha=shine*(hush ? .19:1);
         poly(g,i%6?c[3]:c[4],X-r,Y,X,Y-h,X+r*.61,Y-h*.22,X+r,Y,X+r*.13,Y+h*.42,X-r*.65,Y+h*.59);
@@ -1131,17 +1233,21 @@ window.EncoreArt = (() => {
       ash=new Float32Array(L*L);
       for(let i=0;i<r.length;i++)r[i]=R();
       function noise(x,y,n){
-        const U=x*n,V=y*n,X=floor(U),Y=floor(V),a=U-X,b=V-Y,u=a*a*(3-2*a),v=b*b*(3-2*b);
+        // All displaced coordinates are small and nonnegative.
+        const U=x*n,V=y*n,X=U|0,Y=V|0,a=U-X,b=V-Y,u=a*a*(3-2*a),v=b*b*(3-2*b);
         const h=X&(n-1),k=(X+1)&(n-1),q=(Y&(n-1))*N,s=((Y+1)&(n-1))*N;
         return (r[q+h]*(1-u)+r[q+k]*u)*(1-v)+(r[s+h]*(1-u)+r[s+k]*u)*v
       }
-      for(let i=0;i<L*L;i++){
-        const x=(i%L)/L,y=floor(i/L)/L;
-        const kx=x+.24*noise(x,y,4)+.04*noise(x,y,16),ky=y+.21*noise(x+.32,y,4)+.056*noise(x,y+.13,16);
-        const dx=kx+.07*noise(kx,ky,8),dy=ky+.07*noise(kx+.47,ky,8);
-        let h=0;
-        for(let k=0;k<5;k++)h+=((k===0 ? .34:k===1 ? .26:k===2 ? .18:k===3 ? .135:.085))*noise(dx,dy,8<<k);
-        ash[i]=max(0,min(1,h*1.67-.36+R()*.044));
+      for(let row=0,i=0;row<L;row++){
+        const y=row/L;
+        for(let col=0;col<L;col++,i++){
+          const x=col/L;
+          const kx=x+.24*noise(x,y,4)+.04*noise(x,y,16),ky=y+.21*noise(x+.32,y,4)+.056*noise(x,y+.13,16);
+          const dx=kx+.07*noise(kx,ky,8),dy=ky+.07*noise(kx+.47,ky,8);
+          let h=0;
+          for(let k=0;k<5;k++)h+=((k===0 ? .34:k===1 ? .26:k===2 ? .18:k===3 ? .135:.085))*noise(dx,dy,8<<k);
+          ash[i]=max(0,min(1,h*1.67-.36+R()*.044));
+        }
       }
       return ash
     }
@@ -1184,19 +1290,21 @@ window.EncoreArt = (() => {
       poly(g,gray+'7c',730,296,933,251,1415,241);
       poly(g,oxide,808,349,1418,221,1418,271,1156,316,1106,296);
       poly(g,black,500,295,1355,229,1255,276,258,332);
+      const shades=[black,gray,gray,black,black,rust],scratches=[gray+'46','#fae6e619',black+'7b',black+'bc'];
+      const spark=rust+'91',fleck=black+'8b',dust=gray+'55';
       for(let k=0;k<256;k++){
         const x=R()*w,y=R()*h,u=(R()**2)*950+20,a=u*(R()*.19-.20);
         g.globalAlpha=R()**3*.36;
-        poly(g,[black,gray,gray,black,black,rust][k%6],x,y,x+u,y+a,x-60,y+5+R()*50)
+        poly(g,shades[k%6],x,y,x+u,y+a,x-60,y+5+R()*50)
       }
       g.globalAlpha=1;
       for(let i=0;i<2200;i++){
         const x=R()*w,y=R()*h,u=R()**4*282+3,a=-u*(.07+.03*R());
-        stroke(g,[gray+'46','#fae6e619',black+'7b',black+'bc'][i%4],.4+R()**4*1.4,x,y,x+u,y+a)
+        stroke(g,scratches[i%4],.4+R()**4*1.4,x,y,x+u,y+a)
       }
       for(let i=0;i<3900;i++){
         const x=R()*w,y=R()*h,s=1+R()**6*12,lit=y>spine(x)-75&&R()<.22;
-        fill(g,lit?rust+'91':i%4?black+'8b':gray+'55',x,y,s,.55+s*.37)
+        fill(g,lit?spark:i%4?fleck:dust,x,y,s,.55+s*.37)
       }
       // Chipped scale and veins of white heat, concentrated on the cutting edge.
       for(let i=0;i<edge.length-4;i+=2){
@@ -1224,11 +1332,18 @@ window.EncoreArt = (() => {
     let forge;
     function tools(p){
       if(forge&&forge.p===p)return forge;
-      const c=foundry[p],R=dice(32878);
+      const c=foundry[p],R=dice(32878),tones=[c[3],c[4],c[5],c[3],c[3],c[7],c[5]];
       const sparks=Array.from({length:442},(_,i)=>({
         age:R(),speed:.29+R()**1.5*.85,sign:i%2?1:-1,spin:TAU*R(),lift:R()*2-1,span:R()**2,seed:R(),
-        size:.35+R()**3*3,scatter:R(),tone:[c[3],c[4],c[5],c[3],c[3],c[7],c[5]][i%7]
+        size:.35+R()**3*3,scatter:R(),tone:tones[i%7]
       }));
+      for(const s of sparks){
+        s.origin=-385+sin(s.spin)*145;
+        s.run=290+700*s.span;
+        s.height=sin(s.spin*3)*31;
+        s.rise=s.lift*(280+525*s.scatter);
+        s.flicker=5+s.seed*17;
+      }
       return forge={p,c,hot:halo(c[3]),glow:halo(c[4]),core:halo(c[5]),fog:furnace(c),a:steel(c,R,0),b:steel(c,R,1),sparks};
     }
     // A fan of streaks from each bite into the surface, then the larger
@@ -1236,19 +1351,19 @@ window.EncoreArt = (() => {
     function showers(g,d,t,v,bias,power,heat){
       const {c,sparks,hot,core}=d;
       g.globalCompositeOperation='lighter';
-      const count=v.chorus?sparks.length:324;
+      const count=v.chorus?sparks.length:324,reach=.87+v.hit*.92+.53*heat,brightness=.78+power*.4;
       for(let i=0;i<count;i++){
         const s=sparks[i],a=(t*s.speed+s.age)%1,k=a*a,side=s.sign;
-        const x=side*(-385+sin(s.spin)*145+(290+700*s.span)*a+690*k);
-        const y=side*(-bias+43+sin(s.spin*3)*31+s.lift*(280+525*s.scatter)*a-130*k+sin(t*3+s.spin)*9*a);
+        const x=side*(s.origin+s.run*a+690*k);
+        const y=side*(-bias+43+s.height+s.rise*a-130*k+sin(t*3+s.spin)*9*a);
         if(abs(x)>984||abs(y)>775)continue;
-        let fade=min(1,a*9,(1-a)*4)*(.85+.28*sin(s.spin+t*(5+s.seed*17)));
+        let fade=min(1,a*9,(1-a)*4)*(.85+.28*sin(s.spin+t*s.flicker));
         if(abs(x)<450&&abs(y)<166)fade*=v.lyrics ? .29:.89;
-        const r=s.size*(.55+3.1*k),l=(1.1+16*s.span+65*k*s.span)*(.87+v.hit*.92+.53*heat),dy=l*s.lift*.51;
+        const r=s.size*(.55+3.1*k),l=(1.1+16*s.span+65*k*s.span)*reach,dy=l*s.lift*.51;
         if(i%5===0||s.size>2.65){
           flare(g,hot,x,y,r*14+5,r*9+2,fade*.56);
         }
-        g.globalAlpha=min(1,fade*(.78+power*.4));
+        g.globalAlpha=min(1,fade*brightness);
         if(i%13===0){
           const cx=r*cos(s.spin+t*8),cy=1.6*r*sin(s.spin+t*8);
           poly(g,s.tone,x-cx,y-cy,x+cx*1.41,y+cy*.58,x+cx*.78-cy,y+cy+cx*.46,x-cx-cy*.38,y-cy+cx*.66)
@@ -1289,7 +1404,8 @@ window.EncoreArt = (() => {
       g.save();
       fill(g,c[0],0,0,W,H);
       g.translate(W/2+hit*6*sin(t*93),H/2+hit*5*sin(t*126));g.rotate((H>W?PI/2:0)+angle);g.scale(zoom,zoom);
-      fill(g,grad(g,0,-580,0,1160,c[2],c[1],c[0],c[1],c[2]),-1100,-850,2200,1700);
+      d.sky ||= grad(g,0,-580,0,1160,c[2],c[1],c[0],c[1],c[2]);
+      fill(g,d.sky,-1100,-850,2200,1700);
       // Smoke twists between the edges. Mirrored furnace light gathers along
       // both faces but leaves the central band readable through a heavy hit.
       for(const side of [1,-1]){
@@ -1306,7 +1422,9 @@ window.EncoreArt = (() => {
         g.globalCompositeOperation='source-over';g.globalAlpha=1;
         g.restore();
       }
-      fill(g,grad(g,0,-290,0,580,c[0]+'00',c[0]+(v.lyrics?'be':'78'),c[0]+(v.lyrics?'ef':'c5'),c[0]+(v.lyrics?'be':'78'),c[0]+'00'),-1050,-290,2100,580);
+      const shade=v.lyrics?'underWords':'underBreak';
+      d[shade] ||= grad(g,0,-290,0,580,c[0]+'00',c[0]+(v.lyrics?'be':'78'),c[0]+(v.lyrics?'ef':'c5'),c[0]+(v.lyrics?'be':'78'),c[0]+'00');
+      fill(g,d[shade],-1050,-290,2100,580);
       for(const side of [1,-1]){
         g.save();g.scale(side,side);
         const dx=62*sin(t*.72+side*.4)+61*hit+phase*18,dy=-bias+25*sin(.92*t+side);
@@ -1353,13 +1471,24 @@ window.EncoreArt = (() => {
     'use strict';
     const {sin,cos,abs,min,max,pow,sqrt,exp,floor,PI,round}=Math, TAU=2*PI;
     const seed=n=>()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
-    const a=(c,o)=>c+round(max(0,min(1,o))*255).toString(16).padStart(2,'0');
+    const hex=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'));
+    const a=(c,o)=>c+hex[round(max(0,min(1,o))*255)];
     const stops=(p,cs)=>{cs.forEach((c,i)=>p.addColorStop(i/(cs.length-1),c));return p};
     const line=(g,x,y,X,Y,...cs)=>stops(g.createLinearGradient(x,y,X,Y),cs);
     const vert=(g,h,...cs)=>line(g,0,0,0,h,...cs);
+    // Each halo is a unit disc transformed at draw time. Reuse the exact
+    // colour stops (including their original eight-bit alpha) across frames.
+    const discs=new Map();
     function radial(g,x,y,w,h,...cs){
       g.save();g.translate(x,y);g.scale(w,h);
-      g.fillStyle=stops(g.createRadialGradient(0,0,0,0,0,1),cs);
+      const key=cs.join('|');
+      let glow=discs.get(key);
+      if(!glow){
+        glow=stops(g.createRadialGradient(0,0,0,0,0,1),cs);
+        if(discs.size>=1024)discs.delete(discs.keys().next().value);
+        discs.set(key,glow)
+      }
+      g.fillStyle=glow;
       g.fillRect(-1,-1,2,2);g.restore()
     }
     function dot(g,x,y,r,c,h=r,rot=0){
@@ -1461,9 +1590,46 @@ window.EncoreArt = (() => {
         dot(g,x,y,1.3,a(pearl,.82));radial(g,x,y,7,8,a(silk,.5),a(plum,0))
       }
     }
-    function jelly(g,x,y,z,bend,clock,effort,idx,q,pal,depth=1){
+    // Seeded anatomy, computed once per specimen and palette. Motion below
+    // still visits every point at its original time, including after a seek.
+    const archive=new Map();
+    function anatomy(g,idx,q,pal,big,mid){
+      const key=pal+':'+idx;
+      if(archive.has(key))return archive.get(key);
       const [,,,,,iris,blue,pink,gold]=q,white='#fff7ff',R=seed(422+idx);
+      const ct=big?51:mid?24:11,filaments=[],arms=[];
+      for(let j=0;j<ct;j++){
+        const ang=TAU*(j+.5)/ct,root=cos(ang)*105,cy=sin(ang)*24,ph=R()*5;
+        const length=150+R()*296+R()*116;
+        const cl=j%5===2?gold:j%3===1?blue:j%4===0?white:pink;
+        const start=a(cl,.06+R()*.32),middle=a(cl,.30+R()*.25),end=a(iris,0);
+        const width=big ? .47+R()**3*1.45:1.75+R()*1.3;
+        filaments.push({ang,root,cy,ph,length,start,middle,end,width})
+      }
+      for(let j=0;j<(big?4:2);j++){
+        const len=197+R()*167,root=(j-(big?1.5:.5))*(big?26:42),n=big?132:26;
+        const w=10+R()*10,ph=R()*6,col=j%2?pink:blue;
+        const body=vert(g,len,a(col,.12),a(col,.13),a(iris,0));
+        const edge=vert(g,len,a(white,.22),a(col,.43),a(iris,0));
+        const fold=vert(g,len,a(col,.18),a(col,.20),a(col,0));
+        const points=Array.from({length:n+1},(_,i)=>{
+          const u=i/n,d=len*u;
+          return {u,d,h:w*pow(1-u,.62),y:d+10,wave:7*sin(ph+i*.21)}
+        });
+        arms.push({root,n,ph,points,body,edge,fold})
+      }
+      const result={filaments,arms};
+      // One slot per animal in the current palette.
+      if(archive.size>=15)archive.delete(archive.keys().next().value);
+      archive.set(key,result);
+      return result
+    }
+    const ends=new Float64Array(4*133);
+    function jelly(g,x,y,z,bend,clock,effort,idx,q,pal,depth=1){
+      const [,,,,,iris,blue,pink,gold]=q;
       const big=z>.51,mid=z>.27,stroke=sin(clock);
+      const {filaments,arms}=anatomy(g,idx,q,pal,big,mid);
+      const current=sin(clock*.4-.5+idx);
       g.save();g.translate(x,y+z*13*cos(clock));g.scale(z,z);g.rotate(bend+.07*sin(clock*.57));
       g.globalAlpha=depth;
       const spread=1.02-.16*stroke-.09*effort,height=1+.09*stroke+.07*effort;
@@ -1473,42 +1639,38 @@ window.EncoreArt = (() => {
       radial(g,0,142,146,365,a(pink,.125),a(iris,.09),a(iris,0));
       dot(g,0,2,118*spread,a(iris,.24),30);
       // Filaments trail their point of attachment with a traveling bend.
-      const ct=big?51:mid?24:11;
-      for(let j=0;j<ct;j++){
-        const ang=TAU*(j+.5)/ct,root=cos(ang)*105,cy=sin(ang)*24,ph=R()*5;
-        const len=(150+R()*296+R()*116)*(1+.065*sin(clock-.4+ph));
-        const cl=j%5===2?gold:j%3===1?blue:j%4===0?white:pink;
-        const col=line(g,0,0,0,len,a(cl,.06+R()*.32),a(cl,.30+R()*.25),a(iris,0));
+      for(const {ang,root,cy,ph,length,start,middle,end,width} of filaments){
+        const len=length*(1+.065*sin(clock-.4+ph));
+        const col=line(g,0,0,0,len,start,middle,end);
         g.beginPath();
         const n=big?29:15;
         for(let i=0;i<=n;i++){
-          const v=i/n,d=v*len,f=clock-d*.018;
-          const xx=(root*(1.015-.16*sin(f)-.5*v)+v*(35*sin(f+ph)+22*sin(d*.029+ang+clock))+v*v*(96*sin(clock*.4-.5+idx)+44*sin(d*.014-clock)))-29*sin(d*.021-clock*.7)*v;
-          const yy=cy+d+15*v*sin(f);
+          const v=i/n,d=v*len,f=clock-d*.018,wave=sin(f);
+          const xx=(root*(1.015-.16*wave-.5*v)+v*(35*sin(f+ph)+22*sin(d*.029+ang+clock))+v*v*(96*current+44*sin(d*.014-clock)))-29*sin(d*.021-clock*.7)*v;
+          const yy=cy+d+15*v*wave;
           g.lineTo(xx,yy)
         }
-        pen(g,col,big ? .47+R()**3*1.45:1.75+R()*1.3)
+        pen(g,col,width)
       }
-      // Crumpled oral arms, each lofted between two independently curling edges.
-      for(let j=0;j<(big?4:2);j++){
-        const len=197+R()*167,root=(j-(big?1.5:.5))*(big?26:42),n=big?132:26;
-        const left=[],right=[],w=10+R()*10,ph=R()*6;
+      // Reuse a single pair of edge buffers for each pleated arm.
+      for(const {root,n,ph,points,body,edge,fold} of arms){
+        g.beginPath();
         for(let i=0;i<=n;i++){
-          const u=i/n,d=len*u,s=clock*.85-d*.026+ph;
-          const cx=root*(1+.23*sin(s))+11*sin(s)+12*sin(s*.39+ph)+u*54*sin(clock*.45-d*.012+idx)+u*u*43*sin(clock*.4-.5+idx);
-          const cy=d+10,h=w*pow(1-u,.62)*(.69+.40*sin(s*1.3)+.17*cos(s*5));
-          left.push([cx-h*(1+.36*cos(s*7.3)),cy+5*sin(s*5.7)]);
-          right.push([cx+h*(1+.43*sin(s*6.4)),cy+5*cos(s*5.4)])
+          const {u,d,h,y}=points[i],s=clock*.85-d*.026+ph,wave=sin(s);
+          const cx=root*(1+.23*wave)+11*wave+12*sin(s*.39+ph)+u*54*sin(clock*.45-d*.012+idx)+u*u*43*current;
+          const dX=h*(.69+.40*sin(s*1.3)+.17*cos(s*5)),at=i*4;
+          ends[at]=cx-dX*(1+.36*cos(s*7.3));ends[at+1]=y+5*sin(s*5.7);
+          ends[at+2]=cx+dX*(1+.43*sin(s*6.4));ends[at+3]=y+5*cos(s*5.4);
+          g.lineTo(ends[at],ends[at+1])
         }
-        const col=j%2?pink:blue;
-        g.beginPath();for(const r of left)g.lineTo(...r);for(let i=n;i>=0;i--)g.lineTo(...right[i]);g.closePath();
-        fill(g,vert(g,len,a(col,.12),a(col,.13),a(iris,0)));
-        pen(g,vert(g,len,a(white,.22),a(col,.43),a(iris,0)),1.21);
+        for(let i=n*4;i>=0;i-=4)g.lineTo(ends[i+2],ends[i+3]);
+        g.closePath();fill(g,body);pen(g,edge,1.21);
         g.beginPath();for(let i=1;i<n;i++){
-          const L=left[i],P=right[i-1];g.moveTo(...L);
-          g.quadraticCurveTo((L[0]+P[0])*.5,(L[1]+P[1])*.5+7*sin(ph+i*.21),...P)
+          const at=i*4,x=ends[at],y=ends[at+1],px=ends[at-2],py=ends[at-1];
+          g.moveTo(x,y);
+          g.quadraticCurveTo((x+px)*.5,(y+py)*.5+points[i].wave,px,py)
         }
-        pen(g,vert(g,len,a(col,.18),a(col,.20),a(col,0)),.72)
+        pen(g,fold,.72)
       }
       radial(g,0,-7,98,79,a(gold,.43),a(pink,.29),a(iris,0));
       for(let j=0;j<4;j++){
@@ -1769,16 +1931,26 @@ window.EncoreArt = (() => {
       g.restore()
     }
     // Fragments of the three closest lamps, seen through the crossing ripples.
+    let ripples;
+    function fragments(){
+      const R=seed(8181);
+      return Array.from({length:68},()=>{
+        const f=R();
+        return {f,rate:1.9+R(),offset:(R()-.5)*.81,spread:.5+f*.79,wobble:.4*sin(8*f),ease:smooth(f*3.1),size:.026+R()**2*.18}
+      })
+    }
     function glimmer(g,x,y,H,q,t,r,strength){
-      const R=seed(8181),w=r*.94,start=H*(.863+.026*(.54-y/H)),h=H*.16;
+      const w=r*.94,start=H*(.863+.026*(.54-y/H)),h=H*.16;
+      ripples ||= fragments();
       g.save();
       g.globalCompositeOperation='lighter';
       const base=H*.968;
       radial(g,x,base,w,h*.75,a(q[10],.24*strength),a(q[10],.099*strength),a(q[10],0));
       for(let j=0;j<68;j++){
-        const f=R(),a1=t*(1.9+R())+j*4.86,xx=x+w*((R()-.5)*.81+sin(a1)*.067)*(.5+f*.79),yy=start+h*f+3*sin(a1+f*10);
-        const u=.5+.5*cos(a1+.4*sin(8*f)),op=strength*(.1+.4*u)*smooth(f*3.1);
-        dot(g,xx,yy,(.026+R()**2*.18)*w,a(j%6===0?q[11]:q[10],op),.25+u*.88,.04*sin(a1))
+        const {f,rate,offset,spread,wobble,ease,size}=ripples[j];
+        const a1=t*rate+j*4.86,xx=x+w*(offset+sin(a1)*.067)*spread,yy=start+h*f+3*sin(a1+f*10);
+        const u=.5+.5*cos(a1+wobble),op=strength*(.1+.4*u)*ease;
+        dot(g,xx,yy,size*w,a(j%6===0?q[11]:q[10],op),.25+u*.88,.04*sin(a1))
       }
       g.restore()
     }
@@ -1846,5 +2018,8 @@ window.EncoreArt = (() => {
     party: PopVibes, flirty: PopVibes, sunny: FireVibes,
     fierce: FireVibes, dreamy: SoftVibes, tender: SoftVibes,
   };
-  return (key, board) => Object.hasOwn(families, key) ? families[key](board)[key] : null;
+  const supports = key => Object.hasOwn(families, key);
+  const paint = (key, board) => supports(key) ? families[key](board)[key] : null;
+  paint.supports = supports;
+  return paint;
 })();
