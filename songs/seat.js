@@ -3,7 +3,7 @@
 // stops, the window goes dark, the seat is empty, and then there's the sea. Nobody sings over that part.
 Show.tailor((kit) => {
   "use strict";
-  const { clamp, lerp } = kit, { min, max, abs, sin, exp, ceil, floor } = Math;
+  const { clamp, lerp } = kit, { min, max, abs, sin, exp, ceil, floor, round } = Math;
   const ramp = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const board = kit.board || ((w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }));
   const say = (w) => (kit.says ? kit.says(w) : w.sung ?? w.text);
@@ -107,6 +107,7 @@ Show.tailor((kit) => {
 
   /* ---------- Up against the glass ---------- */
 
+  let lastly = 0;
   // Out of focus it can be redrawn thirty times a second, and nobody can tell.
   let small = null, held = "";
   function blurred(a, v, time) {
@@ -288,10 +289,11 @@ Show.tailor((kit) => {
         g.restore();
       };
       if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); }
-      const A = look(); A.spare.left = 1; A.spare.turn++;
+      // One new picture for every sixtieth of a second gone by, so that a slower screen is ready in time too.
+      const A = look(), share = clamp(round((t - lastly) * 60), 1, 4); lastly = t; A.spare.left = share; A.spare.turn++;
       draw(g, s, t, f.a, put);
-      // The next view gets a picture a frame of its own, or a busy meadow would leave it none.
-      if (s.then && s.till - t < 4.5) { const v = STOPS[s.then].v; A.spare.left = 1; A.ahead(v, f.a, g.canvas.height); if (TREES[v]) trees(A.idle, v, 0, f.a, TREES[v]); }
+      // The next view gets a share of its own, or a busy meadow would leave it none.
+      if (s.then && s.till - t < 4.5) { const v = STOPS[s.then].v; A.spare.left = share; A.ahead(v, f.a, g.canvas.height); if (TREES[v]) trees(A.idle, v, 0, f.a, TREES[v]); }
     });
   }
 
@@ -355,7 +357,7 @@ Show.tailor((kit) => {
   function still(env, words, { shot }) {
     const f = frame(env); let last = shot; while (last.next) last = last.next;
     const stop = WAY.filter((k) => k !== "berth")[floor(clamp(shot.from / max(1, last.from + 0.01)) * (WAY.length - 1.001))], s = { stop, since: shot.from - 2.5, till: shot.from + 5, sung: 0 }, at = (STOPS[stop].at || [[0, 0.3]])[0], line = lay(words.map((w) => ({ ...w, start: w.start, over: 0, run: undefined })), f.A, [at[0], at[1] * f.share, f.share]);
-    return (g, t) => show(g, f, env.W, () => { g.save(); if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); } draw(g, s, s.since + 2.5, f.a); g.restore(); write(g, line, t > 1e8 ? t : max(t, words[0].start > 1e8 ? 2e9 : t), f.px, 0); });
+    return (g, t) => show(g, f, env.W, () => { const A = look(); A.spare.left = 0; A.spare.turn++; g.save(); if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); } draw(g, s, s.since + 2.5, f.a); g.restore(); write(g, line, t > 1e8 ? t : max(t, words[0].start > 1e8 ? 2e9 : t), f.px, 0); });
   }
 
   return {
