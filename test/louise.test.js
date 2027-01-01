@@ -186,3 +186,69 @@ test("The contact sheet reuses four ink drawings while the script stays editable
     assert.ok(letters>0);
   }
 });
+
+test("Cat Eyes plays a line another way when it comes round again", () => {
+  const verse = ["dance with the lamp", "one puppy waits", "hell is a hallway"];
+  const lines = [...verse, ...verse].map((text, i) => phrase(i, 1 + i * 3, 3.5 + i * 3, text));
+  const shots = film.script({ lines, duration: 20 }).filter((s) => s.words.length);
+  const look = (s) => [s.scene, s.play, s.lone].join();
+  for (const [i, s] of shots.slice(0, 3).entries()) {
+    assert.equal(shots[i + 3].label, s.label);
+    assert.notEqual(look(shots[i + 3]), look(s), s.label);
+  }
+  check(lines, 20);
+});
+
+test("Cat Eyes opens and closes an instrumental in different places each time", () => {
+  const lines = [phrase(0, 24, 27, "paper boats"), phrase(1, 30, 33, "green glass")];
+  const shots = film.script({ lines, duration: 75 });
+  const intro = shots.filter((s) => s.until <= 24), outro = shots.filter((s) => s.from > 33);
+  const look = (s) => [s.scene, s.play, s.place, s.interlude % 3].join();
+  for (const list of [intro, outro]) {
+    assert.ok(list.length >= 4);
+    assert.equal(new Set(Array.from(list, look)).size, list.length);
+    assert.ok(list.every((s) => !s.words.length && s.until - s.from < 16));
+  }
+  assert.equal(shots.at(-1).scene, "leaving");
+  assert.equal(shots.at(-1).until, 75);
+  // With little left to play there's only time for the goodbye.
+  assert.deepEqual(Array.from(film.script({ lines, duration: 40 }), (s) => s.scene).slice(-1), ["leaving"]);
+  check(lines, 75);
+  // A few more lines after the last chorus, then a long way out: they part once, and only once.
+  const late = [phrase(0, 1, 3, "Louise", true), phrase(1, 4, 6, "green glass"), phrase(2, 7, 9, "blue glass"), phrase(3, 10, 12, "no glass")];
+  assert.equal(film.script({ lines: late, duration: 50 }).filter((s) => s.scene === "cats" && s.play === 4).length, 1);
+  check(late, 50);
+});
+
+test("Cat Eyes keeps every sung letter on the screen", () => {
+  let m, stack = [], seen = [];
+  const apply = (a, b, c, d, e, f) => {
+    const [A, B, C, D, E, F] = m;
+    m = [A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F];
+  };
+  const size = (s) => ({ width: s.length * 50, actualBoundingBoxLeft: 0, actualBoundingBoxRight: s.length * 50, actualBoundingBoxAscent: 74, actualBoundingBoxDescent: 21 });
+  const g = new Proxy({
+    save: () => stack.push(m), restore: () => { m = stack.pop(); },
+    translate: (x, y) => apply(1, 0, 0, 1, x, y), scale: (x, y) => apply(x, 0, 0, y, 0, 0),
+    rotate: (r) => apply(Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0), transform: apply,
+    measureText: size,
+    fillText(s, x, y) {
+      for (const [X, Y] of [[x, y - 74], [x + s.length * 50, y - 74], [x, y + 21], [x + s.length * 50, y + 21]])
+        seen.push([s, m[0] * X + m[2] * Y + m[4], m[1] * X + m[3] * Y + m[5]]);
+    },
+  }, { get: (o, k) => k in o ? o[k] : () => {} });
+  const plays = { leader: 2, cats: 5, dance: 3, bed: 2, heart: 3, whisper: 2, pair: 2, facade: 2, tricolour: 2 };
+  for (const [W, H] of [[2560, 1440], [3440, 1440], [390, 844], [844, 390], [820, 1180]])
+    for (const scene of Object.keys(film.scenes)) for (let play = 0; play < (plays[scene] || 1); play++) for (const n of [0, 1])
+      for (const line of ["oh", "paper boats", "extraordinarily", "one two three four five six seven eight nine ten"]) for (const pace of [0.2, 0.9]) for (const spare of [0.02, 1.2]) {
+        const words = phrase(0, 0.15, 0.15 + pace * line.split(" ").length, line).words, sung = words.at(-1).end, until = sung + spare;
+        const paint = film.scenes[scene]({ W, H }, words, { shot: { scene, play, n, words, from: 0, until, stop: until + 9 }, until });
+        for (const t of [...words.map((w) => Math.min(w.end, w.start + 0.5)), sung]) {
+          m = [1, 0, 0, 1, 0, 0]; stack = []; seen = [];
+          paint.lyrics(g, t);
+          assert.ok(seen.length, `${scene}${play} shows nothing at ${t}`);
+          for (const [s, x, y] of seen)
+            assert.ok(x > -0.03 * W && x < 1.03 * W && y > -0.03 * H && y < 1.03 * H, `${scene}${play} ${W}x${H} "${line}" at ${t}: ${s} at ${x | 0},${y | 0}`);
+        }
+      }
+});

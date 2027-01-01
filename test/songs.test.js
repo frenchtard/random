@@ -73,7 +73,7 @@ test("Louise's film has opening titles, all the words, and an exit", () => {
     line(64, "sung over the top", { chorus: true }), line(120, "one last mumble")];
   const shots = style.script({ lines, roll: dice(), duration: 150 });
   scenesExist(style, shots, []);
-  assert.deepEqual(shots.map((s) => s.scene).filter((x) => !["cameo", "card", "pair"].includes(x)), ["leader", "titles", "bed", "name", "dance", "sheet", "leaving"]);
+  assert.deepEqual(shots.filter((s) => s.interlude == null).map((s) => s.scene).filter((x) => !["cameo", "card", "pair"].includes(x)), ["leader", "titles", "bed", "name", "dance", "sheet", "cats", "leaving"]);
   assert.deepEqual(shots.flatMap((s) => s.words.map((w) => w.start)), lines.flatMap((l) => l.words.map((w) => w.start)));
   // Without a chorus to end on, nothing sung is lost.
   const short = style.script({ lines: lines.map((l) => ({ ...l, chorus: false, opens: false })), roll: dice(), duration: 150 });
