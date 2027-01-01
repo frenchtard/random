@@ -810,12 +810,15 @@ function mirror(g,k,t,A){
  const interior=cache[3],w=interior.width/interior.height;
  const dx=.0033*sin(1.37*t)+.0016*sin(3.43*t)+.004*(1-ramp(.56,1,A));
  const dy=.00086*cos(4.6*t)+.0023*sin(1.93*t);
+ // Bring just the reflected row closer on wide screens. Keep the
+ // whole profile in the narrower phone frame and leave the view outside fixed.
+ const zoom=1+0.185*ramp(.72,16/9,A);
  const draw=(level,from=-1.05)=>{
   if(level<=0||from>A*.5+.03)return;
   g.save();
   if(from>-.99){g.beginPath();g.rect(from,0,2.4,1.05);g.clip()}
   g.globalCompositeOperation='screen';g.globalAlpha=level;
-  g.drawImage(interior,-w*.5+dx,dy-.006,w,1.014);
+  g.drawImage(interior,-w*.5*zoom+dx,dy-.006-0.375*(zoom-1),w*zoom,1.014*zoom);
   g.restore()
  };
  if(k===2){
