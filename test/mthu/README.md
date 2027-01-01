@@ -1,6 +1,6 @@
-# Window Seat · Through the glass
+# Window Seat · Side profile
 
-Second study. Press **R** or **↻ Tunnel** for the approach from 13.45 s. The [first study](https://github.com/frenchtard/random/tree/3ecc1224e5fbce506b6e831fddab7f7d736b00b7/test/mthu) remains available for comparison.
+Third study. Press **R** or **↻ Tunnel** for the approach from 13.45 s. The [angled reflection](https://github.com/frenchtard/random/tree/bc43f04f6964768e169a2d9f213b8fcfee13d4d3/test/mthu) and the [first study](https://github.com/frenchtard/random/tree/3ecc1224e5fbce506b6e831fddab7f7d736b00b7/test/mthu) remain available for comparison.
 
 A 39-second silent motion study for mthu’s *it’s like i’m not even here (sped-up)*. Made for Sof’s review. No audio, Spotify requests, lyric data, or track timings. The text is a short original stand-in written for this study.
 
@@ -25,12 +25,12 @@ In the rain, catch the faint warm line in the window. It is the same carriage li
 
 The train moves to screen right. Reflecting across a side window reverses depth, preserving the direction of travel. The catenary, mountains and tunnel lights move to the left. The seat backs lean left and the seat cushions extend right.
 
-The cabin is a perspective projection of lofted meshes with a depth buffer, material lighting, seams, surface variation and softer focus across the aisle. The worker bakes the secondary reflection, fabric and soft highlights once. Each frame composites the cabin with screen blending, small viewpoint shifts and separate passing light. During the approach, the edge of the tunnel masks the stronger reflection. Outside, bright areas wash it away. The scenery, original stand-ins and seven timing intervals are unchanged.
+The cabin is an orthographic side elevation of the same lofted seat repeated at equal intervals. Every seat shares a common floor, recline, depth, scale and orientation. One pitch is one third of the 16:9 frame width. The overhead lights follow that same spacing. Depth still determines surface visibility, and the materials, seams and light falloff keep their volume. The worker bakes the secondary reflection, fabric and soft highlights once. Each frame composites the cabin with screen blending, small viewpoint shifts and separate passing light. During the approach, the edge of the tunnel masks the stronger reflection. Outside, bright areas wash it away. The scenery, original stand-ins and seven timing intervals are unchanged.
 
 ## Scope and checks
 
 This folder is isolated from the app. No production song, shared renderer, manual timing, service worker, or registry changes.
 
-Inspected sampled widescreen and phone frames with a JavaScript software rasterizer. Checked cue boundaries, text bounds, hidden text, repeated seeks and the light change on leaving the tunnel. Exercised player controls, worker progress, the cabin’s image-data and fallback paths, the tunnel replay button and MP4 sample tables with test doubles. These checks do not establish native browser performance, hardware encoding, or Spotify synchronization.
+Verified equal horizontal offsets, identical vertical placement and identical depth for all 16,192 corresponding vertices on each seat. Inspected sampled widescreen and phone frames with a JavaScript software rasterizer. Checked cue boundaries, text bounds, hidden text, repeated seeks and the light change on leaving the tunnel. Exercised player controls, worker progress, the cabin’s image-data and fallback paths, the tunnel replay button and MP4 sample tables with test doubles. These checks do not establish native browser performance, hardware encoding, or Spotify synchronization.
 
 For a real browser pass, let the first view load, seek from 20.5 seconds back to 16.3, play across 19.5, switch orientation, and repeat the crossing with text hidden. Also check the end at 39 seconds and replay from the beginning. On hardware, measure frame pacing through the field and the first cold start.
