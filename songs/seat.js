@@ -3,7 +3,7 @@
 // stops, the window goes dark, the seat is empty, and then there's the sea. Nobody sings over that part.
 Show.tailor((kit) => {
   "use strict";
-  const { clamp, lerp } = kit, { min, max, abs, sin, exp, ceil, floor, round } = Math;
+  const { clamp, lerp } = kit, { min, max, abs, sin, exp, ceil, floor } = Math;
   const ramp = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const board = kit.board || ((w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h }));
   const say = (w) => (kit.says ? kit.says(w) : w.sung ?? w.text);
@@ -289,8 +289,8 @@ Show.tailor((kit) => {
         g.restore();
       };
       if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); }
-      // One new picture for every sixtieth of a second gone by, so that a slower screen is ready in time too.
-      const A = look(), share = clamp(round((t - lastly) * 60), 1, 4); lastly = t; A.spare.left = share; A.spare.turn++;
+      // One new picture for every sixtieth of a second passed since the last frame (counted whole, so none are lost to rounding), so that a slower screen is ready in time too.
+      const A = look(), tick = floor(t * 60), share = clamp(tick - lastly, 1, 4); lastly = tick; A.spare.left = share; A.spare.turn++;
       draw(g, s, t, f.a, put);
       // The next view gets a share of its own, or a busy meadow would leave it none.
       if (s.then && s.till - t < 4.5) { const v = STOPS[s.then].v; A.spare.left = share; A.ahead(v, f.a, g.canvas.height); if (TREES[v]) trees(A.idle, v, 0, f.a, TREES[v]); }

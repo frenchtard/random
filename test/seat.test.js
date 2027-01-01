@@ -171,7 +171,7 @@ function play(from, to, rate = 60) {
 
 test("a view is ready before the cut, so nothing stops for it", () => {
   const shots = load().script({ lines: song, duration: DURATION }), cuts = shots.filter((s, i) => i && s.stop !== shots[i - 1].stop && ["meadow", "poppies", "shore", "village"].includes(s.stop));
-  for (const rate of [60, 30]) for (const cut of cuts) {
+  for (const rate of [144, 60, 50, 41, 40, 30, 24]) for (const cut of cuts) {
     const frames = play(Math.max(0, cut.from - 4.6), cut.from + 0.5, rate), after = frames.filter((f) => f.t >= cut.from);
     assert.ok(Math.max(...after.map((f) => f.made)) <= 12, `${cut.stop} at ${rate} a second: ${Math.max(...after.map((f) => f.made))} pictures in one frame`);
   }
