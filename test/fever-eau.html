@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EAU DE FEVER · Big Lyrics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111014;color:#f5f0e9;font:14px Arial,sans-serif;overflow:hidden}#studio{height:100dvh;display:flex;flex-direction:column}header,footer,.row{display:flex;align-items:center;gap:12px}header{justify-content:space-between;padding:11px 20px}header b{font:23px bodoni,Georgia,serif;letter-spacing:-.7px}small,#clock{font:12px ui-monospace,monospace;color:#c7c1bc}main{flex:1;min-height:0;display:grid;place-items:center;position:relative;background:#060608}canvas{display:block;max-height:100%;max-width:100%}footer{flex-direction:column;padding:11px 20px 14px;align-items:stretch;gap:9px}.row{flex-wrap:wrap;gap:7px}button,input,select{font:inherit;background:#26252a;color:inherit;border:1px solid #49474d;border-radius:6px;padding:8px 11px;cursor:pointer}button:hover,select:hover{background:#393638}button:disabled,input:disabled{opacity:.44}#play{background:#f9eee2;color:#190f18;font-weight:bold;min-width:76px}#seek{accent-color:#fc5e46;flex:1;min-width:40px;padding:0}#sample{cursor:text;flex:1;min-width:92px;width:185px}#shot{max-width:31vw}#edition{color:#ffa89b;letter-spacing:.07em;text-transform:uppercase;font-size:12px}#screen:fullscreen{width:100vw!important;height:100vh!important;object-fit:contain;background:#090810}#studio:fullscreen header,#studio:fullscreen footer{display:none}#studio:fullscreen main{cursor:none}#status{font-size:12px;color:#fdc9a8}dialog{border:none;background:#19191c;color:white;width:min(1140px,96vw);max-height:93dvh;padding:14px}dialog::backdrop{background:#000c}.tile{padding:0;overflow:hidden;text-align:left;border:0;border-radius:0;font-size:11px}.tile span{padding:7px;display:block}#frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(204px,1fr));gap:7px;padding-top:12px}.tile canvas{width:100%}dialog .row{position:sticky;top:-14px;background:#19191c;padding:8px 0;z-index:2}
+@media(max-width:780px){footer,header{padding:8px}header b{font-size:18px}button,input,select{padding:7px 8px;font-size:13px}.row{gap:5px}#edition{font-size:10px}#shot{max-width:39vw}#frames{grid-template-columns:repeat(2,1fr)}header small{display:none}}
+@media(max-height:500px){header,.minor{display:none}footer{padding:5px 10px;gap:4px}button,input,select{padding:5px}#shot{flex:1}}
+</style>
+<div id="studio">
+<header><b>Eau de Fever</b><span id="edition">Prologue</span><small>BIG LYRICS &nbsp; / &nbsp; SILENT STUDY</small></header>
+<main id="box"><canvas id="screen" aria-label="Animated perfume campaign"></canvas></main>
+<footer>
+<div class="row"><button id="play">Play</button><input id="seek" aria-label="Playhead" type="range" min="0" max="144" step=".001" value="0"><span id="clock">0:00 / 2:24</span><button id="aspect">Portrait</button><button id="full">Full screen</button></div>
+<div class="row"><button id="prev" aria-label="Previous set">‹</button><select id="shot" aria-label="Jump to scene"></select><button id="next" aria-label="Next set">›</button>
+<input id="sample" aria-label="Editable stand-in words" autocomplete="off" maxlength="160" placeholder="Sample words"><button id="reset">Reset</button><button id="gallery">All shots</button><button id="export" class="minor">Save MP4</button><span id="status" role="status"></span></div>
+</footer></div>
+<dialog id="contact"><div class="row"><button id="close">Back to film</button><button id="save">Save contact sheet</button><small>Choose a frame to jump to it</small></div><div id="frames"></div></dialog>
+<script type="text/plain" id="licenses">Copyright 2020 The Anybody Project Authors (https://github.com/Etcetera-Type-Co/Anybody)
+Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
+Copyright 2024 The Pinyon Project Authors (https://github.com/SorkinType/Pinyon)
+Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
+Copyright (c) 2010, j. 'mach' wust, with Reserved Font Name UnifrakturCook.
+Copyright (c) 2009, Peter Wiegel.
+Copyright (c) 2011, Vernon Adams (vern@newtypography.co.uk),
+with Reserved Font Name "Six Caps" "SixCaps".
+Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org/
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Permanent Marker • Copyright 2010 Font Diner, Inc.
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+</script>
+<script>(()=>{
+  const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const TAU = Math.PI * 2;
+  const splitter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null, spelt = new Map();
+  function graphemes(s) {
+    let all = spelt.get(s);
+    if (!all) { if (spelt.size > 4000) spelt.clear(); spelt.set(s, (all = Object.freeze(splitter ? [...splitter.segment(s)].map((x) => x.segment) : Array.from(s)))); }
+    return all;
+  }
+
+  // A word as it's sung ("ruuuun"), which can be longer than how it's written.
+  // An accent can be stored as a letter of its own, which no typeface here knows about.
+  const says = (w) => { const s = w.sung ?? w.text; return /[\u0300-\u036f]/.test(s) ? s.normalize("NFC") : s; };
+  function lag(w, k) {
+    const over = w.over || 0, all = over || w.run ? graphemes(says(w)).length : 0;
+    if (!w.run) return over ? (over * Math.min(k, all - 1)) / Math.max(1, all - 1) : 0;
+    const [at, n] = w.run, held = w.end - w.start, quick = Math.max(Math.min(0.12, held * 0.15), (over * at) / all), drawn = Math.max(quick, Math.min(held * 0.72, held - 0.12));
+    if (k < at) return (quick * k) / at;
+    return k < at + n ? quick + ((drawn - quick) * (k - at + 1)) / (n + 1) : drawn + Math.max(0.03, Math.min(over / all, (held * 0.96 - drawn) / Math.max(1, all - at - n))) * Math.min(over ? all : 4, k - at - n);
+  }
+
+const Show={tailor(fn){window.film=fn({board:(w,h)=>{const a=document.createElement("canvas");a.width=Math.max(1,Math.ceil(w));a.height=Math.max(1,Math.ceil(h));return a},clamp,lerp,TAU,says,lag,graphemes})}};
+window.Show=Show;
+})();</script>
+<script src="../songs/fever.js"></script>
+<script>(()=>{
+
+// Camera rehearsal • 144 seconds. All words and all clocks are stand-ins.
+function makeReel(film){
+  const ad=film.eau.campaign;
+  const cues=[];
+  function section(start,end,keys,samples,pass,cut){
+    keys.forEach((key,i)=>{
+      const from=start+(end-start)*i/keys.length,until=start+(end-start)*(i+1)/keys.length;
+      const name=key==='tee'?'White tee':key==='mink'?'Fake mink':key==='roof'?'Roof off':key==='dead'?'Dead runway':key==='frame'?'Out of frame':key==='blank'?'Room temperature':key==='ringbox'?'Ring box':key[0].toUpperCase()+key.slice(1);
+      const text=samples[i]||'';
+      cues.push({key,from,until,text,original:text,pass,cut,name});
+    });
+  }
+  const adCopy=['FIRE ON ICE','Cherry velvet','Soft touch','One red thread','VIOLET MILE','OPEN SKY','EXPOSED','Hold it tight'];
+  section(0,8,['intro'],[''],0,'Prologue');
+  section(8,25,ad,adCopy,0,'I  /  Launch');
+  section(25,51,film.eau.first.slice(0,-1),['Walk it back','Slips away','FRAME BY FRAME','Invisible silk','PULL CLOSER','Midnight rain','Everything has a price','My move','AROUND AGAIN','Look down','Last call'],0,'Behind the shoot');
+  section(51,58,['cubicle'],['House of mirrors'],0,'The chapel');
+  section(58,75,ad,adCopy,1,'II  /  Freeze');
+  section(75,91,ad,[...adCopy.slice(0,7),'Hold hold hold'],2,'III  /  Melt');
+  section(91,108,film.eau.second,['Weightless','On the ceiling','little secrets','Paper roses','SIDEWAYS','Falling slowly','After Paris','Stay inside'],0,'Comedown');
+  section(108,125,ad,adCopy,3,'IV  /  Torn out');
+  section(125,144,['outro'],['Vesper'],0,'Lights out');
+  let previous,paint,size,stamp;
+  function paintAt(cv,t,w,h,controls={}){
+    t=Math.min(143.9999,Math.max(0,t));
+    const i=Math.max(0,cues.findLastIndex(c=>c.from<=t)),c=cues[i];
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+    if(previous!==c||size!==w+'x'+h||stamp!==c.text){
+      const tokens=c.text.split(/\s+/).filter(Boolean);
+      const lead=c.key==="outro"?4:c.key==="cubicle"?1.94:.068;
+      const gap=Math.min(.46,Math.max(.02,c.until-c.from-lead)*.63/Math.max(1,tokens.length-1));
+      const words=tokens.map((text,j)=>({text,start:c.from+lead+j*gap,end:c.from+lead+(j+1)*gap,space:j<tokens.length-1}));
+      const shot=film.eau.take(c.key,c.from,c.until,words,c.pass);
+      paint=film.scenes[shot.scene]({W:w,H:h},words,{shot,title:'FEVER',until:c.until});
+      previous=c;size=w+'x'+h;stamp=c.text;
+    }
+    const g=cv.getContext('2d',{alpha:false});
+    paint.render(g,t,controls);
+    return i;
+  }
+  return {cues,paintAt};
+}
+
+// CFR, video only. avc-formatted chunks contain length-prefixed NALs. With no
+// reordering, decoding and presentation share one clock and need no ctts box.
+async function exportFilm(render, duration, onProgress = () => {}, cancelled = () => false) {
+  const width=1920, height=1080, fps=30, frames=Math.round(duration*fps);
+  const stamp=i=>Math.round(i*1000000/fps);
+  if (!Number.isSafeInteger(frames) || frames<1 || frames>4294967) throw Error('Invalid video duration');
+  if (typeof VideoEncoder==='undefined' || typeof VideoFrame==='undefined') {
+    throw Error('H.264 export needs WebCodecs. Open this file in a recent desktop Chrome or Edge.');
+  }
+
+  // Compact, fast-start ISO BMFF. All samples occupy one continuous media chunk.
+  function mp4(avcC, sizes, keys, payload, dataBytes) {
+    const concat=(...parts)=>{
+      const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));
+      let at=0;
+      for(const p of parts){out.set(p,at);at+=p.length}
+      return out;
+    };
+    const ascii=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
+    const zero=n=>new Uint8Array(n);
+    const u16=n=>Uint8Array.of(n>>>8,n);
+    const u32=n=>Uint8Array.of(n>>>24,n>>>16,n>>>8,n);
+    const table=list=>{
+      const a=zero(list.length*4), view=new DataView(a.buffer);
+      for(let i=0;i<list.length;i++)view.setUint32(i*4,list[i]);
+      return a;
+    };
+    const box=(name,...parts)=>concat(u32(8+parts.reduce((n,p)=>n+p.length,0)),ascii(name),...parts);
+    const full=(name,flags,...parts)=>box(name,u32(flags),...parts);
+    const ftyp=box('ftyp',ascii('isom'),u32(512),ascii('isomiso2avc1mp41'));
+    const matrix=table([65536,0,0,0,65536,0,0,0,0x40000000]);
+    const timeline=table([0,0,30000,frames*1000]);
+    const mvhd=full('mvhd',0,timeline,u32(65536),u16(256),zero(10),matrix,zero(24),u32(2));
+    const tkhd=full('tkhd',7,table([0,0,1,0,frames*1000]),zero(16),matrix,u32(width*65536),u32(height*65536));
+    const mdhd=full('mdhd',0,timeline,u16(0x55c4),zero(2));
+    const hdlr=full('hdlr',0,zero(4),ascii('vide'),zero(12),ascii('VideoHandler\0'));
+    const vmhd=full('vmhd',1,zero(8));
+    const dinf=box('dinf',full('dref',0,u32(1),full('url ',1)));
+    const avc1=box('avc1',zero(6),u16(1),zero(16),u16(width),u16(height),u32(72*65536),u32(72*65536),zero(4),
+                   u16(1),zero(32),u16(24),u16(65535),box('avcC',avcC));
+    const stsd=full('stsd',0,u32(1),avc1);
+    const stts=full('stts',0,table([1,frames,1000]));
+    const stsc=full('stsc',0,table([1,1,frames,1]));
+    const stsz=full('stsz',0,u32(0),u32(frames),table(sizes));
+    const stss=full('stss',0,u32(keys.length),table(keys));
+    function movie(offset) {
+      const stco=full('stco',0,u32(1),u32(offset));
+      const stbl=box('stbl',stsd,stts,stss,stsc,stsz,stco);
+      return box('moov',mvhd,box('trak',tkhd,box('mdia',mdhd,hdlr,box('minf',vmhd,dinf,stbl))));
+    }
+    const offset=ftyp.length+movie(0).length+8;
+    if (offset+dataBytes>0xffffffff) throw Error('Video exceeds the 4 GB MP4 limit');
+    return new Blob([ftyp,movie(offset),u32(dataBytes+8),ascii('mdat'),...payload],{type:'video/mp4'});
+  }
+
+  let avcC, failure, previous=-1, dataBytes=0, batch=[];
+  const sizes=[], keys=[], payload=[];
+  const drainBatch=()=>{if(batch.length){payload.push(new Blob(batch));batch=[]}};
+  function check() {
+    if(cancelled())throw Error('Cancelled');
+    if(failure)throw failure;
+  }
+  function output(chunk,meta) {
+    if(failure)return;
+    try {
+      const i=sizes.length;
+      if (i>=frames || chunk.timestamp<=previous || Math.abs(chunk.timestamp-stamp(i))>1)
+        throw Error('H.264 encoder dropped or reordered a frame at '+i);
+      previous=chunk.timestamp;
+      const d=meta?.decoderConfig?.description;
+      if(d){
+        const next=ArrayBuffer.isView(d)?new Uint8Array(d.buffer,d.byteOffset,d.byteLength).slice():new Uint8Array(d).slice();
+        if(next.length<7 || next[0]!==1)throw Error('Missing AVC configuration');
+        if(avcC && (next.length!==avcC.length || next.some((v,j)=>v!==avcC[j])))
+          throw Error('H.264 settings changed during encoding');
+        avcC=next;
+      }
+      if(i===0 && chunk.type!=='key')throw Error('The first frame must be a keyframe');
+      if(chunk.type==='key')keys.push(i+1);
+      if(!chunk.byteLength)throw Error('Empty frame from H.264 encoder');
+      const bytes=new Uint8Array(chunk.byteLength);
+      chunk.copyTo(bytes);
+      batch.push(bytes);
+      sizes.push(bytes.length);
+      dataBytes+=bytes.length;
+      if(batch.length>=60)drainBatch();
+    }catch(error){failure=error}
+  }
+
+  check();
+  let config;
+  // Constrained Baseline forbids B frames. Realtime mode and the ordering
+  // checks above cover systems exposing only Main/High profile encoders.
+  for(const codec of ['avc1.42E028','avc1.4D4028','avc1.640028']){
+    const candidate={codec,width,height,bitrate:12000000,framerate:fps,latencyMode:'realtime',avc:{format:'avc'}};
+    try{
+      if((await VideoEncoder.isConfigSupported(candidate)).supported){config=candidate;break}
+    }catch(_){}
+    check();
+  }
+  check();
+  if(!config)throw Error('This browser has no usable 1080p H.264 encoder');
+  const enc=new VideoEncoder({output,error:e=>{failure=e}});
+  const yieldToPage=()=>new Promise(resolve=>setTimeout(resolve,4));
+  try{
+    enc.configure(config);
+    onProgress(0);
+    for(let i=0;i<frames;i++){
+      check();
+      // Keep input bounded and let the display, progress and cancellation UI run.
+      if(i%8===7)await yieldToPage();
+      while(enc.encodeQueueSize>=3){await yieldToPage();check()}
+      check();
+      const canvas=render(i/fps,width,height);
+      if(canvas?.width!==width || canvas?.height!==height)throw Error('Expected a 1920 × 1080 canvas');
+      const frame=new VideoFrame(canvas,{timestamp:stamp(i),duration:stamp(i+1)-stamp(i)});
+      try{enc.encode(frame,{keyFrame:i%60===0})}finally{frame.close()}
+      if(i%8===7)onProgress(Math.min(.998,(i+1)/frames));
+      // Some hardware backends accept inputs long before their output arrives.
+      // Bound the opaque queue to one GOP, and start the next on a clean keyframe.
+      if((i+1)%60===0 && i+1<frames){await enc.flush();check()}
+    }
+    await enc.flush();
+    check();
+    if(sizes.length!==frames)throw Error('Only '+sizes.length+' of '+frames+' frames encoded');
+    if(!avcC)throw Error('No AVC configuration returned by encoder');
+    drainBatch();
+    const file=mp4(avcC,sizes,keys,payload,dataBytes);
+    onProgress(1);
+    return file;
+  }catch(e){check();throw e}
+  finally{if(enc.state!=='closed')enc.close()}
+}
+
+window.ready=Promise.all(Object.entries({"any50":"any50","any75":"any75","any100":"any100","any125":"any125","any150":"any150","anton":"anton","bodoni":"bodoni-moda","instrument":"instrument-serif","pinyon":"pinyon-script","marker":"permanent-marker","jersey":"jersey-10","fraktur":"unifrakturcook","sixcaps":"six-caps"}).map(async ([name,s])=>{const f=new FontFace(name, "url(../vendor/fonts/"+s+".woff2)"); document.fonts.add(await f.load());}));
+const film=window.film;
+const {paintAt,cues}=makeReel(film);
+const $=id=>document.getElementById(id);
+const screen=$("screen"),box=$("box");
+let t=0,playing=false,stamp=0,chosen=-1,portrait=innerWidth<innerHeight,cancel=false,exporting=false;
+window.duration=144;window.cues=cues;window.frame=(time,w,h)=>{paintAt(screen,time,w,h);return screen;};
+function clock(t){return Math.floor(t/60)+':'+String(Math.floor(t)%60).padStart(2,'0')}
+function dims(){
+  const ratio=portrait?9/16:16/9;
+  const w=Math.min(box.clientWidth,box.clientHeight*ratio);
+  screen.style.width=w+'px';screen.style.height=(w/ratio)+'px';
+  const unit=Math.max(1,Math.min(160,Math.round(w*devicePixelRatio/(portrait?9:16))));
+  return [unit*(portrait?9:16),unit*(portrait?16:9)];
+}
+let size;
+function draw(){
+  if(!size)size=dims();
+  const i=paintAt(screen,t,...size);
+  if(i!==chosen){
+    chosen=i;const c=cues[i];
+    $('shot').value=i;$('sample').value=c.text;$('sample').disabled=c.key==='intro';
+    $('edition').textContent=c.cut;$('prev').disabled=i===0;$('next').disabled=i===cues.length-1;
+  }
+  $('clock').textContent=clock(t)+' / 2:24';$('seek').value=t;
+}
+function tick(now){
+  if(playing){t=Math.min(144,t+Math.max(0,now-stamp)/1000);stamp=now;draw();if(t>=144)go(false)}
+}
+let raf;
+function loop(now){tick(now);if(playing)raf=requestAnimationFrame(loop)}
+function go(start){
+  cancelAnimationFrame(raf);playing=start;stamp=performance.now();$('play').textContent=start?'Pause':'Play';
+  if(start){if(t>=144)t=0;raf=requestAnimationFrame(loop)}
+}
+function seek(time){t=Math.max(0,Math.min(144,time));stamp=performance.now();draw()}
+function jump(i){const c=cues[Math.max(0,Math.min(cues.length-1,i))];seek(c.from+(playing?0:(c.until-c.from)*.58))}
+function fit(){size=dims();$('aspect').textContent=portrait?'Landscape':'Portrait';draw()}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+async function contact(){
+  go(false);$('contact').showModal();$('frames').replaceChildren();$('save').disabled=true;
+  const atlas=document.createElement("canvas");atlas.width=6*448;atlas.height=9*252;const ctx=atlas.getContext("2d");
+  for(let i=0;i<cues.length;i++){
+    if(!$('contact').open)return;
+    const c=cues[i],tile=document.createElement('button'),v=document.createElement('canvas'),s=document.createElement('span');
+    tile.className='tile';s.textContent=clock(c.from)+'  '+c.name;
+    const frame=c.from+(c.until-c.from)*(c.key==='outro'?.419:c.key==='intro'?.91:.61);
+    paintAt(v,frame,448,252);ctx.drawImage(v,(i%6)*448,Math.floor(i/6)*252);
+    tile.onclick=()=>{$('contact').close();seek(frame)};
+    tile.append(v,s);$('frames').append(tile);
+    if(i%4===3)await new Promise(r=>requestAnimationFrame(r));
+  }
+  $('save').onclick=()=>atlas.toBlob(b=>download(b,'FEVER-Eau-de-Fever.jpg'),'image/jpeg',.95);
+  $('save').disabled=false;
+}
+async function movie(){
+  if(exporting){cancel=true;return}
+  go(false);cancel=false;exporting=true;
+  const v=document.createElement('canvas');$('export').textContent='Cancel';
+  $('sample').readOnly=true;$('reset').disabled=true;
+  try{
+    const movie=await exportFilm((t,w,h)=>{paintAt(v,t,w,h);return v},144,q=>$('status').textContent=Math.round(q*100)+'%',()=>cancel);
+    download(movie,'FEVER-Eau-de-Fever.mp4');$('status').textContent='1080p · silent';
+  }catch(e){$('status').textContent=e.message}
+  finally{exporting=false;$('export').textContent='Save MP4';$('sample').readOnly=false;$('reset').disabled=false;}
+}
+window.ready=window.ready.then(()=>{
+  cues.forEach((c,i)=>$('shot').add(new Option(clock(c.from)+'  '+c.name,i)));
+  $('play').onclick=()=>go(!playing);screen.onclick=() => go(!playing);screen.ondblclick=()=>$("full").click();
+  $('seek').oninput=e=>seek(+e.target.value);
+  $('shot').onchange=e=>jump(+e.target.value);$('prev').onclick=()=>jump(chosen-1);$('next').onclick=()=>jump(chosen+1);
+  $('sample').onfocus=()=>go(false);
+  $('sample').oninput=e=>{cues[chosen].text=e.target.value;draw()};
+  $('reset').onclick=()=>{const c=cues[chosen];$('sample').value=c.text=c.original;draw()};
+  $('aspect').onclick=()=>{portrait=!portrait;fit()};
+  $('gallery').onclick=contact;$('close').onclick=()=>$('contact').close();
+  $('export').onclick=movie;
+  $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('studio').requestFullscreen()}catch{$('status').textContent='Fullscreen unavailable'}};
+  document.onfullscreenchange=fit;window.onresize=fit;
+  window.addEventListener('keydown',e=>{
+    if($('contact').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+    if(e.code==='Space'){e.preventDefault();go(!playing)}
+    if(e.key==='ArrowRight')seek(t+2);if(e.key==='ArrowLeft')seek(t-2);
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)go(false)});
+  fit();if(location.hash==='#sheet')contact();
+  else if(!location.search.includes('capture')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)go(true);
+}).catch(e=>{$('status').textContent=e.message;throw e});
+
+})();</script>
+</html>
