@@ -78,10 +78,14 @@
   const NOISE = /\s*(?:[([][^)\]]*\b(?:official|audio|video|lyrics?|visuali[sz]er|explicit|hd|hq|4k)\b[^)\]]*[)\]]|\b(?:official (?:audio|video)|\d{3} ?kbps|320|spotisaver|spotidown(?:loader)?)\b[\s.]*)$/i;
   function tidy(title) { for (let was = title; ; was = title) { title = title.replace(NOISE, "").trim(); if (!title) return was; if (title === was) return title; } }
   const COUNT = /^(?:\d{1,3}\s*[.\-\u2013)]\s*|0\d\s+)(?=\S)/; // where it came on the album
-  const EDITION = /^(?:(?:[\p{L}\p{N}'\u2019]+ ){0,3}(?:remaster(?:ed)?|version|edit|mix|mono|stereo|deluxe|live|acoustic|demo)(?: \d{4})?|live (?:at|in|from|on) .*)$/iu;
+  const KIND = "radio|single|album|extended|original|club|clean|explicit|acoustic|live|demo|studio|instrumental|stereo|mono|deluxe|short|long|full|video|film|movie|tv|uk|us|alternate|alternative";
+  /** What only ever says which edition a song is. */
+  const EDITION = new RegExp(`^(?:(?:\\d{4} )?(?:digital(?:ly)? )?remaster(?:ed)?(?: version)?(?: \\d{4})?|(?:(?:${KIND}) )+(?:edit|version|mix|cut)(?: \\d{4})?)$`, "i");
+  /** What may say that, or may be the song: there are songs called "Stereo". */
+  const MAYBE = /^(?:live|acoustic|stereo|mono|demo|deluxe|live (?:at|in|from|on) .*)$/i;
   const NAMELESS = /^(?:track|audio|song|untitled|unknown|download)?[\s.()#\d-]*$/i;
-  /** What "one - other" is made of, without which edition it is: "Paper - Radio Edit" is one piece. */
-  function pieces(s) { const bits = s.split(/\s+[-\u2013]\s+/); while (bits.length > 1 && EDITION.test(bits[bits.length - 1])) bits.pop(); return bits; }
+  /** What "one - other" is made of, without which edition it is: "Paper - Radio Edit" is one piece. `most`: without what may be one, too. */
+  function pieces(s, most = false) { const bits = s.split(/\s+[-\u2013]\s+/), over = (x) => EDITION.test(x) || (most && MAYBE.test(x)); while (bits.length > 1 && over(bits[bits.length - 1])) bits.pop(); return bits; }
 
   /** Which song a file is: the one that's `playing` if that's what it says, or else what its tags or its name say. -> { title, artists, album, duration, playing } */
   function recognise(tag, file, length, playing) {
@@ -89,7 +93,7 @@
     const share = (some, others) => some.some((a) => others.some((b) => L.sameArtist(a, b)));
     // "one - other" is an artist and a title, and either may come first.
     const either = (s) => pieces(s).slice(1).flatMap((_, i) => { const bits = pieces(s), a = bits.slice(0, i + 1).join(" - "), b = bits.slice(i + 1).join(" - "); return [[tidy(b), people(a)], [tidy(a), people(b)]]; });
-    const whole = (s) => (pieces(s).length === 1 || (playing && L.fold(s) === L.fold(playing.title)) ? [[s, null]] : []);
+    const whole = (s) => (pieces(s, true).length === 1 || (playing && L.fold(s) === L.fold(playing.title)) ? [[s, null]] : []);
     // What it may be: [title, artists], the likeliest first. Artists are null where nothing says who it's by.
     let says = [];
     if (title && tag.artists.length) says = [[title, tag.artists]];

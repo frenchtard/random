@@ -72,6 +72,9 @@ test("a file with only half its tags keeps to the half it has", () => {
   assert.equal(is(tag("Other Band - Live Forever After"), "x.mp3"), "Other Band - Live Forever After", "not every title with Live in it is an edition");
   // nothing but a name
   assert.equal(is(tag(), "Paper - Radio Edit.mp3", 182), "playing"); assert.equal(is(tag(), "Lanterns - Radio Edit.mp3", 150), unsaid);
+  // some songs are called what others are an edition of
+  for (const on of [null, paper]) for (const name of ["Learn to Live", "Stereo", "Live", "Long Demo Days"]) assert.equal(is(tag(), `Other Band - ${name}.wav`, 180, on), `Other Band - ${name}`);
+  for (const name of ["Paper - Stereo", "Paper - Live", "The Examples - Paper - Live", "Paper - Single Version", "Paper - 2011 Digital Remaster"]) assert.equal(is(tag(), `${name}.wav`), "playing", name);
   assert.equal(is(tag("Part One - Part Two"), "x.mp3", 180, { ...paper, title: "Part One - Part Two" }), "playing", "a title with a dash of its own");
 });
 
