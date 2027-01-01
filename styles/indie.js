@@ -31,6 +31,7 @@ Show.style((kit) => {
       g.translate(W / 2, H / 2); g.rotate(0.012 * Math.sin(age * 0.5)); g.scale(1 + age * 0.012, 1 + age * 0.012); g.translate(-W / 2, -H / 2);
       // A lit table under them, with the light wandering about.
       const lx = W * (0.5 + 0.3 * Math.sin(age * 0.7 + env.phase)), lit = g.createRadialGradient(lx, H * 0.45, 0, lx, H * 0.45, Math.max(W, H) * 0.7); lit.addColorStop(0, blend(way.a, paper, 0.35)); lit.addColorStop(0.5, blend(way.a, ink, 0.3)); lit.addColorStop(1, blend(way.a, ink, 0.72)); g.fillStyle = lit; g.fillRect(-W, -H, W * 3, H * 3);
+      env.encore?.(g, "hall", blend(way.a, ink, 0.3));
       const pens = [];
       items.forEach((it, i) => {
         const since = t - it.type.start; if (since < -0.16) return;
@@ -69,6 +70,7 @@ Show.style((kit) => {
         g.beginPath(); g.roundRect(-fw / 2, -fh / 2, fw, fh, cross * 0.02); g.clip();
         const [cx, cy] = it ? it.crop : [0.2, 0.2]; g.fillStyle = it && !it.pic ? it.back : dark(way); g.fillRect(-fw / 2, -fh / 2, fw, fh);
         if (!it || it.pic) { g.globalAlpha = 0.62 + flicker; g.drawImage(photo, 480 * cx + 28 * Math.sin(t * 0.6 + i), 480 * cy + 20 * Math.cos(t * 0.5 + i), 270, (270 * fh) / fw, -fw / 2, -fh / 2, fw, fh); g.globalAlpha = 0.35; g.fillStyle = dark(way); g.fillRect(-fw / 2, -fh / 2, fw, fh); g.globalAlpha = 1; }
+        env.encore?.(g, it && !it.pic ? "tile" : "mist", it && !it.pic ? it.back : dark(way));
         if (it) { const on = it.pic || way.mode === "screen" ? pale(way) : dark(way); g.fillStyle = on; it.f.draw(g, () => ({ landed: true }), t, "punch"); }
         g.restore();
         g.fillStyle = way.a; g.font = `${edge * 0.24}px "any100", sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(`${((i + 40) % 36) + 1}${i % 2 ? "A" : ""}`, x - (tall ? fh : fw) * 0.46, y0 + edge * 0.17);

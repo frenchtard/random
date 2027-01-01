@@ -43,6 +43,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
       const i = nowAt(items, t), it = items[i], { type, f, tear, mark, span } = it;
       const hit = calm ? 0 : clamp(joltAt(type.words, t)), u = Math.max(0, t - it.t);
       flood(g, W, H, paper);
+      env.encore?.(g, "paper", paper);
       g.save(); g.translate(W / 2, H / 2); g.rotate(it.turn);
       // The rays cut through halftone screens at opposing angles.
       g.fillStyle = mark;
@@ -91,6 +92,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
     const voice = (u) => (u <= 0 ? 0 : (1 - Math.exp(-u / 0.09)) * (u < len ? 1 : Math.exp(-(u - len) / 0.4)) * (1 + (calm ? 0 : 0.5 * Math.exp(-u / 0.12)) + 0.14 * Math.sin(u * 6.5)));
     return (g, t) => {
       const u = t - star.start; flood(g, W, H, bed);
+      env.encore?.(g, "echo", bed);
       if (u < 0) {
         const h = (H * 0.8) / Math.max(1, before.length);
         before.forEach(({ type }, i) => {
@@ -115,6 +117,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
           fold.addColorStop(0, blend(bed, inks[0], k % 2 ? 0.14 : 0.02));
           fold.addColorStop(1, blend(bed, inks[0], k % 2 ? 0.01 : 0.075));
           g.fillStyle = fold; g.fillRect(-W, Math.min(edge, y), W * 3, high + 1);
+          env.encore?.(g, "fold", bed, [-W, Math.min(edge, y), W * 3, high + 1]);
           if (T >= star.start) {
             g.save();
             g.translate(W / 2 + bend * k / side, (edge + y) / 2);
@@ -164,6 +167,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
         const it = items[k], p = k === Math.max(0, i - 3) ? 1 : clamp(go(it, t) * 1.7); if (p <= 0) continue;
         g.save();
         if (k > Math.max(0, i - 3)) { const [a, b] = it.dir, span = (a ? W * 0.82 : H * 0.84), ex = it.x - (a * span) / 2 + a * span * 0.75 * (1 - p), ey = it.y - (b * span) / 2 + b * span * 0.75 * (1 - p); g.translate(ex, ey); g.rotate(Math.atan2(b, a) + it.slant); g.fillStyle = it.paint; g.beginPath(); g.rect(0, -R, R, R * 2); g.fill(); g.clip(); g.rotate(-Math.atan2(b, a) - it.slant); g.translate(-ex, -ey); } else { g.fillStyle = it.paint; g.fillRect(it.x - R, it.y - R, R * 2, R * 2); }
+        env.encore?.(g, "tile", it.paint);
         const v = t - it.t, pic = (it.big ||= asSet(it.t, () => picture(it.f, it.ghost, Math.min(1, 600 / it.f.w)))), h = (it.turned ? W : H) * 1.3, w = Math.min(h * 4, (h * it.f.w) / it.f.h);
         g.translate(it.x, it.y); g.rotate(it.turned ? (it.side * Math.PI) / 2 : 0); g.drawImage(pic, -w / 2 + it.side * w * (0.12 - 0.07 * v), -h / 2, w, h);
         const live = k === i, grow = 1 + 0.18 * clamp(it.type.held - 0.5) * out(Math.max(0, v) / Math.max(0.2, it.type.held)); g.rotate(sway(it.type.words, t) * (calm ? 0 : 0.035)); g.scale(1, grow);
@@ -185,10 +189,11 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
     return (g, t, age) => {
       over(g); const i = nowAt(items, t, 0.09), rows = items.slice(0, i + 1).map((it, k) => { const next = items[k + 1], full = items[k + most], held = 1 + 0.5 * clamp((it.type.held - 0.5) / 1.2) * out(Math.max(0, t - it.t) / Math.max(0.3, it.type.held)); return { it, k, h: it.f.h * 1.12 * (k ? come(it, t) : 1) * held * (1 + 0.035 * Math.sin(t * 1.9 - k * 1.1)), on: next ? 1 - inOut((t - next.t + 0.09) / 0.14) : 1, here: full ? 1 - inOut((t - full.t + 0.1) / 0.25) : 1 }; });
       const sum = rows.reduce((a, r) => a + r.h * r.here, 0), gone = rows.reduce((a, r) => a + r.h * (1 - r.here), 0), k = clamp((H * 0.94) / Math.max(1, sum), 0.4, (tall ? 1.9 : 1.6) + 1.3 * Math.max(0, 2 - rows.reduce((a, r) => a + r.here * Math.min(1, r.h / (r.it.f.h * 1.12)), 0))), tilt = -0.025 + 0.008 * Math.sin(t * 0.8); let y = (H - sum * k) / 2 - gone * k;
+      env.encore?.(g, "wall", way.ground);
       g.save(); g.translate(W / 2, H / 2); g.rotate(tilt); g.translate(-W / 2, -H / 2);
       for (const { it, h, on, k: n } of rows) {
         const hh = h * k, u = t - it.t; if (y + hh > -H * 0.1 && hh > 1) {
-          if (on > 0) { const p = out((u + 0.09) / 0.16); g.fillStyle = bar; const w = W * 1.3 * p, x = it.side > 0 ? -W * 0.15 : W * 1.15 - w; g.fillRect(x, y + (hh * (1 - on)) / 2, w, hh * on); }
+          if (on > 0) { const p = out((u + 0.09) / 0.16); g.fillStyle = bar; const w = W * 1.3 * p, x = it.side > 0 ? -W * 0.15 : W * 1.15 - w; g.fillRect(x, y + (hh * (1 - on)) / 2, w, hh * on); env.encore?.(g, "paper", bar, [x, y + (hh * (1 - on)) / 2, w, hh * on]); }
           const slide = Math.sin(t * 0.7 + n * 1.3) * W * 0.008, lean = sway(it.type.words, t) * (calm ? 0 : 0.12) + 0.02 * Math.sin(t * 1.3 + n), f = it.f;
           g.save(); g.translate(left + f.w / 2 + slide, y + hh / 2); g.transform(1, 0, lean, 1, 0, 0); const c = on > 0.5 ? over1 : ink; overprint(g, env, f.cut, f.w, hh * 0.86, t, it.enter, c, on > 0.5 ? joltAt(it.type.words, t) : 0, on > 0.5 ? blend(bar, c, 0.35) : way.b); g.restore();
           // Short rows are finished off with a block, the way a printer would.
@@ -209,6 +214,7 @@ Show.share(({ asSet, screen, clamp, lerp, out, inOut, TAU, FLIGHT, fit, setType,
     const vast = sets.map((b, i) => { const type = setType(b, env.cast.loud[(env.lean + i) % env.cast.loud.length], false), f = fit(type, 520, 170, 1.4), pic = picture(f, blend(bed, i % 2 ? way.b : way.a, 0.75)), c = board(pic.width + 80, pic.height + 80); c.getContext("2d").drawImage(pic, 40, 40); return { pic: soften(c, 3), w: c.width, h: c.height, side: i % 2 ? 1 : -1, t: b[0].start }; });
     return (g, t, age) => {
       flood(g, W, H, bed); const i = nowAt(rows, t, 0.5);
+      env.encore?.(g, "wall", bed);
       for (let k = Math.max(0, i - 1); k <= i; k++) { const v = vast[k], u = t - v.t + 0.5, a = k < i ? 1 - inOut((t - rows[k + 1].t + 0.5) / 0.9) : k ? inOut(u / 0.9) : 1; if (a <= 0) continue; const h = H * (tall ? 0.78 : 1.7) * (1 + 0.05 * u), w = (h * v.w) / v.h, near = clamp(1.6 - u * 0.5, 0, 2); g.save(); g.globalAlpha = a; g.translate(W / 2 + v.side * (W * 0.3 - W * 0.17 * u), H * (0.5 + 0.03 * Math.sin(t * 0.6 + k))); g.rotate(v.side * (0.1 - 0.02 * u)); g.drawImage(v.pic[1 + Math.min(1, Math.floor(near))], -w / 2, -h / 2, w, h); g.restore(); }
       rows.forEach((r, k) => { const u = t - r.t, rise = 1 - Math.exp(-Math.max(0, u + 0.3) / 0.6), z = 1 + 0.035 * Math.max(0, Math.min(3, u)); g.save(); g.translate(W / 2 + r.off * (1.25 - 0.25 * rise) + Math.sin(t * 0.9 + k * 1.7) * W * 0.014, H / 2 + (k - (rows.length - 1) / 2) * hh * 1.16 + (1 - rise) * H * 0.03 + Math.cos(t * 0.8 + k) * H * 0.006); g.rotate(0.018 * Math.sin(t * 0.7 + k * 1.3)); g.scale(z, z); g.globalAlpha = 0.85; keyed(g, r.f, bed, t, "drift", 26); g.globalAlpha = 1; g.fillStyle = ink; draw(g, r.f.cut, r.f.w, r.f.h, t, "drift"); g.restore(); });
     };

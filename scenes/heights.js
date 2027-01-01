@@ -109,6 +109,7 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
     const cam = ride(stops, (i, t) => land(t - starts[i], T[i], calm, 0.2, 13, 0.15)), sung = pale(way) ? blend(way.hero, way.ground, 0.32) : blend(way.hero, way.ground, 0.38), shade = legible(way.a, way.ground, way.hero, 0.12), wait = blend(way.ground, way.hero, 0.24);
     return (g, t) => {
       flood(g, W, H, way.ground); const i = nowAt(starts, t), it = items[i], u = Math.max(0, t - it.t), next = items[i + 1]; let [x, y, a, z] = cam(t);
+      env.encore?.(g, "wall", way.ground);
       // Never parked: it keeps closing in, leaning towards where it's going next.
       const p = 0.07 * (1 - Math.exp(-u / 2)) + 0.03 * holding(it.type, t); z += p; a += Math.sin(t * 0.9 + i) * 0.012 + (i % 2 ? -1 : 1) * Math.min(0.03, u * 0.012);
       if (next) { const k = 0.022 * out(u / 1.5) * it.s; x += k * clamp(next.x - it.x, -W, W); y += k * clamp(next.y - it.y, -H, H); }
@@ -146,6 +147,7 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
     const floors = [...Array.from({ length: FOOT }, (_, k) => make(sets[(k + n * 9 - (FOOT % n)) % n].map((w) => ({ ...w, tuck: false, start: -9, end: -8.8, run: undefined, act: undefined })), k - FOOT)), ...sets.map((b, i) => make(b, i))], starts = floors.map((f) => f.t), own = starts.slice(FOOT), T = [...Array(FOOT).fill(0.1), ...leads(own, calm, calm ? 0.8 : 0.24)], SMALL = tall ? 0.62 : 0.5;
     return (g, t) => {
       flood(g, W, H, night); const cur = FOOT + nowAt(own, t), N = floors.length, go = (i) => (i < FOOT ? 1 : land(t - starts[i], T[i], calm, 0.16, 15, 0.13));
+      env.encore?.(g, "hall", night);
       // Every landing squeezes the floors under it, less the further down they are.
       const hit = (i) => { const u = t - starts[i]; return u > 0 && u < 1.2 && i >= FOOT ? Math.exp(-u / 0.12) * Math.cos(u * 22) * (calm ? 0.3 : 1) : 0; };
       let base = 0, eye = 0, swing = 0; const at = floors.map((f, i) => {
@@ -173,7 +175,7 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
       for (const s of seen) {
         const c = blend(s.f.c, night, tint(s)), dark = blend(c, "#000000", 0.34), under = blend(c, "#000000", 0.55), top = blend(c, "#ffffff", 0.22), l = s.x - s.w / 2, r = s.x + s.w / 2, b = s.y + s.h;
         { const A = to(l, s.y), B = to(r, s.y), C = to(r, b), D = to(l, b); if (A[0] > l) side(dark, [l, s.y], A, D, [l, b]); if (B[0] < r) side(dark, [r, s.y], B, C, [r, b]); if (C[1] < b) side(under, [l, b], D, C, [r, b]); if (A[1] < s.y) side(top, [l, s.y], A, B, [r, s.y]); }
-        g.fillStyle = c; g.fillRect(l, s.y, s.w, s.h); g.fillStyle = blend(c, "#ffffff", 0.18); g.fillRect(l, s.y, s.w, Math.max(1, m * 0.005));
+        g.fillStyle = c; g.fillRect(l, s.y, s.w, s.h); env.encore?.(g, "paper", c, [l, s.y, s.w, s.h]); g.fillStyle = blend(c, "#ffffff", 0.18); g.fillRect(l, s.y, s.w, Math.max(1, m * 0.005));
         g.save(); g.translate(s.x, s.y + s.h / 2); g.fillStyle = blend(s.f.ink, c, tint(s) * 0.75); if (s.i >= cur) spread(g, s.f.cut, s.f.tw * (s.w / s.f.w), s.h * 0.82, t, calm, blend(s.f.ink, c, 0.72)); else say(g, s.f.cut, s.f.tw * (s.w / s.f.w), s.h * 0.82); g.restore();
       }
       // Grit thrown out of the seam.
@@ -212,7 +214,9 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
       drums.forEach((runs, k) => {
         const w = (ws[k] / all) * W, left = x; x += w; if (w < 2) return; const { p, v, last } = where(runs, t), u = last ? t - last.stop : 9, on = last && last.i === i && v < 5, blank = on && (!last.c || last.c === " ");
         // The drum lights up as it locks.
-        const flash = on && !blank ? (calm ? 0.55 * out(u / 0.4) : 0.5 + 0.5 * Math.exp(-u / 0.16)) : 0; g.fillStyle = blend(blend(plain, way.a, k % 2 ? 0.05 : 0.13), win[(k + i) % 2], flash); g.fillRect(left, -H * 0.2, w + 1, H * 1.4);
+        const flash = on && !blank ? (calm ? 0.55 * out(u / 0.4) : 0.5 + 0.5 * Math.exp(-u / 0.16)) : 0; const drum = blend(blend(plain, way.a, k % 2 ? 0.05 : 0.13), win[(k + i) % 2], flash);
+        g.fillStyle = drum; g.fillRect(left, -H * 0.2, w + 1, H * 1.4);
+        env.encore?.(g, on ? "paper" : "tile", drum, [left, -H * 0.2, w + 1, H * 1.4]);
         const roll_ = p + (on ? 0.012 * Math.sin(t * 2.4 + k * 0.9) + 0.05 * hold * Math.sin(t * 5 - k * 0.8) : 0), give = on && !calm ? 0.12 * Math.exp(-u / 0.08) * Math.cos(u * 26) : 0;
         for (let j = Math.floor(roll_ - Math.PI / 4 / half - 0.5); j <= roll_ + Math.PI / 4 / half + 0.5; j++) {
           const c = char(runs, j, k); if (c === " ") continue; const here = on && !blank && j === last.sum, quick = v > 8, pic = card(c, quick ? "run" : here ? lit : dim), parts = here ? 6 : 3, size = quick ? 2 : 1;
@@ -240,7 +244,8 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
       const all = ws.reduce((a, b) => a + b, 0), push = joltOf(starts, t, calm); let x = 0;
       cols.forEach((c, j) => {
         const w = (ws[j] / all) * W, left = x; x += w; if (w < 1.5) return; const u = t - c.t, L = c.chars.length, on = j === cur, fade = on ? clamp((u + 0.05) / 0.1) : j < cur && !c.old ? 1 - clamp((t - cols[j + 1].t) / 0.25) : 0;
-        g.fillStyle = blend(c.low, c.bg, fade); g.fillRect(left, -H * 0.2, w + 1.2, H * 1.4); g.save(); g.beginPath(); g.rect(left, -H * 0.2, w, H * 1.4); g.clip();
+        const strip = blend(c.low, c.bg, fade); g.fillStyle = strip; g.fillRect(left, -H * 0.2, w + 1.2, H * 1.4); g.save(); g.beginPath(); g.rect(left, -H * 0.2, w, H * 1.4); g.clip();
+        env.encore?.(g, on ? "paper" : "tile", strip);
         const ink = blend(blend(c.ink, c.low, 0.5), c.ink, fade), base = c.chars.filter((q) => q.t === null).length, apart = c.old ? 0 : Math.min(0.03, 0.17 / base), lean = push * 0.07 * (j < cur ? 1 : 0), dark = blend(c.low, "#000000", 0.45), give = on || c.old ? 2.6 : 2.2;
         // Extra letters of a long note grow in at the foot and push the rest up.
         const room = c.chars.map((q) => (q.t === null ? 1 : c.old ? 1 : clamp(calm ? inOut((t - q.t + 0.2) / 0.4) : land(t - q.t, 0.1, false), 0, 1.3))), full = room.reduce((a, b) => a + b, 0);
@@ -281,6 +286,7 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
       for (let j = 0; j < N; j++) {
         const s = spots[j], o = items[j]; if (s.w < 1.5 || s.h < 1.5 || r[j] <= 0) continue; const u = t - o.t, on = j === cur && o.lit, old = on ? 0 : o.lit && j < cur ? clamp((t - items[j + 1].t + 0.05) / 0.25) : o.lit ? 0 : 1, edge = m * 0.12, x0 = s.x <= 0.5 ? s.x - edge : s.x, x1 = s.x + s.w >= W - 0.5 ? s.x + s.w + edge : s.x + s.w, y0 = s.y <= 0.5 ? s.y - edge : s.y, y1 = s.y + s.h >= H - 0.5 ? s.y + s.h + edge : s.y + s.h, bg = blend(o.bg, way.ground, old * 0.3);
         g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); g.fillStyle = bg; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+        env.encore?.(g, on ? "paper" : "tile", bg);
         const a = turn[j], lie = Math.abs(Math.cos((a * Math.PI) / 2)), pad = Math.min(s.w, s.h) * 0.055 + m * 0.006, bw = Math.max(1, lerp(s.h, s.w, lie) - pad * 2), bh = Math.max(1, lerp(s.w, s.h, lie) - pad * 2), goal = end(Math.max(0, Math.min(n, k)), j), stood = turnOf(turn[j]), ratio = goal && goal.w > 1 && goal.h > 1 ? (stood ? goal.h / goal.w : goal.w / goal.h) : bw / bh, cutting = o.type.cut(ratio), w = Math.min(bw, (cutting.w / cutting.h) * bh * (o.type.text.length < 3 ? 1.5 : 3)), pop = on && !calm ? 1 - 0.1 * Math.exp(-u / 0.09) * Math.cos(u * 24) : 1;
         g.translate(s.x + s.w / 2, s.y + s.h / 2); g.rotate((-a * Math.PI) / 2); g.scale(pop, pop); g.fillStyle = blend(o.ink, bg, old * 0.25); if (on) spread(g, cutting, w, bh, t, calm, blend(o.ink, bg, 0.72)); else say(g, cutting, w, bh); g.restore();
       }
@@ -311,7 +317,9 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
         // The new word spreads out from the swell, a row at a time.
         let w = 0; for (let j = 1; j < n; j++) if (t >= starts[j] - 0.06 + Math.min(0.03, 0.12 / N + 0.012) * Math.abs(i - items[j].c)) w = j;
         const o = items[w], big = clamp((h / H - 0.1) / 0.16), v = t - starts[w] - 0.02 * Math.abs(i - o.c) + 0.06, bg = blend(tones[i % 2], bright, big), kick = calm ? 1 : 1 + 0.12 * Math.exp(-Math.max(0, v) / 0.08) * Math.cos(v * 26);
-        g.fillStyle = bg; g.fillRect(-W * 0.2, i ? y0 - 0.5 : -H * 0.2, W * 1.4, (i === N - 1 ? H * 0.2 : 0) + (i ? 0 : H * 0.2) + h + 1);
+        const yStart = i ? y0 - 0.5 : -H * 0.2, high = (i === N - 1 ? H * 0.2 : 0) + (i ? 0 : H * 0.2) + h + 1;
+        g.fillStyle = bg; g.fillRect(-W * 0.2, yStart, W * 1.4, high);
+        env.encore?.(g, "fold", bg, [-W * 0.2, yStart, W * 1.4, high]);
         g.save(); g.translate(W / 2, y0 + h / 2); const ink = blend(far[i % 2], top, big); g.fillStyle = ink; if (w >= k) spread(g, o.cut, lerp(W * 0.95, o.w, big) * kick, h * 0.86, t, calm, blend(ink, bg, 0.72)); else say(g, o.cut, lerp(W * 0.95, o.w, big), h * 0.86); g.restore();
       }
     };
@@ -332,6 +340,7 @@ Show.share(({ screen, settle, clamp, lerp, out, inOut, TAU, EM, fit, setType, ga
     const fade = [0.72, 0.4, 0.14, 0].map((q) => blend(hush, night, q)), rear = [0.45, 0.2, 0, 0].map((q) => blend(back, night, q));
     return (g, t) => {
       flood(g, W, H, night); const k = nowAt(starts, t), it = items[k], u = Math.max(0, t - it.t), hold = holding(it.type, t), turned = cam(t)[0] + 0.13 * Math.sin(u * 0.85 - 0.3), lit = t >= it.t - 0.03, near = (c) => (FAR - 1) / (FAR - c);
+      env.encore?.(g, "stage", night);
       g.translate(W / 2, H * (0.5 + 0.01 * Math.sin(t * 0.8))); g.rotate(0.045 * Math.sin(t * 0.5 + env.phase));
       // A long note, or a word that waits for its turn, lights up from left to right as it's sung.
       const cutNow = it.flat.cut; let sung = 0; for (const q of cutNow.parts) sung = Math.max(sung, Math.min(1, (q.x + q.w + cutNow.l) / cutNow.w) * clamp((t - q.t + 0.05) / 0.06));

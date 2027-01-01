@@ -93,6 +93,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
         const far = z.createLinearGradient(-W * 0.05, 0, W * 1.05, 0); for (let i = 0; i <= 60; i++) { const x = i / 60, f = 0.5 + 0.3 * Math.sin(x * 23 + 0.9 * Math.sin(t * 0.31) + p0) + 0.2 * Math.sin(x * 51 - t * 0.27 + p0); far.addColorStop(x, blend(hem, sheen, f * f)); }
         z.fillStyle = far; z.fillRect(-W * 0.05, -F * 0.05, W * 1.1, F * 1.1); z.globalCompositeOperation = dim ? "source-over" : "screen"; lamp(z, sun, W * (0.5 + 0.2 * Math.sin(t * 0.22)), 0, Math.max(W, F) * 1.3, dim ? 0.4 : 0.4); over(z);
       }); g.restore();
+      env.encore?.(g, "curtain", room);
       const cur = nowAt(items, t, 0.3), order = items.map((_, i) => i).filter((i) => i !== cur); order.push(cur);
       for (const i of order) {
         const it = items[i], u = t - it.t, p = clamp((u + it.gap) / (it.gap + 0.05)); if (p <= 0) continue;
@@ -104,6 +105,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
         const down = s.createLinearGradient(0, 0, 0, 96); down.addColorStop(0, veil(dusk, 0.3 + low * 0.6)); down.addColorStop(0.24, veil(dusk, low * 0.8)); down.addColorStop(0.82, veil(dusk, low)); down.addColorStop(1, veil(dusk, 0.16 + low)); s.fillStyle = down; s.fillRect(0, 0, 96, 96);
         if (sung > 0.01) { const run = s.createLinearGradient(0, 0, 26, 96); run.addColorStop(0, veil("#ffffff", 0.05 * sung)); run.addColorStop(clamp(at - 0.32), veil("#ffffff", 0.07 * sung)); run.addColorStop(clamp(at), veil("#ffffff", 0.42 * sung)); run.addColorStop(clamp(at + 0.26), veil("#ffffff", 0)); run.addColorStop(1, veil("#ffffff", 0)); s.fillStyle = run; s.fillRect(0, 0, 96, 96); }
         const side = (x) => (fold(x + 0.02) - fold(x - 0.02)) * 1.9, pleat = (z, w, h, most, up) => { const f = z.createLinearGradient(0, 0, w, 0); for (let k = 0; k <= 40; k++) { const v = side(k / 40); f.addColorStop(k / 40, v > 0 ? veil("#ffffff", Math.min(0.36, v * 0.3) * up) : veil(dusk, Math.min(0.52, -v * 0.46) * most)); } z.fillStyle = f; z.fillRect(0, 0, w, h); }; pleat(s, 96, 96, 1, 1);
+        env.encore?.(s, "fabric", body);
         // The lettering on the one being sung bends with the folds and goes in and out of their shade. The rest can do without.
         const cuts = sung > 0.02 ? 22 : 1, bend = CW * 0.022 * sung, c = scratch("cloth", CW, FH); c.clearRect(0, 0, CW, FH); c.globalAlpha = clamp(0.97 - 1.05 * low, 0.2);
         if (cuts < 2) c.drawImage(it.pic, 0, 0, now, FH); else { let x0 = 0; for (let k = 0; k < cuts; k++) { const x1 = Math.round(((k + 1) / cuts) * now), s0 = clamp((k / cuts) * CW + bend * fold(k / cuts), 0, CW), s1 = clamp(((k + 1) / cuts) * CW + bend * fold((k + 1) / cuts), 0, CW); if (s1 > s0 && k > 0 && k < cuts - 1) c.drawImage(it.pic, s0, 0, s1 - s0, FH, x0, 0, x1 - x0, FH); x0 = x1; } }
@@ -140,6 +142,8 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
         z.globalCompositeOperation = day ? "source-over" : "screen"; lamp(z, haze, W - sx, line, W * (tall ? 2.2 : 1.3), day ? 0.5 : 0.4); lamp(z, sun, sx, line, Math.max(W, line) * (1.0 + 0.12 * hit), day ? 0.8 : 0.62); lamp(z, heart, sx, line, Math.max(W, line) * (0.5 + 0.1 * hit), day ? 0.8 : 0.5); over(z);
         for (let y = line; y < F * 1.05; y += 4) { const [d, a, b] = swell(y, t), v = (a * 0.6 + b * 0.4) * (0.3 + 0.7 * d); z.fillStyle = veil(v > 0 ? low : deep, Math.abs(v) * 0.42 * Math.min(1.5, stir)); z.fillRect(-W * 0.05, y, W * 1.1, 4); }
       });
+      env.encore?.(g, "lake", high, [-W, -F, W * 3, F + line]);
+      env.encore?.(g, "water", deep, [-W, line, W * 3, F * 2]);
       items.forEach((o, i) => {
         const next = items[i + 1], u = t - o.t, come = u + o.gap; if (come <= 0) return;
         const down = next ? clamp((t - next.t + next.gap * 1.1) / (next.gap * 0.85)) ** 1.8 : 0; if (down >= 1) return;
@@ -188,6 +192,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
       air(g, W, F, (z) => { z.fillStyle = deep; z.fillRect(-W, -F, W * 3, F * 3); z.globalCompositeOperation = day ? "source-over" : "screen"; const big = Math.max(W, F); lamp(z, sun, W * (0.5 + 0.14 * Math.sin(t * 0.23)), F * (0.42 + 0.08 * Math.cos(t * 0.19)), big * 1.2, day ? 0.7 : 0.6); lamp(z, second, W * (0.5 - 0.44 * Math.sin(t * 0.17 + 1)), F * 0.98, big * 1.15, 0.55); lamp(z, second, W * (0.5 + 0.44 * Math.sin(t * 0.17 + 1)), 0, big * 0.9, day ? 0.45 : 0.3);
         // The one in focus lights the air round it.
         const k = nowAt(items, t, 0.1), o = items[k], d = cam - k, near = clamp(1 - Math.abs(d) * 4) * (0.3 + 0.5 * Math.exp(-Math.max(0, t - o.t) / 0.7)); if (near > 0.02 && !day) { const { px, py, w, h } = pose(k, cam, t); z.globalAlpha = near; z.drawImage(o.prints[5], W / 2 + px - w * 0.52, F / 2 + py - h * 0.54, w * 1.04, h * 1.08); } });
+      env.encore?.(g, "hall", deep);
       const cast = (near) => { g.globalCompositeOperation = day ? "source-over" : "screen"; for (const o of motes) { const d = cam - o.z; if (d > 0.9 || d < -2.6 || near !== d > 0.02) continue; const s = Math.exp(STEP * 0.7 * d), px = W / 2 + o.x * s, py = F / 2 + o.y * s, size = m * (o.c === 1 ? 0.045 : 0.085) * o.s * (0.25 + s + Math.abs(d) * 0.1); if (Math.abs(px - W / 2) > W * 0.55 + size || Math.abs(py - F / 2) > F * 0.55 + size) continue; lamp(g, discs[o.c], px, py, size * 2, (day ? 0.55 : 0.38) * clamp((d + 2.6) / 1.4) * clamp((0.9 - d) / 0.5)); } over(g); };
       cast(false);
       for (let k = n - 1; k >= 0; k--) {
@@ -242,6 +247,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
       const z = scratch("rays", BW, BH); sheet ||= z.createImageData(BW, BH); const px = sheet.data; for (let s = 0, o = 0; s < sum.length; s += 3, o += 4) { px[o] = sum[s]; px[o + 1] = sum[s + 1]; px[o + 2] = sum[s + 2]; px[o + 3] = 255; } z.putImageData(sheet, 0, 0);
       z.globalCompositeOperation = "screen"; z.save(); z.scale(BW / W, BH / F); lamp(z, airs[0], W * (0.28 + 0.1 * Math.sin(t * 0.2)), F * 0.5, Math.max(W, F) * 0.9, 0.2); lamp(z, airs[1], W * (0.74 + 0.1 * Math.cos(t * 0.17)), F * 0.5, Math.max(W, F) * 0.9, 0.18); z.restore();
       steady(g, W, F); flood(g, W, H, N.deep); g.drawImage(z.canvas, -W * 0.03, -F * 0.03, W * 1.06, F * 1.06);
+      env.encore?.(g, "mist", N.deep);
       g.fillStyle = N.pale; for (const [x, y, s, p] of stars) { g.globalAlpha = 0.4 * s * (0.55 + 0.45 * Math.sin(t * 0.9 * s + p)); const r = m * 0.0028 * (0.6 + s); g.fillRect(x * W, y * F, r, r); } g.globalAlpha = 1;
       const i = nowAt(items, t, 0.14), show = (it, a, u) => { if (a <= 0) return; const s = 1 + 0.06 * (1 - Math.exp(-Math.max(0, u) / Math.max(1.2, it.held))); g.save(); g.globalAlpha = a; g.translate(W / 2, F / 2); g.scale(s, s); g.fillStyle = N.pale; if (t < it.f.cut.done) { g.globalAlpha = 0.16 * a * ease((u + 0.14) / 0.2); draw(g, { ...it.f.cut, text: null, loose: true, parts: it.f.cut.parts.filter((q) => q.t > t + 0.1) }, it.f.w, it.f.h, 1e9); g.globalAlpha = a; } draw(g, it.f.cut, it.f.w, it.f.h, t, "unfold"); g.restore(); }; // those still to be sung are there already, faintly
       if (i) show(items[i - 1], 1 - ease((t - items[i].t + 0.14) / 0.2), t - items[i - 1].t); show(items[i], 1, t - items[i].t);
@@ -259,10 +265,13 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
     return (g, t, age) => {
       const q = (t - from) / span, go = q < 1 ? q : 1 + (1 - Math.exp(-(q - 1))) * 0.3, x = W * (0.5 + side * (tall ? 0.6 : 0.42) * (go * 2 - 1)), y = F * (0.5 - 0.1 * Math.sin(clamp(go) * Math.PI) + (tall ? 0.34 * (0.5 - go) : 0.06)), i = nowAt(items, t), swell = Math.max(env.voice.hold(t), Math.exp(-Math.max(0, t - items[i].t) / 0.8) * (t > items[i].t ? 1 : 0)), rr = R * (1 + 0.012 * Math.sin(t * 0.7) + 0.02 * swell + 0.035 * env.voice.hold(t)), cam = at(t);
       steady(g, W, F); flood(g, W, H, deep); air(g, W, F, (z) => { z.fillStyle = deep; z.fillRect(-W, -F, W * 3, F * 3); z.globalAlpha = 0.86 + 0.14 * swell; const big = rr * 1.7 * (1 + 0.05 * swell); z.drawImage(halo, x - big, y - big, big * 2, big * 2); });
+      env.encore?.(g, "wall", deep);
       const type = (ink) => { g.fillStyle = ink; items.forEach((it, k) => { const d = k - cam; if (Math.abs(d) > 0.96) return; const u = Math.max(0, t - it.t), s = 1 + 0.06 * (1 - Math.exp(-u / 2)); g.save(); g.translate(W / 2, F / 2 + d * pitch); g.scale(s, s); draw(g, it.f.cut, it.f.w, it.f.h, 1e9, "unfold", { held: t }); g.restore(); }); };
       type(ink);
       g.save(); g.beginPath(); g.arc(x, y, rr, 0, TAU); g.clip();
-      const disc = g.createLinearGradient(x - rr * 0.5 * side, y - rr, x + rr * 0.5 * side, y + rr); disc.addColorStop(0, rim); disc.addColorStop(0.42, hot); disc.addColorStop(1, core); g.fillStyle = disc; g.fillRect(Math.max(-W * 0.06, x - rr), Math.max(-F * 0.06, y - rr), Math.min(W * 1.12, rr * 2), Math.min(F * 1.12, rr * 2));
+      const disc = g.createLinearGradient(x - rr * 0.5 * side, y - rr, x + rr * 0.5 * side, y + rr); disc.addColorStop(0, rim); disc.addColorStop(0.42, hot); disc.addColorStop(1, core); g.fillStyle = disc;
+      const mask = [Math.max(-W * 0.06, x - rr), Math.max(-F * 0.06, y - rr), Math.min(W * 1.12, rr * 2), Math.min(F * 1.12, rr * 2)];
+      g.fillRect(...mask); env.encore?.(g, "paper", hot, mask);
       type(shadow); g.restore();
       g.strokeStyle = rim; for (const [w, a] of [[0.022, 0.25], [0.004, 1]]) { g.globalAlpha = a; g.lineWidth = m * w; g.beginPath(); g.arc(x, y, rr, 0, TAU); g.stroke(); } g.globalAlpha = 1;
     };
@@ -294,6 +303,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
     return (g, t, age) => {
       const cam = at(t), aim = n > 1 ? lerp(0.32, 0.55, ease(cam)) : 0.32, base = F * aim - cam * pitch;
       steady(g, W, F); flood(g, W, H, bed); air(g, W, F, (z) => { z.fillStyle = bed; z.fillRect(-W, -F, W * 3, F * 3); z.globalCompositeOperation = day ? "source-over" : "screen"; const big = Math.max(W, F); lamp(z, sun, W * (0.5 + 0.24 * Math.sin(t * 0.21)), F * 0.25, big * 1.2, day ? 0.6 : 0.5); lamp(z, other, W * (0.5 - 0.3 * Math.sin(t * 0.17)), F * 1.02, big * 1.2, day ? 0.45 : 0.5); });
+      env.encore?.(g, "wall", bed);
       g.save(); g.translate(W / 2, base); const seen = (y0, y1) => y1 > -base - F * 0.06 && y0 < F * 1.06 - base;
       for (const { from, next, list } of falls) {
         const begin = from ? from.t - 0.02 : -1e3, until = next ? next.t - 0.04 : from.t + clamp((from.end - from.t) * 1.05, 1.2, 3), u = t - begin; if (u <= 0) continue; const top = from ? from.y - from.h / 2 : -F * 1.3, foot = next ? next.y + next.h * 0.2 : from.y + F * 1.1; if (!seen(top, foot)) continue;
@@ -339,6 +349,7 @@ Show.share(({ screen, clamp, lerp, out, TAU, fit, setType, draw, print, gather, 
     const giants = [...sets.map((b, i) => made(b.find((w) => !w.tuck) || b[0], i)), made(words[words.length - 1], sets.length)], at = dolly(items, 0.1, 1.1, 0.6), sun = glow(day ? "#ffffff" : N.a), other = glow(day ? lit(way.b, 0.6) : N.b), D = 1.7;
     return (g, t, age) => {
       const cam = at(t) + 0.02 * age, v = scratch("small", W * Q, F * Q), VW = v.canvas.width, VH = v.canvas.height, big = Math.max(VW, VH); v.fillStyle = bed; v.fillRect(0, 0, VW, VH); v.globalCompositeOperation = day ? "source-over" : "screen"; lamp(v, sun, VW * (0.5 + 0.24 * Math.sin(t * 0.2)), VH * 0.3, big * 1.3, day ? 0.7 : 0.42); lamp(v, other, VW * (0.5 - 0.24 * Math.sin(t * 0.2)), VH, big, 0.34); over(v);
+      env.encore?.(v, "fabric", bed);
       for (let k = giants.length - 1; k >= 0; k--) {
         const o = giants[k], d = cam - k; if (d < -1.9 || d > 1.2) continue;
         // Sideways on when it's far off or going by, and never when it's the one in the middle.

@@ -30,7 +30,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
       // Seen clearly through the letters, but only faintly, or they'd drown them. The mist is what really catches the light.
       const shine = (g, much) => { g.globalAlpha = much; g.drawImage(street, 0, 0, W, F); g.globalAlpha = 1; };
       sg.setTransform(0.25, 0, 0, 0.25, 0, 0); sg.clearRect(0, 0, W, F); sg.globalCompositeOperation = "screen"; for (const [x, y, r, c, p] of lights) { const X = W * (((((x + t * (c - 1 || 0.5) * (0.012 + r * 0.16)) % 1.4) + 1.4) % 1.4) - 0.2), Y = F * (y + 0.01 * Math.cos(t * 0.4 + p)), on = 0.6 + 0.25 * Math.sin(t * 0.8 + p); lamp(sg, lamps[c], X, Y, m * r * 7, on * 0.8); lamp(sg, drops[c], X, Y, m * r * 2.4, on); }
-      flood(g, W, H, night); g.globalCompositeOperation = "screen"; shine(g, 0.22); over(g);
+      flood(g, W, H, night); env.encore?.(g, "wall", night); g.globalCompositeOperation = "screen"; shine(g, 0.22); over(g);
       z.setTransform(K, 0, 0, K, 0, 0); z.globalCompositeOperation = "copy"; const fog = z.createLinearGradient(0, 0, W * 0.3, F); const thin = 0.03 * Math.sin(t * 0.6 + env.phase); fog.addColorStop(0, veil(mist, 0.86 + thin)); fog.addColorStop(0.55, veil(blend(mist, way.b, 0.16), 0.82 - thin)); fog.addColorStop(1, veil(blend(mist, way.a, 0.3), 0.76 + thin)); z.fillStyle = fog; z.fillRect(0, 0, W, F);
       z.globalCompositeOperation = "source-atop"; shine(z, 0.62); z.globalAlpha = 1; z.fillStyle = beads ||= z.createPattern(bead, "repeat"); z.fillRect(0, 0, W, F); z.globalCompositeOperation = "destination-out"; z.strokeStyle = z.fillStyle = "#000"; z.lineCap = "round";
       for (const r of rows) { const slim = clamp((r.f.cut.w / Math.max(1, says({ text: r.f.cut.text || "" }).length || r.f.cut.parts.length) - 100) / 50); z.save(); z.translate(r.x, r.y); z.globalAlpha = 0.35; draw(z, r.f.cut, r.w, r.h, t, "drift", { landed: true, stroke: 4 + 22 * slim }); z.globalAlpha = 1; if (slim > 0.1) draw(z, r.f.cut, r.w, r.h, t, "drift", { landed: true, stroke: 7 * slim }); // a finger that wide would close up the holes in narrow letters
@@ -59,6 +59,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     });
     return (g, t) => {
       flood(g, W, H, bed);
+      env.encore?.(g, "wall", bed);
       let i = 0; while (i + 1 < items.length && t >= items[i + 1].t) i++;
       const { f } = items[i];
       const events = words.filter(w => w.start <= t && w.start > t - 1.9)
@@ -105,7 +106,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), false), f = fit(type, W * (tall ? 0.84 : 0.72), H * (tall ? 0.24 : 0.46), 1.2), side = (i + env.lean) % 2 ? 1 : -1, pad = m * 0.13, sw = f.w + pad * 2.2, sh = f.h + pad * 1.5, c = picture(f, inks[i % 2], Math.min(1, 700 / f.w)), wide = board(c.width + 60, c.height + 60); wide.getContext("2d").drawImage(c, 30, 30); return { t: type.start, type, f, side, sw, sh, q: f.w / c.width, prints: soften(wide, 4), x: W / 2 + side * Math.min(W * 0.1, Math.max(0, (W - sw) / 2)) , y: H / 2 + ((i % 3) - 1) * H * (tall ? 0.13 : 0.08), turn: (roll() - 0.5) * 0.14, ink: inks[i % 2] }; });
     const shade = soften((() => { const c = board(220, 160), z = c.getContext("2d"); z.fillStyle = blend(under, "#000000", 0.75); z.fillRect(40, 40, 140, 80); return c; })(), 4)[4];
     return (g, t, age) => {
-      flood(g, W, H, under); lamp(g, sun, W * (0.3 + 0.08 * Math.sin(t * 0.2)), H * 0.2, Math.max(W, H) * 1.1, 0.5);
+      flood(g, W, H, under); env.encore?.(g, "hall", under); lamp(g, sun, W * (0.3 + 0.08 * Math.sin(t * 0.2)), H * 0.2, Math.max(W, H) * 1.1, 0.5);
       const s = 1 + age * 0.006; g.translate(W / 2, H / 2); g.scale(s, s); g.translate(-W / 2, -H / 2);
       const top = items.reduce((n, it, k) => (t >= it.t - 0.4 ? k : n), 0);
       items.forEach((it, i) => {
@@ -133,6 +134,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     return (g, t, age) => {
       const turn = -2.3 + env.phase * 0.2 + age * 0.62, lx = Math.cos(turn), ly = Math.sin(turn); flood(g, W, H, paper);
       const s = 1.02 + age * 0.008; g.translate(W / 2, H / 2); g.scale(s, s); g.translate(-W / 2, -H / 2); g.fillStyle = cotton ||= g.createPattern(pulp, "repeat"); g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 2);
+      env.encore?.(g, "paper", paper);
       const wash = g.createLinearGradient(W / 2 + lx * W * 0.6, H / 2 + ly * H * 0.6, W / 2 - lx * W * 0.6, H / 2 - ly * H * 0.6); wash.addColorStop(0, "rgba(255,255,255,.55)"); wash.addColorStop(1, veil(low, 0.42)); g.fillStyle = wash; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 2);
       press ||= g.createPattern(blind, "repeat"); { const x = t * m * 0.045, y = t * m * 0.02; g.save(); g.rotate(-0.09); g.translate(-x, -y); g.fillStyle = press; g.fillRect(x - H * 0.12, y - H * 0.02, W * 1.02 + H * 0.14, H * 1.05 + W * 0.12); g.restore(); }
       for (const it of items) {
@@ -155,7 +157,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     const top = Math.min(...items.map((it) => it.y - it.h / 2)), foot = Math.max(...items.map((it) => it.y + it.h / 2)), leafs = []; for (const [a, b] of [[0, top - m * 0.08], [foot + m * 0.02, H]]) if (b - a > m * 0.16) for (let i = 0; i < 4; i++) leafs.push({ x: W * ((i + 0.2 + roll() * 0.6) / 4), y: a + (b - a) * (0.25 + roll() * 0.6), r: Math.min(m * 0.17, (b - a) * 0.42) * (0.6 + roll() * 0.5), c: blend([way.a, way.b, way.hero][(i + env.lean) % 3], wall, 0.12), turn: (roll() - 0.5) * 1.1, p: roll() * TAU, v: (0.5 + roll() * 0.5) * roll.sign() });
     const leaf = (g, r) => { g.beginPath(); g.moveTo(-r * 1.25, 0); g.bezierCurveTo(-r * 0.7, -r * 0.95, r * 0.75, -r * 0.85, r * 1.1, -r * 0.05); g.bezierCurveTo(r * 0.9, r * 0.55, -r * 0.5, r * 0.75, -r * 1.25, 0); g.fill(); };
     return (g, t, age) => {
-      flood(g, W, H, wall); lamp(g, sun, W * 0.22, H * 0.1, Math.max(W, H) * 1.3, 0.6);
+      flood(g, W, H, wall); env.encore?.(g, "wall", wall); lamp(g, sun, W * 0.22, H * 0.1, Math.max(W, H) * 1.3, 0.6);
       for (const pass of [0, 1]) for (const l of leafs) { const a = env.voice.flow(t) * l.v + l.p + 0.5 * sway(words, t), c = Math.cos(a), x = l.x + m * 0.04 * Math.sin(t * 0.6 + l.p), y = l.y + m * 0.012 * Math.sin(t * 0.9 + l.p); g.save(); if (!pass) { g.globalAlpha = 0.14; g.translate(m * 0.09, m * 0.08); g.fillStyle = shade; } else { g.strokeStyle = blend(wall, inks[0], 0.5); g.lineWidth = Math.max(1, m * 0.0022); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + m * 0.05 * Math.sin(l.p), y - H * 0.4, x - m * 0.1, -H); g.stroke(); g.fillStyle = blend(l.c, c > 0 ? "#ffffff" : "#000000", 0.14 * Math.abs(c)); } g.translate(x, y); g.rotate(l.turn); g.scale(c, 1); leaf(g, l.r); g.restore(); }
       const pose = items.map((it) => { const u = t - it.t + 0.55, p = u <= 0 ? 0 : 1 - Math.exp(-u * 4) * Math.cos(u * 5.2), a = it.spin * (2.6 * Math.exp(-Math.max(0, u) * 2.1) + 0.42 * Math.sin(t * it.slow * 1.6 + it.p1)); return { u, a, x: it.x + m * 0.02 * Math.sin(t * it.slow + it.p1), y: it.y - (1 - p) * H * 1.05, tip: 0.035 * Math.sin(t * it.slow * 1.9 + it.p1) + 0.1 * Math.exp(-Math.max(0, u - 0.2) * 1.8) * Math.sin(u * 5.5) }; });
       items.forEach((it, i) => { const o = pose[i]; if (o.u <= 0) return; g.save(); g.globalAlpha = 0.34; g.translate(o.x + m * 0.12, o.y + m * 0.1); g.rotate(o.tip); g.transform(Math.cos(o.a) * 1.05, Math.sin(o.a) * 0.06, 0, 1.05, 0, 0); g.drawImage(it.dark, -it.dw / 2, -it.dh / 2, it.dw, it.dh); g.restore(); });
@@ -193,6 +195,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
       over(g); let i = 0; while (i < items.length - 1 && t >= items[i + 1].t - 0.12) i++; const now = items[i].d, old = items[i - 1] ? items[i - 1].d : null, u = Math.max(0, t - items[i].t + 0.12), front = old ? gap * (0.4 + 9 * u + 14 * u * u) : 1e9, go = (age + env.voice.flow(t) - t) * 0.75 + words.reduce((a, w) => a + 0.45 * (w.start > t ? 0 : 1 - Math.exp(-(t - w.start) / 0.3)), 0), turns = N / bands.length, [p0, p1] = push, c0 = Math.cos(t * 0.8), c1 = Math.sin(t * 0.8);
       for (let q = 0; q < px.length; q++) { const d = now[q], bent = d < gap * 1.2 ? 0 : p0[q] * c0 + p1[q] * c1, v = d < front ? d / gap - go + bent : old[q] / gap - go - 0.5 + bent; px[q] = ramp[((v * turns) % N + N) & (N - 1)]; }
       z.putImageData(img, 0, 0); g.imageSmoothingQuality = "high"; const s = 1.02 + age * 0.006; g.translate(W / 2, H / 2); g.scale(s, s); g.drawImage(sheet, -W / 2, -H / 2, W, F);
+      env.encore?.(g, "mist", near);
       const { cut, w, h } = items[i].f; g.fillStyle = near; draw(g, cut, w, h, 1e9, "drift", { stroke: 14 }); g.globalAlpha = 1; g.fillStyle = g.strokeStyle = near; draw(g, cut, w, h, 1e9, "drift", { stroke: 20 }); g.fillStyle = ink; draw(g, cut, w, h, t, "drift", {});
     };
   }
@@ -204,7 +207,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     const items = rows.map((r) => { const K = Math.min(1, 800 / r.w), one = (c) => { const p = picture(r.f, c, K), b = board(p.width + 70, p.height + 70); b.getContext("2d").drawImage(p, 35, 35); return soften(b, 4); }; return { ...r, K, sun: one(warm), rim: one(edge) }; });
     const leaves = Array.from({ length: 22 }, () => [roll(), roll(), 0.2 + roll() * 0.24, roll() * TAU, roll() * Math.PI]), blot = glow(blend(wall, "#000000", 0.35)), motes = Array.from({ length: 34 }, () => [roll(), roll(), 0.4 + roll(), roll() * TAU]), haze = glow(warm), blush = glow(edge);
     return (g, t, age) => {
-      flood(g, W, H, wall); lamp(g, blush, W * 0.5, H * 0.45, Math.max(W, H) * 1.2, 0.2); g.save();
+      flood(g, W, H, wall); env.encore?.(g, "paper", wall); lamp(g, blush, W * 0.5, H * 0.45, Math.max(W, H) * 1.2, 0.2); g.save();
       const lean = -0.24 + 0.035 * Math.sin(t * 0.22 + env.phase) - 0.05 * (1 - Math.exp(-age / 5)); g.translate(W / 2 + W * 0.03 * (1 - 2 * Math.exp(-age / 4)), H / 2); g.transform(1, 0.05, lean, 1, 0, 0); g.translate(-W / 2, -H / 2); g.globalCompositeOperation = "screen";
       for (const it of items) {
         const u = t - it.t + 0.35; if (u <= 0) continue; const p = out(u / 0.7), w = it.sun[0].width / it.K, h = it.sun[0].height / it.K, flare = Math.max(it === items.findLast((x) => t >= x.t) ? env.voice.hold(t) : 0, Math.exp(-Math.max(0, u - 0.3) / 0.7)), z = 1 + 0.03 * (1 - p); g.save(); g.translate(it.x, it.y); g.scale(z, z);
@@ -226,7 +229,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, dice, fit, setType, draw, ga
     const pulp = board(280, 280), z = pulp.getContext("2d"); for (let i = 0; i < 1500; i++) { z.fillStyle = i % 3 ? veil(ink, 0.035) : "rgba(255,255,255,.3)"; z.fillRect(roll() * 280, roll() * 280, 1 + roll() * 4, 0.9); } let grain = null;
     const strike = [W * (tall ? 0.62 : 0.6), H * (tall ? 0.76 : 0.7)], rollerY = strike[1] + lh * 0.62, steel = blend(darkest(way), "#08070c", 0.6), where = (k) => [strike[0] - (k.col + 0.5) * cw, strike[1] - k.row * lh], start = [strike[0] - cw * 0.5, strike[1] - H * 0.02];
     return (g, t, age) => {
-      flood(g, W, H, paper); let [x, y] = start, hit = 0; for (let i = 0; i < keys.length; i++) { const u = t - keys[i].t + 0.05; if (u <= 0) break; const p = i && keys[i].row === keys[i - 1].row ? out(u / 0.09) : inOut(clamp((u + 0.1) / 0.34)), [a, b] = where(keys[i]); x += (a - x) * p; y += (b - y) * p; if (t >= keys[i].t) hit = Math.exp(-(t - keys[i].t) / 0.06); }
+      flood(g, W, H, paper); env.encore?.(g, "paper", paper); let [x, y] = start, hit = 0; for (let i = 0; i < keys.length; i++) { const u = t - keys[i].t + 0.05; if (u <= 0) break; const p = i && keys[i].row === keys[i - 1].row ? out(u / 0.09) : inOut(clamp((u + 0.1) / 0.34)), [a, b] = where(keys[i]); x += (a - x) * p; y += (b - y) * p; if (t >= keys[i].t) hit = Math.exp(-(t - keys[i].t) / 0.06); }
       // A long line drifts back towards the middle once it's down, so all of it can be read.
       const done = keys.filter((k) => k.t <= t), last = done[done.length - 1]; if (last) { const wide = Math.max(...done.filter((k) => k.row > last.row - 2).map((k) => k.col)), mid = W / 2 - ((wide + 1) / 2) * cw, calm = inOut(clamp((t - last.t - 0.12) / 0.9)); x += (mid - x) * Math.max(calm, last.row ? 0.93 : 0.84); }
       g.save(); g.translate(W / 2, H / 2); g.rotate(-0.022 + 0.004 * Math.sin(t * 0.5)); g.translate(-W / 2, -H / 2); g.save(); g.translate(x % 280, y % 280); g.fillStyle = grain ||= g.createPattern(pulp, "repeat"); g.fillRect(-W - 560, -H - 560, W * 3 + 1120, H * 3 + 1120); g.restore();

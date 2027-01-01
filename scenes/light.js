@@ -21,6 +21,7 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, packed, bites, 
     const wide = (Math.max(...items.map((i) => i.w)) + reach * 2) * K, high = (Math.max(...items.map((i) => i.h)) + reach * 2) * K, A = board(wide, high), B = board(wide, high), a = A.getContext("2d"), b = B.getContext("2d"), turn = (roll() < 0.5 ? -1 : 1), slow = 1.55 + roll() * 0.4;
     return (g, t, age) => {
       flood(g, W, H, wall);
+      env.encore?.(g, "wall", wall);
       const swing = Math.sin((age + 0.8 * (env.voice.flow(t) - t)) * slow - 0.9) * turn, lx = W * (0.5 + 0.62 * swing), ly = H * (tall ? 0.3 : 0.2) - Math.cos(swing * 1.1) * H * 0.12, zoom = 1 + Math.min(0.05, age * 0.01);
       g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
       // Hard light from a high window cuts a sloping ladder across the
@@ -103,6 +104,8 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, packed, bites, 
       const kick = 0.5 * Math.exp(-Math.max(0, u) / 0.22) * Math.cos(Math.max(0, u) * 13), step = 0.55 * Math.sin(age * 0.85 + p1) + (i % 2 ? 0.75 : -0.75) + kick, bend = step * m * (down ? 0.022 : it.kind === "corner" ? 0.1 : 0.055);
       const slip = (1 - spring(u + 0.05, 19, 0.09)) * (down ? SW : SH) * 0.55, on = u < -0.05 ? 0 : clamp((u + 0.05) / 0.05), size = 1 + Math.min(0.06, Math.max(0, u) * 0.03);
       v.scale(q, q);
+      // Let some of the room show through the lit strips. The projected type stays at full strength.
+      env.encore?.(v, "fabric", room);
       const pic = it.pic, deep = (s) => z(s, t);
       // Stairs only need cutting where they turn; cloth bends everywhere.
       const n = down ? 64 : 150;
@@ -110,12 +113,12 @@ Show.share(({ clamp, lerp, out, TAU, fit, setType, draw, gather, packed, bites, 
         const s0 = j / n, s1 = (j + 1) / n, z0 = deep(s0), z1 = deep(s1), slope = (z1 - z0) * n, lit = down ? (slope < 0 ? 1 : 0.5) : it.kind === "corner" ? (slope > 0 ? 1 : 0.62) : clamp(0.78 + slope * 0.02, 0.42, 1.1);
         const e0 = (s0 - 0.5) * across, e1 = (s1 - 0.5) * across, near = 1 + (it.kind === "corner" ? -0.16 : 0.05) * z0;
         if (down) {
-          const y0 = Math.round((H / 2 + e0 + z0 * m * 0.012) * q) / q, y1 = Math.round((H / 2 + e1 + z1 * m * 0.012) * q) / q, x0 = bend * z0, x1 = bend * z1; if (y1 <= y0) continue; g.fillStyle = blend(room, it.lamp, 0.05 + 0.13 * lit * on); g.fillRect(0, y0, W, y1 - y0);
+          const y0 = Math.round((H / 2 + e0 + z0 * m * 0.012) * q) / q, y1 = Math.round((H / 2 + e1 + z1 * m * 0.012) * q) / q, x0 = bend * z0, x1 = bend * z1; if (y1 <= y0) continue; g.fillStyle = blend(room, it.lamp, 0.05 + 0.13 * lit * on); if (env.encore) g.globalAlpha = 0.44; g.fillRect(0, y0, W, y1 - y0); if (env.encore) g.globalAlpha = 1;
           const v0 = (e0 / size / SH + 0.5) * pic.height, v1 = (e1 / size / SH + 0.5) * pic.height; if (v1 <= 0 || v0 >= pic.height || on <= 0) continue;
           const cut0 = Math.max(0, v0), cut1 = Math.min(pic.height, v1), h = ((y1 - y0) * (cut1 - cut0)) / (v1 - v0) || 0, y = y0 + ((y1 - y0) * (cut0 - v0)) / (v1 - v0); if (h <= 0) continue;
           g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = lit * on; g.transform(1, 0, (x1 - x0) / (y1 - y0), 1, W / 2 + x0 + slip - ((x1 - x0) / (y1 - y0)) * y, 0); g.drawImage(pic, 0, cut0, pic.width, cut1 - cut0, (-SW / 2) * size, y, SW * size, h); g.restore();
         } else {
-          const x0 = Math.round((W / 2 + e0 + bend * z0) * q) / q, x1 = Math.round((W / 2 + e1 + bend * z1) * q) / q; if (x1 <= x0) continue; g.fillStyle = blend(room, it.lamp, 0.05 + 0.13 * lit * on); g.fillRect(x0, 0, x1 - x0, H);
+          const x0 = Math.round((W / 2 + e0 + bend * z0) * q) / q, x1 = Math.round((W / 2 + e1 + bend * z1) * q) / q; if (x1 <= x0) continue; g.fillStyle = blend(room, it.lamp, 0.05 + 0.13 * lit * on); if (env.encore) g.globalAlpha = 0.44; g.fillRect(x0, 0, x1 - x0, H); if (env.encore) g.globalAlpha = 1;
           const v0 = (e0 / size / SW + 0.5) * pic.width, v1 = (e1 / size / SW + 0.5) * pic.width; if (v1 <= 0 || v0 >= pic.width || on <= 0) continue;
           const cut0 = Math.max(0, v0), cut1 = Math.min(pic.width, v1), h = SH * size * near, w = ((x1 - x0) * (cut1 - cut0)) / (v1 - v0);
           g.globalCompositeOperation = "lighter"; g.globalAlpha = Math.min(1, lit) * on; g.drawImage(pic, cut0, 0, cut1 - cut0, pic.height, x0 + ((x1 - x0) * (cut0 - v0)) / (v1 - v0), H / 2 - h / 2 + slip, w, h); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;

@@ -34,10 +34,11 @@ Show.share(({ clamp, lerp, inOut, setType, gather, bites, face, blend, flood, in
       p += 0.018 * Math.sin(t * 1.6) * (p > 0.02 && p < 0.98 ? 1 : 0); const y = H * (up ? p : 1 - p), tip = slant * W * 0.5;
       const half = (side) => { g.beginPath(); const top = up ? side === 0 : side === 1; if (top) { g.moveTo(-W, -H); g.lineTo(W * 2, -H); g.lineTo(W * 2, y + tip * 3); g.lineTo(-W, y - tip * 3); } else { g.moveTo(-W, H * 2); g.lineTo(W * 2, H * 2); g.lineTo(W * 2, y + tip * 3); g.lineTo(-W, y - tip * 3); } g.closePath(); return top; };
       flood(g, W, H, grounds[p > 0.5 ? 0 : 1]);
-      if (seat) { g.save(); half(1); g.fillStyle = grounds[1]; g.fill(); g.clip(); const mid = up ? y + (H - y) / 2 : y / 2, wait = inOut(clamp((t - said) / 0.8)); lamp(g, pool, W * (0.5 + 0.12 * Math.sin(t * 0.6)), mid, m * (0.9 + 0.5 * wait + 0.05 * Math.sin(t * 1.7)), 0.55 + 0.4 * wait); g.restore(); }
+      if (seat) { g.save(); half(1); g.fillStyle = grounds[1]; g.fill(); g.clip(); env.encore?.(g, "hall", grounds[1]); const mid = up ? y + (H - y) / 2 : y / 2, wait = inOut(clamp((t - said) / 0.8)); lamp(g, pool, W * (0.5 + 0.12 * Math.sin(t * 0.6)), mid, m * (0.9 + 0.5 * wait + 0.05 * Math.sin(t * 1.7)), 0.55 + 0.4 * wait); g.restore(); }
       for (const side of [0, 1]) {
         const list = side ? B : A, share = side ? 1 - p : p; if (!list.length || share < 0.02) continue;
         const it = list[nowAt(list, t)], u = t - it.t; g.save(); const top = half(side); g.fillStyle = grounds[side]; g.fill(); g.clip();
+        env.encore?.(g, "tile", grounds[side]);
         const pad = m * 0.045 + Math.abs(tip) * (share < 0.97 ? 0.75 : 0), high = H * share - pad * 2, cy = top ? (H * share) / 2 - (share < 0.97 ? pad * 0.1 : 0) : H - (H * share) / 2, wide = W * (tall ? 0.9 : 0.88) - Math.abs(slant) * 0.9 * high * clamp((1 - share) / 0.2); // a tilted block needs a little more room
         g.translate(W / 2, cy); if (share < 0.97) g.rotate(Math.atan2(tip * 2, W) * 0.9);
         const talking = turns.reduce((a, x) => (t >= x.t - 0.05 ? x.now : a), turns[0].now) === side, ink = talking ? inks[side] : blend(inks[side], grounds[side], 0.25), z = 1 + (calm ? 0.02 : 0.035) * (1 - Math.exp(-Math.max(0, u) / 0.8)); g.scale(z, z);

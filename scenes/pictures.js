@@ -36,6 +36,7 @@ Show.share(({ clamp, out, spring, over, flood, light, blend, legible, inkOn, boa
     const speed = calm ? 0.6 : 1;
     return (g, t, age) => {
       flood(g, W, H, way.ground);
+      env.encore?.(g, "wall", way.ground);
       const u = t - at, big = calm ? out((u + 0.35) / 0.9) : spring(u + 0.14, 13, 0.2), burst = Math.max(0, u + 0.14), [mx, my, turn, sx, sy] = move(Math.max(0, u) * speed);
       // Little ones drift about until the word comes, and are blown away by the real one.
       const drift = found.how === "rise" ? -0.09 : found.how === "fall" ? 0.09 : 0.03;

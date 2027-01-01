@@ -30,13 +30,14 @@ Show.share((kit) => {
     const wall = blend(way.ground, "#000000", light(way.ground) > 0.5 ? 0.12 : 0.35), card = "#f7f3ea", bulb = glow("#ffffff"), rose = glow(way.a), folds = Array.from({ length: 13 }, (_, i) => [i / 12, 0.5 + roll() * 0.5]), tones = all.map((_, i) => { const c = papers[(i + k + env.lean) % 3]; return [c, legible(way.ground, c, paleOn(c), 0.42)]; }), zAll = Math.min((H * 0.94) / (step * all.length), (W * 0.9) / pw), show = Math.min(end + 0.12, stop - 0.75);
     return (g, t, age) => {
       const i = at(items, t, 0.1), it = items[i], u = t - it.t, back = inOut(clamp((t - show) / 0.5)), jump = spring(u + 0.1, 13, 0.13), pos = i ? i - 1 + jump : 0, flash = Math.exp(-Math.max(0, u) / 0.16) * (u > -0.02 ? 1 : 0);
-      flood(g, W, H, wall); over(g); for (const [x, d] of folds) { const X = W * (x * 1.2 - 0.1) + Math.sin(t * 0.8 + x * 9) * m * 0.01, w = W * 0.07, f = g.createLinearGradient(X - w, 0, X + w, 0); f.addColorStop(0, veil("#000000", 0)); f.addColorStop(0.5, veil("#000000", 0.28 * d)); f.addColorStop(0.75, veil("#ffffff", 0.09 * d)); f.addColorStop(1, veil("#ffffff", 0)); g.fillStyle = f; g.fillRect(X - w, -H * 0.2, w * 2, H * 1.4); }
+      flood(g, W, H, wall); env.encore?.(g, "wall", wall); over(g); for (const [x, d] of folds) { const X = W * (x * 1.2 - 0.1) + Math.sin(t * 0.8 + x * 9) * m * 0.01, w = W * 0.07, f = g.createLinearGradient(X - w, 0, X + w, 0); f.addColorStop(0, veil("#000000", 0)); f.addColorStop(0.5, veil("#000000", 0.28 * d)); f.addColorStop(0.75, veil("#ffffff", 0.09 * d)); f.addColorStop(1, veil("#ffffff", 0)); g.fillStyle = f; g.fillRect(X - w, -H * 0.2, w * 2, H * 1.4); }
       lamp(g, rose, W / 2, H / 2, Math.max(W, H) * 1.4, 0.3 + 0.2 * flash);
       const z = lerp(1, zAll, back), mid = lerp(pos, (all.length - 1) / 2, back); g.save(); g.translate(W / 2, H / 2); g.rotate(lerp(0.02 * Math.sin(age * 1.3) + (tilt[i] || 0) * 0.35, (env.lean ? 1 : -1) * (tall ? 0.05 : 0.09), back) + (back ? 0.02 * Math.sin((t - show) * 9) * Math.exp(-(t - show) / 0.5) : 0)); g.scale(z, z); g.translate(0, -mid * step);
       g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(-pw / 2 - gap + m * 0.012, -step / 2 - gap * 0.5 + m * 0.016, pw + gap * 2, step * all.length + gap); g.fillStyle = card; g.fillRect(-pw / 2 - gap, -step / 2 - gap * 0.5, pw + gap * 2, step * all.length + gap);
       all.forEach((q, j) => {
         if (Math.abs(j - mid) * z > (H / step) * 0.5 + 1) return; const [paper, ink] = tones[j], v = t - q.t, done = v > -0.08; g.save(); g.translate(0, j * step); g.beginPath(); g.rect(-pw / 2, -ph / 2, pw, ph); g.clip(); g.fillStyle = done ? paper : "#141116"; g.fillRect(-pw / 2, -ph / 2, pw, ph);
         if (done) {
+          env.encore?.(g, "tile", paper);
           // Paper hung behind them, in dots.
           g.fillStyle = veil(ink, 0.13); g.beginPath(); const c = ph / 9; for (let a = -6; a < 7; a++) for (let b = -5; b < 6; b++) { const X = (a + (b & 1) * 0.5) * c * 1.15, Y = b * c, R = c * (0.2 + 0.07 * Math.sin(t * 2 + a + b)); g.moveTo(X + R, Y); g.arc(X, Y, R, 0, TAU); } g.fill();
           g.save(); g.rotate(q.extra ? 0.12 * Math.sin(t * 5) : tilt[j]); const pop = 1 + 0.12 * Math.exp(-Math.max(0, v) / 0.12) + 0.03 * Math.min(2, Math.max(0, v)); g.scale(pop, pop);
@@ -63,8 +64,10 @@ Show.share((kit) => {
       const i = at(items, t, 0.06), it = items[i], u = t - it.t, wide = it.f.h / 2 + m * 0.02 + H * 0.02 * (1 - k / Math.max(1, of - 1)), open = H * 0.46;
       // Dark holds its breath before the blow, fierce throws everything into it.
       const shut = u < 0 ? clamp((u + 0.06) / 0.06) ** 3 : Math.exp(-Math.max(0, u - (lead === "dark" ? 0.5 : 0.22)) / 0.7), creep = lerp(0.62, 1, shut), half = lerp(open, wide, creep) + (u >= 0 ? m * 0.02 * Math.exp(-u / 0.06) * Math.cos(u * 60) : 0), mid = H / 2, hit = u >= 0 ? Math.exp(-u / 0.14) : 0;
-      flood(g, W, H, blend(night, "#000000", 0.35)); over(g); lamp(g, ember, W / 2, mid, Math.max(W, H) * 1.3, 0.12 + 0.34 * hit + 0.1 * (k / of));
+      flood(g, W, H, blend(night, "#000000", 0.35)); over(g); env.encore?.(g, "wall", night); lamp(g, ember, W / 2, mid, Math.max(W, H) * 1.3, 0.12 + 0.34 * hit + 0.1 * (k / of));
       const X = -W * 0.1, SH = H * 0.7; g.drawImage(slab, X, mid - half - SH, W * 1.2, SH); g.save(); g.translate(0, mid + half); g.scale(1, -1); g.drawImage(slab, X, -SH, W * 1.2, SH); g.restore();
+      env.encore?.(g, "paper", steel, [X, mid - half - SH, W * 1.2, SH]);
+      env.encore?.(g, "floor", steel, [X, mid + half, W * 1.2, SH]);
       if (scar) for (const s of [-1, 1]) { g.save(); g.translate(W / 2, mid + s * (half + old.s.h * 0.5 + H * 0.01)); g.globalAlpha = 0.85; g.drawImage(scar, -old.s.w / 2, -old.s.h / 2, old.s.w, old.s.h); g.restore(); if (tall) continue; }
       // The heat between them.
       for (const s of [-1, 1]) { const y = mid + s * half, q = g.createLinearGradient(0, y, 0, y - s * m * 0.09); q.addColorStop(0, veil(hot, 0.2 + 0.6 * hit)); q.addColorStop(1, veil(hot, 0)); g.fillStyle = q; g.fillRect(-W * 0.1, Math.min(y, y - s * m * 0.09), W * 1.2, m * 0.09); }
@@ -84,7 +87,7 @@ Show.share((kit) => {
       g.fillStyle = blend(way.b, "#ffffff", 0.25); g.fillRect(-fw / 2, -fh / 2, fw, fh); g.fillStyle = blend(way.a, "#ffffff", 0.3); g.beginPath(); g.arc(i ? -fw * 0.62 : fw * 0.62, fh * 0.06, fw * 0.62, 0, TAU); g.fill(); g.fillStyle = blend(way.hero, way.b, 0.35); g.fillRect(-fw / 2, fh * 0.14, fw, fh); };
     let grain = null;
     return (g, t, age) => {
-      const slide = lead === "sad" ? 0.09 : 0.045, x0 = W * (0.5 - side * 0.09 * k + side * slide * (1 - Math.exp(-age / 5))), went = k === of - 1 && of > 1 ? inOut(clamp((age - 0.3) / 1.6)) : 0; flood(g, W, H, wall); over(g); g.fillStyle = grain ||= g.createPattern(kit.marks.pulp(), "repeat"); g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.4);
+      const slide = lead === "sad" ? 0.09 : 0.045, x0 = W * (0.5 - side * 0.09 * k + side * slide * (1 - Math.exp(-age / 5))), went = k === of - 1 && of > 1 ? inOut(clamp((age - 0.3) / 1.6)) : 0; flood(g, W, H, wall); env.encore?.(g, "wall", wall); over(g); g.fillStyle = grain ||= g.createPattern(kit.marks.pulp(), "repeat"); g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.4);
       const pane = () => { g.save(); g.translate(x0, H * 0.5); g.transform(1, 0.1 * side, -0.3 * side, 1, 0, 0); g.beginPath(); const a = W * (tall ? 0.62 : 0.5), b = H * (tall ? 0.47 : 0.6), j = m * 0.03; for (const i of [-1, 0]) for (const q of [-1, 0]) g.rect(i * a + j / 2, q * b + j / 2, a - j, b - j); g.restore(); };
       lamp(g, warm, x0, H / 2, Math.max(W, H) * 1.5, 0.45); pane(); g.fillStyle = sun; g.globalAlpha = 0.92; g.fill(); g.globalAlpha = 1;
       spots.forEach((x, i) => {
@@ -113,7 +116,7 @@ Show.share((kit) => {
       const i = at(items, t, 0.1), it = items[i], u = t - it.t, held = Math.max(0.5, it.end - it.t), final = i === items.length - 1;
       // They come in fast and hang back; sultry goes on closing the distance, flirty darts off again.
       const start = k ? gapOf(k - 1) * 1.6 : m * 0.26, rest = gapOf(k), near = 1 - Math.exp(-Math.max(0, u + 0.12) / (lead === "sultry" ? 0.45 : 0.2)), touch = last && final ? inOut(clamp((u - held * 0.55) / 0.35)) : 0, dart = lead === "flirty" && !touch ? m * 0.045 * Math.sin(clamp((u - held * 0.7) / 0.35) * Math.PI) : 0, d = lerp(lerp(start, rest, near) + dart, 0, touch) * (1 + 0.1 * Math.sin(t * 1.7) * (1 - touch)), tip = 0.018 * (1 - touch) * near;
-      flood(g, W, H, blend(night, "#000000", 0.2)); over(g); g.globalCompositeOperation = "screen"; const q = (d / m) * 2; lamp(g, ga, W * 0.5 - W * (0.16 + q), H * (0.42 + 0.04 * Math.sin(t * 0.6)), Math.max(W, H) * 1.15, 0.36); lamp(g, gb, W * 0.5 + W * (0.16 + q), H * (0.58 + 0.04 * Math.cos(t * 0.5)), Math.max(W, H) * 1.0, 0.2); over(g);
+      flood(g, W, H, blend(night, "#000000", 0.2)); over(g); env.encore?.(g, "mist", night); g.globalCompositeOperation = "screen"; const q = (d / m) * 2; lamp(g, ga, W * 0.5 - W * (0.16 + q), H * (0.42 + 0.04 * Math.sin(t * 0.6)), Math.max(W, H) * 1.15, 0.36); lamp(g, gb, W * 0.5 + W * (0.16 + q), H * (0.58 + 0.04 * Math.cos(t * 0.5)), Math.max(W, H) * 1.0, 0.2); over(g);
       g.save(); g.translate(W / 2, H / 2); const z = 1 + 0.05 * near + 0.05 * out(clamp(u / held)); g.scale(z, z);
       for (const s of [-1, 1]) { g.save(); g.translate(s * d * 0.5, s * d * 0.32); g.rotate(s * tip); seam(g, W, H, s, 0); g.clip(); g.globalAlpha = clamp((u + 0.12) / 0.12); g.fillStyle = foil(g, s < 0 ? A : B, t, s * 0.18); draw(g, it.f.cut, it.f.w, it.f.h, t, "drift"); g.restore(); }
       // Light gets through the gap, and more of it the smaller it is.
@@ -130,8 +133,9 @@ Show.share((kit) => {
     const old = shot.pair.was ? lastOne(env, shot.pair, W * 0.8, (F - line) * 0.42) : null, salt = old && (() => { const s = old.s, { canvasOf, EVER } = kit.marks, c = canvasOf(s, (z) => { for (const [w, a] of [[26, 0.25], [17, 0.4], [8, 0.8]]) { z.globalAlpha = a; z.strokeStyle = foam; draw(z, s.f.cut, s.f.w, s.f.h, EVER, "slam", { stroke: w, still: true }); z.globalAlpha = 1; z.globalCompositeOperation = "destination-out"; draw(z, s.f.cut, s.f.w, s.f.h, EVER, "slam", { stroke: Math.max(1, w - 5), still: true }); z.globalCompositeOperation = "source-over"; } }); const z = c.getContext("2d"); z.setTransform(1, 0, 0, 1, 0, 0); z.globalCompositeOperation = "destination-out"; for (let i = 0; i < 700; i++) { z.globalAlpha = 0.5 + roll() * 0.5; z.beginPath(); z.arc(roll() * c.width, roll() * c.height, 0.6 + roll() ** 3 * 5, 0, TAU); z.fill(); } return c; })();
     const edge = (x, t, y, p) => y + m * 0.018 * Math.sin((x / W) * 7 + p + t * 0.7) + m * 0.011 * Math.sin((x / W) * 15 - t * 0.9 + p * 2), wave = (g, t, y, p) => { g.beginPath(); g.moveTo(-W * 0.2, F * 1.2); for (let i = 0; i <= 30; i++) { const x = W * (-0.2 + (1.4 * i) / 30); g.lineTo(x, edge(x, t, y, p)); } g.lineTo(W * 1.2, F * 1.2); g.closePath(); };
     return (g, t, age) => {
-      flood(g, W, H, top); over(g); const sky = g.createLinearGradient(0, 0, 0, line); sky.addColorStop(0, top); sky.addColorStop(1, low); g.fillStyle = sky; g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, line + H * 0.2); lamp(g, sun, W * 0.5, line * (1.12 - 0.16 * dawn - 0.03 * out(clamp(age / 5))), Math.max(W, H) * (0.7 + 0.5 * dawn), 0.4 + 0.55 * dawn);
+      flood(g, W, H, top); over(g); const sky = g.createLinearGradient(0, 0, 0, line); sky.addColorStop(0, top); sky.addColorStop(1, low); g.fillStyle = sky; g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, line + H * 0.2); env.encore?.(g, "sky", top, [-W * 0.2, -H * 0.2, W * 1.4, line + H * 0.2]); lamp(g, sun, W * 0.5, line * (1.12 - 0.16 * dawn - 0.03 * out(clamp(age / 5))), Math.max(W, H) * (0.7 + 0.5 * dawn), 0.4 + 0.55 * dawn);
       g.fillStyle = sand; g.fillRect(-W * 0.2, line, W * 1.4, F * 1.3 - line); const wet = g.createLinearGradient(0, line, 0, F); wet.addColorStop(0, veil(low, 0.45)); wet.addColorStop(0.5, veil(low, 0.05)); wet.addColorStop(1, veil("#000000", 0.35)); g.fillStyle = wet; g.fillRect(-W * 0.2, line, W * 1.4, F * 1.3 - line);
+      env.encore?.(g, "floor", sand, [-W * 0.2, line, W * 1.4, F * 1.3 - line]);
       // It comes up once, over whatever was there, and goes out further than it came in.
       const come = age < 1 ? lerp(0.55, 0.08, inOut(age)) : lerp(0.08, 0.74, inOut(clamp((age - 1) / 3))), y = line + (F - line) * come;
       if (salt) { const s = old.s, seen = clamp((age - 1.2) / 1.6); g.globalAlpha = (age < 0.6 ? 0.85 * (1 - clamp(age / 0.6)) : 0.95 * seen) + 0.0001; g.drawImage(salt, W / 2 - s.w / 2, line + (F - line) * 0.36 - s.h / 2, s.w, s.h); g.globalAlpha = 1; }
@@ -151,7 +155,7 @@ Show.share((kit) => {
     // Dreamy finds its moment in the end. Heartbroken is always a little late.
     const miss = (lead === "dreamy" ? [0.05, 0.025, 0] : [0.04, 0.075, 0.12])[Math.min(2, last ? 2 : k)] * W;
     return (g, t, age) => {
-      flood(g, W, H, night); over(g); g.globalCompositeOperation = "screen"; lamp(g, lamps[1], W * 0.5, H * 0.95, Math.max(W, H) * 1.3, 0.2); const go = t * 0.16 * side;
+      flood(g, W, H, night); env.encore?.(g, "wall", night); over(g); g.globalCompositeOperation = "screen"; lamp(g, lamps[1], W * 0.5, H * 0.95, Math.max(W, H) * 1.3, 0.2); const go = t * 0.16 * side;
       for (const [x, y, v, c, r] of streaks) { const X = ((((x + go * v) % 1.5) + 1.5) % 1.5 - 0.25) * W, w = m * (0.5 + v), h = m * r; g.save(); g.translate(X, H * y); g.scale(w / h, 1); lamp(g, lamps[c], 0, 0, h, 0.42); g.restore(); } over(g);
       const i = at(items, t, 0.12);
       items.forEach((it, j) => {
@@ -174,7 +178,7 @@ Show.share((kit) => {
     const n = lines.length, high = (H * 0.86) / n; lines.forEach((row, r) => { row.y = H * 0.05 + high * r; row.forEach((it, c) => { const w = (W * (tall ? 0.84 : 0.92)) / row.length; it.f = fit(it.type, w * 0.84, high * 0.52, 2.2); it.x = W * (tall ? 0.08 : 0.04) + w * (c + 0.5); it.paper = inks[(r * per + c + env.lean) % 3]; it.paper = Math.abs(light(it.paper) - light(ground)) < 0.08 ? blend(it.paper, paleOn(ground), 0.4) : it.paper; it.ink = legible(ground, it.paper, paleOn(it.paper), 0.45); }); });
     const bulbs = Array.from({ length: tall ? 9 : 15 }, (_, i) => i), lit = inks.map((c) => glow(blend(c, "#ffffff", 0.35))), end = words[words.length - 1].end, spin = roll() * TAU;
     return (g, t, age) => {
-      flood(g, W, H, ground); over(g); lamp(g, sun, W * 0.5, H * 0.4, Math.max(W, H) * 1.5, 0.7);
+      flood(g, W, H, ground); env.encore?.(g, "hall", ground); over(g); lamp(g, sun, W * 0.5, H * 0.4, Math.max(W, H) * 1.5, 0.7);
       let pull = k * 0.7, kick = 0; for (const w of words) { const u = t - w.start; if (u > -0.05) { pull += spring(u + 0.05, 14, 0.2); if (u > 0) kick = Math.exp(-u / 0.25) * Math.sin(u * 19); } } const tight = pull / (words.length + (of - 1) * 0.7), up = last ? inOut(clamp((t - end + 0.35) / 0.7)) : 0;
       lines.forEach((row, r) => {
         const sag = high * (0.3 - 0.27 * tight) + high * 0.025 * kick * (r % 2 ? 1 : -1), top = row.y - H * 0.05 * up * (r + 1) * 0.6, Y = (x) => top + sag * (1 - ((x / W) * 2 - 1) ** 2), X0 = -W * 0.08, seen = clamp((t - row[0].t + 0.45) / 0.3); if (seen <= 0 && r) return;

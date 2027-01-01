@@ -43,13 +43,14 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
     const early = leave(sets, 0.24);
     const power = (it, t) => { const u = t - it.t; if (u < 0) return 0; const [, a, b, c, d] = it.stutter; let p = u < a ? 1 : u < b ? 0.35 : u < c ? 1 : u < d ? 0.7 : 1; if (it.tired && u > 0.6 && Math.sin(t * it.hum) > 0.975) p = 0.6; return p * (0.95 + 0.05 * Math.sin(t * 50 + it.hum)); };
     return (g, t, age) => {
-      flood(g, W, H, night); let z = -gap * 0.35, x = 0; items.forEach((it, i) => { const p = spring(t - it.t + early[i], 8, 0.12); if (i) z += gap * p; else z += gap * 0.35 * p; x += (it.x - (i ? items[i - 1].x : 0)) * p; }); z += m * 0.1 * (1 - Math.exp(-age / 3));
+      flood(g, W, H, night); env.encore?.(g, "hall", night); let z = -gap * 0.35, x = 0; items.forEach((it, i) => { const p = spring(t - it.t + early[i], 8, 0.12); if (i) z += gap * p; else z += gap * 0.35 * p; x += (it.x - (i ? items[i - 1].x : 0)) * p; }); z += m * 0.1 * (1 - Math.exp(-age / 3));
       const cx = W / 2 - x * 1.3 + Math.sin(age * 0.6) * W * 0.008, cy = H * (tall ? 0.4 : 0.4), wet = H * 0.27, seen = (d) => F / (F + d);
       const now = items[nowAt(items, t, 0.05)], glow = 0.35 + 0.65 * out((t - now.t) / 0.5); // the tubes stutter, the street doesn't
       const haze = g.createRadialGradient(cx + now.x, cy, 0, cx + now.x, cy, Math.max(W, H) * 0.75); haze.addColorStop(0, veil(now.gas, 0.3 * glow)); haze.addColorStop(1, veil(now.gas, 0)); g.fillStyle = haze; g.fillRect(-W, -H, W * 3, H * 3);
       // Buildings either side, a few people still up, and the road between them.
       for (const b of blocks) { const span = gap * 6, d = (((b.z - z) % span) + span) % span, s0 = seen(d - F * 0.6), s1 = seen(d + b.deep - F * 0.6), a = clamp((span - d) / gap) * clamp(d / (gap * 0.4)), X = b.side * W * (tall ? 0.72 : 0.62), at = (u, v) => { const s = 1 / lerp(1 / s0, 1 / s1, u); return [cx + X * s, cy + (wet - v * H * 1.5) * s]; }; b.lit.forEach(([u, v, c, on]) => { g.fillStyle = veil(c, a * on * (0.8 + 0.2 * glow)); g.beginPath(); [[u, v], [u + 0.1, v], [u + 0.1, v + 0.075], [u, v + 0.075]].forEach((q) => g.lineTo(...at(...q))); g.fill(); }); }
       const road = g.createLinearGradient(0, cy, 0, H); road.addColorStop(0, veil(night, 0)); road.addColorStop(0.5, veil(blend(night, now.gas, 0.1 + 0.12 * glow), 0.9)); road.addColorStop(1, veil(blend(night, "#000000", 0.3), 0.9)); g.fillStyle = road; g.fillRect(-W, cy + H * 0.02, W * 3, H);
+      env.encore?.(g, "floor", night, [-W, cy + H * 0.02, W * 3, H]);
       g.globalCompositeOperation = "lighter";
       for (const l of lamps) { const d = (((l.z - z) % (gap * 6)) + gap * 6) % (gap * 6), s = seen(d - F * 0.5), a = l.a * clamp(d / (gap * 0.6)) * clamp((gap * 6 - d) / gap), px = cx + l.x * s, py = cy + l.y * s; g.fillStyle = veil(l.c, a); g.beginPath(); g.arc(px, py, l.r * s * 1.3, 0, TAU); g.fill(); g.fillStyle = veil(l.c, a * 0.22); g.fillRect(px - l.r * s * 0.7, cy + wet * s + (cy + wet * s - py) * 0.25, l.r * s * 1.4, m * 0.16 * s); }
       g.globalCompositeOperation = "source-over";
@@ -78,7 +79,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
     rows.forEach((line, r) => { const wide = line[line.length - 1].at + line[line.length - 1].s.length, off = Math.floor((cols - wide) / 2); for (const w of line) w.s.forEach((c, j) => { const q = cells[(first + r) * row + 2 + off + w.at + j]; if (q) Object.assign(q, { to: c, t: w.t + (w.w.run || w.w.over ? lag(w.w, j) : j * 0.018), n: 5 + Math.floor(roll() * 4) + j, w: w.t }); }); });
     const RATE = 24, starts = list.map((w) => ({ t: w.t }));
     return (g, t, age) => {
-      flood(g, W, H, bed); const cur = starts[nowAt(starts, t, 0)].t, since = t - cur, thud = since > 0 ? Math.exp(-since / 0.09) * Math.cos(since * 34) : 0; g.translate(W / 2, H / 2 + thud * ch * 0.014 * (env.mood.knock ? 1 : 0.2)); g.rotate(-0.028 + 0.008 * Math.sin(age * 0.5)); const zoom = 1.06 + Math.min(0.06, age * 0.012); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
+      flood(g, W, H, bed); env.encore?.(g, "hall", bed); const cur = starts[nowAt(starts, t, 0)].t, since = t - cur, thud = since > 0 ? Math.exp(-since / 0.09) * Math.cos(since * 34) : 0; g.translate(W / 2, H / 2 + thud * ch * 0.014 * (env.mood.knock ? 1 : 0.2)); g.rotate(-0.028 + 0.008 * Math.sin(age * 0.5)); const zoom = 1.06 + Math.min(0.06, age * 0.012); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
       for (const q of cells) {
         const x = (q.c - cols / 2) * cw + W / 2 + gapW, y = top + q.r * ch + gapW, w = cw - gapW * 2, h = ch - gapW * 2, ink = q.w === cur && t >= q.t ? 1 : 0; let a = " ", b = " ", p = 1;
         // How many flips are left, counted back from the moment it has to be right.
@@ -86,6 +87,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
         // The rest of the board can't sit still either.
         else if (q.t > 1e8) { const beat = Math.floor(t * 1.1 + q.r * 0.37), d = dice(q.seed + beat * 977), go = d() < 0.06, u = (t * 1.1 + q.r * 0.37 - beat) * 11; if (go && u < 6) { const i = Math.floor(u), reel = (j) => (j <= 0 || j >= 6 ? " " : REEL[(q.seed + j * 5 + beat) % REEL.length]); p = u - i; a = reel(i); b = reel(i + 1); } }
         const A = tile(a, ink), B = tile(b, ink), hw = A.height / 2;
+        if (env.encore && a === " " && b === " ") { g.globalAlpha = 0.54; g.drawImage(B, x, y, w, h); g.globalAlpha = 1; continue; }
         if (p >= 1 || a === b) { const u = t - q.t, give = u > 0 && u < 0.2 ? 0.05 * Math.exp(-u / 0.05) * Math.cos(u * 50) : 0; g.drawImage(B, 0, 0, B.width, B.height, x, y, w, h * (1 + give)); continue; }
         g.drawImage(B, 0, 0, B.width, hw, x, y, w, h / 2); g.drawImage(A, 0, hw, A.width, hw, x, y + h / 2, w, h / 2);
         const s = Math.cos(p * Math.PI); if (s > 0) g.drawImage(A, 0, 0, A.width, hw, x, y + (h / 2) * (1 - s), w, (h / 2) * s); else g.drawImage(B, 0, hw, B.width, hw, x, y + h / 2, w, (h / 2) * -s);
@@ -108,7 +110,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
       const all = packed(b, look, true, bw * 0.92, bh * (tall ? 0.6 : 0.84), tall ? 2.6 : 1.9), c = board(all.w * 1.04, all.h * 1.04), g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.fillStyle = ink; all.draw(g); return { ...base, print: c }; });
     function picture2(f, colour) { const c = board(f.w * 1.04, f.h * 1.04), g = c.getContext("2d"); g.translate(c.width / 2, c.height / 2); g.fillStyle = colour; draw(g, f.cut, f.w, f.h, 1e9); return c; }
     return (g, t, age) => {
-      const wall = blend(way.ground, "#000000", 0.5); flood(g, W, H, wall); let at = 0; items.forEach((it, i) => { if (i) at += spring(t - it.t + 0.25, 14, 0.13); });
+      const wall = blend(way.ground, "#000000", 0.5); flood(g, W, H, wall); env.encore?.(g, "mist", wall); let at = 0; items.forEach((it, i) => { if (i) at += spring(t - it.t + 0.25, 14, 0.13); });
       g.translate(W / 2, H / 2 + Math.sin(age * 1.4) * m * 0.003);
       items.forEach((it, i) => {
         const y = (at - i) * tread * up; if (Math.abs(y) > tread * 1.02) return;
@@ -120,6 +122,7 @@ Show.share(({ vivid, clamp, lerp, out, inOut, TAU, fit, setType, draw, gather, p
           const w = dw / 2, h = dh / 2, sway_ = Math.sin(age * 1.15 + i) * dw * 0.035, B = [[-bw / 2 + sway_, -bh / 2], [bw / 2 + sway_, -bh / 2], [bw / 2 + sway_, bh / 2], [-bw / 2 + sway_, bh / 2]], O = [[-w, -h], [w, -h], [w, h], [-w, h]];
           [0.3, -0.16, -0.34, -0.1].forEach((v, k) => { g.fillStyle = blend(it.room, v > 0 ? "#ffffff" : "#000000", Math.abs(v)); g.beginPath(); [O[k], O[(k + 1) % 4], B[(k + 1) % 4], B[k]].forEach((q) => g.lineTo(...q)); g.fill(); });
           g.fillStyle = it.room; g.fillRect(B[0][0], B[0][1], bw, bh);
+          env.encore?.(g, "wall", it.room, [B[0][0], B[0][1], bw, bh]);
           g.fillStyle = blend(it.room, "#ffffff", 0.75); for (const e of [-0.25, 0.25]) { g.beginPath(); [[e - 0.09, 0.3], [e + 0.09, 0.3], [e + 0.09, 0.8], [e - 0.09, 0.8]].forEach(([x, d]) => g.lineTo(lerp(x * dw, x * bw + sway_, d), lerp(-h, -bh / 2, d))); g.fill(); }
           const p = u < 0 ? 0 : spring(u, 17, 0.14), z = (0.55 + 0.45 * p) * (1 + Math.max(0, u) * 0.035), pw = it.print.width * z, ph = it.print.height * z, float = Math.sin(t * 2.1 + i) * m * 0.016, tilt = 0.02 * Math.sin(t * 1.6 + i * 2);
           g.globalAlpha = 0.2; g.fillStyle = "#000000"; g.beginPath(); g.ellipse(sway_, bh / 2 + (h - bh / 2) * 0.4, pw * 0.45, m * 0.022, 0, 0, TAU); g.fill();
