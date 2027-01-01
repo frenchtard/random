@@ -4,8 +4,8 @@ const fs = require("node:fs"), path = require("node:path"), root = path.join(__d
 
 // A canvas that remembers the letters it was given.
 function paper() {
-  const g = { canvas: { width: 1280, height: 720 }, drawn: [], measureText: (s) => ({ width: s.length * 42 }), fillText: (s) => g.drawn.push(s) };
-  return new Proxy(g, { get: (o, k) => (k in o ? o[k] : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : k === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+  const g = { idle: false, calls: 0, canvas: { width: 1280, height: 720 }, drawn: [], measureText: (s) => ({ width: s.length * 42 }), fillText: (s) => g.drawn.push(s) };
+  return new Proxy(g, { get: (o, k) => (k in o ? o[k] : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : k === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : ["fill", "stroke", "fillRect", "drawImage"].includes(k) ? () => { o.calls++; } : () => {}), set: (o, k, v) => ((o[k] = v), true) });
 }
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 function load(made = []) {
@@ -156,4 +156,31 @@ test("without timed words the journey is shared out, and Reduce Motion gets a wi
   assert.equal(new Set(shots.map((s) => s.scene)).size, 11);
   const shot = { from: 30, words: song[3].words }, paint = style.scenes.still({ W: 1280, H: 720, dpr: 1 }, shot.words, { shot });
   assert.doesNotThrow(() => { paint(paper(), 30, 0); paint(paper(), 34, 4); });
+});
+
+// Plays the film a frame at a time. -> for each frame: the stop, how much was drawn on the window, and how many pictures had to be made
+function play(from, to) {
+  const made = [], frames = [], fresh = load(made), list = fresh.script({ lines: song, duration: DURATION }), g = paper(), env = { W: 1280, H: 720, dpr: 1 }, painters = new Map();
+  list.forEach((s, i) => (s.next = list[i + 1]));
+  for (let t = from; t < to; t += 1 / 60) {
+    const shot = [...list].reverse().find((s) => s.from <= t); if (!painters.has(shot)) painters.set(shot, fresh.scenes[shot.scene](env, shot.words, { shot, title: "x" }));
+    g.calls = 0; const before = made.length; painters.get(shot)(g, t); frames.push({ t, stop: shot.stop, calls: g.calls, made: made.length - before });
+  }
+  return frames;
+}
+
+test("a view is ready before the cut, so nothing stops for it", () => {
+  const shots = load().script({ lines: song, duration: DURATION }), cuts = shots.filter((s, i) => i && s.stop !== shots[i - 1].stop && ["meadow", "poppies", "shore", "village"].includes(s.stop));
+  for (const cut of cuts) {
+    const frames = play(Math.max(0, cut.from - 4.6), cut.from + 0.5), after = frames.filter((f) => f.t >= cut.from);
+    assert.ok(Math.max(...after.map((f) => f.made)) <= 12, `${cut.stop}: ${Math.max(...after.map((f) => f.made))} pictures in one frame`);
+  }
+});
+
+test("the land, the grass and the rain are moved, not drawn again", () => {
+  const shots = load().script({ lines: song, duration: DURATION });
+  for (const stop of ["pane", "meadow", "alps", "poppies", "mist", "storm", "shore", "village"]) {
+    const s = shots.filter((x) => x.stop === stop).at(-1), at = s.from + 0.6, calls = play(at, at + 0.2).slice(1).map((f) => f.calls).sort((a, b) => a - b);
+    assert.ok(calls[calls.length >> 1] < 1300, `${stop}: ${calls[calls.length >> 1]} calls a frame`);
+  }
 });

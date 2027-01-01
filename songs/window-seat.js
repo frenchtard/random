@@ -251,25 +251,36 @@ function village(g,x,y,w,k,id){
 // places; `d` is how far the world has gone.
 // One piece a frame is made before it's needed: `spare.left` says whether this
 // frame still has time for one.
-const pieces=new Map(),spare={left:0};
-function strip(g,key,d,A,top,high,paint){
+// `lean`: [how far, from which height], for grass in the wind.
+const pieces=new Map(),spare={left:0,turn:0},used=[];
+function blank(w,h){
+ const i=used.findIndex(c=>c.width===w&&c.height===h);
+ if(i<0)return board(w,h);
+ const c=used.splice(i,1)[0],q=c.getContext('2d');q.setTransform(1,0,0,1,0,0);q.globalAlpha=1;q.clearRect(0,0,w,h);return c
+}
+function strip(g,key,d,A,top,high,paint,lean){
  const px=round(min(1500,g.canvas.height*(A<1?.7:1))),W=.5,e=2/px,cw=ceil((W+2*e)*px),ch=ceil(high*px);
  const piece=c=>{
   const id=key+'/'+c+'/'+px;let p=pieces.get(id);
   if(p)pieces.delete(id);
   else{
    if(g.idle&&spare.left--<1)return null;
-   p=board(cw,ch);const q=p.getContext('2d');
+   p=blank(cw,ch);const q=p.getContext('2d');
    q.scale(px,px);q.translate(e-c*W,-top);paint(q,c*W-e,(c+1)*W+e);
   }
-  pieces.set(id,p);return p
+  p.seen=spare.turn;pieces.set(id,p);return p
  };
  let c=floor((d-A/2-.03)/W);
+ if(lean&&!g.idle){g.save();g.transform(1,0,-lean[0],1,lean[0]*lean[1],0)}
  for(;c*W-d<A/2+.03;c++){
   const p=piece(c);if(p&&!g.idle)g.drawImage(p,c*W-d-e,top,cw/px,ch/px)
  }
- if(spare.left>0&&!pieces.has(key+'/'+c+'/'+px)){spare.left--;piece(c)}
- if(pieces.size>150)for(const id of pieces.keys()){if(pieces.size<=130)break;pieces.delete(id)}
+ if(lean&&!g.idle)g.restore();
+ // The next one along, before it's needed. `piece` does its own counting when idle.
+ if(pieces.has(key+'/'+c+'/'+px))piece(c);else if(spare.left>0){if(!g.idle)spare.left--;piece(c)}
+ // Oldest first, but never one that the last frame used or got ready.
+ const most=A<1?150:260; // a phone has less room for them
+ if(pieces.size>most)for(const [id,p] of pieces){if(pieces.size<=most-20||p.seen>=spare.turn-1)break;pieces.delete(id);if(used.length<24)used.push(p)}
 }
 // Goes through the motions of a view that isn't on yet, for its pieces.
 const idle=new Proxy({idle:true,canvas:{height:0}},{get:(o,k)=>k in o?o[k]:k==='createRadialGradient'||k==='createLinearGradient'?()=>({addColorStop(){}}):()=>{},set:()=>true});
@@ -277,13 +288,17 @@ function ahead(v,A,height){
  idle.canvas.height=height;
  if(v!==5&&v!==3)foreshore(idle,v,0,A);
  if(v===1||v===8)meadow(idle,0,A,v===8);
- if(v===4)blooms(idle,0,A)
+ if(v===4)blooms(idle,0,A);
+ if(v===0||v===10)rain(idle,0,A)
 }
 function foreshore(g,v,t,A){
  const k=LIKE[v];
  const speed=[.026,.061,.034,0,.03,0,.052][k];
  if(!speed)return;
  const q=speed*t;
+ // The land never changes, so it's drawn once and moved. What the water does to its reflection is
+ // one of four slightly different drifts, and each has its own pictures.
+ const wet=k===1?0:4,turn=2*PI/4;
  for(let l=0;l<2;l++){
   const d=q*(1+l*.69), step=.0031+l*.002;
   const sea=camera[k][0];
@@ -295,23 +310,20 @@ function foreshore(g,v,t,A){
    return hill*(k===1 ? .087:k===6 ? .22:k===0 ? .216:k===2 ? .193:.14)
   };
   const c=(v===7?['#4d6175','#34475c']:v===9?['#1e4a46','#11322f']:v===8?['#4a7040','#2a4a30']:v===10?['#1b2a44','#111d33']:k===6?['#34254c','#211937']:k===2?['#176380','#114455']:k===4?['#7c4457','#401f42']:k===0?['#39566d','#233854']:['#467444','#244e34'])[l];
-  let p=round((-A/2-.095+d)/step),end=p+ceil((A+.19)/step);
-  for(;p<=end;p++){
-   const x=p*step-d,alt=top(x+d), y=base-alt+.016*l;
-   if(alt<.006)continue;
-   const R=rnd((p*85231+k)*9+l);
-   const bottom=base+.016*l+.016*sin(x*3+d*3+.4*l)*ramp(0,.15,alt);
-   const length=bottom-y;
-   box(g,c,x,y,step+.001,length);
-   if(k!==1){
-    const c2=v===9?'#0f3d3a5e':v===7?'#3c50685e':k===2?'#00517355':k===4?'#5c2d495e':'#170f326a';
-    for(let j=0;j<5;j++){
-     let a=R(),shift=.01*sin(4*t+17*a);
-     box(g,j===1?'#ffe2b328':c2,x+shift-.011,bottom+alt*.67*a,.004+R()*.03,.001+R()*.004)
-    }
+  const end=round((-A/2-.095+d)/step)+ceil((A+.19)/step);
+  const across=(from,to,each)=>{for(let p=floor((from-.06)/step);p*step<to+.06;p++){const x=p*step,alt=top(x);if(alt>=.006)each(x,alt,rnd((p*85231+k)*9+l),base+.016*l+.016*sin(x*3+.4*l)*ramp(0,.15,alt))}};
+  strip(g,'land'+v+l,d,A,base-.32,.37,(q,a,b)=>across(a,b,(x,alt,R,bottom)=>{
+   const y=base-alt+.016*l;
+   box(q,c,x,y,step+.001,bottom-y);
+   if(k===4||k===1){if(k===4)for(let j=0;j<15;j++)R();dot(q,c,x,y,.005+.009*R(),.005+.012*R())}
+  }));
+  for(let w=0;w<wet;w++)strip(g,'wet'+v+l+w,d-.01*sin(4*t+(w+.5)*turn),A,base-.02,.25,(q,a,b)=>across(a,b,(x,alt,R,bottom)=>{
+   const c2=v===9?'#0f3d3a5e':v===7?'#3c50685e':k===2?'#00517355':k===4?'#5c2d495e':'#170f326a';
+   for(let j=0;j<5;j++){
+    const a=R(),long=R(),high=R();
+    if(floor(17*a%(2*PI)/turn)===w)box(q,j===1?'#ffe2b328':c2,x-.011,bottom+alt*.67*a,.004+long*.03,.001+high*.004)
    }
-   if(k===4||k===1)dot(g,c,x,y,.005+.009*R(),.005+.012*R());
-  }
+  }));
   // The trees and houses stand still on it.
   if(k!==4&&k!==1)strip(g,'shore'+v+l,d,A,base-.36,.42,(q,a,b)=>{
    for(let p=floor((a-.06)/step);p*step<b+.06;p++){
@@ -325,18 +337,14 @@ function foreshore(g,v,t,A){
     fir(q,x,y+.004,.008+(.013+l*.008)*R(),c,p)
    }
   });
-  // The lit windows and their light on the water do move.
-  if(k===6&&l===1)for(let p=round((-A/2-.095+d)/step);p<=end;p++){
-   const x=p*step-d,alt=top(x+d),y=base-alt+.016*l,bottom=base+.016*l,length=alt;
-   if(alt<.006)continue;
-   const R=rnd((p*85231+k)*9+l);for(let j=0;j<15;j++)R();
-   if(R()<.33){
-     const u=y+R()*.65*length;
-     shine(g,x,u,.018,.012,'#ff93409f','#ff510000');
-     box(g,'#ffcf83',x,u,.005,.0032);
-     for(let m=0;m<8;m++)box(g,'#f3974977',x+.002*sin(m*3+t*4),bottom+.076*R(),.006,.0016)
-   }
-  }
+  // The lit windows, and their light on the water, which drifts one way or the other.
+  if(k===6&&l===1)for(let w=0;w<2;w++)strip(g,'lit'+v+w,d-.002*sin(4*t+(w?2.56:-.3)),A,base-.34,.46,(q,a,b)=>across(a,b,(x,alt,R)=>{
+   for(let j=0;j<15;j++)R();
+   if(R()>=.33)return;
+   const u=base-alt+.016+R()*.65*alt;
+   if(!w){shine(q,x,u,.018,.012,'#ff93409f','#ff510000');box(q,'#ffcf83',x,u,.005,.0032)}
+   for(let m=0;m<8;m++){const fall=.076*R();if(m%2===w)box(q,'#f3974977',x,base+.016+fall,.006,.0016)}
+  }));
  }
 }
 function watercraft(g,k,t){
@@ -354,6 +362,19 @@ function watercraft(g,k,t){
 }
 
 
+// A turbine's blades with their shadow, drawn once per size and turned.
+function rotor(g,i,h){
+ const size=max(8,ceil(1.24*h*(g.canvas.height||8))),id='rotor'+i+'/'+size;let p=pieces.get(id);
+ if(p){p.seen=spare.turn;pieces.delete(id);pieces.set(id,p);return p}
+ p=board(size,size);p.seen=spare.turn;const q=p.getContext('2d'),k=size/1.24;
+ q.translate(size/2,size/2);q.scale(k,k);q.shadowColor='#193874eb';q.shadowBlur=(g.canvas.height||8)*.007;
+ for(let j=0;j<3;j++){
+  path(q,'#5280a8',-.007,0,-.035,-.095,-.027,-.189,0,-.525,.007,-.52,.012,-.11,0,0);
+  path(q,'#fffaeb',0,0,-.026,-.095,-.024,-.186,.006,-.519,.021,-.51,.017,-.119,.009,0);
+  q.rotate(2*PI/3)
+ }
+ dot(q,'#fff5d6',0,0,.032);pieces.set(id,p);return p
+}
 function meadow(g,t,A,poppies=false){
  // A moving pinhole camera looking across a field. Each row has a fixed
  // world-space scatter, not a resampled sequence of dots. Nearest flowers
@@ -366,13 +387,7 @@ function meadow(g,t,A,poppies=false){
   path(g,'#e1e2d6',-.024,0,-.01,-1,.012,-1,.024,0);
   path(g,'#6390a5',.006,-1,.012,-1,.024,0,.002,0);
   g.translate(0,-1);g.rotate(i*9.3+t*.74);
-  g.shadowColor='#193874eb';g.shadowBlur=g.canvas.height*.007;
-  for(let j=0;j<3;j++){
-   path(g,'#5280a8',-.007,0,-.035,-.095,-.027,-.189,0,-.525,.007,-.52,.012,-.11,0,0);
-   path(g,'#fffaeb',0,0,-.026,-.095,-.024,-.186,.006,-.519,.021,-.51,.017,-.119,.009,0);
-   g.rotate(2*PI/3)
-  }
-  dot(g,'#fff5d6',0,0,.032);g.restore()
+  g.drawImage(rotor(g,i,h),-.62,-.62,1.24,1.24);g.restore()
  }
  for(let q=0;q<26;q++){
   const depth=1/(.045+.975*sq(q/25)),speed=.847/depth;
@@ -380,15 +395,16 @@ function meadow(g,t,A,poppies=false){
   const bottom=.627+.45/depth;
   const lift=x=>.046*sin(x*4.2+q*.07)+.024*sin(x*7-q*.29);
   const height=.012+.114/depth;
-  const row=(g,a,b,off,t)=>{
+  const row=(g,a,b,half)=>{
    for(let i=floor(a/step);i<b/step;i++){
-    const x=i*step-off,y=bottom+lift(i*step);
+    const x=i*step,y=bottom+lift(x);
     const sh=n(i*step*3.1+q*.31,q*.17)+.18*sin(i*step*2.7+.3*q)+.1*(rnd(i*7919+q*31)()-.5);
     const R=rnd(16263*i+q*512);
     const c=poppies?(sh>.41?(q<12?'#8fa548':q<22?'#5c7631':'#2b4422'):'#2f4f30'):sh>.41?(q<12?'#a1af35':q<22?'#718731':'#314b22'):'#335635';
-    box(g,c,x,y,step+.003,.073+.23/depth);
+    if(half!==1)box(g,c,x,y,step+.003,.073+.23/depth);
+    if(half!==undefined&&(i&1)!==half)continue;
     for(let j=0;j<3;j++){
-     const u=x+R()*step,h=height*(.35+.95*R()),l=h*(.137*sin(3*t+i+q*.15)-.22);
+     const u=x+R()*step,h=height*(.35+.95*R()),l=h*(half===undefined?.137*sin(2.1*q+i+q*.15)-.22:-.22);
      const r=(.001+.014/depth)*(.56+.58*R());
      line(g,R()<.37?(poppies?'#a9c05a':'#bdd34a'):poppies?'#5d7838':'#70843a',r*.31,u,y+.015,u+l*.5,y-h*.51,u+l,y-h);
      if(R()>.22)dot(g,sh<.35?(poppies?'#98182a':'#c79323'):R()<.67?(poppies?'#e5382c':'#ffc519'):poppies?'#ff7d5a':'#fff87d',u+l,y-h,r*1.3,r*.72,-.26);
@@ -396,8 +412,10 @@ function meadow(g,t,A,poppies=false){
     }
    }
   };
-  if(q<13)strip(g,'field'+q+poppies,off,A,bottom-.075-height*1.35,.2+height*1.35+.23/depth,(g,a,b)=>row(g,a-.06,b+.06,0,q*.7));
-  else row(g,off-A/2-.17,off+A/2+.18,off,t)
+  // Each row only shows until the next one begins. Near the track every other tuft leans its own way in the wind.
+  const from=bottom-.075-height*1.35,tall=min(.2+height*1.35,1.08-from);
+  if(q<13)strip(g,'field'+q+poppies,off,A,from,tall,(g,a,b)=>row(g,a-.06,b+.06));
+  else for(let half=0;half<2;half++)strip(g,'grass'+q+half+poppies,off,A,from,half?min(tall,bottom+.1-from):tall,(g,a,b)=>row(g,a-.06,b+.06,half),[.137*sin(3*t+q*.15+half*2.2),bottom])
  }
 }
 function birds(g,k,t,A){
@@ -415,12 +433,25 @@ function birds(g,k,t,A){
 }
 // A droplet holds a tiny inverted patch of sky. The track is stationary in
 // window coordinates while the view moves behind the glass.
+// Only the running drops are drawn every time; the rest are one picture.
 function rain(g,t,A){
+ const px=round(min(1500,g.canvas.height*(A<1?.7:1))),id='rain/'+A.toFixed(3)+'/'+px;let p=pieces.get(id);
+ if(p)pieces.delete(id);
+ else if(!g.idle||spare.left-->0){
+  p=board(ceil((A+.06)*px),ceil(1.02*px));const q=p.getContext('2d');
+  q.scale(px,px);q.translate(A/2+.03,0);beads(q,t,A,false)
+ }
+ if(!p)return;
+ p.seen=spare.turn;pieces.set(id,p);
+ if(g.idle)return;
+ g.drawImage(p,-A/2-.03,0,p.width/px,p.height/px);beads(g,t,A,true)
+}
+function beads(g,t,A,running){
  const R=rnd(681);
  for(let i=0;i<174;i++){
   const x=(R()-.5)*2.12,h=R(),size=.001+.011*R()**3;
   const fall=(i%9===1 ? .26*ramp(.4+i%4,2+i%4,t):0),y=h+fall;
-  if(abs(x)>.51*A||y>1)continue;
+  if((i%9===1)!==running||abs(x)>.51*A||y>1)continue;
   const u=x-fall*.061+sin(28*y)*.001;
   if(fall>.002)line(g,'#b3d5e22e',size*.84,x,h,u,y);
   dot(g,'#061b366e',u,y,size,size*(1.13+fall),.15);
@@ -798,16 +829,22 @@ function swift(g,u){
 // the view can change behind it.
 function ribbon(g,time,c='#0d2130'){
  if(abs(time)>.46)return;
- const x=-time*5.2;
+ const x=-time*5.2,px=ceil((g.canvas.height||8)*.5),id='ribbon'+c+'/'+px;let p=pieces.get(id);
+ if(p)pieces.delete(id);
+ else{ // it goes by so fast that half the detail will do
+  p=board(ceil(2.8*px),ceil(1.05*px));const q=p.getContext('2d');q.scale(px,px);q.translate(1.4,0);
+  for(let j=0;j<17;j++)fir(q,(j-8)*.118,1.21,.8+n(18,37*j)*.66-.02*abs(j-8),c,487+j*11);
+  box(q,c,-.98,.9,1.96,.15)
+ }
+ p.seen=spare.turn;pieces.set(id,p);
  g.save();
  g.globalAlpha=ramp(.1,.035,abs(time));box(g,c,-1.3,0,2.6,1);
  g.globalAlpha=1;
- for(let j=0;j<17;j++)fir(g,x+(j-8)*.118,1.21,.8+n(18,37*j)*.66-.02*abs(j-8),c,487+j*11);
- box(g,c,x-.98,.9,1.96,.12);
+ g.drawImage(p,x-1.4,0,p.width/px,p.height/px);
  g.restore()
 }
 
-return {camera,LIKE,createPlate,cache,pieces,spare,ahead,far,foreshore,watercraft,meadow,birds,rain,wire,blooms,fir,reflection,tunnel,sweep,spill,glass,lastSun,swift,ribbon,tools:{sat,mix,ramp,rnd,n,colors,box,dot,line,path,fade,shine,stops}};
+return {camera,LIKE,createPlate,cache,pieces,used,spare,strip,idle,ahead,far,foreshore,watercraft,meadow,birds,rain,wire,blooms,fir,reflection,tunnel,sweep,spill,glass,lastSun,swift,ribbon,tools:{sat,mix,ramp,rnd,n,colors,box,dot,line,path,fade,shine,stops}};
 }
 
 // As a worker: asked for [view, height], it answers { view, plate }.
