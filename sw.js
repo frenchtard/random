@@ -85,6 +85,8 @@ const CORE = [
   "songs/headlock.js",
   "songs/taking.js",
   "songs/mirrors.js",
+  "songs/window-seat.js",
+  "songs/seat.js",
   "songs/here.js",
   "songs/insanity.js",
   "songs/drown.js",

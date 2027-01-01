@@ -10,7 +10,7 @@ function board(said = []) {
 }
 /** A page with the show on it. `edit` may change a file on its way in. */
 function page({ films = false, w = 405, h = 720, edit = (f, code) => code } = {}) {
-  const env = { console, performance, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} bezierCurveTo() {} closePath() {} rect() {} arc() {} }, requestIdleCallback() {} };
+  const env = { console, performance, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} bezierCurveTo() {} closePath() {} rect() {} arc() {} }, requestIdleCallback() {} };
   env.window = env; vm.createContext(env);
   for (const f of files) if (films || !f.startsWith("songs/")) vm.runInContext(edit(f, f === "show.js" ? read(f).replace("window.Show = {", "window.inside = { suits, direct, MOODS }; window.Show = {") : read(f)), env, { filename: f });
   return env;
