@@ -99,7 +99,6 @@ const KEPT = [
   "room/letters.bin",
   "room/over.webp",
   "room/sofa.bin",
-  "balloons/foil.bin",
   "photos/backlit.webp",
   "photos/bottle.webp",
   "photos/braid.webp",
