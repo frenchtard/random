@@ -78,26 +78,35 @@
   const NOISE = /\s*(?:[([][^)\]]*\b(?:official|audio|video|lyrics?|visuali[sz]er|explicit|hd|hq|4k)\b[^)\]]*[)\]]|\b(?:official (?:audio|video)|\d{3} ?kbps|320|spotisaver|spotidown(?:loader)?)\b[\s.]*)$/i;
   function tidy(title) { for (let was = title; ; was = title) { title = title.replace(NOISE, "").trim(); if (!title) return was; if (title === was) return title; } }
   const COUNT = /^(?:\d{1,3}\s*[.\-\u2013)]\s*|0\d\s+)(?=\S)/; // where it came on the album
-  /** Every way to cut "one - other" in two: -> [[one, other]]. */
-  const halves = (s) => { const bits = s.split(/\s+[-\u2013]\s+/); return bits.slice(1).map((_, i) => [bits.slice(0, i + 1).join(" - "), bits.slice(i + 1).join(" - ")]); };
+  const EDITION = /^(?:(?:[\p{L}\p{N}'\u2019]+ ){0,3}(?:remaster(?:ed)?|version|edit|mix|mono|stereo|deluxe|live|acoustic|demo)(?: \d{4})?|live (?:at|in|from|on) .*)$/iu;
+  const NAMELESS = /^(?:track|audio|song|untitled|unknown|download)?[\s.()#\d-]*$/i;
+  /** What "one - other" is made of, without which edition it is: "Paper - Radio Edit" is one piece. */
+  function pieces(s) { const bits = s.split(/\s+[-\u2013]\s+/); while (bits.length > 1 && EDITION.test(bits[bits.length - 1])) bits.pop(); return bits; }
 
   /** Which song a file is: the one that's `playing` if that's what it says, or else what its tags or its name say. -> { title, artists, album, duration, playing } */
   function recognise(tag, file, length, playing) {
-    const name = tidy(file.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim()), bare = name.replace(COUNT, ""), title = tidy(tag.title), same = (a, b) => L.fold(L.cleanTitle(a)) === L.fold(L.cleanTitle(b));
+    const name = tidy(file.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim()), bare = name.replace(COUNT, ""), title = tidy(tag.title), same = (a, b) => L.fold(a) !== "" && L.fold(L.cleanTitle(a)) === L.fold(L.cleanTitle(b));
+    const share = (some, others) => some.some((a) => others.some((b) => L.sameArtist(a, b)));
+    // "one - other" is an artist and a title, and either may come first.
+    const either = (s) => pieces(s).slice(1).flatMap((_, i) => { const bits = pieces(s), a = bits.slice(0, i + 1).join(" - "), b = bits.slice(i + 1).join(" - "); return [[tidy(b), people(a)], [tidy(a), people(b)]]; });
+    const whole = (s) => (pieces(s).length === 1 || (playing && L.fold(s) === L.fold(playing.title)) ? [[s, null]] : []);
     // What it may be: [title, artists], the likeliest first. Artists are null where nothing says who it's by.
-    let says;
-    const either = (s) => halves(s).flatMap(([a, b]) => [[tidy(b), people(a)], [tidy(a), people(b)]]);
+    let says = [];
     if (title && tag.artists.length) says = [[title, tag.artists]];
-    else if (title) { const by = either(bare).find(([t]) => same(t, title)); says = by ? [[title, by[1]]] : halves(title).length ? either(title) : [[title, null]]; }
-    else says = halves(bare).length ? either(bare) : [[bare, null], [name, null]];
+    else if (title) { const by = either(bare).find(([t]) => same(t, title)); says = by ? [[title, by[1]]] : [...whole(title), ...either(title)]; }
+    else if (!NAMELESS.test(name)) {
+      if (!tag.artists.length) says = [...whole(bare), ...whole(name), ...either(bare)];
+      else { const by = either(bare).find(([, a]) => share(a, tag.artists)); says = (by ? [by[0]] : [bare, name]).map((t) => [t, tag.artists]); }
+    }
     if (playing) {
-      const off = Math.abs(length - playing.duration), it = says.find(([t, by]) => L.fold(t) && same(t, playing.title) && (!by || by.some((a) => playing.artists.some((b) => L.sameArtist(a, b)))));
+      const off = Math.abs(length - playing.duration), it = says.find(([t, by]) => same(t, playing.title) && (!by || share(by, playing.artists)));
       if (it && off <= ANY) return { ...playing, playing: true };
       if (it && it[1]) throw new Skip(`your copy is ${long(length)} long and the one playing is ${long(playing.duration)}, so it's another version`);
     }
-    if (says[0][1] && says[0][1].length) return { title: says[0][0], artists: says[0][1], album: tag.album, duration: length, playing: false };
-    // It says nothing at all. If it's exactly as long as what's playing, that's what it'll be; if not, the listener won't find the words.
-    if (playing && !title && Math.abs(length - playing.duration) <= 1) return { ...playing, playing: true };
+    const known = says.find(([, by]) => by && by.length);
+    if (known) return { title: known[0], artists: known[1], album: tag.album, duration: length, playing: false };
+    // It says next to nothing. If it's exactly as long as what's playing, that's what it'll be; if not, the listener won't find the words.
+    if (playing && !title && (!tag.artists.length || share(tag.artists, playing.artists)) && Math.abs(length - playing.duration) <= 1) return { ...playing, playing: true };
     throw new Skip('the file doesn\'t say which song it is. Name it "Artist - Title", or play the song and drop it again');
   }
 

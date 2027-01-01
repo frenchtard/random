@@ -52,6 +52,29 @@ test("a file goes by what it says, not by what the playing song's name happens t
   assert.throws(() => is(tag(), "The Examples - Paper.mp3", 204), /another version/);
 });
 
+test("a file with only half its tags keeps to the half it has", () => {
+  const paper = { key: "p", title: "Paper", artists: ["The Examples"], duration: 180 };
+  const is = (t, name, s = 180, on = paper) => { try { const w = Drop.recognise(t, name, s, on); return w.playing ? "playing" : `${w.artists[0]} - ${w.title}`; } catch (e) { assert.ok(e instanceof Drop.Skip); return e.message.slice(0, 20); } };
+  const by = (artist) => tag("", artist), unsaid = "the file doesn't say", other = "your copy is 3:24 lon";
+  // only an artist
+  assert.equal(is(by("Other Band"), "Paper.mp3", 182), "Other Band - Paper");
+  assert.equal(is(by("Other Band"), "Lanterns.mp3"), "Other Band - Lanterns");
+  assert.equal(is(by("Other Band"), "07 - Other Band - Lanterns.mp3"), "Other Band - Lanterns");
+  assert.equal(is(by("Other Band"), "Lanterns - Other Band.mp3"), "Other Band - Lanterns");
+  assert.equal(is(by("The Examples"), "Lanterns.mp3"), "The Examples - Lanterns");
+  for (const name of ["Paper.mp3", "07 Paper.mp3", "The Examples - Paper.mp3", "Paper - Radio Edit.mp3", "track 7.mp3"]) assert.equal(is(by("The Examples"), name), "playing", name);
+  assert.equal(is(by("Other Band"), "track 7.mp3"), unsaid);
+  assert.equal(is(by("The Examples"), "Paper.mp3", 204), other.slice(0, 20));
+  // only a title
+  for (const name of ["Paper - Radio Edit", "Paper - Remastered 2011", "Paper - 2011 Remaster", "Paper - Live at the Harbour", "The Examples - Paper - Radio Edit"]) assert.equal(is(tag(name), "07 Paper.mp3", 182), "playing", name);
+  for (const name of ["Lanterns - Radio Edit", "Lanterns"]) assert.equal(is(tag(name), "x.mp3"), unsaid, name);
+  assert.equal(is(tag("Lanterns - Radio Edit"), "Other Band - Lanterns.mp3"), "Other Band - Lanterns - Radio Edit");
+  assert.equal(is(tag("Other Band - Live Forever After"), "x.mp3"), "Other Band - Live Forever After", "not every title with Live in it is an edition");
+  // nothing but a name
+  assert.equal(is(tag(), "Paper - Radio Edit.mp3", 182), "playing"); assert.equal(is(tag(), "Lanterns - Radio Edit.mp3", 150), unsaid);
+  assert.equal(is(tag("Part One - Part Two"), "x.mp3", 180, { ...paper, title: "Part One - Part Two" }), "playing", "a title with a dash of its own");
+});
+
 test("what sites and albums add to a file's name is taken off, and numbers that belong there aren't", () => {
   const is = (name) => { const w = Drop.recognise(tag(), name, 100, null); return [w.artists.join(), w.title]; };
   assert.deepEqual(is("Nobody__Someone_-_Lanterns_SPOTISAVER.mp3"), ["Nobody Someone", "Lanterns"]);
