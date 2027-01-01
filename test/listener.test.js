@@ -48,3 +48,18 @@ test("a download that fails is over before the next one starts", async () => {
   assert.equal(first.length, before, "the old one says nothing more");
   assert.deepEqual(seen, [...seen].sort((a, b) => a - b), "and progress only goes up");
 });
+
+test("the words come through when only the beat's networks can't be had, and the next song tries again", async () => {
+  const bytes = (n) => new TextEncoder().encode(n), sum = (b) => crypto.createHash("sha256").update(b).digest("hex"), said = [], asked = [], names = ["engine.mjs", "engine.wasm", "latin.js", "voice.onnx", "letters.onnx", "beats.bin"];
+  const files = Object.fromEntries(names.map((n) => [n, [[n, bytes(n).length, sum(bytes(n))]]])); let broken = true, stuck = false;
+  const box = { importScripts() {}, crypto: globalThis.crypto, AbortController, Response, Uint8Array, console: { warn() {} }, setTimeout: (f, ms) => setTimeout(f, ms === 10000 ? 60 : 0), navigator: {}, URL: { createObjectURL: () => "x" }, Blob, postMessage: (m) => said.push(m),
+    caches: { open: async () => { throw new Error("none"); } },
+    fetch: async (url) => { const n = url.split("/").pop(); asked.push(n); if (n === "beats.bin") { if (stuck) return new Promise(() => {}); if (broken) return new Response("", { status: 503 }); } return new Response(bytes(n)); },
+    Ear: { Skip: class extends Error {}, time: async () => ({ timing: "words" }) }, Foot: { tap: ({ bytes: b }) => ({ times: [b.length], ok: [[0, 1]] }) },
+    engine: { env: { wasm: {}, webgpu: {} }, InferenceSession: { create: async () => ({}) } } };
+  vm.runInNewContext(source.replace(/const FILES = \{[^]*?\n\};/, `const FILES = ${JSON.stringify(files)};`).replace("await import(script(files[\"engine.mjs\"]))", "engine"), box);
+  const song = async () => { said.length = 0; await box.onmessage({ data: { left: [], right: [], lines: [], plain: true } }); return said.at(-1).heard; };
+  assert.equal(JSON.stringify(await song()), '{"timing":"words","beat":null}'); assert.equal(asked.filter((n) => n === "voice.onnx").length, 1);
+  stuck = true; assert.equal((await song()).beat, null, "nor do they wait for ever");
+  stuck = broken = false; assert.equal((await song()).beat.times[0], "beats.bin".length); assert.equal(asked.filter((n) => n === "voice.onnx").length, 1, "the rest is kept");
+});

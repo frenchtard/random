@@ -38,6 +38,7 @@ const FILES = {
   ],
 };
 const TOTAL = Object.values(FILES).flat().reduce((sum, [, size]) => sum + size, 0);
+const PATIENCE = 10000; // how long finished words wait for a slow extra, in milliseconds
 const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 const right = async (bytes, want) => hex(await crypto.subtle.digest("SHA-256", bytes)) === want;
 
@@ -65,13 +66,15 @@ async function part([name, size, sum], shelf, got, signal) {
   }
 }
 
-/** Every file, whole. */
-async function fetchAll(say) {
-  const shelf = await caches.open(SHELF).catch(() => null), todo = Object.entries(FILES).flatMap(([file, parts]) => parts.map((p, i) => ({ file, i, p }))), out = {};
+const EXTRA = ["beats.bin"], NEEDED = Object.keys(FILES).filter((f) => !EXTRA.includes(f)); // words can be timed without the extra ones
+
+/** Those files, whole. */
+async function fetchAll(say, names = NEEDED) {
+  const shelf = await caches.open(SHELF).catch(() => null), files = names.map((f) => [f, FILES[f]]), todo = files.flatMap(([file, parts]) => parts.map((p, i) => ({ file, i, p }))), out = {};
   const used = new Set(Object.values(FILES).flat().map(([, , sum]) => spotOf(sum)));
   for (const old of shelf ? await shelf.keys().catch(() => []) : []) if (!used.has(old.url)) shelf.delete(old);
   let have = 0;
-  for (const [file, parts] of Object.entries(FILES)) out[file] = new Uint8Array(parts.reduce((sum, p) => sum + p[1], 0));
+  for (const [file, parts] of files) out[file] = new Uint8Array(parts.reduce((sum, p) => sum + p[1], 0));
   // If one gives up, so do the others, and nothing is left running that could get in the way of the next try.
   const off = new AbortController(); let why = null;
   await Promise.all([0, 1, 2].map(async () => {
@@ -104,7 +107,7 @@ async function wake({ gpu, tell }) {
   };
   return {
     part: (mix, mag) => run(voice, { mix: [mix, [1, 2, Ear.PIECE]], mag: [mag, [1, 4, Ear.BINS, Ear.FRAMES]] }, ["wave", "spec"]),
-    beats: files["beats.bin"],
+    beats: null,
     hear: async (v) => (await run(letters, { x: [v, [1, v.length]] }, ["e"])).e,
     latin(s) { if (!self.anyAscii && /[^\0-\u024f\u2000-\u206f]/.test(s)) importScripts(script(files["latin.js"])); return self.anyAscii ? anyAscii(s) : s; },
   };
@@ -124,9 +127,12 @@ onmessage = async ({ data: { left, right, lines, plain } }) => {
     // The words are nearly all of the work, unless the graphics card does them.
     const words = gpu ? 0.8 : 0.96, step = (part) => tell({ stage: "listening", part });
     step(0);
+    // Without the beat's networks the words are still worth having, and the next song tries for them again.
+    const extra = models.beats ? null : fetchAll(() => {}, EXTRA).then((got) => { models.beats = got["beats.bin"]; }).catch((e) => console.warn(e));
     const heard = await Ear.time({ left, right, lines, models, latin: models.latin, tick: (part) => step(part * words) });
     let beat = null;
-    try { beat = Foot.tap({ left, right, bytes: models.beats, tick: (part) => step(words + part * (1 - words)) }); } catch (e) { console.warn(e); } // the words are worth having without it
+    if (extra) await Promise.race([extra, new Promise((r) => setTimeout(r, PATIENCE))]);
+    try { if (models.beats) beat = Foot.tap({ left, right, bytes: models.beats, tick: (part) => step(words + part * (1 - words)) }); } catch (e) { console.warn(e); }
     tell({ heard: { ...heard, beat } });
   } catch (e) {
     if (!(e instanceof Ear.Skip)) console.warn(e);

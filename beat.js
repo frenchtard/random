@@ -152,9 +152,9 @@
 
   /** The same beats, moved to where somebody tapped them, and as often; null if the taps are for something else. */
   function moved(b, tapped, rounds) {
-    const taps = rounds.flatMap((r) => warmed(r.taps).map((t) => t - (tapped.ahead[r.run] || 0))), first = Math.min(...taps), last = Math.max(...taps);
-    // Beats needn't come evenly, so it's the tempo where they tapped that counts.
-    const here = (last - first) / (countAt(b, last) - countAt(b, first)), step = [0.5, 1, 2].find((x) => Math.abs((tapped.period / here) / x - 1) < 0.04);
+    const each = rounds.map((r) => warmed(r.taps).map((t) => t - (tapped.ahead[r.run] || 0))).filter((r) => r.length > 1), taps = each.flat();
+    // Beats needn't come evenly, so it's the tempo where they tapped that counts, and not what happens between two rounds.
+    const over = (f) => each.reduce((sum, r) => sum + f(Math.max(...r)) - f(Math.min(...r)), 0), here = over((t) => t) / over((t) => countAt(b, t)), step = [0.5, 1, 2].find((x) => Math.abs((tapped.period / here) / x - 1) < 0.04);
     if (!step) return null;
     let { times } = b;
     if (step === 0.5) times = times.flatMap((t, i) => (i + 1 < times.length ? [t, (t + times[i + 1]) / 2] : [t]));

@@ -208,14 +208,15 @@ async function pulseFor(s) {
   return pulsing.get(s.key);
 }
 
-/** Uses the beat that was heard in the listener's own copy of `s`, or stops using one that's been forgotten. -> whether there is one */
+/** Uses the beat that was heard in the listener's own copy of `s`. If that one's gone, it's back to what can be looked up. -> whether there is one */
 function ownPulse(s) {
-  const heard = s.demo ? null : Heard.find(store, s), beat = (heard && heard.beat) || null;
-  if (beat || s.pulse === "file") Object.assign(s, { heard: beat, pulse: beat && "file" });
+  const heard = s.demo ? null : Heard.find(store, s), beat = (heard && heard.beat) || null, gone = !beat && s.pulse === "file";
+  if (beat || gone) Object.assign(s, { heard: beat, pulse: beat && "file" });
+  if (gone) lookUpPulse(s);
   return Boolean(beat);
 }
-async function matchPulse(s) {
-  if (ownPulse(s)) return;
+const matchPulse = async (s) => { if (!ownPulse(s)) await lookUpPulse(s); };
+async function lookUpPulse(s) {
   const list = await pulseFor(s), heard = list && Beat.heard(list, s.facts ? s.facts.tempo : 0);
   if (!heard || s.pulse === "file") return;
   s.heard = heard;
@@ -1550,13 +1551,12 @@ $("hear-forget").onclick = () => {
   showHeard();
   const s = song;
   if (!s || (!s.listened && s.pulse !== "file")) return;
-  if (!s.listened) { fetchLyrics(s); return void matchPulse(s); }
+  if (!s.listened) return void fetchLyrics(s);
   // Off the screen at once: the library may have nothing to put in their place, or be out of reach.
   Object.assign(s, { lines: [], plain: "", listened: false, late: 0, exact: false });
   if (!applyMood(s)) stageSong(s);
   offerTaps();
   fetchLyrics(s);
-  matchPulse(s);
 };
 
 /* Songs dropped on the window. The listening itself is in `listener.js`. */

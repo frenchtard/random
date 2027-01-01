@@ -93,3 +93,13 @@ test("tapping along to a beat that isn't even puts it right everywhere", () => {
   const at = real.findIndex((t) => t > 18), one = Beat.join([{ run: 0, taps: real.slice(at, at + 10) }], 0, heard); // where it's slowest
   assert.ok(!one.why && one.times); for (const i of [5, 100, 200]) assert.ok(Math.abs(Beat.late(one, real[i])) < 0.03, `beat ${i}`);
 });
+
+test("two rounds at one tempo keep the other tempo between them", () => {
+  const times = [0]; while (times.at(-1) < 40) { const t = times.at(-1); times.push(Math.round((t + (t >= 10 && t < 20 ? 0.4 : 0.5)) * 1000) / 1000); }
+  const heard = { period: 0.5, at: 0, times, ok: [[0, times.at(-1)]] }, ten = (from) => Array.from({ length: 10 }, (_, i) => from + i * 0.5);
+  for (const rounds of [[2], [22], [2, 22]]) {
+    const b = Beat.join(rounds.map((t, run) => ({ run, taps: ten(t) })), 0, heard);
+    assert.ok(b.times && b.times.length === times.length, `tapped at ${rounds}`);
+    for (const t of [5, 10.8, 15.2, 30]) assert.ok(Math.abs(Beat.late(b, t)) < 0.02, `${t} after tapping at ${rounds}`);
+  }
+});
