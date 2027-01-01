@@ -33,6 +33,13 @@
   /** Whether to let the screens go to sleep: a few minutes after the music stops, they may. `playing` is asked every so often. */
   function drowsy(after = 300) { let still = null; return (playing, at) => { if (playing) still = null; else if (still === null) still = at; return still !== null && at - still >= after; }; }
 
-  const api = { is, here, curtain, lighter, least, drowsy };
+  /** How to install it by hand, for when the browser doesn't offer to. */
+  function steps(agent) {
+    if (/Edg\//.test(agent)) return ["Open Edge's \u2026 menu, at the top right.", "Choose More tools, then Apps, then Install this site as an app.", "Tick the desktop shortcut when Edge asks, then open Big lyrics from there."];
+    if (/Chrome\//.test(agent) && !/OPR\/|Vivaldi|YaBrowser/.test(agent)) return ["Open the \u22ee menu, at the top right.", "Choose Cast, save and share, then Install page as app. If it says Open in Big lyrics instead, it's already installed.", "Open Big lyrics from its new shortcut."];
+    return ["Open this page in Edge or Chrome. This browser may not be able to give it a window of its own.", "Press Install there.", "Open Big lyrics from its new shortcut and connect Spotify. This browser's sign-in doesn't come along, so have your client ID ready."];
+  }
+
+  const api = { is, here, steps, curtain, lighter, least, drowsy };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Desk = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

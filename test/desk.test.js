@@ -35,6 +35,13 @@ test("a computer is a mouse without a touchscreen in charge, whatever its size",
   assert.equal(Desk.is(on("(hover: hover) and (pointer: fine)"), "Mozilla/5.0 (Linux; Android 15) Mobile"), false);
 });
 
+test("installing is explained for the browser you're in, and one that can't do it points to one that can", () => {
+  const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+  assert.match(Desk.steps(chrome).join(" "), /Cast, save and share.*Install page as app/);
+  assert.match(Desk.steps(chrome + " Edg/143.0.0.0").join(" "), /More tools.*Apps.*Install this site as an app/);
+  for (const other of [chrome + " OPR/127.0.0.0", "Mozilla/5.0 (Windows NT 10.0; rv:146.0) Gecko/20100101 Firefox/146.0"]) assert.match(Desk.steps(other)[0], /Edge or Chrome/);
+});
+
 test("a slower machine draws fewer pixels, all the way down to 1080p and no further", () => {
   const down = (dpr, w, h) => { const all = []; for (let i = 0; i < 9; i++) { const next = Desk.lighter(dpr, w, h); if (next === dpr) break; all.push(dpr = next); } return all; };
   assert.deepEqual(down(1, 2560, 1440), [0.75]); // 1920 x 1080

@@ -1463,7 +1463,8 @@ const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(naviga
 /** Installing comes before connecting, since the installed app has its own sign-in. So until you're connected it's on the strip too. */
 function offerInstall(yes) { $("install").hidden = !yes; $("install-first").hidden = !yes || (connected && !desk); offerTabs(); }
 let offer = null; // the browser's own install prompt, where there is one
-offerInstall(!installed && apple);
+const byHand = apple || desk; // no offer needed: the steps can be shown instead
+offerInstall(!installed && byHand);
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   offer = e;
@@ -1475,7 +1476,7 @@ $("install").onclick = $("install-first").onclick = () => {
   // Each offer works once; the browser sends another if it's turned down.
   offer.prompt();
   offer = null;
-  offerInstall(apple);
+  offerInstall(byHand);
 };
 $("close-install").onclick = () => $("install-help").close();
 
@@ -1488,7 +1489,11 @@ const curtain = Desk.curtain({ page: document, stage: $("stage"), app: desk && i
   onchange: (full) => { if (!desk) return; $("full").textContent = full ? "Exit full screen" : "Full screen"; $("full").classList.remove("primary"); } });
 $("full").hidden = !document.fullscreenEnabled;
 $("full").onclick = curtain.toggle;
-if (desk) $("install-where").textContent = "Put Big lyrics on your desktop. It opens in its own window.";
+if (desk) {
+  $("install-title").textContent = "Put it on your desktop";
+  $("install-help").querySelectorAll("li p").forEach((p, i) => { p.textContent = Desk.steps(navigator.userAgent)[i]; });
+  $("install-where").textContent = "Put Big lyrics on your desktop. It opens in its own window.";
+}
 
 // Only on the real site: on 127.0.0.1 it would linger and haunt whatever else uses that port.
 if (location.protocol === "https:") navigator.serviceWorker?.register("sw.js").catch(() => {});
