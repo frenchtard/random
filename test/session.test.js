@@ -496,6 +496,25 @@ test('A refusal says what to do about it and leaves the clock alone', async () =
   }
 });
 
+test('A refusal to play or pause only counts as done if Spotify says it already is', async () => {
+  const state = (pos, is_playing) => { const r = track('A', pos); return r.json().then(x => Response.json({...x, is_playing})); };
+  for (const want of [false, true]) for (const already of [false, true]) {
+    const app = await allowed(), was = already ? want : !want;
+    if (want) { await app.next(1000); await app.polls.at(-1)(await state(31000, false)); }
+    assert.equal(app.read('clock.playing'), !want);
+    app.told.reply = () => Response.json({error: {status: 403, reason: 'REMOTE_CONTROL_DISALLOW', message: 'Player command failed'}}, {status: 403});
+    const asked = app.polls.length;
+    app.read(`steer(null, ${want}).then(x => { globalThis.said = x; })`); await flush();
+    assert.equal(app.polls.length, asked + 1, 'asks how things are');
+    await app.polls.at(-1)(await state(31000, was)); await flush();
+    if (already) assert.equal(app.read('said'), ''); else assert.match(app.read('said'), want ? /play/ : /pause/);
+    assert.equal(app.read('clock.playing'), was, `${want} ${already}`);
+    await app.next(500);
+    await app.polls.at(-1)(await state(45000, was));
+    if (!already) assert.ok(Math.abs(app.read('clock.now()') - 45) < 1, 'and the clock goes on following Spotify');
+  }
+});
+
 test('Words placed in the Studio are shown exactly there, beat or no beat', async () => {
   const app = await allowed();
   app.read(`

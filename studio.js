@@ -23,9 +23,10 @@
   /** The word `j` of line `i` starting at `to`, or as near as its neighbours allow. Words sung without a gap stay joined. */
   function moved(lines, i, j, to, length) {
     const l = lines[i], w = l.words[j], was = l.words[j - 1], next = l.words[j + 1], lineWas = lastOf(lines[i - 1]), lineNext = lines[i + 1] && lines[i + 1].words[0];
-    const before = was || lineWas, after = next || lineNext;
-    // Voices that overlap already may go on doing so, as long as the lines keep their order.
-    const lo = !before ? 0 : before.start < w.start ? before.start + GAP : lines[i - 1].start + GAP, hi = (after && after.start > w.start ? after.start : length) - GAP;
+    const after = next || lineNext;
+    // Words of one line stay in order, even if they started together. Voices that overlap already may go on doing so, as long as their lines stay in order.
+    const lo = was ? was.start + GAP : lineWas ? (lineWas.start < w.start ? lineWas : lines[i - 1]).start + GAP : 0;
+    const hi = Math.min(next ? next.start : lineNext && lineNext.start > w.start ? lineNext.start : length, !was && lineNext ? lineNext.start : length) - GAP;
     const start = clamp(to, Math.min(lo, w.start), Math.max(hi, w.start));
     if (Math.abs(start - w.start) < 1e-6) return lines;
     const joined = next && Math.abs(w.end - next.start) < TOUCH, limit = after && w.end <= after.start + TOUCH ? after.start : length;
@@ -47,7 +48,8 @@
   /** Line `i` moved by `by` in one piece, with every later line too if `after`. */
   function slid(lines, i, by, after, length) {
     const l = lines[i], was = lastOf(lines[i - 1]), next = lines[i + 1] && lines[i + 1].words[0], end = after ? Math.max(...lines.slice(i).map((x) => lastOf(x).end)) : 0;
-    const lo = (was ? was.start + GAP : 0) - l.words[0].start, hi = after || !next ? length - (after ? end : l.words[l.words.length - 1].end) : next.start - GAP - lastOf(l).start;
+    const from = l.words[0].start, last = lastOf(l);
+    const lo = (was ? (was.start < from ? was : lines[i - 1]).start + GAP : 0) - from, hi = after || !next ? length - (after ? end : last.end) : next.start - GAP - (next.start > last.start ? last.start : from);
     const go = clamp(by, Math.min(0, lo), Math.max(0, hi));
     if (Math.abs(go) < 1e-6) return lines;
     const out = lines.map((x, k) => {
@@ -72,10 +74,14 @@
     return Math.abs(by) <= Math.min(near, (beat.period / parts) * 0.3) ? t - by : t; // always with room in between
   }
 
-  /** What to play over and over to hear line `l`: [from, to], with a run-up and a breath after. */
-  function round(l, length) {
-    const from = Math.max(0, l.start - 1);
-    return [from, Math.min(length, Math.max(l.end + 0.6, from + 2.5))];
+  /**
+   * What to play over and over to hear line `l`: [from, to], with a run-up and a breath after. With the lyrics `shift` seconds
+   * ahead of the music, Spotify can only reach part of them, and its last second is left alone so it never goes on to the next
+   * song. null if that leaves nothing to loop.
+   */
+  function round(l, length, shift = 0) {
+    const from = Math.max(0, shift, l.start - 1), to = Math.min(length, length + shift - 1, Math.max(l.end + 0.6, from + 2.5));
+    return to - from < 1 || l.end <= from || l.start >= to ? null : [from, to];
   }
 
   /** The lines as they are now, and every step that led there. */
@@ -106,7 +112,7 @@
 
   /**
    * `act` is what it asks of the app: change(lines), toggle() and go(t), which answer with what went wrong or "", and
-   * leave(keep), original(), allow(), full().
+   * leave(keep), original(), allow(), full(). shift() is how far the lyrics are ahead of the music.
    */
   function create(page, act) {
     const $ = (id) => page.getElementById(id), box = $("studio"), scroll = $("studio-scroll"), lane = $("studio-lane"), beats = $("studio-beats"), map = $("studio-map"), head = $("studio-head");
@@ -196,7 +202,7 @@
         if (!B.sure(beat, t)) continue;
         if (n % 4 === 0) mark(t, 0.42, 24); else if (beat.period * s.zoom > (n % 2 ? 120 : 50)) mark(t, 0.16, 24);
       }
-      if (s.loop) { const [a, b] = stretch(); g.globalAlpha = 0.14; g.fillRect(x(a) - scroll.scrollLeft, 18, (b - a) * s.zoom, h - 18); }
+      if (s.loop && stretch()) { const [a, b] = stretch(); g.globalAlpha = 0.14; g.fillRect(x(a) - scroll.scrollLeft, 18, (b - a) * s.zoom, h - 18); }
       const every = [1, 2, 5, 10].find((n) => n * s.zoom > 90) || 20;
       g.font = `600 14px ${getComputedStyle(box).fontFamily}`;
       for (let t = Math.max(0, Math.ceil(from / every) * every); t <= Math.min(to, s.length); t += every) { mark(t, beat ? 0.3 : 0.24, beat ? 18 : 24); g.globalAlpha = 0.8; g.fillText(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`, x(t) - scroll.scrollLeft - 2, 13); }
@@ -311,11 +317,12 @@
     /* Listening */
 
     function ask(answer) { const mine = s; s.busy = true; return Promise.resolve(answer).then((trouble) => { if (s !== mine) return; s.busy = false; if (trouble) { stop(); note(trouble); } buttons(); }); }
-    const stretch = () => round(s.edit.lines[s.picked[0]], s.length);
+    const stretch = () => round(s.edit.lines[s.picked[0]], s.length, act.shift());
+    const stuck = () => { if (stretch()) return false; stop(); note("This line can't loop. It's too close to the start or end of what Spotify plays."); return true; };
     /** From just before what's picked, or the top of its loop. */
-    function listen() { if (!s.can) return note("Sign in to Spotify again and allow it, and this can play for you."); ask(act.go(s.loop ? stretch()[0] : Math.max(0, wordOf(s.picked).start - 0.7))); }
+    function listen() { if (!s.can) return note("Sign in to Spotify again and allow it, and this can play for you."); if (s.loop && stuck()) return; ask(act.go(s.loop ? stretch()[0] : Math.max(0, wordOf(s.picked).start - 0.7))); }
     function stop() { if (!s.loop) return; s.loop = false; buttons(); drawBeats(); }
-    function loop() { if (!s.can) return; s.loop = !s.loop; buttons(); drawBeats(); if (s.loop) { const [a, b] = stretch(); bring(a, b); listen(); } }
+    function loop() { if (!s.can || (!s.loop && stuck())) return; s.loop = !s.loop; buttons(); drawBeats(); if (s.loop) { const [a, b] = stretch(); bring(a, b); listen(); } }
 
     /** Every frame, with the time in the song. */
     function follow(t, playing) {
@@ -327,7 +334,7 @@
       let sung = null;
       if (playing) s.edit.lines.forEach((l, i) => { if (!sung && t >= l.start && t < l.end) { const j = l.words.findIndex((w) => t >= w.start && t < w.end); if (j >= 0) sung = s.words[i][j]; } });
       if (sung !== s.sung) { if (s.sung) s.sung.classList.remove("sung"); if (sung) sung.classList.add("sung"); s.sung = sung; }
-      if (s.loop && playing && !s.busy) { const [a, b] = stretch(); if (t > b + 4 || t < a - 4) stop(); else if (t >= b) ask(act.go(a)); }
+      if (s.loop && playing && !s.busy && !stuck()) { const [a, b] = stretch(); if (t > b + 4 || t < a - 4) stop(); else if (t >= b) ask(act.go(a)); }
       // The page turns when the music runs off it, unless you're busy with something.
       const seen = px - scroll.scrollLeft, w = scroll.clientWidth;
       if (playing && !s.loop && !s.drag && now - s.touched > 4000 && (seen < 0 || seen > w * 0.88)) scroll.scrollLeft = px - w * 0.12;

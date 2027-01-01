@@ -734,8 +734,12 @@ async function steer(to, playing) {
     if (status === 404) return "Spotify has nowhere to play. Open it, press play there once, then try again.";
     if (status === 429) return `Spotify asked us to slow down. ${awhile((quiet - Date.now()) / 1000)}`;
     if (why === "PREMIUM_REQUIRED") return "Spotify only lets Premium accounts do this.";
-    // It also refuses to pause what's paused, which is fine by us.
-    return status === 403 && /^(play|pause)$/.test(what) ? "" : `Spotify couldn't do that just now (${status}).`;
+    // It also refuses to pause what's paused, which is fine by us. It doesn't say so clearly, so look.
+    if (status === 403 && /^(play|pause)$/.test(what)) {
+      const { body: now } = await spotify("me/player/currently-playing");
+      return now && now.is_playing === (what === "play") ? "" : `Spotify won't ${what} this from here. Use Spotify itself.`;
+    }
+    return `Spotify couldn't do that just now (${status}).`;
   };
   // Nobody should ask where we are while we're moving.
   clearTimeout(polling);
@@ -1449,6 +1453,7 @@ const bench = Studio.create(document, {
   change(lines) { const mine = studio, s = mine.song; Object.assign(s, { lines, exact: true }); clearTimeout(mine.restage); mine.restage = setTimeout(() => { if (studio === mine) stageSong(s); }, 120); },
   toggle: () => steer(null, !clock.playing),
   go: (t) => steer(t - offset, true),
+  shift: () => offset,
   leave: (keep) => endStudio(keep),
   allow() { if (bench.changed && !confirm("Save your changes and go to Spotify to sign in?")) return; endStudio(true); login(store.get("client")); },
   original() {

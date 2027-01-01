@@ -77,6 +77,30 @@ test("voices that overlapped to begin with are left overlapping, and can still b
   assert.equal(times(Studio.moved(two, 0, 0, 1.1, 20)[0])[0][0], 1.1);
 });
 
+test("words that start together can be moved apart, and never change places", () => {
+  const tied = () => [line("one@1-1 two@1-2 three@2-3"), line("later@5-6")], order = (l) => l.words.every((w, k) => !k || w.start >= l.words[k - 1].start);
+  for (const j of [0, 1]) for (const to of [0.8, 1.2, 4]) {
+    const now = Studio.moved(tied(), 0, j, to, 20), back = Tap.unpack(Tap.pack(now, [], true));
+    assert.ok(order(now[0]) && order(back.lines[0]), `${j} to ${to}`);
+  }
+  assert.equal(times(Studio.moved(tied(), 0, 1, 1.2, 20)[0])[1][0], 1.2);
+  assert.equal(times(Studio.moved(tied(), 0, 0, 0.8, 20)[0])[0][0], 0.8);
+  const three = [line("one@1-1 two@1-1 three@1-2")];
+  for (const j of [0, 1, 2]) for (const to of [0.5, 1.5]) assert.ok(order(Studio.moved(three, 0, j, to, 20)[0]));
+});
+
+test("lines keep their order, also when two voices sing at once", () => {
+  const two = () => [line("hold@1-2 on@3-6"), line("me@2-2.5 now@3.5-4"), line("still@3.2-3.9")];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < two()[i].words.length; j++) for (const to of [0, 2.7, 9]) {
+    const now = Studio.moved(two(), i, j, to, 20);
+    for (let k = 1; k < 3; k++) assert.ok(now[k].start >= now[k - 1].start, `${i} ${j} to ${to}`);
+  }
+  const same = [line("a@1-2"), line("b@1-2")];
+  assert.equal(Studio.moved(same, 0, 0, 3, 20), same);
+  assert.equal(times(Studio.slid(two(), 1, 0.3, false, 20)[1])[0][0], 2.3, "a second voice can be slid too");
+  assert.equal(times(Studio.slid(two(), 1, -0.3, false, 20)[1])[0][0], 1.7);
+});
+
 test("placing a word makes it certain, and its neighbours stay guesses", () => {
   const was = [line("paper@1-1.5 moons@1.5-2", { guess: true }), song()[1]];
   const now = Studio.moved(was, 0, 1, 1.6, 20);
@@ -127,4 +151,20 @@ test("timing made in the Studio is stored to the hundredth and says it's exact",
 test("where a loop starts and ends gives you a run-up and a breath", () => {
   assert.deepEqual(Studio.round(song()[1], 20), [3, 5.6]);
   assert.deepEqual(Studio.round(line("go@0.2-0.4"), 20).map((x) => Math.round(x * 10) / 10), [0, 2.5]);
+});
+
+test("a loop only covers what Spotify can play with the lyrics shifted", () => {
+  // Shifted by 3 s, the song's first moment is 3 s into the lyrics.
+  assert.equal(Studio.round(line("go@0.2-0.6"), 120, 3), null, "over before the song starts");
+  assert.deepEqual(Studio.round(line("go@3.5-4"), 120, 3), [3, 5.5]);
+  // Shifted the other way, the song ends before the lyrics do, and Spotify must never get as far as its next one.
+  assert.equal(Studio.round(line("bye@118-119"), 120, -3), null);
+  assert.deepEqual(Studio.round(line("bye@114-117"), 120, -3), [113, 116]);
+  assert.deepEqual(Studio.round(line("bye@118-120"), 120, 0), [117, 119]);
+  for (const shift of [-5, -3, -0.1, 0, 0.1, 3, 5]) for (const at of [0, 0.5, 2, 4, 60, 113, 116, 118, 119.5]) {
+    const r = Studio.round({ start: at, end: at + 0.5 }, 120, shift);
+    if (!r) continue;
+    assert.ok(r[0] - shift >= 0 && r[1] - shift < 120 && r[1] <= 120, `${shift} ${at}`);
+    assert.ok(r[1] - r[0] >= 1, "long enough not to seek over and over");
+  }
 });
