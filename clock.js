@@ -66,6 +66,12 @@
         Object.assign(this, { pos, at: tick(), playing, length, loop: false, reports: [] });
       },
 
+      /** We told Spotify to go to `pos` ourselves, so this is where we are. Earlier reports have nothing to say about it. */
+      jump(pos, playing) {
+        this.run++;
+        Object.assign(this, { pos: Math.max(0, pos), at: tick(), playing, loop: false, reports: [], pin: null, unsure: false });
+      },
+
       /** The listener can hear that we're `by` seconds behind. Holds until a pause or a skip. */
       shift(by) {
         this.pos = Math.max(0, this.pos + by);

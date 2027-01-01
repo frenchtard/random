@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const source = ['clock.js', 'lyrics.js', 'singing.js', 'tap.js', 'beat.js', 'trail.js', 'letters.js',
-  'shape.js', 'genre.js', 'learned.js', 'vibe.js', 'mind.js', 'tones.js', 'app.js']
+  'studio.js', 'shape.js', 'genre.js', 'learned.js', 'vibe.js', 'mind.js', 'tones.js', 'app.js']
   .map(file => new vm.Script(fs.readFileSync(`${__dirname}/../${file}`, 'utf8'), { filename: file }));
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const rotated = () => Response.json({
@@ -18,21 +18,21 @@ const track = (name, pos) => Response.json({
 });
 const throttle = () => new Response(null, {status: 429, headers: {'Retry-After':'60'}});
 
-// `shared`: another tab's storage. `wake`: collects the holds that keep the screen on. `hold`: leave questions about the queue open.
-async function setup({expired = false, shared, wake = [], hold = false, locks} = {}) {
+// `pc`: on a computer, where `commands` collects what Spotify is told to do and `reply` decides what it says. `shared`: another tab's storage. `wake`: collects the holds that keep the screen on. `hold`: leave questions about the queue open.
+async function setup({expired = false, shared, wake = [], hold = false, locks, pc = false} = {}) {
   let ms = 0;
-  const nodes = new Map(), data = shared ?? new Map(), handlers = {}, polls = [], tokens = [], queues = [], loads = [], on = {};
+  const nodes = new Map(), data = shared ?? new Map(), handlers = {}, polls = [], tokens = [], queues = [], loads = [], on = {}, commands = [], told = { reply: () => new Response(null, {status: 204}) };
   const noop = () => {};
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
       textContent: '', showModal: noop, close: noop, focus: noop, children: [], options: [{}], add: noop, setAttribute: noop,
       removeAttribute: noop, classList: {add: noop, remove: noop, toggle: noop, contains: () => false},
-      style: {setProperty: noop},
+      style: {setProperty: noop}, querySelectorAll: () => [], addEventListener: noop, append: noop, replaceChildren: noop,
     });
     return nodes.get(id);
   };
   const doc = {
-    hidden: false, body: node('body'), documentElement: node('html'), getElementById: node,
+    hidden: false, head: {append: noop}, createElement: () => ({}), body: node('body'), documentElement: node('html'), getElementById: node,
     addEventListener: (key, fn) => { handlers[key] = fn; }, querySelector: () => null,
   };
   const localStorage = {
@@ -50,11 +50,12 @@ async function setup({expired = false, shared, wake = [], hold = false, locks} =
     document: doc, location: new URL('http://127.0.0.1/'), navigator: {userAgent: 'test', wakeLock, locks},
     performance: {now: () => ms}, Date: class extends Date { static now() { return 1000000 + ms; } },
     addEventListener: (type, fn) => { on[type] = fn; }, requestAnimationFrame: noop, setTimeout: (callback, delay) => ({callback, delay}), clearTimeout: noop,
-    matchMedia: () => ({matches: false, addEventListener: noop}),
+    matchMedia: q => ({matches: pc && /hover/.test(q), addEventListener: noop}),
+    ResizeObserver: class { observe() {} },
     Desk: require('../desk.js'), setInterval: noop,
     Panel: {
       chooser: () => ({value: '', match: noop, chips: new Map()}),
-      create: () => ({open: false, show: noop, offer: noop, place: noop, fitTitle: noop}),
+      create: () => ({open: false, show: noop, offer: noop, place: noop, fitTitle: noop, shelve: noop}),
     },
     Clip: {able: async () => ({codec:'fake'}), span: require('../clip.js').span},
     devicePixelRatio: 1,
@@ -65,6 +66,7 @@ async function setup({expired = false, shared, wake = [], hold = false, locks} =
     },
     async fetch(url, opts = {}) {
       const path = new URL(url).pathname;
+      if (opts.method === 'PUT') { const u = new URL(url); commands.push(u.pathname.split('/').pop() + u.search); return told.reply(commands[commands.length - 1]); }
       if (path.endsWith('/currently-playing') || path.endsWith('/api/token') || (hold && path.endsWith('/queue'))) {
         const queue = path.endsWith('/api/token') ? tokens : path.endsWith('/queue') ? queues : polls;
         return new Promise((resolve, reject) => {
@@ -84,7 +86,7 @@ async function setup({expired = false, shared, wake = [], hold = false, locks} =
   await flush();
   const read = expr => vm.runInContext(expr, ctx);
   return {
-    node, read, polls, tokens, localStorage, data, queues, loads, on,
+    node, read, polls, tokens, localStorage, data, queues, loads, on, commands, told, pass: x => { ms += x; },
     next: async (delay = 0) => { ms += delay; read('void poll()'); await flush(); },
     foreground: async () => {
       doc.hidden = true; handlers.visibilitychange();
@@ -423,4 +425,87 @@ test('Picking the vibe it had already guessed counts at once', async () => {
     return JSON.stringify([was.vibe,was.fit[was.vibe],now.fit[was.vibe],back.fit[was.vibe]]); })()`);
   const [vibe, was, now, back] = JSON.parse(seen);
   assert.ok(vibe && now > was + 0.2, seen); assert.equal(back, was);
+});
+
+// ---------- The Studio, and telling Spotify what to play ----------
+
+const allowed = async (how = {}) => {
+  const app = await setup({ pc: true, ...how });
+  app.localStorage.setItem('biglyrics.scope', 'user-read-playback-state user-modify-playback-state');
+  await app.polls[0](track('A', 30000));
+  return app;
+};
+
+test('Only a computer asks to control playback', async () => {
+  for (const pc of [true, false]) {
+    const app = await setup({ pc });
+    assert.equal(app.read('scopes()').includes('user-modify-playback-state'), pc);
+    assert.ok(app.read('scopes()').includes('user-read-currently-playing'));
+  }
+});
+
+test('What Spotify allows is remembered from the sign-in, and an old sign-in allows no control', async () => {
+  const app = await setup({ pc: true, expired: true });
+  assert.equal(app.read('steers()'), false);
+  await app.tokens[0](Response.json({ access_token: 'x', expires_in: 3600, scope: 'user-read-playback-state user-modify-playback-state' }));
+  assert.equal(app.read('steers()'), true);
+});
+
+test('Jumping moves the clock at once, and an answer about the old place is ignored', async () => {
+  const app = await allowed();
+  app.read('void steer(10, true)'); await flush();
+  assert.deepEqual(app.commands, ['seek?position_ms=10000']);
+  assert.equal(app.read('clock.now()'), 10);
+  await app.next(500);
+  await app.polls.at(-1)(track('A', 31000));
+  assert.ok(Math.abs(app.read('clock.now()') - 10.5) < 0.1, 'stale');
+  await app.next(700);
+  await app.polls.at(-1)(track('A', 11150));
+  assert.ok(Math.abs(app.read('clock.now()') - 11.2) < 0.1, 'true');
+  await app.next(4000);
+  await app.polls.at(-1)(track('A', 60000));
+  assert.ok(app.read('clock.now()') > 59, 'somebody skipped in Spotify');
+});
+
+test('An answer that was on its way when we jumped is thrown away', async () => {
+  const app = await allowed();
+  await app.next(1000);
+  const late = app.polls.at(-1);
+  app.read('void steer(10, true)'); await flush();
+  await late(track('A', 31000));
+  assert.ok(app.read('clock.now()') < 11);
+});
+
+test('Play and pause are only sent when they change something', async () => {
+  const app = await allowed();
+  app.read('void steer(null, false)'); await flush();
+  assert.equal(app.read('clock.playing'), false);
+  app.read('void steer(12.5, true)'); await flush();
+  assert.equal(app.read('clock.playing'), true);
+  assert.deepEqual(app.commands, ['pause', 'seek?position_ms=12500', 'play']);
+});
+
+test('A refusal says what to do about it and leaves the clock alone', async () => {
+  for (const [status, reason, expected] of [[404, 'NO_ACTIVE_DEVICE', /press play/i], [403, 'PREMIUM_REQUIRED', /Premium/], [401, '', /sign in/i]]) {
+    const app = await allowed();
+    app.told.reply = () => Response.json({ error: { status, reason, message: '' } }, { status });
+    app.read('steer(10, true).then(x => { globalThis.said = x; })'); await flush();
+    if (status === 401) { await app.tokens[0](rotated()); await flush(); }
+    assert.match(app.read('said'), expected);
+    assert.ok(app.read('clock.now()') >= 30, String(status));
+  }
+});
+
+test('Words placed in the Studio are shown exactly there, beat or no beat', async () => {
+  const app = await allowed();
+  app.read(`
+    song.heard = Beat.solve([{run: 0, taps: Array.from({length: 60}, (_, i) => i / 2)}]);
+    song.lines = Lyrics.buildTimeline([{start: 2.03, text: 'paper moons'}, {start: 6.04, text: 'over the harbour'}], 100);
+  `);
+  assert.ok(app.read('beatOf(song)'), 'there is a beat');
+  assert.notEqual(app.read('sungLines(song, beatOf(song))[0].start'), 2.03);
+  app.read('song.own = song.exact = true');
+  assert.equal(app.read('sungLines(song, beatOf(song))[0].start'), 2.03);
+  app.localStorage.setItem('biglyrics.snap.' + app.read('song.key'), 'on');
+  assert.equal(app.read('sungLines(song, beatOf(song))[0].start'), 2, 'unless Snap to beat is switched on by hand');
 });

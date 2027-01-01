@@ -34,7 +34,7 @@
   /** `stage` is what steps back; `onmove` runs whenever the panel opens, closes or changes size. */
   function create({ panel, strip, stage, title, toggle, onmove }) {
     const tabs = [...panel.querySelectorAll("[role=tab]")], sheets = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls"))), page = document.documentElement;
-    let open = false, at = 0;
+    let open = false, at = 0, shelf = 0;
 
     function pick(i, focus) {
       at = i;
@@ -51,6 +51,7 @@
     function place() {
       page.style.setProperty("--strip", `${strip.offsetHeight}px`);
       fitTitle();
+      if (shelf) { const s = seat({ w: innerWidth, h: innerHeight }, { side: false, panel: shelf, strip: 0 }); stage.style.transform = `translate(${(innerWidth - innerWidth * s.k) / 2}px, ${s.y}px) scale(${s.k})`; return; }
       if (!open) { stage.style.transform = ""; return; }
       const side = getComputedStyle(panel).getPropertyValue("--side").trim() === "1";
       const s = seat({ w: innerWidth, h: innerHeight }, { side, panel: side ? panel.offsetWidth : panel.offsetHeight, strip: strip.offsetHeight });
@@ -84,6 +85,8 @@
         tabs[0].parentNode.classList.toggle("lone", names.length < 2);
         if (tabs[at].hidden) pick(tabs.findIndex((t) => !t.hidden));
       },
+      /** Something `px` high stands along the bottom, and the show steps back to make room above it. 0: it's gone. */
+      shelve(px) { if (px !== shelf) { shelf = px; place(); } },
       place, fitTitle,
     };
     panel.inert = true;

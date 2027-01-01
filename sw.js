@@ -13,6 +13,7 @@ const CORE = [
   "./",
   "app.js",
   "desk.js",
+  "studio.js",
   "clip.js",
   "panel.js",
   "clock.js",

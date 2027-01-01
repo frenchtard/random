@@ -216,6 +216,56 @@ dialog :focus-visible { outline-color: var(--ground); }
 .pads button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
 #tap-each [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
 
+/* The Studio: the show above, its words on a timeline below */
+body.studio { background: var(--ink); }
+#studio {
+  --row: 78px; --rows: 1;
+  inset: auto 0 0; width: 100vw; max-width: none; height: auto; max-height: 62dvh; margin: 0; padding: 14px var(--edge) 16px;
+  flex-direction: column; gap: 12px; overflow: hidden; user-select: none; -webkit-user-select: none;
+}
+#studio[open] { display: flex; }
+#studio::backdrop { background: none; }
+#studio.voices { --rows: 2; }
+#studio header { display: flex; align-items: baseline; gap: 8px 24px; }
+#studio h1 { flex: none; max-width: 30vw; margin: 0; font-size: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#studio-hint { flex: 1; min-width: 0; }
+#studio-allow { align-self: center; }
+#studio-word { flex: none; min-width: 15em; text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; white-space: pre; }
+#studio-map { position: relative; flex: none; height: 38px; overflow: hidden; cursor: pointer; touch-action: none; }
+#studio-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#studio-map i { position: absolute; inset: 0 auto; min-width: 6px; border: 2px solid var(--ground); background: color-mix(in oklab, var(--ground) 14%, transparent); }
+#studio-map b { position: absolute; inset: 0 auto; width: 3px; margin-left: -1px; background: var(--ground); }
+#studio-track { position: relative; flex: none; margin: 0 calc(-1 * var(--edge)); }
+#studio-beats { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#studio-scroll { position: relative; overflow: auto hidden; scrollbar-width: none; outline: 0; }
+#studio-scroll::-webkit-scrollbar { display: none; }
+#studio-lane { position: relative; height: calc(30px + (var(--row) + 38px) * var(--rows)); cursor: text; touch-action: pan-x; font-size: 22px; }
+#studio-head { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--ground); pointer-events: none; }
+#studio .rack { position: absolute; visibility: hidden; white-space: nowrap; font-size: 22px; font-weight: 750; }
+#studio .rack span { display: inline-block; }
+#studio-lane button { position: absolute; min-height: 0; padding: 0; overflow: hidden; touch-action: none; }
+#studio-lane .word { top: 28px; height: calc(var(--row) - 6px); border: 2px solid transparent; font-weight: 750; cursor: grab; background: color-mix(in oklab, color-mix(in oklab, var(--ground) 26%, var(--ink)) 88%, transparent); }
+#studio-lane .word.low { top: calc(28px + var(--row)); }
+#studio-lane .word span { display: block; text-align: center; white-space: nowrap; }
+#studio-lane .word i { position: absolute; inset: 0 0 0 auto; width: min(11px, 34%); cursor: ew-resize; }
+#studio-lane .word:hover i { background: color-mix(in oklab, currentColor 45%, transparent); }
+#studio-lane .word.guess { background: color-mix(in oklab, var(--ink) 84%, transparent); border: 2px dashed color-mix(in oklab, var(--ground) 55%, var(--ink)); }
+#studio-lane .word:hover { border-color: var(--ground); }
+#studio-lane .word.sung { background: color-mix(in oklab, var(--ground) 42%, var(--ink)); }
+#studio-lane button[aria-pressed="true"]:is(.word, .line) { background: var(--ground); color: var(--ink); border-color: var(--ground); }
+#studio-lane :focus-visible { outline: 3px solid var(--ground); outline-offset: 2px; z-index: 1; }
+#studio-lane .line { top: calc(28px + var(--row) * var(--rows)); height: 32px; text-align: left; font-size: 15px; font-weight: 550; cursor: grab; background: color-mix(in oklab, var(--ground) 12%, var(--ink)); overflow: clip; }
+#studio-lane .line.low { top: calc(66px + var(--row) * var(--rows)); }
+#studio-lane .line span { position: sticky; left: 8px; padding: 0 8px; white-space: nowrap; }
+#studio-lane:active :is(.word, .line) { cursor: grabbing; }
+#studio.pulling #studio-lane, #studio.pulling #studio-lane * { cursor: ew-resize; }
+#studio footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#studio footer > div { display: flex; gap: 2px; }
+#studio footer > div button { font-size: 1.5em; line-height: 1; font-weight: 700; }
+#studio footer [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
+#studio button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
+#studio-undo { margin-left: auto; }
+
 /* Tapping the beat */
 #beat-pad { position: relative; align-items: center; }
 #beat-ring { position: absolute; width: min(62vw, 46vh); aspect-ratio: 1; border-radius: 50%; background: var(--ground); opacity: 0.18; will-change: transform; }
@@ -330,4 +380,9 @@ dialog :focus-visible { outline-color: var(--ground); }
   .pick { margin-bottom: 24px; }
   .chips { gap: 9px; }
   .chips label { height: 54px; padding: 0 18px; font-size: 21px; }
+  #studio { --row: 108px; padding: 20px var(--edge) 22px; gap: 16px; }
+  #studio h1 { font-size: 30px; }
+  #studio-map { height: 54px; }
+  #studio-lane, #studio .rack { font-size: 30px; }
+  #studio-lane .line { font-size: 18px; }
 }

@@ -63,7 +63,11 @@ test("the screens may sleep five minutes after the music stops, and not while it
 });
 
 test("every key written on a button is the key that does it", () => {
-  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8"), app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-  const keys = [...html.matchAll(/data-key="(.)"/g)]; assert.equal(keys.length, 9);
+  const [page, app, studio] = ["index.html", "app.js", "studio.js"].map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"));
+  // The Studio covers the rest of the page while it's open, and has keys of its own.
+  const own = /<dialog id="studio"[\s\S]*?<\/dialog>/.exec(page)[0], html = page.replace(own, "");
+  const inside = [...own.matchAll(/data-key="([^"]+)"/g)].map(([, key]) => (key === "Space" ? " " : key.toLowerCase())); assert.deepEqual(inside, [" ", "l"]);
+  for (const key of inside) assert.ok(studio.includes(`key === "${key}"`), key);
+  const keys = [...html.matchAll(/data-key="(.)"/g)]; assert.equal(keys.length, 10);
   for (const [, key] of keys) assert.ok(app.includes(`e.key === "${key}"`) || app.includes(`e.key === "${key.toLowerCase()}"`), key);
 });
