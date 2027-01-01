@@ -43,6 +43,7 @@
       <button id="earlier" data-key="]" type="button" title="]" aria-label="Show lyrics earlier">Earlier</button>
     </div>
     <button id="tap" class="tool" type="button" hidden><b>Tap timing</b><span>Tap each word as you hear it to time this song yourself.</span></button>
+    <button id="retime" class="tool" type="button" title="T" hidden><b data-key="T">Studio</b><span>Drag words along a timeline to put them right.</span></button>
     <button id="beat" class="tool" type="button" title="B" hidden><b data-key="B">Tap beat</b><span>Tap along so the visuals hit on the beat.</span></button>
     <button id="snap" class="tool" type="button" title="S" aria-pressed="false" hidden><b data-key="S">Snap to beat</b><span>Move every word to the nearest beat.</span></button>
     <button id="report" class="tool" type="button" hidden><b>Copy timing report</b><span>Details to share when lyrics are out of time.</span></button>
@@ -143,6 +144,32 @@
   </footer>
 </dialog>
 
+<dialog id="studio" aria-labelledby="studio-title">
+  <header>
+    <h1 id="studio-title"></h1>
+    <p id="studio-hint" role="status"></p>
+    <button id="studio-allow" type="button" hidden>Sign in again</button>
+    <output id="studio-word"></output>
+  </header>
+  <div id="studio-map" aria-hidden="true"><canvas></canvas><i></i><b></b></div>
+  <div id="studio-track">
+    <canvas id="studio-beats" aria-hidden="true"></canvas>
+    <div id="studio-scroll" tabindex="-1"><div id="studio-lane" role="group" aria-label="Words as they're sung. Up and down pick a word, left and right move it."><i id="studio-head"></i></div></div>
+  </div>
+  <footer>
+    <button id="studio-play" data-key="Space" type="button">Play</button>
+    <button id="studio-loop" data-key="L" type="button" aria-pressed="false">Loop line</button>
+    <button id="studio-after" type="button" aria-pressed="false" title="Sliding a line takes every line after it along">Slide later lines too</button>
+    <button id="studio-snap" type="button" aria-pressed="false">Snap to beat</button>
+    <div role="group" aria-label="Zoom"><button id="studio-out" type="button" aria-label="Zoom out" title="-">&minus;</button><button id="studio-in" type="button" aria-label="Zoom in" title="+">+</button></div>
+    <button id="studio-undo" type="button" title="Ctrl Z">Undo</button>
+    <button id="studio-redo" type="button" title="Ctrl Shift Z">Redo</button>
+    <button id="studio-original" type="button" hidden>Original timing</button>
+    <button id="studio-close" type="button">Close</button>
+    <button id="studio-save" class="primary" type="button">Save timing</button>
+  </footer>
+</dialog>
+
 <dialog id="beater" class="pads" aria-labelledby="beat-title">
   <header>
     <h1 id="beat-title"></h1>
@@ -239,6 +266,7 @@
 <script src="trail.js"></script>
 <script src="letters.js"></script>
 <script src="beat.js"></script>
+<script src="studio.js"></script>
 <script src="shape.js"></script>
 <script src="genre.js"></script>
 <script src="learned.js"></script>

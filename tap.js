@@ -167,12 +167,13 @@
     .map((t) => ({ text: t, words: L.splitWords(t) }));
 
   const r2 = (x) => Math.round(x * 100) / 100;
-  const pack = (lines, rest = []) => JSON.stringify({ v: 1, rest, lines: lines.map((l) => [l.text, l.tapped ? 1 : 0, l.words.map((w) => [w.text, w.space ? 1 : 0, r2(w.start), r2(w.end), ...(l.guess || w.loose ? [1] : [])])]) });
+  /** `exact`: placed by hand in the Studio, so nobody should tidy it up. */
+  const pack = (lines, rest = [], exact = false) => JSON.stringify({ v: 1, ...(exact && { exact: 1 }), rest, lines: lines.map((l) => [l.text, l.tapped ? 1 : 0, l.words.map((w) => [w.text, w.space ? 1 : 0, r2(w.start), r2(w.end), ...(l.guess || w.loose ? [1] : [])])]) });
   function unpack(text) {
     try {
-      const { v, lines, rest } = JSON.parse(text);
+      const { v, lines, rest, exact } = JSON.parse(text);
       if (v !== 1 || !lines.length) return null;
-      return { rest: rest.join("\n"), lines: lines.map(([t, tapped, ws]) => {
+      return { rest: rest.join("\n"), ...(exact && { exact: true }), lines: lines.map(([t, tapped, ws]) => {
         const words = ws.map(([w, space, start, end, loose]) => ({ text: w, space: !!space, start, end, ...(loose && { loose: true }) }));
         return { text: t, start: words[0].start, end: words[words.length - 1].end, words, tapped: !!tapped };
       }) };

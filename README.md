@@ -46,13 +46,15 @@ Open <http://127.0.0.1:8888/>. A silent demo plays until you press **Connect Spo
 2. Add `http://127.0.0.1:8888/` as a redirect URI. Spotify doesn't accept `localhost`.
 3. Paste the app's client ID into the page. There is no client secret to handle.
 
-Your sign-in stays in your browser. The page can only read what's currently playing.
+Your sign-in stays in your browser. On a phone, the page can only read what's currently playing. On a computer it also asks to control playback, which it only does when you press something in the **Studio**.
 
 ## On a computer
 
 Open the site in Chrome or Edge and press **Install**. If the browser doesn't offer to do it by itself, the button shows where its menu hides it. Big lyrics then gets a shortcut and a window of its own, and the first click on the lyrics fills the screen (browsers insist on that one click). Double-click or `F` goes in or out. The title bar takes the song's colour, the keys are written on the buttons, and on a big monitor everything is a size up. If the music has been paused for five minutes, the monitor may go to sleep again.
 
 It isn't the phone version stretched. Seven scenes exist only where there's room for them (`scenes/widths.js`): a row of panels that shove each other aside, a strip of words wider than the screen with a camera running along it, a dark stage with a spotlight for every word, hills that words rise behind, a split screen with six cameras, a wall of forty screens and a round room you stand in the middle of. They take about a third of the lines, in every genre, when the window is at least 1200 wide and clearly wider than it's high. Phones, tablets and clips never get them. If a monitor is too much for the graphics, the picture gets a little softer before it gets choppy, down to about 1080p (`desk.js`).
+
+Computers also get the **Studio** (`T`), for putting a song's words right on a timeline. See [Timing a song yourself](#timing-a-song-yourself).
 
 ## On your phone
 
@@ -67,6 +69,7 @@ The app itself is stored on the phone. It still needs the internet to ask Spotif
 | `F` | Full screen |
 | `R` | Remix: give this song a different look |
 | `A` | Open or close **Adjust** |
+| `T` | Open the **Studio** (on a computer) |
 | `B` | Tap the beat |
 | `E` | Draw the energy |
 | `S` | Snap words to the beat |
@@ -78,7 +81,7 @@ The app itself is stored on the phone. It still needs the internet to ask Spotif
 The strip at the bottom only has the song, **Remix** and **Adjust**, and hides when you leave it alone. **Adjust** opens a panel, and the show shrinks to a live picture next to it so you can see what each change does. Tap the picture, press Escape or **Done** to go back.
 
 - **Look**: genre, vibe, how big each part is, harder flashing.
-- **Timing**: lyrics earlier or later, tapping words or the beat yourself, snapping to the beat.
+- **Timing**: lyrics earlier or later, tapping words or the beat yourself, the Studio (on a computer), snapping to the beat.
 - **Words**: how fast letters appear, and how words are spelled.
 - **More**: saving a clip, installing, forgetting your taste, disconnecting.
 
@@ -154,6 +157,26 @@ When several people have timed the same recording, their versions are compared, 
 ### Timing a song yourself
 
 **Tap timing** plays along with Spotify while you tap each word (or just each line) as you hear it. Click, touch, or press space, `F` or `J`, and hold for long notes. Lines you don't tap keep the timing they had, so you can fix only the bad parts and add more later. It also works for lyrics nobody has timed. Your timing is kept in that browser only, and wins over LRCLIB's until you press **Remove my timing**. The logic is in `tap.js`.
+
+The **Studio** (`T`, on a computer) is for when a few words are off and you'd rather not tap them again. The show keeps playing above a timeline where each word is a block, and its letters are as wide as the note is long.
+
+- Drag a word to move it, or pull its right edge to hold it longer. A word can't cross its neighbours.
+- Drag the bar under a line to slide the whole line. With **Slide later lines too**, everything after it comes along, for songs that start fine and then drift.
+- If the song has a beat, words you drag catch on it when they come close. Hold Alt while you drag, or switch **Snap to beat** off, to put them anywhere.
+- Hollow words are guesses: nobody has timed them yet.
+
+| Key | Does |
+| --- | --- |
+| `←` `→` | Move the word (or line) by 0.02 s |
+| Shift `←` `→` | Hold the word shorter or longer |
+| `↑` `↓` | Previous or next word |
+| `Enter`, or a double-click | Play from just before the word |
+| `Space` | Play or pause |
+| `L` | Loop the line |
+| `+` `-`, or Ctrl and the wheel | Zoom |
+| Ctrl `Z`, Ctrl Shift `Z` | Undo, redo |
+
+There's no waveform, because Spotify doesn't share the sound. Words are placed by ear, which is what playing from a word and looping a line are for. Those need Spotify Premium and permission to control playback, so if you signed in before the Studio existed, it asks you to sign in again. Everything else works without. If the next song starts while you're in the middle of something, your changes are saved. What you place by hand stays exactly there: the beat doesn't tidy it up afterwards. **Original timing** throws yours away. The rules for what may move where are at the top of `studio.js`, and the screen is below them.
 
 **Tap beat** (`B`) is for songs that keep one tempo. Tap along for at least eight beats, and cuts, pulses and slow movement land on them; calm songs breathe with the beat instead of being knocked by it. Words only move if they were within about six hundredths of a second of a beat or half beat. Taps are never perfectly even, so one round is only sure for a while either side of it, which the bar at the bottom shows. Another round further on carries it through the song. If the taps don't make one steady tempo, it says so and saves nothing.
 

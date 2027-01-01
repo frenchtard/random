@@ -19,6 +19,7 @@ const clock = Clock.create();
 let song = null; // { key, title, artists, album, duration, url, cover, lines, look }
 let offset = Number(store.get("offset")) || 0;
 let clipping = null; // while making a clip: see startClip
+let studio = null; // while the Studio is open: see startStudio
 let tapping = null; // while timing a song by hand: { song, lines, taps, drawn, fingers }
 
 /* ---------- Putting it on stage ---------- */
@@ -57,6 +58,7 @@ function frame(stamp) {
   if (feeling) return void followFeel();
   const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
   const at = real + (song ? offset + LEAD : 0);
+  if (studio) bench.follow(real + offset, clock.playing);
   // Paused, there's nothing new to paint. Now and then is enough, for anything that was still loading.
   if (at === painted.at && show.version === painted.version && stamp - painted.stamp < 500) return;
   busy = !song || clock.playing;
@@ -380,6 +382,7 @@ const say = (text) => { if ($("status").textContent !== text) $("status").textCo
 
 function setSong(s) {
   if (tapping) endTaps(true);
+  if (studio) endStudio(true);
   if (spelling) $("speller").close();
   if (beating) endBeat(true, true);
   if (feeling) endFeel(true, true);
@@ -474,7 +477,7 @@ async function fetchLyrics(s, tries = 0) {
   // The listener's own timing beats anyone else's.
   const own = Tap.unpack(store.get(`taps.${s.key}`));
   if (own) {
-    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, about: null });
+    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, exact: !!own.exact, about: null });
     if (!applyMood(s)) stageSong(s);
     say((s.note = ""));
     return offerTaps();
@@ -483,7 +486,7 @@ async function fetchLyrics(s, tries = 0) {
   try {
     const { lines, note, about, plain } = await lyricsFor(s);
     if (song !== s) return;
-    Object.assign(s, { lines, about, plain, own: false });
+    Object.assign(s, { lines, about, plain, own: false, exact: false });
     if (!applyMood(s) && (lines.length || plain)) stageSong(s);
     offerTaps();
     say((s.note = note));
@@ -501,6 +504,11 @@ const redirectUri = () => location.origin + location.pathname.replace(/index\.ht
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const randomText = () => b64url(crypto.getRandomValues(new Uint8Array(48)));
 
+const CONTROL = "user-modify-playback-state";
+/** What to ask for. Only the Studio plays and skips, and only computers have one. */
+const scopes = () => `user-read-currently-playing user-read-playback-state${desk ? ` ${CONTROL}` : ""}`;
+const steers = () => (store.get("scope") || "").split(" ").includes(CONTROL);
+
 async function login(clientId) {
   const verifier = randomText(), state = randomText();
   store.set("client", clientId);
@@ -509,7 +517,7 @@ async function login(clientId) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   location.assign(`${ACCOUNTS}/authorize?${new URLSearchParams({
     client_id: clientId, response_type: "code", redirect_uri: redirectUri(), state,
-    scope: "user-read-currently-playing user-read-playback-state",
+    scope: scopes(),
     code_challenge_method: "S256", code_challenge: b64url(new Uint8Array(digest)),
   })}`);
 }
@@ -532,6 +540,8 @@ async function token(params, spent) {
   if (res.status === 400 || res.status === 401) throw new SignedOut();
   if (!res.ok) throw new Error(`Spotify sign-in ${res.status}`);
   store.set("access", t.access_token);
+  // Left out when it's exactly what was asked for.
+  if (t.scope || params.grant_type === "authorization_code") store.set("scope", t.scope || scopes());
   store.set("expires", Date.now() + (t.expires_in - 60) * 1000);
   if (t.refresh_token) store.set("refresh", t.refresh_token);
 }
@@ -561,7 +571,7 @@ function renew() {
 addEventListener("storage", (e) => { if (connected && (e.key === null || e.key === "biglyrics.refresh") && !store.get("refresh")) disconnect("Disconnected in another tab."); });
 
 // -> { status, body, sent, got }: the answer, and when the question that got it was sent. Fetching a new key first doesn't count.
-async function spotify(path, signal, retried) {
+async function spotify(path, signal, retried, method = "GET") {
   const mine = session, key = store.get("access");
   if (retried || Date.now() > Number(store.get("expires"))) await renew();
   if (mine !== session || (signal && signal.aborted)) throw new Stale();
@@ -570,14 +580,15 @@ async function spotify(path, signal, retried) {
   const stop = new AbortController(), late = setTimeout(() => stop.abort(), 12000), quit = () => stop.abort();
   if (signal) signal.addEventListener("abort", quit, { once: true });
   try {
-    const sent = performance.now(), res = await fetch(`https://api.spotify.com/v1/${path}`, { headers: { Authorization: `Bearer ${store.get("access")}` }, cache: "no-store", signal: stop.signal }), got = performance.now();
+    const sent = performance.now(), res = await fetch(`https://api.spotify.com/v1/${path}`, { method, headers: { Authorization: `Bearer ${store.get("access")}` }, cache: "no-store", signal: stop.signal }), got = performance.now();
     if (mine !== session) throw new Stale();
     if (res.status === 401 && !retried) {
       // Somebody else may have fetched a new key while we were asking with the old one.
-      return await spotify(path, signal, store.get("access") === key || !key);
+      return await spotify(path, signal, store.get("access") === key || !key, method);
     }
     if (res.status === 429) quiet = Math.max(quiet, Date.now() + (Number(res.headers.get("Retry-After")) || 15) * 1000);
-    const body = res.status === 200 ? await res.json() : null;
+    // Told to do something, it only has anything to say when it won't.
+    const body = method === "GET" ? (res.status === 200 ? await res.json() : null) : res.ok ? null : await res.json().catch(() => null);
     if (mine !== session) throw new Stale();
     return { status: res.status, body, sent, got };
   } finally { clearTimeout(late); if (signal) signal.removeEventListener("abort", quit); }
@@ -679,6 +690,7 @@ async function poll() {
     if (asker !== me) return; // another question was asked while the answer was arriving
     if (status === 200) {
       mended();
+      if (echo(state, sent, got)) { asker = null; return again(0.7); }
       hear(state, sent, got);
       // Check in quickly at the start of a song to pin the timing down, then settle.
       if (state.currently_playing_type === "ad") wait = 2;
@@ -702,6 +714,63 @@ async function poll() {
   }
   asker = null;
   again(wait);
+}
+
+/* ---------- Telling Spotify what to play: only from the Studio, and only when somebody asks it to ---------- */
+
+let steered = -1e9; // when we last did. For a moment afterwards, Spotify may still describe how things were before
+function echo(state, sent, got) {
+  if (performance.now() - steered > 3500 || !song || !state.item || state.item.uri !== song.key || !Number.isFinite(state.progress_ms)) return false;
+  const told = state.progress_ms / 1000 + (state.is_playing ? (performance.now() - (sent + got) / 2) / 1000 : 0);
+  return state.is_playing !== clock.playing || Math.abs(told - clock.now()) > 1.2;
+}
+
+let steering = null, wanted = null; // what Spotify is busy doing for us, and what to ask for after that
+/**
+ * Go to `to` (null: stay where we are), with the music `playing` or not. -> "", or what went wrong. One thing at a time, because
+ * answers can come back in any order. Ask for something else in the meantime and only the last of it happens; everybody hears how that went.
+ */
+function steer(to, playing) {
+  wanted = { song, to: to === null && wanted && wanted.song === song ? wanted.to : to, playing };
+  const all = async () => {
+    let trouble = "";
+    try { while (wanted) { const next = wanted; wanted = null; trouble = next.song === song ? await tellSpotify(next) : ""; } } finally { steering = null; }
+    return trouble;
+  };
+  return steering || (steering = all());
+}
+async function tellSpotify({ song: s, to, playing }) {
+  // Somebody wants to be somewhere else by now, or the song is over.
+  const overtaken = () => song !== s || (wanted && wanted.to !== null), go = async (what) => {
+    const { status, body } = await spotify(`me/player/${what}`, undefined, false, "PUT"), why = (body && body.error && body.error.reason) || "";
+    if (status >= 200 && status < 300) return "";
+    if (status === 401 || (status === 403 && /scope/i.test((body && body.error && body.error.message) || ""))) { store.set("scope", null); return "Spotify wants you to sign in again before this can play or skip."; }
+    if (status === 404) return "Spotify has nowhere to play. Open it, press play there once, then try again.";
+    if (status === 429) return `Spotify asked us to slow down. ${awhile((quiet - Date.now()) / 1000)}`;
+    if (why === "PREMIUM_REQUIRED") return "Spotify only lets Premium accounts do this.";
+    // It also refuses to pause what's paused, which is fine by us. It doesn't say so clearly, so look.
+    if (status === 403 && /^(play|pause)$/.test(what)) {
+      const { body: now } = await spotify("me/player/currently-playing");
+      return now && now.is_playing === (what === "play") ? "" : `Spotify won't ${what} this from here. Use Spotify itself.`;
+    }
+    return `Spotify couldn't do that just now (${status}).`;
+  };
+  // Nobody should ask where we are while we're moving.
+  clearTimeout(polling);
+  if (asker) asker.abort();
+  asker = null;
+  let trouble = "";
+  try {
+    if (!playing && clock.playing) { trouble = await go("pause"); if (!trouble && song === s) { steered = performance.now(); clock.jump(clock.now(), false); } }
+    if (!trouble && to !== null && !overtaken()) { to = clamp(to, 0, Math.max(0, clock.length - 0.5)); trouble = await go(`seek?position_ms=${Math.round(to * 1000)}`); if (!trouble && song === s) { steered = performance.now(); clock.jump(to, clock.playing); } }
+    if (!trouble && playing && !clock.playing && song === s && !wanted) { trouble = await go("play"); if (!trouble && song === s) { steered = performance.now(); clock.jump(clock.now(), true); } }
+  } catch (e) {
+    if (e instanceof SignedOut) { disconnect("Spotify signed you out. Connect again to carry on."); return "Spotify signed you out."; }
+    trouble = e instanceof Stale ? "" : "Can't reach Spotify. Try again.";
+  }
+  clearTimeout(polling);
+  if (connected && !document.hidden) polling = setTimeout(poll, 500);
+  return trouble;
 }
 
 function connect() {
@@ -728,7 +797,7 @@ function disconnect(note = "") {
   asker = null;
   document.body.classList.remove("connected", "idle");
   clearTimeout(polling);
-  for (const k of ["access", "refresh", "expires"]) store.set(k, null);
+  for (const k of ["access", "refresh", "expires", "scope"]) store.set(k, null);
   $("connect").hidden = false;
   $("install-first").hidden = $("install").hidden;
   $("disconnect").hidden = $("report").hidden = $("tap").hidden = true;
@@ -940,7 +1009,7 @@ $("beater").oncancel = (e) => { e.preventDefault(); if (beating && !beating.roun
 
 const canSnap = (s) => connected && s && !s.demo && s.lines && s.lines.length > 0 && s.duration > 0;
 // Fingers are less exact than singers, so timing somebody tapped themselves is snapped unless they'd rather not.
-const snaps = (s) => { const kept = store.get(`snap.${s.key}`); return kept ? kept === "on" : !!s.own; };
+const snaps = (s) => { if (studio && studio.song === s && s.exact) return false; const kept = store.get(`snap.${s.key}`); return kept ? kept === "on" : !!s.own && !s.exact; };
 function markSnap() {
   $("snap").hidden = !canSnap(song);
   $("snap").setAttribute("aria-pressed", !!(canSnap(song) && beatOf(song) && snaps(song)));
@@ -1176,8 +1245,10 @@ const stretches = () => store.get("stretch") !== "off";
 function editsOf(s) {
   try { return JSON.parse(store.get(`spell.${s.key}`)) || {}; } catch { return {}; }
 }
+/** The song's lines when they're sung: on the beat if that's wanted, and otherwise only tidied up. Words placed by hand in the Studio are where they belong. */
+const timed = (s, beat) => (!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : s.exact ? s.lines : Beat.tighten(s.lines, beat));
 function sungLines(s, beat) {
-  try { return Letters.pace(Trail.sing(!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : Beat.tighten(s.lines, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }), s.demo ? "" : store.get(`letters.${s.key}`)); } catch { return s.lines; }
+  try { return Letters.pace(Trail.sing(timed(s, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }), s.demo ? "" : store.get(`letters.${s.key}`)); } catch { return s.lines; }
 }
 
 function startSpelling() {
@@ -1269,7 +1340,7 @@ $("speller").onclose = () => {
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
 function offerTaps() {
-  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
+  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("retime").hidden = !canStudio(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
   markSnap();
   offerTabs();
 }
@@ -1347,7 +1418,7 @@ function endTaps(keep) {
   try { lines = taps.result(); } catch {}
   // Never put something broken over a timing that worked.
   if (!lines.length || !lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)))) return tell(s, "Those taps couldn't be saved. What you had before is untouched.");
-  const text = Tap.pack(lines, taps.rest());
+  const text = Tap.pack(lines, taps.rest(), s.exact);
   Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true });
   const note = store.set(`taps.${s.key}`, text) ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
   if (song === s) { stageSong(s); offerTaps(); }
@@ -1387,6 +1458,64 @@ for (const [dialog, pad, down] of [["tapper", "pad", tapDown], ["beater", "beat-
 }
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => lift(e, e.pointerId));
 addEventListener("keyup", (e) => lift(e, e.key.toLowerCase()));
+
+/* ---------- The Studio: words on a timeline, on a computer ---------- */
+
+const canStudio = (s) => desk && canSpell(s) && s.lines.some((l) => l.words.length);
+const bench = Studio.create(document, {
+  // Planning the show again takes a moment, so a key that's held down gets one new show at the end of it.
+  change(lines) { const mine = studio, s = mine.song; Object.assign(s, { lines, exact: true }); clearTimeout(mine.restage); mine.restage = setTimeout(() => { if (studio === mine) stageSong(s); }, 120); },
+  toggle: () => steer(null, !clock.playing),
+  go: (t) => steer(t - offset, true),
+  shift: () => offset,
+  leave: (keep) => endStudio(keep),
+  allow() { if (bench.changed && !confirm("Save your changes and go to Spotify to sign in?")) return; endStudio(true); login(store.get("client")); },
+  original() {
+    const s = studio.song;
+    if (!confirm("Go back to the timing this song came with? Yours will be deleted.")) return;
+    endStudio(false);
+    store.set(`taps.${s.key}`, null);
+    fetchLyrics(s);
+  },
+  full: () => $("full").click(),
+});
+new ResizeObserver(() => { if (studio) { panel.shelve(bench.height); bench.redraw(); } }).observe($("studio"));
+
+function startStudio() {
+  if (!canStudio(song) || asking()) return;
+  const s = song, beat = beatOf(s), lines = timed(s, beat).filter((l) => l.words.length);
+  panel.show(false);
+  studio = { song: s, had: { lines: s.lines, exact: s.exact } };
+  document.body.classList.add("studio");
+  bench.open({ title: s.title, lines, length: s.duration, beat, chorus: L.findChorus(lines), can: steers(), own: s.own, at: clock.now() + offset });
+  panel.shelve(bench.height);
+}
+
+function endStudio(keep) {
+  const { song: s, had } = studio, { lines, changed } = bench;
+  clearTimeout(studio.restage);
+  bench.close();
+  document.body.classList.remove("studio");
+  panel.shelve(0);
+  const sound = changed && lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)));
+  if (!keep || !sound) {
+    studio = null;
+    Object.assign(s, had);
+    if (song === s && staged === s) stageSong(s);
+    return;
+  }
+  studio = null;
+  Object.assign(s, { lines, own: true, exact: true });
+  // Words that were on the beat are there already, and the ones that aren't were put where they are on purpose.
+  if (store.get(`snap.${s.key}`) === "on") store.set(`snap.${s.key}`, null);
+  const fits = store.set(`taps.${s.key}`, Tap.pack(lines, (s.plain || "").split("\n").filter(Boolean), true));
+  if (song === s) { stageSong(s); offerTaps(); }
+  tell(s, fits ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.");
+}
+// Closing the window in the middle of it doesn't throw the work away.
+addEventListener("pagehide", () => { if (studio && bench.changed) endStudio(true); });
+
+$("retime").onclick = startStudio;
 
 /* ---------- Buttons and keys ---------- */
 
@@ -1506,6 +1635,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "a" || e.key === "A") $("toggle").click();
   if (e.key === "Escape") panel.show(false);
   if (e.key === "r" || e.key === "R") remix();
+  if (e.key === "t" || e.key === "T") startStudio();
   if (e.key === "b" || e.key === "B") startBeat();
   if (e.key === "e" || e.key === "E") startFeel();
   if (e.key === "c" || e.key === "C") startClip();
@@ -1547,7 +1677,7 @@ async function start() {
   // Spotify refuses "localhost" as a redirect address, but accepts the same machine by number.
   if (location.hostname === "localhost") return location.replace(location.href.replace("//localhost", "//127.0.0.1"));
   setOffset(offset);
-  addEventListener("resize", () => { fitShow(); show.resize(); panel.place(); });
+  addEventListener("resize", () => { fitShow(); show.resize(); panel.place(); bench.redraw(); });
   calm.addEventListener("change", () => show.setCalm(calm.matches));
   show.setCalm(calm.matches);
   showFlash();
