@@ -51,6 +51,7 @@ async function setup({expired = false, shared, wake = [], hold = false, locks} =
     performance: {now: () => ms}, Date: class extends Date { static now() { return 1000000 + ms; } },
     addEventListener: (type, fn) => { on[type] = fn; }, requestAnimationFrame: noop, setTimeout: (callback, delay) => ({callback, delay}), clearTimeout: noop,
     matchMedia: () => ({matches: false, addEventListener: noop}),
+    Desk: require('../desk.js'), setInterval: noop,
     Panel: {
       chooser: () => ({value: '', match: noop, chips: new Map()}),
       create: () => ({open: false, show: noop, offer: noop, place: noop, fitTitle: noop}),

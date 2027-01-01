@@ -48,6 +48,12 @@ Open <http://127.0.0.1:8888/>. A silent demo plays until you press **Connect Spo
 
 Your sign-in stays in your browser. The page can only read what's currently playing.
 
+## On a computer
+
+Open the site in Chrome or Edge and press **Install**. If the browser doesn't offer to do it by itself, the button shows where its menu hides it. Big lyrics then gets a shortcut and a window of its own, and the first click on the lyrics fills the screen (browsers insist on that one click). Double-click or `F` goes in or out. The title bar takes the song's colour, the keys are written on the buttons, and on a big monitor everything is a size up. If the music has been paused for five minutes, the monitor may go to sleep again.
+
+It isn't the phone version stretched. Seven scenes exist only where there's room for them (`scenes/widths.js`): a row of panels that shove each other aside, a strip of words wider than the screen with a camera running along it, a dark stage with a spotlight for every word, hills that words rise behind, a split screen with six cameras, a wall of forty screens and a round room you stand in the middle of. They take about a third of the lines, in every genre, when the window is at least 1200 wide and clearly wider than it's high. Phones, tablets and clips never get them. If a monitor is too much for the graphics, the picture gets a little softer before it gets choppy, down to about 1080p (`desk.js`).
+
 ## On your phone
 
 Host the folder somewhere with `https` (GitHub Pages works), open it on the phone and press **Install**. On an iPhone, that shows you how to add it to the Home Screen. Add the site's address as a second redirect URI in your Spotify app.
@@ -61,6 +67,9 @@ The app itself is stored on the phone. It still needs the internet to ask Spotif
 | `F` | Full screen |
 | `R` | Remix: give this song a different look |
 | `A` | Open or close **Adjust** |
+| `B` | Tap the beat |
+| `E` | Draw the energy |
+| `S` | Snap words to the beat |
 | `C` | Save part of the song as a video |
 | `[` `]` | Show lyrics later or earlier, by 0.1 s (handy for Bluetooth delay) |
 

@@ -12,6 +12,7 @@ const COPIES = [`${CACHE}-a`, `${CACHE}-b`], IN_USE = "copy-in-use";
 const CORE = [
   "./",
   "app.js",
+  "desk.js",
   "clip.js",
   "panel.js",
   "clock.js",
@@ -51,6 +52,7 @@ const CORE = [
   "scenes/craft.js",
   "scenes/pictures.js",
   "scenes/heights.js",
+  "scenes/widths.js",
   "scenes/bars.js",
   "scenes/voices.js",
   "scenes/veils.js",

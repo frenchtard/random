@@ -38,6 +38,7 @@ function stageSong(s, img) {
   const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
+  if (desk) { let m = document.querySelector("meta[name=theme-color]"); if (!m) document.head.append(m = Object.assign(document.createElement("meta"), { name: "theme-color" })); m.content = ground; } // the window's own title bar
   if (s === song) { markSnap(); markLetters(); markMine(s); markNow(s); }
 }
 
@@ -709,7 +710,7 @@ function connect() {
   showFlash();
   ahead.allowed = true;
   document.body.classList.add("connected");
-  $("install-first").hidden = true;
+  $("install-first").hidden = !desk || $("install").hidden;
   $("connect").hidden = true;
   $("disconnect").hidden = $("report").hidden = false;
   setSong(null);
@@ -1452,18 +1453,18 @@ $("flash").onclick = () => {
   showFlash();
   say(on ? "Choruses now flash hard. Turn it off if anyone watching is sensitive to flashing lights." : "Flashing is back to gentle.");
 };
-$("full").hidden = !document.fullscreenEnabled;
-$("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 
 /* ---------- Installing ---------- */
 
 const installed = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+const desk = Desk.is((q) => matchMedia(q), navigator.userAgent);
 // iPads introduce themselves as Macs, but Macs don't have touchscreens.
 const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 /** Installing comes before connecting, since the installed app has its own sign-in. So until you're connected it's on the strip too. */
-function offerInstall(yes) { $("install").hidden = !yes; $("install-first").hidden = !yes || connected; offerTabs(); }
+function offerInstall(yes) { $("install").hidden = !yes; $("install-first").hidden = !yes || (connected && !desk); offerTabs(); }
 let offer = null; // the browser's own install prompt, where there is one
-offerInstall(!installed && apple);
+const byHand = apple || desk; // no offer needed: the steps can be shown instead
+offerInstall(!installed && byHand);
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   offer = e;
@@ -1475,9 +1476,24 @@ $("install").onclick = $("install-first").onclick = () => {
   // Each offer works once; the browser sends another if it's turned down.
   offer.prompt();
   offer = null;
-  offerInstall(apple);
+  offerInstall(byHand);
 };
 $("close-install").onclick = () => $("install-help").close();
+
+/* ---------- Full screen ---------- */
+
+// On a computer the shortcuts are written on the buttons, and everything is a size up on a big monitor.
+document.documentElement.classList.toggle("desk", desk);
+$("full").classList.toggle("primary", desk && installed);
+const curtain = Desk.curtain({ page: document, stage: $("stage"), app: desk && installed, busy: () => panel.open || asking(),
+  onchange: (full) => { if (!desk) return; $("full").textContent = full ? "Exit full screen" : "Full screen"; $("full").classList.remove("primary"); } });
+$("full").hidden = !document.fullscreenEnabled;
+$("full").onclick = curtain.toggle;
+if (desk) {
+  $("install-title").textContent = "Put it on your desktop";
+  $("install-help").querySelectorAll("li p").forEach((p, i) => { p.textContent = Desk.steps(navigator.userAgent)[i]; });
+  $("install-where").textContent = "Put Big lyrics on your desktop. It opens in its own window.";
+}
 
 // Only on the real site: on 127.0.0.1 it would linger and haunt whatever else uses that port.
 if (location.protocol === "https:") navigator.serviceWorker?.register("sw.js").catch(() => {});
@@ -1508,8 +1524,12 @@ for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(t
 
 // Keep the screen on while connected.
 let awake = null;
+// A monitor left on a paused song may go dark after five minutes. Phones have always stayed on, and still do.
+const drowsy = Desk.drowsy();
+let resting = false;
+setInterval(() => { if (!desk || !connected) return; const rest = drowsy(clock.playing, performance.now() / 1000); if (rest !== resting) { resting = rest; if (rest) letSleep(); else stayAwake(); } }, 5000);
 async function stayAwake() {
-  if (!connected || document.hidden || !navigator.wakeLock || (awake && !awake.released)) return;
+  if (!connected || resting || document.hidden || !navigator.wakeLock || (awake && !awake.released)) return;
   try {
     const hold = await navigator.wakeLock.request("screen");
     if (connected && (!awake || awake.released)) awake = hold; else hold.release().catch(() => {});
