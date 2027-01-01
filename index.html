@@ -44,6 +44,7 @@
     </div>
     <button id="tap" class="tool" type="button" hidden><b>Tap timing</b><span>Tap each word as you hear it to time this song yourself.</span></button>
     <button id="retime" class="tool" type="button" title="T" hidden><b data-key="T">Studio</b><span>Drag words along a timeline to put them right.</span></button>
+    <button id="files" class="tool" type="button" hidden><b>From your files</b><span>Have your PC listen to your own copies and time every word.</span></button>
     <button id="beat" class="tool" type="button" title="B" hidden><b data-key="B">Tap beat</b><span>Tap along so the visuals hit on the beat.</span></button>
     <button id="snap" class="tool" type="button" title="S" aria-pressed="false" hidden><b data-key="S">Snap to beat</b><span>Move every word to the nearest beat.</span></button>
     <button id="report" class="tool" type="button" hidden><b>Copy timing report</b><span>Details to share when lyrics are out of time.</span></button>
@@ -250,6 +251,19 @@
   </footer>
 </dialog>
 
+<dialog id="hearer" aria-labelledby="hear-title">
+  <h1 id="hear-title">Time your own files</h1>
+  <p>A helper on your PC listens to songs you have as files and works out when every word starts and ends. The songs never leave your PC.</p>
+  <ol>
+    <li><p><a href="helper/Time%20my%20songs.bat" download>Download the helper</a> and keep it somewhere handy. If Windows doesn't trust it, choose More info, then Run anyway.</p></li>
+    <li><p>Drop a folder of songs on it. The first time, it downloads about 5 GB of tools.</p></li>
+    <li><p>Load the file it leaves in that folder, called Big lyrics timing.</p></li>
+  </ol>
+  <p id="hear-state" role="status"></p>
+  <input id="hear-file" type="file" accept=".json,application/json" hidden>
+  <div class="actions"><button id="hear-forget" type="button" hidden>Forget all</button><button id="hear-close" type="button">Close</button><button id="hear-load" class="primary" type="button">Load timing file</button></div>
+</dialog>
+
 <dialog id="report-box" aria-labelledby="report-title">
   <h1 id="report-title">Timing report</h1>
   <p>Your browser wouldn't copy it. Select the text and copy it yourself:</p>
@@ -264,6 +278,7 @@
 <script src="lyrics.js"></script>
 <script src="singing.js"></script>
 <script src="tap.js"></script>
+<script src="heard.js"></script>
 <script src="trail.js"></script>
 <script src="letters.js"></script>
 <script src="beat.js"></script>

@@ -365,7 +365,7 @@ function fitShow() {
 }
 /** Tick what you've already made for this song. */
 function markMine(s) {
-  const has = { tap: !!s.own, beat: !!(Beat.unpack(store.get(`beat.${s.key}`)) || { rounds: [] }).rounds.length, feel: !!store.get(`energy.${s.key}`), spell: Object.keys(editsOf(s)).length > 0 };
+  const has = { tap: !!s.own, files: !!s.listened, beat: !!(Beat.unpack(store.get(`beat.${s.key}`)) || { rounds: [] }).rounds.length, feel: !!store.get(`energy.${s.key}`), spell: Object.keys(editsOf(s)).length > 0 };
   for (const [id, mine] of Object.entries(has)) $(id).classList.toggle("mine", !s.demo && mine);
 }
 /** What's on, beside the small picture. */
@@ -473,27 +473,37 @@ function lyricsFor(s) {
   return shelf.get(s.key);
 }
 
+let searches = 0; // goes up whenever a song's words come from somewhere new, so a slow answer can't replace them
 async function fetchLyrics(s, tries = 0) {
+  const mine = ++searches, late = () => song !== s || searches !== mine;
   // The listener's own timing beats anyone else's.
   const own = Tap.unpack(store.get(`taps.${s.key}`));
   if (own) {
-    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, exact: !!own.exact, about: null });
+    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, listened: false, exact: !!own.exact, about: null });
+    if (!applyMood(s)) stageSong(s);
+    say((s.note = ""));
+    return offerTaps();
+  }
+  // Then what was heard in their own copy of it. Words are where they're sung, so the beat doesn't tidy them.
+  const heard = Heard.find(store, s);
+  if (heard) {
+    Object.assign(s, { lines: heard.lines, plain: "", own: false, listened: true, late: heard.late, exact: true, about: null });
     if (!applyMood(s)) stageSong(s);
     say((s.note = ""));
     return offerTaps();
   }
   say("Finding lyrics");
   try {
-    const { lines, note, about, plain } = await lyricsFor(s);
-    if (song !== s) return;
-    Object.assign(s, { lines, about, plain, own: false, exact: false });
-    if (!applyMood(s) && (lines.length || plain)) stageSong(s);
+    const { lines, note, about, plain } = await lyricsFor(s), had = s.lines && s.lines.length;
+    if (late()) return;
+    Object.assign(s, { lines, about, plain, own: false, listened: false, exact: false });
+    if (!applyMood(s) && (lines.length || plain || had)) stageSong(s);
     offerTaps();
     say((s.note = note));
   } catch {
-    if (song !== s) return;
+    if (late()) return;
     say("Can't reach the lyrics library. Trying again.");
-    setTimeout(() => { if (song === s) fetchLyrics(s, tries + 1); }, Math.min(60, 3 * 2 ** tries) * 1000);
+    setTimeout(() => { if (!late()) fetchLyrics(s, tries + 1); }, Math.min(60, 3 * 2 ** tries) * 1000);
   }
 }
 
@@ -630,7 +640,7 @@ async function lookAhead() {
     if (!next || !next.duration_ms || (next.type && next.type !== "track")) return;
     const s = songFrom(next);
     if (song && s.key === song.key) return;
-    if (!store.get(`taps.${s.key}`)) lyricsFor(s).catch(() => {});
+    if (!store.get(`taps.${s.key}`) && !Heard.find(store, s)) lyricsFor(s).catch(() => {});
     genreFor(s);
     pulseFor(s); // which needs its facts as well
     if (s.cover) { ahead.cover = new Image(); ahead.cover.crossOrigin = "anonymous"; ahead.cover.src = s.cover; }
@@ -850,7 +860,9 @@ function describeTiming(s) {
   const out = [
     `Song: ${s.title} by ${s.artists.join(", ")} (${s.key})`,
     `Length ${s.duration.toFixed(1)} s, now at ${at.toFixed(1)} s, ${clock.playing ? "playing" : "paused"}, nudge ${signed(offset, 1)} s, style ${s.mood}`,
-    s.own ? `Lyrics: timed by the listener, ${lines.filter((l) => l.tapped).length} of ${lines.length} lines, on line ${line}` : !a || !lines.length ? "Lyrics: none with timing"
+    s.own ? `Lyrics: timed by the listener, ${lines.filter((l) => l.tapped).length} of ${lines.length} lines, on line ${line}`
+      : s.listened ? `Lyrics: heard in the listener's own file${s.late ? `, which runs ${signed(s.late)} s late` : ""}, ${lines.length} lines, unsure of ${lines.flatMap((l) => l.words).filter((w) => w.loose).length} words, on line ${line}`
+      : !a || !lines.length ? "Lyrics: none with timing"
       : `Lyrics: LRCLIB ${a.id}, ${a.machine ? "timed by word" : "timed by line"}${lent(lines)}, ${lines.length} lines, on line ${line}${line ? ` (starts ${lines[line - 1].start.toFixed(2)} s)` : ""}`,
   ];
   if (a && a.people) {
@@ -1340,7 +1352,7 @@ $("speller").onclose = () => {
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
 function offerTaps() {
-  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("retime").hidden = !canStudio(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
+  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("retime").hidden = !canStudio(song); $("files").hidden = !desk || !connected; $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
   markSnap();
   offerTabs();
 }
@@ -1428,7 +1440,8 @@ function endTaps(keep) {
   // Never put something broken over a timing that worked.
   if (!lines.length || !lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)))) return tell(s, "Those taps couldn't be saved. What you had before is untouched.");
   const text = Tap.pack(lines, taps.rest(), s.exact);
-  Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true });
+  Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true, listened: false });
+  if (song === s) searches++;
   const note = store.set(`taps.${s.key}`, text) ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
   if (song === s) { stageSong(s); offerTaps(); }
   tell(s, note);
@@ -1467,6 +1480,42 @@ for (const [dialog, pad, down] of [["tapper", "pad", tapDown], ["beater", "beat-
 }
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => lift(e, e.pointerId));
 addEventListener("keyup", (e) => lift(e, e.key.toLowerCase()));
+
+/* ---------- Timing that a helper on this computer heard in the listener's own files ---------- */
+
+function showHeard(news = "") {
+  const n = Heard.list(store).length;
+  $("hear-state").textContent = news || (n ? `${n} ${n === 1 ? "song is" : "songs are"} loaded.` : "");
+  $("hear-forget").hidden = !n;
+}
+$("files").onclick = () => { showHeard(); $("hearer").showModal(); };
+$("hear-close").onclick = () => $("hearer").close();
+$("hear-load").onclick = () => $("hear-file").click();
+$("hear-file").onchange = async () => {
+  const input = $("hear-file"), file = input.files[0];
+  if (!file) return;
+  let songs = null;
+  try { songs = Heard.read(await file.text()); } catch {}
+  input.value = ""; // so the same file can be loaded again once it has grown
+  if (!songs || !songs.length) return showHeard(songs ? "There are no songs in that file yet." : "That isn't the helper's file. Look for Big lyrics timing in the folder you gave it.");
+  const { kept, lost } = Heard.keep(store, songs), s = song, here = s && !s.demo && Heard.find(store, s);
+  const loaded = kept ? `${kept} ${kept === 1 ? "song" : "songs"} loaded.` : "Nothing was loaded.";
+  const room = lost ? ` This browser has no room for ${kept ? `${lost} more` : lost === 1 ? "it" : `those ${lost} songs`}.` : "";
+  showHeard(loaded + room + (!here ? "" : s.own ? ` ${s.title} is one of them, but the timing you made yourself wins. To use this one, open Tap timing and remove yours.` : ` You're hearing one now: ${s.title}.`));
+  if (here && !s.own) fetchLyrics(s);
+};
+$("hear-forget").onclick = () => {
+  if (!confirm("Forget the timing from your files? Timing you made yourself stays.")) return;
+  Heard.forget(store);
+  showHeard();
+  const s = song;
+  if (!s || !s.listened) return;
+  // Off the screen at once: the library may have nothing to put in their place, or be out of reach.
+  Object.assign(s, { lines: [], plain: "", listened: false, late: 0, exact: false });
+  if (!applyMood(s)) stageSong(s);
+  offerTaps();
+  fetchLyrics(s);
+};
 
 /* ---------- The Studio: words on a timeline, on a computer ---------- */
 
@@ -1514,7 +1563,8 @@ function endStudio(keep) {
     return;
   }
   studio = null;
-  Object.assign(s, { lines, own: true, exact: true });
+  Object.assign(s, { lines, own: true, listened: false, exact: true });
+  if (song === s) searches++;
   // Words that were on the beat are there already, and the ones that aren't were put where they are on purpose.
   if (store.get(`snap.${s.key}`) === "on") store.set(`snap.${s.key}`, null);
   const fits = store.set(`taps.${s.key}`, Tap.pack(lines, (s.plain || "").split("\n").filter(Boolean), true));

@@ -1,0 +1,2 @@
+# Windows only reads these properly with its own line endings, and the site serves them as they are here.
+*.bat -text
