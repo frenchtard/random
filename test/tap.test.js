@@ -293,3 +293,14 @@ test("what lights up is what gets saved", () => {
   tight.back();
   agree(tight, 2);
 });
+
+test("the next line lights up on time even if the one before was only half tapped", () => {
+  const at = [5.9, 6.2, 6.7, 7.1, 7.3, 7.6], look = (taps, t) => { taps.follow(t); const k = taps.singing(t); return [k, k < 0 ? null : taps.lit(k, t)]; };
+  const start = () => { const taps = Tap.create(even(2, 6)); taps.follow(2); taps.release(taps.press(2.9), 3); return taps; };
+  const live = start(), seen = []; let asked = null;
+  for (let n = 60; n <= 152; n++) { const t = n / 20; const now = look(live, t); if (t === 6.2) asked = live.line; if (at.includes(t)) seen.push(now); }
+  assert.equal(asked, 0, "the tap is still for the line before, as it was");
+  assert.deepEqual(seen, [[-1, null], [1, { word: 0, on: true }], [1, { word: 1, on: true }], [1, { word: 2, on: true }], [1, { word: 2, on: true }], [-1, null]]);
+  const again = start(); again.follow(20); again.follow(5);
+  assert.deepEqual(at.map((t) => look(again, t)), seen, "and the same on replay");
+});

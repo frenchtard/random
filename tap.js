@@ -105,9 +105,9 @@
         const times = sung(k, this.each) || [], word = times.findLastIndex(([from]) => from <= t);
         return { word, on: word >= 0 && t < times[word][1] };
       },
-      /** The line being sung, which may be one that's been tapped already. -1 if nobody sings. */
+      /** The line being sung: one that's been tapped already, the one to tap, or the one after it if that starts first. -1 if nobody sings. */
       singing(t) {
-        for (let k = Math.min(i, lines.length - 1); k >= 0; k--) { const times = sung(k, this.each); if (times && times[0][0] <= t) return t < times[times.length - 1][1] ? k : -1; }
+        for (let k = Math.min(i + 1, lines.length - 1); k >= 0; k--) { const times = sung(k, this.each); if (times && times[0][0] <= t) return t < times[times.length - 1][1] ? k : -1; }
         return -1;
       },
 

@@ -1375,14 +1375,14 @@ function followTaps() {
     : taps.each === "line" ? "Tap as each line starts. Skip back in Spotify to redo a part."
     : "Tap each word as you hear it, and hold for long notes. Skip back in Spotify to redo a part.";
   if ($("tap-hint").textContent !== hint) $("tap-hint").textContent = hint;
-  const sung = taps.singing(at), before = sung === taps.line ? -1 : sung, line = lines[taps.line], next = lines[taps.line + 1];
+  const sung = taps.singing(at), before = sung < taps.line ? sung : -1, line = lines[taps.line];
   tapWords("tap-now", before);
   tapWords("tap-line", taps.line);
+  tapWords("tap-next", taps.line + 1);
   const state = `${taps.line} ${taps.word} ${taps.done}`;
   if (tapping.drawn === state) return;
   tapping.drawn = state;
   $("tap-line").classList.toggle("long", !!line && line.text.length > 34);
-  $("tap-next").textContent = next ? next.text : "";
   $("tap-count").textContent = `${taps.done} of ${lines.length} lines tapped`;
   $("tap-back").disabled = $("tap-save").disabled = !taps.done;
   $("tap-cancel").textContent = taps.done ? "Discard" : "Close";
