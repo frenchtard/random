@@ -3,7 +3,7 @@
 
 const PREFIX = "big-lyrics-";
 // Raise the number when something in KEPT changes.
-const CACHE = `${PREFIX}11`;
+const CACHE = `${PREFIX}12`;
 // The app itself is kept twice, and one entry in CACHE says which copy is in use. An update is written to the other
 // copy, which only takes over once every last file is in: old files never get mixed with new ones.
 const COPIES = [`${CACHE}-a`, `${CACHE}-b`], IN_USE = "copy-in-use";
@@ -101,7 +101,6 @@ const KEPT = [
   "room/sofa.bin",
   "photos/backlit.webp",
   "photos/bottle.webp",
-  "photos/braid.webp",
   "photos/candle.webp",
   "photos/car.webp",
   "photos/drape.webp",
@@ -113,18 +112,13 @@ const KEPT = [
   "photos/curly.webp",
   "photos/jimmy.webp",
   "photos/moth.webp",
-  "photos/nails.webp",
   "photos/palm.webp",
   "photos/panda.webp",
-  "photos/phone.webp",
   "photos/rabbit.webp",
-  "photos/rose.webp",
-  "photos/sheets.webp",
   "photos/shower.webp",
   "photos/snarl.webp",
   "photos/spines.webp",
   "photos/tee.webp",
-  "photos/wayfarer.webp",
   "icons/180.png",
   "icons/192.png",
   "icons/512.png",
