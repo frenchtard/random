@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 // In the order the page loads them, since some lean on others.
-const wanted = ['clock.js', 'lyrics.js', 'singing.js', 'tap.js', 'heard.js', 'beat.js', 'trail.js', 'letters.js',
+const wanted = ['clock.js', 'lyrics.js', 'singing.js', 'tap.js', 'heard.js', 'drop.js', 'beat.js', 'trail.js', 'letters.js',
   'studio.js', 'shape.js', 'genre.js', 'learned.js', 'vibe.js', 'mind.js', 'tones.js', 'app.js'];
 const source = [...fs.readFileSync(`${__dirname}/../index.html`, 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).filter(f => wanted.includes(f))
   .map(file => new vm.Script(fs.readFileSync(`${__dirname}/../${file}`, 'utf8'), { filename: file }));
@@ -652,6 +652,18 @@ test('Timing from the listener\'s files beats the library, and timing they made 
   app.read(`store.set('taps.spotify:track:L', null); void fetchLyrics(song)`);
   await flush();
   assert.equal(app.read('song.lines[0].text'), 'river');
+});
+
+test('What was heard in a dropped song waits for the Studio to close', async () => {
+  const app = await setup({pc: true});
+  await app.polls[0](Response.json({ currently_playing_type: 'track', is_playing: true, progress_ms: 1000,
+    item: { name: 'Lanterns', uri: 'spotify:track:L', artists: [{name: 'Example'}], duration_ms: 100000 } }));
+  await flush();
+  const heard = `Heard.keep(store, [{ title: 'Lanterns', artists: ['Example'], length: 100, shift: 0, timing: { v: 1, rest: [], lines: [['river', 0, [['river', 1, 2, 3]]]] } }])`;
+  app.read(`studio = {}; ${heard}; useHeard(song)`); await flush();
+  assert.ok(!app.read('song.listened'), 'the words being worked on stay put');
+  app.read('studio = null; useHeard(unheard)'); await flush();
+  assert.deepEqual([app.read('song.listened'), app.read('song.lines[0].text'), app.read('unheard')], [true, 'river', null]);
 });
 
 // Loads the helper's file for a song called Lanterns, while the library's answer about it is still on its way.

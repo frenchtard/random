@@ -190,19 +190,26 @@ On a computer, the **Studio** does this on a timeline. See [The Studio](#the-stu
 
 ### Timing songs from your own files
 
-A helper on your computer can do the listening. It takes songs you have as files and works out when every word starts and ends. Under **Adjust**, **Timing**, **From your files**:
+On a computer, drop a song anywhere on the window, or several, or a folder. Big lyrics listens to it and works out when every word starts and ends. If that song is playing, its words move into place at once. **Adjust**, **Timing**, **From your files** has a button that does the same.
 
-1. Download `Time my songs.bat` (Windows). It isn't signed, so Windows and the browser may warn you about it.
-2. Drop a folder of songs on it. The first time, it fetches what it needs: [uv](https://docs.astral.sh/uv/), Python and about 5 GB of tools and models. With an Nvidia card it listens on that. Without one it takes a few minutes a song.
-3. Load the `Big lyrics timing.json` it leaves in that folder.
+The first time, it downloads 468 MB to listen with and keeps that in the browser. It runs on the graphics card, in the background, while the show goes on. Without a graphics card it still works, but takes many minutes a song.
 
-On a Mac or Linux, install uv and run `uv run helper/timing.py "/path/to/songs"`.
-
-It never downloads music, and the songs stay on your computer. Only the title, artist, album and length go out, to find the words on LRCLIB. If LRCLIB doesn't have them, or has them wrong, put them in a `.lrc` or `.txt` file with the same name as the song, next to it. A folder can be done again after adding songs: only new ones are listened to. Songs bought from a shop or ripped from a CD work; Spotify's own downloads are locked and don't.
+It never downloads music, and the songs stay on your computer. Only the title, artist, album and length go out, to find the words on LRCLIB. Songs bought from a shop or ripped from a CD work; Spotify's own downloads are locked and don't. It goes by the file's tags, or else by a name like `Artist - Title.mp3`, and takes a file for the song that's playing if the two agree on name and length. A copy that's more than three seconds longer or shorter is another version, and isn't used.
 
 The voice is separated from the music ([Demucs](https://github.com/adefossez/demucs)), a model that knows what letters sound like ([MMS](https://docs.pytorch.org/audio/stable/tutorials/forced_alignment_for_multilingual_data_tutorial.html)) finds the words in it, and the ends come from where the voice lets go. It listens three times in slightly different ways. Words the three don't agree on are marked as guesses, hollow in the **Studio**, so you know where to look. Ad-libs that aren't in the lyrics are passed over. Songs it can't follow are left out, with the reason.
 
-Your own timing always wins over this, and this wins over LRCLIB. Songs are matched by title, artist and length, and if your copy starts later than Spotify's, the words are moved to fit. Like everything else you add, it's kept in that browser only. Meta shares the MMS model for non-commercial use only. The helper is `helper/timing.py`, and the app's side is `heard.js`.
+Your own timing always wins over this, and this wins over LRCLIB. Songs are matched by title, artist and length, and if your copy starts later than Spotify's, the words are moved to fit. Like everything else you add, it's kept in that browser only.
+
+| File | What it does |
+|---|---|
+| `drop.js` | Reads tags, recognises the song and works through the queue |
+| `listener.js` | The worker: fetches the models once, checks them and runs them |
+| `ear.js` | Everything around the models, from the sound to a time for every word |
+| `heard.js` | Keeps the results and finds them again |
+
+The models and the engine that runs them ([ONNX Runtime](https://github.com/microsoft/onnxruntime)) are on the branch `listening-models`, which is never merged. `listener.js` names the exact commit and the SHA-256 of every part. Meta shares the MMS model for non-commercial use only.
+
+There's also an older helper that does the same outside the browser, `helper/timing.py`. It needs [uv](https://docs.astral.sh/uv/) and about 5 GB. Run `uv run helper/timing.py "/path/to/songs"`, or on Windows drop a folder on `helper/Time my songs.bat`, then load the `Big lyrics timing.json` it leaves there with **Load timing file**. It also takes words from a `.lrc` or `.txt` file with the same name as the song.
 
 ### The beat
 

@@ -1513,7 +1513,7 @@ for (const [dialog, pad, down] of [["tapper", "pad", tapDown], ["beater", "beat-
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => lift(e, e.pointerId));
 addEventListener("keyup", (e) => lift(e, e.key.toLowerCase()));
 
-/* ---------- Timing that a helper on this computer heard in the listener's own files ---------- */
+/* ---------- Timing that was heard in the listener's own files ---------- */
 
 function showHeard(news = "") {
   const n = Heard.list(store).length;
@@ -1548,6 +1548,85 @@ $("hear-forget").onclick = () => {
   offerTaps();
   fetchLyrics(s);
 };
+
+/* Songs dropped on the window. The listening itself is in `listener.js`. */
+
+let unheard = null; // a song whose new timing waits until nobody is working on the old one
+/** Puts what was just heard of `s` on screen, now or as soon as they're done. */
+function useHeard(s) {
+  unheard = null;
+  if (song !== s || s.own) return;
+  if (studio || tapping || beating) unheard = s; else fetchLyrics(s);
+}
+addEventListener("close", () => { if (unheard) useHeard(unheard); }, true);
+
+const ears = Drop.create({
+  playing: () => (song && !song.demo ? song : null),
+  async decode(buffer) {
+    // Everything comes out at the rate asked for here, whatever the file's own. It's `SUNG` in `ear.js`, which only the worker loads.
+    const got = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(buffer), left = got.getChannelData(0);
+    return { left, right: got.numberOfChannels > 1 ? got.getChannelData(1) : left, length: got.duration };
+  },
+  async words(who) {
+    const s = who.playing ? who : { ...who, key: `file/${L.fold(who.title)}/${L.fold(who.artists[0])}/${Math.round(who.duration)}` };
+    const { lines, plain, note } = await lyricsFor(s).catch(() => { throw new Drop.Skip("the lyrics library can't be reached. Try again later"); });
+    if (lines.length) return lines.map(({ text, start }) => ({ text, start }));
+    const rows = (plain || "").split("\n").map((t) => t.trim()).filter((t) => t && !/^\[[^\]]*\]$/.test(t));
+    if (!rows.length) throw new Drop.Skip(note === "Instrumental" ? "it's listed as an instrumental" : "nobody has written down its lyrics yet");
+    return rows.map((text) => ({ text, start: null }));
+  },
+  hire: () => new Worker("listener.js"),
+  keep(heard) {
+    const fits = Heard.keep(store, [heard]).kept > 0, s = song;
+    if (fits && s && !s.demo && Heard.find(store, s) && L.sameTitle({ trackName: heard.title, artistName: heard.artists.join(", ") }, s)) useHeard(s);
+    return fits;
+  },
+  tell: tellEars,
+});
+
+const MB = (n) => Math.round(n / 1e6);
+let earsGone = 0;
+function tellEars({ stage, title, part, done, total, gpu, left, kept, missed }) {
+  const box = $("ears"), over = document.querySelector("dialog[open]") || document.body, more = left ? ` ${left} more after it.` : "";
+  // A dialog covers the rest of the page, so this goes inside.
+  if (box.parentNode !== over) over.append(box);
+  clearTimeout(earsGone);
+  box.hidden = false;
+  let line, how = null;
+  if (kept) {
+    const one = kept.length === 1 && kept[0].title, mine = kept.length && song && !song.demo && Heard.find(store, song) && kept.some((w) => L.sameTitle({ trackName: w.title, artistName: w.artists.join(", ") }, song));
+    line = kept.length ? `${one || `${kept.length} songs`} ${one ? "is" : "are"} timed.` : "";
+    if (mine) line += song.own ? ` The timing you made yourself stays in use${canStudio(song) ? " until you press Original timing in the Studio" : ""}.` : one ? "" : ` That includes the one playing, ${song.title}.`;
+    if (missed.length) line += `${line ? " " : ""}${missed.length > 3 ? `${missed.length} couldn't be: ${missed.slice(0, 3).map((m) => m.title).join(", ")} and ${missed.length - 3} more. The first one: ${missed[0].why}.` : missed.map((m) => `${m.title} couldn't be timed: ${m.why}.`).join(" ")}`;
+    if (!missed.length) earsGone = setTimeout(() => { box.hidden = true; }, 8000);
+  } else if (stage === "fetching") { line = `Downloading what it listens with, once: ${MB(done)} of ${MB(total)} MB`; how = done / total; }
+  else if (stage === "waking") line = "Getting ready to listen";
+  else if (stage === "listening") { line = `Listening to ${title}: ${Math.floor(part * 100)}%.${gpu ? "" : " There's no graphics card to use, so this takes a while."}${more}`; how = part; }
+  else line = `Opening ${title}`;
+  if ($("ears-line").textContent !== line) $("ears-line").textContent = line;
+  $("ears-part").hidden = how === null; $("ears-part").firstElementChild.style.transform = `scaleX(${how || 0})`;
+  $("ears-stop").textContent = kept ? "Close" : "Stop";
+}
+$("ears-stop").onclick = () => { if (ears.busy) ears.stop(); $("ears").hidden = true; };
+// It may be inside a dialog that closes.
+addEventListener("close", () => { if (!$("ears").hidden && $("ears").parentNode !== document.body) document.body.append($("ears")); }, true);
+
+function timeFiles(files) {
+  if (!files.length) { if (!ears.busy) tellEars({ kept: [], missed: [{ title: "That", why: "it isn't a song file" }] }); return; }
+  // Ask the browser not to clear out the big download when it runs short.
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  ears.add(files);
+}
+$("hear-pick").onclick = () => $("hear-songs").click();
+$("hear-songs").onchange = () => { const files = [...$("hear-songs").files]; $("hear-songs").value = ""; $("hearer").close(); timeFiles(files); };
+function catchDrops() {
+  const carries = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files"); let since = 0;
+  const show = (on) => { $("catch").hidden = !on; if (on) (document.querySelector("dialog[open]") || document.body).append($("catch")); };
+  // A drag can end elsewhere without a word, but while it's here this one never stops. Held still, it comes about twice a second.
+  addEventListener("dragover", (e) => { if (!carries(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; clearTimeout(since); since = setTimeout(() => show(false), 1000); if ($("catch").hidden) show(true); });
+  addEventListener("dragleave", (e) => { if (!e.relatedTarget) show(false); });
+  addEventListener("drop", (e) => { if (!carries(e)) return; e.preventDefault(); clearTimeout(since); show(false); Drop.gather(e.dataTransfer).then(timeFiles); });
+}
 
 /* ---------- The Studio: the whole song on a timeline, on a computer ---------- */
 
@@ -1820,6 +1899,7 @@ if (desk) {
   $("install-title").textContent = "Put it on your desktop";
   $("install-help").querySelectorAll("li p").forEach((p, i) => { p.textContent = Desk.steps(navigator.userAgent)[i]; });
   $("install-where").textContent = "Put Big lyrics on your desktop. It opens in its own window.";
+  catchDrops();
 }
 
 // Only on the real site: on 127.0.0.1 it would linger and haunt whatever else uses that port.

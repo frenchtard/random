@@ -1,5 +1,5 @@
-// Timing that was heard in the listener's own copies of songs, by `helper/timing.py` on their computer.
-// It makes one file for a whole folder. This reads the file, keeps its songs, and finds the right one again.
+// Timing that was heard in the listener's own copies of songs, either dropped on the window or by `helper/timing.py`, which
+// makes one file for a whole folder. This reads that file, keeps the songs, and finds the right one again.
 (function (root) {
   "use strict";
 

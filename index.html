@@ -44,7 +44,7 @@
       <button id="earlier" data-key="]" type="button" title="]" aria-label="Show lyrics earlier">Earlier</button>
     </div>
     <button id="tap" class="tool" type="button" hidden><b>Tap timing</b><span>Tap each word as you hear it to time this song yourself.</span></button>
-    <button id="files" class="tool" type="button" hidden><b>From your files</b><span>Have your PC listen to your own copies and time every word.</span></button>
+    <button id="files" class="tool" type="button" hidden><b>From your files</b><span>Drop a song on this window to time every word.</span></button>
     <button id="beat" class="tool" type="button" title="B" hidden><b data-key="B">Tap beat</b><span>Tap along so the visuals hit on the beat.</span></button>
     <button id="snap" class="tool" type="button" title="S" aria-pressed="false" hidden><b data-key="S">Snap to beat</b><span>Move every word to the nearest beat.</span></button>
     <button id="report" class="tool" type="button" hidden><b>Copy timing report</b><span>Details to share when lyrics are out of time.</span></button>
@@ -304,15 +304,12 @@
 
 <dialog id="hearer" aria-labelledby="hear-title">
   <h1 id="hear-title">Time your own files</h1>
-  <p>A helper on your PC listens to songs you have as files and works out when every word starts and ends. The songs never leave your PC.</p>
-  <ol>
-    <li><p><a href="helper/Time%20my%20songs.bat" download>Download the helper</a> and keep it somewhere handy. If Windows doesn't trust it, choose More info, then Run anyway.</p></li>
-    <li><p>Drop a folder of songs on it. The first time, it downloads about 5 GB of tools.</p></li>
-    <li><p>Load the file it leaves in that folder, called Big lyrics timing.</p></li>
-  </ol>
+  <p>Drop a song anywhere on this window, or a whole folder. Big lyrics listens to it and works out when every word starts and ends. The songs never leave your PC.</p>
+  <p class="more">The first time, it downloads 468 MB to listen with and keeps that in this browser.</p>
   <p id="hear-state" role="status"></p>
   <input id="hear-file" type="file" accept=".json,application/json" hidden>
-  <div class="actions"><button id="hear-forget" type="button" hidden>Forget all</button><button id="hear-close" type="button">Close</button><button id="hear-load" class="primary" type="button">Load timing file</button></div>
+  <input id="hear-songs" type="file" accept="audio/*" multiple hidden>
+  <div class="actions"><button id="hear-forget" type="button" hidden>Forget all</button><button id="hear-close" type="button">Close</button><button id="hear-load" type="button">Load timing file</button><button id="hear-pick" class="primary" type="button">Choose songs</button></div>
 </dialog>
 
 <dialog id="report-box" aria-labelledby="report-title">
@@ -322,6 +319,13 @@
   <div class="actions"><button id="close-report" class="primary" type="button">Close</button></div>
 </dialog>
 
+<div id="ears" hidden>
+  <p id="ears-line" role="status"></p>
+  <button id="ears-stop" type="button">Stop</button>
+  <div id="ears-part"><i></i></div>
+</div>
+<div id="catch" hidden><p>Drop it to time every word</p></div>
+
 <script src="vendor/js-yaml.min.js"></script>
 <script src="desk.js"></script>
 <script src="clip.js"></script>
@@ -330,6 +334,7 @@
 <script src="singing.js"></script>
 <script src="tap.js"></script>
 <script src="heard.js"></script>
+<script src="drop.js"></script>
 <script src="trail.js"></script>
 <script src="letters.js"></script>
 <script src="beat.js"></script>
