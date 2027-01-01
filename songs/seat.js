@@ -39,7 +39,7 @@ Show.tailor((kit) => {
     }));
     // They take up room, so they go once the film hasn't been on for a while.
     clearInterval(watch);
-    watch = setInterval(() => { if (Date.now() - seen < 90000 || left) return; clearInterval(watch); a.cache.forEach((p) => p && p.close && p.close()); a.cache.length = 0; a.pieces.clear(); making = null; }, 30000);
+    watch = setInterval(() => { if (Date.now() - seen < 90000 || left) return; clearInterval(watch); a.cache.forEach((p) => p && p.close && p.close()); a.cache.length = 0; a.pieces.clear(); a.used.length = 0; making = null; }, 30000);
     return mine;
   }
   /** A view that's needed now goes to the front of the queue. */
@@ -68,13 +68,13 @@ Show.tailor((kit) => {
   }
   // Trees beside the track. `first`: a bank of them at the start that falls away.
   function trees(g, v, u, a, { first = 0, tall = 0.73, c = "#142539", far = 0.82 } = {}) {
-    const A = look(), pos = first ? u * 1.35 + 0.3 : u * far;
-    for (let i = 0; i < 28 + ceil(u * far * 2.6); i++) {
-      if (first && i >= first) break;
-      const x = (first ? 0.035 + i * 0.068 : i * 0.39 + 0.86 * sin(i * 0.75)) - pos;
-      if (abs(x) < a * 0.5 + 0.33) A.fir(g, x, 1.14, tall * (0.37 + 0.72 * A.tools.n(i * 37, 28)), c, i + 41);
-    }
+    const A = look(), pos = first ? u * 1.35 + 0.3 : u * far, top = 1.1 - tall * 1.1;
+    const at = (i) => (first ? 0.035 + i * 0.068 : i * 0.39 + 0.86 * sin(i * 0.75));
+    A.strip(g, `tree${v}/${first}`, pos, a, top, 1.06 - top, (q, from, to) => {
+      for (let i = 0; first ? i < first : i * 0.39 < to + 1.3; i++) if (at(i) > from - 0.35 && at(i) < to + 0.35) A.fir(q, at(i), 1.14, tall * (0.37 + 0.72 * A.tools.n(i * 37, 28)), c, i + 41);
+    });
   }
+  const TREES = { 0: { c: "#142539" }, 10: { c: "#070d19" }, 2: { first: 9, tall: 0.94, c: "#081f2a" }, 9: { tall: 0.6, c: "#0a211f", far: 0.5 }, 6: { tall: 0.51, c: "#0a1021" } };
   // Snow: the near flakes are quick, long and few.
   function snow(g, u, a) {
     const R = look().tools.rnd(4411); g.fillStyle = "#ffffff";
@@ -107,9 +107,12 @@ Show.tailor((kit) => {
 
   /* ---------- Up against the glass ---------- */
 
-  let small = null;
-  function blurred(a, v, u) {
-    const h = 110, w = ceil(h * a); if (!small || small.width !== w) small = board(w, h);
+  let lastly = 0;
+  // Out of focus it can be redrawn thirty times a second, and nobody can tell.
+  let small = null, held = "";
+  function blurred(a, v, time) {
+    const h = 110, w = ceil(h * a), u = floor(time * 30) / 30, now = `${w}/${v}/${u}/${!!look().cache[v]}`; if (now === held) return small;
+    held = now; if (!small || small.width !== w) small = board(w, h);
     const q = small.getContext("2d"); q.setTransform(h, 0, 0, h, w / 2, 0); outside(q, v, u, a); q.setTransform(1, 0, 0, 1, 0, 0);
     if ("filter" in q) { q.filter = "blur(1.6px)"; q.drawImage(small, 0, 0); q.filter = "none"; }
     return small;
@@ -182,10 +185,9 @@ Show.tailor((kit) => {
     if (stop.into && s.since > 0) stop.into(g, t - s.since);
     if (s.then && STOPS[s.then].into) STOPS[s.then].into(g, t - s.till);
     near(() => {
-      if (v === 0 || v === 10) { g.globalAlpha = sharp; A.wire(g, u, a, 0, v === 10); trees(g, v, u, a, { c: v === 10 ? "#070d19" : "#142539" }); g.globalAlpha = 1; }
-      if (v === 2) trees(g, v, u, a, { first: 9, tall: 0.94, c: "#081f2a" });
-      if (v === 9) trees(g, v, u, a, { tall: 0.6, c: "#0a211f", far: 0.5 });
-      if (v === 6) trees(g, v, u, a, { tall: 0.51, c: "#0a1021" });
+      if (v === 0 || v === 10) { g.globalAlpha = sharp; A.wire(g, u, a, 0, v === 10); }
+      if (TREES[v]) trees(g, v, u, a, TREES[v]);
+      g.globalAlpha = 1;
     });
     if (v === 0 || v === 10) { g.fillStyle = v === 10 ? "#0a152a40" : "#0d47621a"; g.fillRect(-1.3, 0, 2.6, 1); }
     if (over) over();
@@ -287,9 +289,11 @@ Show.tailor((kit) => {
         g.restore();
       };
       if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); }
-      const A = look(); A.spare.left = 1;
+      // One new picture for every sixtieth of a second passed since the last frame (counted whole, so none are lost to rounding), so that a slower screen is ready in time too.
+      const A = look(), tick = floor(t * 60), share = clamp(tick - lastly, 1, 4); lastly = tick; A.spare.left = share; A.spare.turn++;
       draw(g, s, t, f.a, put);
-      if (s.then && s.till - t < 2.5 && A.spare.left > 0) A.ahead(STOPS[s.then].v, f.a, g.canvas.height);
+      // The next view gets a share of its own, or a busy meadow would leave it none.
+      if (s.then && s.till - t < 4.5) { const v = STOPS[s.then].v; A.spare.left = share; A.ahead(v, f.a, g.canvas.height); if (TREES[v]) trees(A.idle, v, 0, f.a, TREES[v]); }
     });
   }
 
@@ -353,7 +357,7 @@ Show.tailor((kit) => {
   function still(env, words, { shot }) {
     const f = frame(env); let last = shot; while (last.next) last = last.next;
     const stop = WAY.filter((k) => k !== "berth")[floor(clamp(shot.from / max(1, last.from + 0.01)) * (WAY.length - 1.001))], s = { stop, since: shot.from - 2.5, till: shot.from + 5, sung: 0 }, at = (STOPS[stop].at || [[0, 0.3]])[0], line = lay(words.map((w) => ({ ...w, start: w.start, over: 0, run: undefined })), f.A, [at[0], at[1] * f.share, f.share]);
-    return (g, t) => show(g, f, env.W, () => { g.save(); if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); } draw(g, s, s.since + 2.5, f.a); g.restore(); write(g, line, t > 1e8 ? t : max(t, words[0].start > 1e8 ? 2e9 : t), f.px, 0); });
+    return (g, t) => show(g, f, env.W, () => { const A = look(); A.spare.left = 0; A.spare.turn++; g.save(); if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); } draw(g, s, s.since + 2.5, f.a); g.restore(); write(g, line, t > 1e8 ? t : max(t, words[0].start > 1e8 ? 2e9 : t), f.px, 0); });
   }
 
   return {

@@ -4,8 +4,8 @@ const fs = require("node:fs"), path = require("node:path"), root = path.join(__d
 
 // A canvas that remembers the letters it was given.
 function paper() {
-  const g = { canvas: { width: 1280, height: 720 }, drawn: [], measureText: (s) => ({ width: s.length * 42 }), fillText: (s) => g.drawn.push(s) };
-  return new Proxy(g, { get: (o, k) => (k in o ? o[k] : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : k === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : () => {}), set: (o, k, v) => ((o[k] = v), true) });
+  const g = { idle: false, calls: 0, canvas: { width: 1280, height: 720 }, drawn: [], measureText: (s) => ({ width: s.length * 42 }), fillText: (s) => g.drawn.push(s) };
+  return new Proxy(g, { get: (o, k) => (k in o ? o[k] : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : k === "getImageData" ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : k === "createImageData" ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) : ["fill", "stroke", "fillRect", "drawImage"].includes(k) ? () => { o.calls++; } : () => {}), set: (o, k, v) => ((o[k] = v), true) });
 }
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 function load(made = []) {
@@ -13,7 +13,7 @@ function load(made = []) {
   globalThis.window = globalThis;
   globalThis.setInterval = () => 0; globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
   const board = (w, h) => { const g = paper(); made.push(g); return { width: w, height: h, getContext: () => g, get letters() { return g.drawn.length > 0; } }; };
-  globalThis.makeWindowSeat = Object.assign((b) => { const art = real(b); for (let i = 0; i < 11; i++) art.cache[i] = { width: 1940, height: 1030 }; return art; });
+  globalThis.makeWindowSeat = Object.assign((b) => { const art = (globalThis.seatArt = real(b)); for (let i = 0; i < 11; i++) art.cache[i] = { width: 1940, height: 1030 }; return art; });
   globalThis.Show = { tailor: (make) => (style = make({ clamp, lerp: (a, b, t) => a + (b - a) * t, TAU: Math.PI * 2, board, says: (w) => w.sung ?? w.text, lag: (w, k) => ((w.over || 0) * k) / Math.max(1, w.text.length - 1) })) };
   delete require.cache[require.resolve("../songs/seat.js")];
   require("../songs/seat.js");
@@ -156,4 +156,43 @@ test("without timed words the journey is shared out, and Reduce Motion gets a wi
   assert.equal(new Set(shots.map((s) => s.scene)).size, 11);
   const shot = { from: 30, words: song[3].words }, paint = style.scenes.still({ W: 1280, H: 720, dpr: 1 }, shot.words, { shot });
   assert.doesNotThrow(() => { paint(paper(), 30, 0); paint(paper(), 34, 4); });
+});
+
+// Plays the film a frame at a time. -> for each frame: the stop, how much was drawn on the window, and how many pictures had to be made
+function play(from, to, rate = 60) {
+  const made = [], frames = [], fresh = load(made), list = fresh.script({ lines: song, duration: DURATION }), g = paper(), env = { W: 1280, H: 720, dpr: 1 }, painters = new Map();
+  list.forEach((s, i) => (s.next = list[i + 1]));
+  for (let t = from; t < to; t += 1 / rate) {
+    const shot = [...list].reverse().find((s) => s.from <= t); if (!painters.has(shot)) painters.set(shot, fresh.scenes[shot.scene](env, shot.words, { shot, title: "x" }));
+    g.calls = 0; const before = made.length; painters.get(shot)(g, t); frames.push({ t, stop: shot.stop, calls: g.calls, made: made.length - before });
+  }
+  return frames;
+}
+
+test("a view is ready before the cut, so nothing stops for it", () => {
+  const shots = load().script({ lines: song, duration: DURATION }), cuts = shots.filter((s, i) => i && s.stop !== shots[i - 1].stop && ["meadow", "poppies", "shore", "village"].includes(s.stop));
+  for (const rate of [144, 60, 50, 41, 40, 30, 24]) for (const cut of cuts) {
+    const frames = play(Math.max(0, cut.from - 4.6), cut.from + 0.5, rate), after = frames.filter((f) => f.t >= cut.from);
+    assert.ok(Math.max(...after.map((f) => f.made)) <= 12, `${cut.stop} at ${rate} a second: ${Math.max(...after.map((f) => f.made))} pictures in one frame`);
+  }
+});
+
+test("the land, the grass and the rain are moved, not drawn again", () => {
+  const shots = load().script({ lines: song, duration: DURATION });
+  for (const stop of ["pane", "meadow", "alps", "poppies", "mist", "storm", "shore", "village"]) {
+    const s = shots.filter((x) => x.stop === stop).at(-1), at = s.from + 0.6, calls = play(at, at + 0.2).slice(1).map((f) => f.calls).sort((a, b) => a - b);
+    assert.ok(calls[calls.length >> 1] < 1300, `${stop}: ${calls[calls.length >> 1]} calls a frame`);
+  }
+});
+
+test("with Reduce Motion, pictures of earlier views and sizes are let go", () => {
+  const style = load(), shots = style.script({ lines: song, duration: DURATION }); shots.forEach((s, i) => (s.next = shots[i + 1]));
+  for (const [W, H, dpr, most] of [[2560, 1440, 1, 300], [390, 844, 2, 190]]) for (const size of [1, 0.93]) {
+    const h = Math.round(H * size), g = paper(); g.canvas = { width: W * dpr, height: h * dpr };
+    // As the app does, a view with nobody singing shows the title.
+    for (const shot of shots) style.scenes.still({ W, H: h, dpr }, shot.words.length ? shot.words : [{ text: "x", start: 1e9, end: 1e9, space: true }], { shot, title: "x" })(g, shot.from + 1);
+    assert.ok(seatArt.pieces.size <= most, `${W}x${h}: ${seatArt.pieces.size} pictures kept`);
+  }
+  const old = [...seatArt.pieces.keys()].filter((k) => [1440, Math.round(1440 * 0.93)].includes(+k.split("/").pop()));
+  assert.equal(old.length, 0, "nothing is left from the bigger window");
 });
