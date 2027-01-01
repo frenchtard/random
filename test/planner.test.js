@@ -10,7 +10,7 @@ function board(said = []) {
 }
 /** A page with the show on it. `edit` may change a file on its way in. */
 function page({ films = false, w = 405, h = 720, edit = (f, code) => code } = {}) {
-  const env = { console, performance, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} bezierCurveTo() {} closePath() {} rect() {} arc() {} }, requestIdleCallback() {} };
+  const env = { console, performance, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} ellipse() {} closePath() {} rect() {} arc() {} }, requestIdleCallback() {} };
   env.window = env; vm.createContext(env);
   for (const f of files) if (films || !f.startsWith("songs/")) vm.runInContext(edit(f, f === "show.js" ? read(f).replace("window.Show = {", "window.inside = { suits, direct, MOODS }; window.Show = {") : read(f)), env, { filename: f });
   return env;
@@ -379,4 +379,118 @@ test("a hook that comes back to the torn paper finds how often it has been there
 test("a held word is measured at its tallest, so it can grow inside its box", () => {
   const { inside } = page({ edit: (f, code) => (f === "show.js" ? code.replace("window.inside = {", "window.inside = { setType, tallest, ") : code) }), of = (long) => inside.tallest(inside.setType([{ text: "harbour", start: 1, end: 1 + long, space: true }], "anton", true));
   assert.equal(of(0.3), 1); assert.ok(of(2.4) > 1.3 && of(2.4) < 1.6);
+});
+
+test("Encore shares one absolute frame across a held cut, a wipe and a backward seek", () => {
+  const env = page(), samples = [], calls = [];
+  env.EncoreArt = key => (g, w, h, t, signal) => samples.push([key, t, signal.chorus]);
+  const create = env.Encore.create;
+  env.Encore.create = (...args) => {
+    const room = create(...args), put = room.put;
+    room.put = (g, kind, ...rest) => { calls.push(kind); put(g, kind, ...rest); };
+    return room;
+  };
+  const show = sung(env, "pop", HALL, { vibe: "sad", style: "wide" });
+  const a = { scene: "solo", words: line("blue", .1, 1.78).words, from: 0, seed: 1, way: 0, wipe: "cut" };
+  const b = { scene: "panorama", words: line("late rain", 2).words, from: 1.82, seed: 2, way: 0, wipe: "iris", chorus: true };
+  show.shots.splice(0, show.shots.length, a, b);
+  for (const t of [1.86, 1.94, 2.2, 1.86]) show.paint(t);
+  assert.deepEqual(samples, [["sad", 1.86, false], ["sad", 1.94, true], ["sad", 2.2, true], ["sad", 1.86, false]]);
+  assert.equal(calls.filter(k => k === "room").length, 3);
+  assert.equal(calls.filter(k => k === "sky").length, 2);
+  show.setEncore(0);
+  assert.ok(!a.env && !b.env);
+  show.paint(2.2);
+  assert.equal(samples.length, 4);
+  assert.equal(show.shots[1], b);
+  show.setEncore(.7); show.paint(2.2);
+  assert.equal(samples.length, 5);
+  show.setCalm(true); show.paint(6.2);
+  assert.equal(samples.length, 5);
+});
+
+test("Encore honours the native air switch and leaves Hopeful and bespoke songs alone", () => {
+  const env = page({ films: true }), started = [], make = env.EncoreArt;
+  env.EncoreArt = (key, board) => { started.push(key); return make(key, board); };
+  for (const vibe of [null, "hopeful"]) sung(env, "pop", HALL, { vibe });
+  const custom = Object.keys(env.inside.MOODS).find(k => env.Show.isTailored(k) && !env.Show.hasPhotos(k));
+  assert.ok(custom);
+  sung(env, custom, HALL, { vibe: "sad" });
+  assert.deepEqual(started, []);
+  const show = sung(env, "pop", HALL, { vibe: "sad" });
+  assert.deepEqual(started, ["sad"]);
+  show.setEncore(0); show.setEncore(.86);
+  assert.deepEqual(started, ["sad", "sad"]);
+});
+
+test("all nine environments can be drawn in landscape and portrait", () => {
+  const env = page(), display = board().getContext("2d");
+  display.globalAlpha = 1;
+  for (const id of ["sad", "dark", "sultry", "flirty", "sunny", "dreamy", "tender", "party", "fierce"]) {
+    const art = env.Encore.create(id, () => .2);
+    assert.ok(art, id);
+    for (const [w, h] of [[1280, 720], [390, 844]]) {
+      art.frame(1.2, { words: line("little lights", .6).words, chorus: true }, w, h, 1, false, .86, .4, .5);
+      art.enter(display);
+      art.put(display, "tile", "#221100", [0, 0, w, h]);
+    }
+  }
+});
+
+test("every registered dynamic scene samples the environment", () => {
+  const env = page({ w: 1280, h: 720, edit: (file, code) => file === "show.js" ? code.replace("window.inside = {", "window.inside = { SCENES, ") : code });
+  // Provide a solid little glyph silhouette for scenes that trace the edges of ink.
+  env.document.createElement = () => {
+    const canvas = board();
+    canvas.getContext("2d").getImageData = (x, y, w, h) => {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let j = Math.floor(h / 4); j < h * .75; j++) data.fill(255, (j * w + Math.floor(w / 4)) * 4, (j * w + Math.floor(w * .75)) * 4);
+      return { data, width: w, height: h };
+    };
+    return canvas;
+  };
+  // Special shots normally get these fields from the director.
+  const special = (scene, words) => {
+    const i = words.length > 1 ? 1 : 0, face = "any", text = words[i]?.text || "rain";
+    const lead = { booth: "party", press: "fierce", bleached: "sad", kiss: "flirty", tidemark: "sad", stops: "dreamy", knot: "tender" }[scene];
+    if (lead) return { pair: { face, lead, k: 1, of: 3 } };
+    if (scene === "carbon") return { changed: { face, i, n: 1, old: ["light"], made: "glow" } };
+    if (scene === "vacancy") return { vacant: { face, i, text: "night", made: "tube", since: 0 } };
+    if (scene === "trace" || scene === "relic") return {
+      trace: { i, k: 1, of: 3, text, last: false, fades: false, story: { face, made: "paper", target: "#ee9911", palette: ["#717172", "#ee9911", "#665522"] } }
+    };
+    if (scene === "hinge") return { hinge: { side: true, other: [...words.slice(1), words[0]] } };
+    if (scene === "reply") return { words: words.map((w, j) => ({ ...w, back: j >= Math.ceil(words.length / 2) })) };
+    if (scene === "bars") return {
+      words: words.map((w, j) => ({ ...w, rhyme: j % 3 === 1 ? -1 : j % 2 })),
+      prior: [], slots: new Map([[0, 0], [1, 1]])
+    };
+    if (["macro", "orbit", "swell", "slats", "interlude", "sheen"].includes(scene)) return { motif: "After rain", label: "After rain" };
+    return {};
+  };
+  const hits = new Set(), create = env.Encore.create;
+  env.EncoreArt = () => () => {};
+  env.Encore.create = (...args) => {
+    const room = create(...args), put = room.put;
+    room.put = (g, kind, bg, rect) => {
+      assert.ok(typeof bg === "string" && (!rect || rect.every(Number.isFinite)), kind);
+      hits.add(kind);
+      put(g, kind, bg, rect);
+    };
+    return room;
+  };
+  const blank = new Set(["relic", "interlude", "macro", "slats", "swell", "orbit", "sheen", "lull"]);
+  for (const { id } of env.Show.moods) {
+    const scenes = Object.keys(env.inside.MOODS[id].scenes || {});
+    if (id === "pop") scenes.push(...Object.keys(env.inside.SCENES));
+    const show = sung(env, id, HALL, { vibe: "sad" });
+    for (const scene of scenes) {
+      const words = blank.has(scene) ? [] : line("a quiet corner after rain", .1, .62).words;
+      const shot = { scene, words, seed: 18, way: 0, from: 0, until: 4, force: 1, wipe: "cut", label: "After rain", next: { from: 4, way: 1 }, ...special(scene, words) };
+      show.shots.splice(0, show.shots.length, shot);
+      hits.clear();
+      for (const t of [.65, 1.58, 2.4]) show.paint(t);
+      assert.ok(hits.size, scene + " needs a surface or a shared backdrop");
+    }
+  }
 });

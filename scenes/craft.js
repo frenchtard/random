@@ -27,6 +27,7 @@ Show.share((kit) => {
     };
     return (g, t) => {
       flood(g, W, H, way.ground); const u = t - long.start, wound = quick.reduce((s, w) => s + click(t - w.start), 0) / quick.length, hold = env.voice.hold(t), go = u < 0 ? 0 : calm ? inOut(clamp(u / 0.5)) : 1 - Math.exp(-u / 0.07), ring = u > 0 && !calm ? Math.exp(-u / 0.3) * Math.sin(u * 46) : 0;
+      env.encore?.(g, "wall", way.ground);
       lamp(g, sun, W * 0.5, foot, Math.max(W, H) * (0.9 + 0.5 * go), 0.25 + 0.35 * wound * (1 - go) + 0.3 * go + 0.2 * hold);
       // The words that wound it up are flung out of the way once it goes off.
       const strain = u < 0 ? wound ** 3 * m * 0.004 * Math.sin(t * 53) * (calm ? 0 : 1) : 0;
@@ -63,6 +64,7 @@ Show.share((kit) => {
         // The new card falls open below.
         const p = clamp(q, 0, 1.08), foot = (H * 1.2 - y1) * p; g.fillStyle = two; g.fillRect(-W, y1 - 1, W * 3, foot + 1); if (p < 1) { g.fillStyle = `rgba(0,0,0,${(0.45 * (1 - p)).toFixed(3)})`; g.fillRect(-W, y1, W * 3, foot); g.fillStyle = "rgba(0,0,0,.28)"; g.fillRect(-W, y1 + foot, W * 3, m * 0.03 * (1 - p) + 2); }
       }
+      env.encore?.(g, "tile", q > 0.5 ? two : one);
       const flat = 1 - clamp(q);
       if (flat > 0.004) { g.save(); g.translate(0, y0); g.scale(1, flat); g.translate(0, -y0); if (q > 0) { g.fillStyle = one; g.fillRect(-W, -H * 0.2, W * 3, y0 + H * 0.2); } kit.marks.speak(g, up, W, t, inks[0]); if (q > 0) { g.fillStyle = `rgba(0,0,0,${(0.55 * clamp(q)).toFixed(3)})`; g.fillRect(-W, -H * 0.2, W * 3, y0 + H * 0.2); } g.restore(); }
       if (side) { g.save(); g.translate(0, y1); g.scale(1, Math.max(0.01, clamp(q))); g.translate(0, -y1); kit.marks.speak(g, down, W, t, inks[1]); g.restore(); }
@@ -87,7 +89,7 @@ Show.share((kit) => {
     const sitting = (g, x, y, r, dir, nod) => { g.moveTo(x + r * 0.55, y - r * 0.9); g.ellipse(x, y - r * 0.9, r * 0.62, r * 1.05, dir * 0.42, 0, TAU); g.moveTo(x + dir * r * 0.5 + r * 0.46, y - r * (1.98 + nod)); g.arc(x + dir * r * 0.5, y - r * (1.98 + nod), r * 0.46, 0, TAU); g.moveTo(x + dir * r * 0.86, y - r * (2.14 + nod)); g.lineTo(x + dir * r * 1.34, y - r * (1.92 + nod)); g.lineTo(x + dir * r * 0.86, y - r * (1.82 + nod)); g.closePath(); g.moveTo(x - dir * r * 0.18, y - r * 0.5); g.lineTo(x - dir * r * 1.05, y + r * 1.15); g.lineTo(x - dir * r * 0.6, y + r * 1.2); g.lineTo(x + dir * r * 0.2, y - r * 0.05); g.closePath(); };
     const flying = (g, x, y, r, w, h) => { const l = h * r; g.moveTo(x - r, y - w + l); g.quadraticCurveTo(x - r * 0.35, y - w * 0.74 - r * 0.23 + l * 0.4, x, y - r * 0.07); g.quadraticCurveTo(x + r * 0.36, y - w * 0.81 - r * 0.24 - l * 0.4, x + r, y - w - l); g.quadraticCurveTo(x + r * 0.47, y - w * 0.54 - r * 0.17, x + r * 0.15, y + r * 0.13); g.lineTo(x - r * 0.13, y + r * 0.14); g.quadraticCurveTo(x - r * 0.53, y - w * 0.55 - r * 0.09, x - r, y - w + l); g.closePath(); };
     return (g, t, age) => {
-      flood(g, W, H, way.ground); const air = g.createLinearGradient(0, 0, 0, H); air.addColorStop(0, dusk); air.addColorStop(0.42, way.ground); air.addColorStop(0.6, way.ground); air.addColorStop(1, dusk); g.fillStyle = air; g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.6); lamp(g, sky, W * (0.5 + 0.18 * Math.sin(t * 0.21)), H * 0.96, Math.max(W, H) * 0.9, 0.35);
+      flood(g, W, H, way.ground); const air = g.createLinearGradient(0, 0, 0, H); air.addColorStop(0, dusk); air.addColorStop(0.42, way.ground); air.addColorStop(0.6, way.ground); air.addColorStop(1, dusk); g.fillStyle = air; g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.6); env.encore?.(g, "hall", way.ground); lamp(g, sky, W * (0.5 + 0.18 * Math.sin(t * 0.21)), H * 0.96, Math.max(W, H) * 0.9, 0.35);
       const i = nowAt(items, t, 0.1), it = items[i], was = items[i - 1], e = out(clamp((t - it.t + 0.1) / 0.5)), bw = lerp(was ? was.f.w : it.f.w, it.f.w, e), bh = lerp(was ? was.f.h : it.f.h, it.f.h, e), hold = env.voice.hold(t), loud = Math.max(0, env.voice.loud(t)), hit = t > it.t ? Math.exp(-(t - it.t) / 0.5) : 0, clock = env.voice.flow(t);
       g.strokeStyle = bird; g.lineWidth = Math.max(1, m * 0.0032); for (const w of wires) { g.beginPath(); for (let k = -2; k <= 26; k++) g.lineTo((W * k) / 24, wireAt(w, (W * k) / 24, t)); g.stroke(); }
       g.fillStyle = bird; g.beginPath();
@@ -118,6 +120,7 @@ Show.share((kit) => {
     const hole = (g, s, bx, by, far) => { const n = 88; for (let k = 0; k <= n; k++) { const a = -(k / n) * TAU, c = Math.cos(a), d = Math.sin(a), r = 1 / (Math.abs(c) ** 7 + Math.abs(d) ** 7) ** (1 / 7); let w = 0; for (const [f, v, p] of s.waves) w += v * (1 + Math.sin(a * f + p)); const x = c * r * bx + c * (far + w * m * 0.022), y = d * r * by + d * (far + w * m * 0.022); if (k) g.lineTo(x, y); else g.moveTo(x, y); } g.closePath(); };
     return (g, t, age) => {
       flood(g, W, H, way.ground); g.fillStyle = grain ||= g.createPattern(pulp, "repeat"); g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.6);
+      env.encore?.(g, "paper", way.ground);
       const i = nowAt(items, t, 0.08), it = items[i], was = items[i - 1], [bx0, by0] = shift(t, "box"), grown = it.f.h * 0.24 * env.voice.hold(t), turn = shift(t, "turn"), v = env.voice, open = 1 + 0.9 * v.hold(t) + 1.4 * Math.max(0, v.loud(t)), swing = items.reduce((s, q) => { const u = t - q.t + q.lead; return u > 0 ? s + Math.exp(-u / (calm ? 0.9 : 0.4)) * Math.sin(Math.min(Math.PI, (u / (q.lead + 0.1)) * Math.PI * 0.9)) : s; }, 0), lx = Math.cos(1 + age * 0.12) * m * 0.02, ly = m * 0.026;
       const show = (o, alpha) => { if (alpha <= 0) return; g.save(); g.globalAlpha = alpha; g.translate(W / 2, H / 2); const z = 1 + 0.03 * v.hold(t); g.scale(z, z); g.rotate(0.006 * Math.sin(t * 0.9)); g.fillStyle = ink; draw(g, o.f.cut, o.f.w, o.f.h, t, o.enter); g.restore(); };
       if (was) show(was, 1 - clamp((t - it.t + 0.08) / 0.08)); show(it, 1);

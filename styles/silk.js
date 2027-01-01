@@ -60,7 +60,9 @@ Show.style((kit) => {
     const { W, H, way } = env, tall = H > W, m = Math.min(W, H), sets = gather(words, 5, 0.9), early = kit.leave(sets, 0.24), light = blend(way.hero, "#ffffff", 0.6), dark = blend(way.ground, "#000000", 0.55), line = H * (tall ? 0.54 : 0.62), sheet = drape(W, H);
     const items = sets.map((b, i) => { const type = setType(b, face(env, i), false); return { type, f: fit(type, W * 0.9, H * (tall ? 0.26 : 0.5), tall ? 1.7 : 1.25) }; });
     return (g, t, age) => {
-      solid(g); const floor = g.createLinearGradient(0, line, 0, H); floor.addColorStop(0, thin(dark, 0.96)); floor.addColorStop(1, thin(dark, 0.72)); g.fillStyle = floor; g.fillRect(-W, line, W * 3, H * 2);
+      solid(g); env.encore?.(g, "hall", way.ground);
+      const floor = g.createLinearGradient(0, line, 0, H); floor.addColorStop(0, thin(dark, 0.96)); floor.addColorStop(1, thin(dark, 0.72)); g.fillStyle = floor; g.fillRect(-W, line, W * 3, H * 2);
+      env.encore?.(g, "floor", dark, [-W, line, W * 3, H * 2]);
       const at = 0.5 + 0.38 * Math.sin(age * 0.9 + env.phase), shaft = g.createLinearGradient(W * (at - 0.22), 0, W * (at + 0.22), 0); shaft.addColorStop(0, thin(way.a, 0)); shaft.addColorStop(0.5, thin(way.a, 0.34)); shaft.addColorStop(1, thin(way.a, 0)); g.fillStyle = shaft; g.beginPath(); g.moveTo(W * (at - 0.05), -H * 0.1); g.lineTo(W * (at + 0.05), -H * 0.1); g.lineTo(W * (at + 0.24), line); g.lineTo(W * (at - 0.24), line); g.fill();
       const paint = (k, up) => items.forEach((it, i) => {
         const next = items[i + 1], since = t - it.type.start; if (since < -0.12) return; const gone = next ? out((t - next.type.start + early[i + 1]) / (early[i + 1] * 1.75)) : 0; if (gone > 0.97) return;

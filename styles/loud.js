@@ -66,6 +66,11 @@
         const outline = (grow) => { g.beginPath(); g.moveTo(-k * (w - bite), -h - grow); g.lineTo(k * (w + grow), -h - grow); g.lineTo(k * (w + grow), h - fold * 0.8); g.lineTo(k * (w - fold), h + grow); g.lineTo(-k * (w + grow), h + grow); s.bite.forEach((v, q) => { const p = q / 11; g.lineTo(-k * (w + grow - bite * p - (v - 0.3) * m * 0.02 * Math.sin(p * 3.14)), -h - grow + bite * 0.8 * (1 - p) + (v - 0.5) * m * 0.028); }); g.closePath(); };
         g.fillStyle = "rgba(0,0,0,.42)"; g.save(); g.translate(m * 0.007, m * 0.014); outline(m * 0.004); g.fill(); g.restore(); g.fillStyle = "#fbf8f0"; outline(m * 0.007); g.fill(); outline(0); g.clip();
         const flow = g.createLinearGradient(0, -h, 0, h); bg.forEach((q, n) => flow.addColorStop([0, 0.38, 1][n], q)); g.fillStyle = flow; g.fillRect(-w, -h, pw, ph);
+        // Damp paper picks up the light behind it. The pasted type stays opaque.
+        if (env.encore) {
+          g.save(); g.globalCompositeOperation = "destination-out"; g.globalAlpha = .32;
+          g.fillRect(-w, -h, pw, ph); g.restore();
+        }
         const bar = ph * 0.105, by = s.tab > 0 ? h - bar - ph * 0.022 : -h + ph * 0.022, ty = s.tab > 0 ? -h + ph * 0.042 + box.h / 2 : h - ph * 0.042 - box.h / 2;
         g.fillStyle = look.tab; g.fillRect(-w, by, pw, bar); g.fillStyle = look.on; g.font = `${bar * 0.74}px "anton", "any75", sans-serif`; g.textBaseline = "middle"; g.textAlign = "center"; g.fillText(s.small, 0, by + bar * 0.54);
         const fg = g.createLinearGradient(0, -s.f.cut.a, 0, s.f.cut.h - s.f.cut.a); fg.addColorStop(0, look.fg[0]); fg.addColorStop(1, look.fg[1]); g.fillStyle = fg; g.save(); g.translate(0, ty); ink(g, s.f.cut, s.f.w, box.h); g.restore();
@@ -94,6 +99,7 @@
         const x0 = cx - W * 0.57, x1 = cx + W * 0.57, top = cy - H * 0.57, foot = cy + H * 0.57, bricks = (xa, ya, xb, yb) => { if (xb <= xa) return; for (let y1 = Math.floor(ya / high) * high; y1 < yb; y1 += high) { const from = Math.max(y1, ya), to = Math.min(y1 + high, yb); if (to > from) g.drawImage(wall, xa + wide / 2, from - y1, xb - xa, to - from, xa, from, xb - xa + 0.7, to - from + 0.7); } };
         // There's no use painting the wall where the newest sheet covers it.
         const s = sheets[i], edge = pw * 0.15; if (u < 0) bricks(x0, top, x1, foot); else { const xa = s.x - w + edge, xb = s.x + w - edge, ya = clamp(s.y - h + edge, top, foot), yb = clamp(s.y + h - edge, ya, foot); bricks(x0, top, x1, ya); bricks(x0, yb, x1, foot); bricks(x0, ya, xa, yb); bricks(xb, ya, x1, yb); }
+        env.encore?.(g, "hall", grime);
         for (let j = Math.max(0, i - 2); j < sheets.length && t > sheets[j].t - 0.13; j++) if (Math.abs(sheets[j].y - cy) < H * 0.53 + ph * 0.52) sheet(g, sheets[j], j, t, j >= i, cy);
       };
     }
@@ -155,6 +161,7 @@
       return (g, t) => {
         const i = nowAt(items, t, 0), it = items[i], u = t - it.t, held = it.held && u < it.held, lit = u >= 0 ? 0.36 + 0.4 * Math.exp(-u / 0.5) + (held ? 0.2 : 0) + 0.04 * Math.sin(t * 11) : 0; if (u > 0.3 && items[i + 1]) struck(i + 1);
         flood(g, W, H, "#080304"); g.translate(0, m * 0.016 * (u > 0 ? Math.exp(-u / 0.08) * Math.cos(u * 44) : 0)); if (u >= 0) { g.globalAlpha = clamp(lit); g.imageSmoothingEnabled = false; g.drawImage(struck(i).room, -W * 0.1, -H * 0.1, W * 1.2, H * 1.2); g.imageSmoothingEnabled = true; g.globalAlpha = 1; }
+        env.encore?.(g, "mist", "#080304");
         for (const d of motes) { const p = (d.p + t * d.v * 0.7) % 1, x = W * (d.x + 0.03 * Math.sin(t * 1.7 + d.w)), y = H * (1.05 - p * 1.15); g.globalAlpha = clamp(Math.sin(p * Math.PI) * (0.55 + 0.45 * Math.sin(t * 9 + d.w))); g.fillStyle = "#ff8a2a"; const s = m * 0.0034 * d.s; g.fillRect(x, y, s, s * 1.9); } g.globalAlpha = 1;
         items.forEach((x, k) => {
           const s = shape(x, t, k === n - 1); if (!s) return; const cx = W / 2 + (s.flat ? x.off * clamp(s.flat / 0.1) : 0);
@@ -200,7 +207,10 @@
       // The original, dirt and all. It's as wide as the page, so that copying it across is only a matter of lines.
       const original = shelf(3, (i) => {
         const it = items[i], c = board(pw, ph), y = c.getContext("2d"), t = board(pw, ph), x = t.getContext("2d"), f = cover(it.type, W * (tall ? 0.84 : 0.9) * k, ph * 0.97), big = Math.max(pw, ph / 0.64); x.translate(pw / 2, ph / 2); x.fillStyle = it.fg; ink(x, f.cut, f.w, f.h); x.globalCompositeOperation = "destination-out"; x.scale(i % 2 ? 1 : -1, 1); x.drawImage(dust(), -pw / 2, -ph / 2, big, big * 0.64);
-        y.fillStyle = it.fg; y.fillRect(0, 0, pw, ph); y.globalCompositeOperation = "destination-in"; y.globalAlpha = 0.5; y.drawImage(dust(), 0, 0, big, big * 0.64); y.globalAlpha = 1; y.globalCompositeOperation = "destination-over"; y.fillStyle = it.bg; y.fillRect(0, 0, pw, ph); over(y); y.drawImage(t, 0, 0);
+        y.fillStyle = it.fg; y.fillRect(0, 0, pw, ph); y.globalCompositeOperation = "destination-in"; y.globalAlpha = 0.5; y.drawImage(dust(), 0, 0, big, big * 0.64); y.globalAlpha = 1;
+        // With moving light on the glass, cache only the toner. The paper is exposed afresh on each pass.
+        if (!env.encore) { y.globalCompositeOperation = "destination-over"; y.fillStyle = it.bg; y.fillRect(0, 0, pw, ph); }
+        over(y); y.drawImage(t, 0, 0);
         const edge = Math.round(W * 0.075 * k); y.fillStyle = it.bg === toner ? fluo : toner; y.beginPath(); const left = it.side > 0, at = (v) => (left ? v : pw - v); y.moveTo(at(0), 0); it.rag.forEach((v, q) => y.lineTo(at(edge + W * k * (0.018 * v + 0.014 * Math.sin(q * 0.5 + it.slip))), (q / 39) * ph)); y.lineTo(at(0), ph); y.fill(); return settle(c);
       });
       const rows = Math.ceil((H * k) / 3), rate = new Float32Array(rows), high = (H * k) / rows;
@@ -213,6 +223,7 @@
         const formed = u < 0 ? 0 : clamp(spring(u + 0.045, 21, 0.09), 0, 1.15), wide = 0.05 + 0.01 * Math.sin(t * 2.3 + it.slip) + 0.03 * drawn + 0.1 * loose, at = lerp(rim + (rim < 0.5 ? 1 : -1) * (0.05 * drawn + 0.015 * Math.sin(t * 1.7 + it.slip)), it.low, loose);
         let sum = 0; for (let y = 0; y < rows; y++) { const d = Math.abs(y / rows - at) / wide, drag = d < 1 ? 1 : Math.exp(-((d - 1) ** 2) * 9), r = Math.max(0, lerp(Math.abs(y / rows - at) < 0.05 ? 1 : 0.004, 1 - 0.996 * drag, formed)); rate[y] = r; sum += r; }
         const sc = pic.height / sum, shove = m * k * (0.03 + 0.05 * jolt + 0.06 * loose + 0.02 * Math.sin(t * 1.3 + it.slip)) * it.side, x0 = 0; over(z); let s = 0;
+        if (env.encore) { z.fillStyle = it.bg; z.fillRect(0, 0, pw, page.height); env.encore(z, "paper", it.bg); }
         for (let y = 0; y < rows; y++) { const take = rate[y] * sc, d = (y / rows - at) / (wide * 0.8), dx = Math.round(x0 + shove * Math.tanh(d * 1.6)), sy = Math.min(pic.height - 1, s); if (y * high >= from - 4 && y * high <= to + 4) { z.drawImage(pic, 0, Math.floor(sy), pw, Math.max(1, Math.min(Math.round(take), pic.height - Math.floor(sy))), dx, Math.floor(y * high), pw, Math.ceil(high) + 1); if (dx) { z.fillStyle = (dx > 0) === (it.side > 0) ? (it.bg === toner ? fluo : toner) : it.bg; z.fillRect(dx > 0 ? 0 : pw + dx, Math.floor(y * high), Math.abs(dx), Math.ceil(high) + 1); } } s += take; }
         g.drawImage(page, 0, from, pw, Math.max(1, to - from), -W * 0.08, y0 + from / k, W * 1.16, (to - from) / k);
         // The lamp goes down the page once, and starts again if the note is still going.
@@ -240,7 +251,8 @@
       const pair = (A, B) => A.map((a, c) => { const b = B[c], n = Math.max(a.length, b.length, 1), list = []; for (let k = 0; k < n; k++) { const p = a[Math.min(k, a.length - 1)], q = b[Math.min(k, b.length - 1)], spare = (r, o) => { const mid = r ? (r[0] + r[1]) / 2 : o ? (o[0] + o[1]) / 2 : 0; return [mid, mid]; }; list.push([k < a.length ? p : spare(p, q), k < b.length ? q : spare(q, p)]); } return list; });
       items.forEach((it, i) => (it.pairs = pair(i ? items[i - 1].bars : none, it.bars)));
       return (g, t, age) => {
-        flood(g, W, H, black); g.translate(W / 2, H / 2); if (turn) g.rotate((turn * Math.PI) / 2);
+        flood(g, W, H, black); env.encore?.(g, "mist", black);
+        g.translate(W / 2, H / 2); if (turn) g.rotate((turn * Math.PI) / 2);
         const i = nowAt(items, t, GO), it = items[i], u = t - it.t, x0 = -wide / 2, hum = it.held > 0.7 ? clamp(u / 0.3) * clamp((it.end - t) / 0.2) : 0, ring = u > 0 ? Math.exp(-u / 0.14) * Math.cos(u * 21) : 0, zoom = 1 + 0.035 * clamp(u / 1.2); g.scale(zoom, zoom);
         // The scan: one block of columns that's always travelling, and turns whatever it's over to the other ink.
         const beat = items.reduce((s, x, k) => s + (t > x.t - 0.05 ? spring(t - x.t + 0.05, 12, 0.16) * (k % 2 ? 0.37 : 0.61) : 0), 0), head = (((beat + age * 0.11 + env.phase) % 1.24) - 0.12) * cols, span = cols * 0.085;
@@ -291,14 +303,21 @@
       // Everything stuck on before this word, as one sheet, a shade darker each time so the new ones stand out.
       const under = shelf(2, (n) => {
         const c = board(W + M * 2, H + M * 2), z = c.getContext("2d"), i = n >> 1; z.translate(M, M);
-        if (!n) { z.fillStyle = bed; z.fillRect(-M, -M, W * 2, H * 2); z.fillStyle = dots; for (let y = -2; y * cell < H * 1.2; y++) for (let x = -2; x * cell < W * 1.2; x++) if ((x + y) & 1) z.fillRect(x * cell, y * cell, cell, cell); return c; }
+        if (!n) {
+          if (!env.encore) { z.fillStyle = bed; z.fillRect(-M, -M, W * 2, H * 2); }
+          z.fillStyle = dots; for (let y = -2; y * cell < H * 1.2; y++) for (let x = -2; x * cell < W * 1.2; x++) if ((x + y) & 1) z.fillRect(x * cell, y * cell, cell, cell); return c;
+        }
         z.drawImage(under(n - 1), -M, -M); if (n & 1) { const pic = made(i); for (const s of items[i].spots) put(z, pic, pic.small, s.x, s.y, s.s, s.turn); return c; }
         const pic = made(i - 1); put(z, pic, pic.small, W / 2, H / 2, 0.98, items[i - 1].turn); z.fillStyle = thin(dark, 0.17); z.fillRect(-M, -M, W * 2, H * 2); return c;
       });
       const wander = (it, t) => { const u = t - it.t, long = it.end - it.t > 0.6 ? clamp((u - 0.25) / 0.4) : 0; return [W / 2 + long * W * (tall ? 0.05 : 0.08) * Math.sin(u * 4.2) * it.side, H / 2 + long * H * (tall ? 0.24 : 0.14) * Math.sin(u * 2.7 + 0.2) * it.bend]; };
       return (g, t) => {
         const i = nowAt(items, t, FLY), it = items[i], u = t - it.t, wag = sway(words, t), pic = made(i), slow = 1 + 0.03 * clamp(u / 1.5) + 0.01 * Math.sin(t * 1.3); if (u > 0.62 && items[i + 1]) made(i + 1); const set = u > 0.6;
-        flood(g, W, H, bed); g.save(); g.translate(W / 2, H / 2); g.rotate(0.006 * Math.sin(t * 1.1) + 0.008 * wag); g.scale(slow, slow); g.drawImage(under(i * 2 + (set ? 1 : 0)), -W / 2 - M, -H / 2 - M); g.restore();
+        flood(g, W, H, bed); env.encore?.(g, "hall", bed);
+        g.save();
+        // The accumulated copies let light through even after the gaps fill up.
+        if (env.encore) g.globalAlpha = .73;
+        g.translate(W / 2, H / 2); g.rotate(0.006 * Math.sin(t * 1.1) + 0.008 * wag); g.scale(slow, slow); g.drawImage(under(i * 2 + (set ? 1 : 0)), -W / 2 - M, -H / 2 - M); g.restore();
         if (!set) { const loose = 1 - clamp(u / 0.58); for (const c of it.spots) if (t > c.t) put(g, pic, pic.small, W / 2 + (c.x - W / 2) * slow, H / 2 + (c.y - H / 2) * slow, c.s * slow * lerp(1, spring(t - c.t, 19, 0.12), clamp(loose * 3)), c.turn + loose * (0.1 * Math.sin(t * 6 + c.p) + 0.12 * wag * (c.p > 3 ? 1 : -1))); }
         // The one being sung comes in off the edge with its own ghosts strung out behind it.
         const sx = Math.cos(it.from) * W * 0.95, sy = Math.sin(it.from) * H * 0.95, fly = (v) => { const p = clamp(1 + v / FLY) ** 2; return [lerp(sx, 0, p) + Math.sin(p * Math.PI) * m * 0.12 * it.bend, lerp(sy, 0, p), lerp(0.62, 1, p), it.turn + (1 - p) * 0.7 * it.side]; };
@@ -333,6 +352,7 @@
         const i = nowAt(items, t, FLY), jolt = joltAt(words, t), now = items[i], u0 = t - now.t, aim = clamp((u0 + FLY) / 0.45), was = items[Math.max(0, i - 1)], ease = 1 - (1 - aim) ** 3, vx = lerp(was.vx, now.vx, ease) + W * 0.03 * Math.sin(t * 0.8), vy = lerp(was.vy, now.vy, ease) + H * 0.02 * Math.sin(t * 1.1); if (u0 > 0.05 && items[i + 1]) made(i + 1);
         // The haze is so soft that a tiny picture of it will do.
         y0.setTransform(1 / 8, 0, 0, 1 / 8, (W * E) / 8, (H * E) / 8); over(y0); const bg = y0.createLinearGradient(0, 0, 0, H), low = clamp(vy / H); bg.addColorStop(0, blend(top, hot, 0.5 * (1 - low))); bg.addColorStop(0.5, sky); bg.addColorStop(1, blend(top, hot, 0.5 * low)); y0.fillStyle = bg; y0.fillRect(-W, -H, W * 3, H * 3); y0.globalCompositeOperation = "screen"; lamp(y0, haze2, vx, vy, Math.max(W, H) * 1.5, 0.55 + 0.25 * jolt); lamp(y0, haze, vx, vy, Math.max(W, H) * 0.9, 0.7 + 0.3 * jolt);
+        env.encore?.(y0, "wall", sky);
         const fronts = [];
         for (let j = Math.max(0, i - 1); j <= i; j++) {
           const it = items[j], u = t - it.t, v = items[j + 1] ? t - items[j + 1].t : -1, gone = clamp((v + FLY) / 0.26); if (u < -FLY || gone >= 1) continue;
@@ -411,7 +431,9 @@
       const paint = (g, it, spans, t, x0, x1) => {
         const u = t - it.t, rows = it.rows.length, each = (f) => it.rows.forEach((r, j) => { const n = r.cells.length, up = j ? r.y - 0.6 : -far, down = j < rows - 1 ? r.y + r.h + 0.6 : far * 2; r.cells.forEach((c, k) => { const [a, b] = spans[j][k], left = k ? a - 0.6 : -far, right = k < n - 1 ? b + 0.6 : far * 2; if (right > x0 && left < x1) f(c, r, j, k, a, b, left, right, up, down); }); });
         each((c, r, j, k, a, b, left, right, up, down) => {
-          g.fillStyle = c.ink[0]; g.fillRect(left, up, right - left, down - up); if (c.cut) return;
+          g.fillStyle = c.ink[0]; g.fillRect(left, up, right - left, down - up);
+          // Leave the little paper ornaments opaque. Only the word panels catch the light.
+          if (c.cut) { env.encore?.(g, "tile", c.ink[0], [left, up, right - left, down - up]); return; }
           const w = b - a; g.save(); g.translate((a + b) / 2, r.y + r.h / 2); const wait = 0.05 * ((k * 3 + j * 5) % 7), more = Math.max(0, u - 0.7 - wait), spin = c.quarter + (u > 0 ? spring(u - wait, 13, 0.16) + Math.floor(more / 0.8) + spring(more % 0.8, 13, 0.16) : 0), side = Math.abs(Math.sin((spin * TAU) / 4)); g.rotate((spin * TAU) / 4); g.fillStyle = c.with; shape(g, c.shape, lerp(w, r.h, side), lerp(r.h, w, side)); g.restore();
         });
         gloss(g, t);

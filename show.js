@@ -697,10 +697,10 @@
     const turn = TAU / rate / beat.period, beats = 2 ** Math.max(0, Math.round(Math.log2(turn)));
     return (window.Beat.count(beat, t) / beats) * TAU;
   }
-  function joltAt(words, t) {
+  function joltAt(words, t, energy = verve) {
     let j = 0;
     for (const w of words) if (t >= w.start) j = Math.exp(-(t - w.start) / 0.09) * clamp(0.45 + (w.end - w.start) * 0.6);
-    return Math.max(j, 0.4 * beatAt(t)) * verve;
+    return Math.max(j, 0.4 * beatAt(t)) * energy;
   }
 
   // The frame shakes for quick songs, and holds still for slow ones. Heavy, electronic and hip-hop always keep some.
@@ -978,7 +978,7 @@
         if (h > 3) {
           const live = i === items.length - 1 || t < items[i + 1].type.start - FLIGHT;
           const ink = h * 0.84, hit = live ? 1 + 0.3 * jolt : 1, cut = it.type.cut(it.type.text.length * 0.55), w = clamp((ink * cut.w) / cut.h, W * 0.12, W * 0.95), step = w + ink * 0.28;
-          if (it.fill) { g.fillStyle = way[it.fill]; g.fillRect(-W, y, W * 3, h + 1); }
+          if (it.fill) { g.fillStyle = way[it.fill]; g.fillRect(-W, y, W * 3, h + 1); env.encore?.(g, "tile", way[it.fill], [-W, y, W * 3, h + 1]); }
           // One copy is dead centre when its words are sung, and only then do they set off.
           const u = Math.max(0, t - it.type.start), roam = (((((it.way * it.speed * W * u * u) / (u + 0.7)) % step) + step) % step);
           for (let k = -2, x; (x = W / 2 + k * step + roam - Math.ceil(W / step / 2) * step) < W * 1.3 + w; k++) {
@@ -1013,6 +1013,7 @@
         g.save(); g.translate(W / 2, H / 2); g.rotate(turn); g.scale(z * 2, z * 2);
         g.drawImage(env.plate(colour), -s * 0.4, -s * 0.6, s, s); g.restore();
       }
+      env.encore?.(g, "hall", way.ground);
       if (!next || !Number.isFinite(until)) return;
       // A hole opens on to the next scene, arriving exactly on time.
       const p = clamp((t - from) / (until - from));
@@ -1102,6 +1103,7 @@
     return (g, t, age) => {
       const p = clamp((t - from) / (until - from)), H = screen.h; t0 = t;
       g.globalCompositeOperation = "source-over"; g.fillStyle = way.ground; g.fillRect(-W, -H, W * 3, H * 3);
+      env.encore?.(g, "room", way.ground);
       THROUGH[kind](g, { W, H, way, next, t, age, p, late: p ** 6, on, beat, twist, seed });
     };
   }
@@ -1994,6 +1996,7 @@
         const [x, y, w, h] = across ? [0, a, W, open] : [a, 0, open, H];
         const from = order[i] * wide, px = clamp(sx + (across ? slip : from), 0, S - w), py = clamp(sy + (across ? from : slip), 0, S - h);
         g.drawImage(pic, px * k, py * k, w * k, h * k, x, y, w, h);
+        env.encore?.(g, "tile", way.a, [x, y, w, h]);
       }
     };
   }
@@ -2569,6 +2572,12 @@
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, lead = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     let dressing = Promise.resolve(), finish = null;
+    let encore = null, mix = .86;
+    function atmosphere() {
+      const key = mix && !calm && !mood.world && !isTailored(mood) && song.vibe;
+      if (!key) encore = null;
+      else if (encore?.key !== key) encore = window.Encore?.create(key, light) || null;
+    }
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
     let at = null, choices = [null]; // where the song is on every scale, and the looks that suit it, best first (see mind.js)
     let usually = 0, allCaps = false; // syllables a second in this song, and whether its lyrics are typed in capitals throughout
@@ -2577,7 +2586,11 @@
     const veil = document.createElement("canvas"), v = veil.getContext("2d");
 
     // Pictures made for another size, or in another typeface, have to be made again: the ones in a line's own colour too.
-    const scrap = (list) => { for (const s of list) { s.paint = s.prints = null; if (s.dyed) s.dyed.paint = s.dyed.prints = null; } version++; };
+    const release = s => {
+      s.paint = s.prints = s.env = null;
+      if (s.dyed) s.dyed.paint = s.dyed.prints = s.dyed.env = null;
+    };
+    const scrap = (list) => { list.forEach(release); version++; };
     let version = 0; // goes up whenever what's on the canvas is out of date
 
     function resize(anew) {
@@ -2627,6 +2640,7 @@
       choices = looksFor(song.mood, mood, song.vibe, song.key, { at, fit: song.fit, taste: song.taste });
       { const pick = song.style !== undefined ? song.style : song.kept !== undefined && choices.includes(song.kept) ? song.kept : choices[0]; if (pick && LOOKS[pick]) mood = styled(mood, LOOKS[pick]); }
       if (airy) mood = { ...mood, at, taste: song.taste };
+      atmosphere();
       finish = airy && !calm && window.Effects
         ? window.Effects.face(song.mood, Object.keys(LOOKS).find(id => LOOKS[id] === mood.look)) : null;
       const colour = window.Tones.blend(readCover(cover), song.tones), own = isTailored(mood) ? null : window.Tones.waysOf(song.artists);
@@ -2839,6 +2853,7 @@
 
     function take(g, s, t) {
       now = t;
+      encore?.enter(g === wings ? null : g);
       if (shape) verve = drive * lerp(0.65, 1.12, shape.at(t));
       const { wound, burst } = shape ? tension(t) : { wound: 0, burst: null };
       const way = ways[s.way];
@@ -2849,6 +2864,7 @@
         // Quiet parts speak instead of shouting, and big ones shout.
         const tone = s.energy == null || !mood.knock ? mood : { ...mood, shout: mood.shout * lerp(0.5, 1.3, s.energy), hits: s.energy < 0.34 ? ["drift", ...mood.hits] : mood.hits };
         const env = (s.env = { W, H, dpr, roll, way, cast: s.chorus ? lead : cast, mood: tone, plate: (colour) => plate(colour, way.mode === "screen"), melted: way.melted || melted, photo, force: s.force || 1, chorus: s.chorus, words: s.words, lean: Math.floor(roll() * 2), phase: roll() * 6, from: s.from, voice: heard(s) });
+        if (encore) env.encore = encore.put;
         // One row of words is a thin strip on a phone held upright, so there it often runs up or down the screen instead.
         const paint = (mood.scenes && mood.scenes[s.scene]) || SCENES[s.scene];
         const text = tall && TURNS.has(s.scene) ? s.words.map(says).join("") : "";
@@ -2861,7 +2877,7 @@
         now = t;
         // Scenes hold on to their pictures, and phones run out of room for those. Keep the neighbours, let the rest go; seeking back builds them again.
         const here = isTailored(mood) ? -1 : shots.indexOf(s.plain || s);
-        if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) { x.paint = x.prints = null; if (x.dyed) x.dyed.paint = x.dyed.prints = null; } });
+        if (here >= 0) shots.forEach((x, i) => { if (Math.abs(i - here) > 2) release(x); });
       }
       surface = isTailored(mood) ? null : g.canvas; living = s.prints || []; for (const p of living) fill(p, t);
       const info = { title: song.title || "", artist: [].concat(song.artists || [])[0] || "", duration: song.duration || 1, at: t };
@@ -2874,7 +2890,14 @@
         const behind = (s.chorus && (!(thread || (mood.look && arc)) || arc.rise(s.from + 0.15) > 0.99) && !BUSY.has(s.scene) && mood.lift) || (BREAKS.has(s.scene) && mood.backdrop === "rings" ? null : mood.backdrop);
         const back = typeof behind === "function" ? behind : BACKDROPS[behind];
         const lifted = mood.look && arc ? arc.rise(s.from + 0.15) : 0; // a look's scenery hurries through a chorus, from one cut to the next
-        if (back && !FULL.has(s.scene)) { back(g, s.env, t * (1 + 1.6 * lifted), joltAt(s.words, t) * (1 + 1.2 * lifted), arc ? arc.at(t) : 0.5, info); g.globalCompositeOperation = way.mode; }
+        // Replace the old air once. Keep the look's scenery, genre sets and chorus lifts.
+        const air = encore && !mood.look && !mood.only && behind === mood.backdrop;
+        if (back && !air && !FULL.has(s.scene)) { back(g, s.env, t * (1 + 1.6 * lifted), joltAt(s.words, t) * (1 + 1.2 * lifted), arc ? arc.at(t) : 0.5, info); g.globalCompositeOperation = way.mode; }
+        const ground = encore && window.Encore.ground[s.scene];
+        if (ground) {
+          const bar = mood.look === LOOKS.wide && mood.look && H < W * 1.1 ? H * lerp(.075, .012, inOut(clamp(((arc ? arc.at(t) : .5) - .2) / .6))) : 0;
+          encore.put(g, ground, way.ground, bar ? [0, bar, W, H - bar * 2] : null);
+        }
         if (thread && !BUSY.has(s.scene)) weave(g, s, t, way, joltAt(s.words, t) * Math.min(1, 0.3 + mood.knock));
         if (mood.knock && !mood.world && s.words.length) knock(g, s.words, t, (s.force || 1) * (FULL.has(s.scene) ? 0.5 : 1));
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
@@ -2937,6 +2960,15 @@
       /** Space kept free at the bottom, in px. */
       reserve(px) { if (px !== inset) { inset = px; resize(); } },
       setCalm(v) { calm = v; if (song) plan(); },
+      /** 0 restores the native renderer. Changing the mix keeps the exact shot plan. */
+      setEncore(level) {
+        if (!Number.isFinite(level) || clamp(level) === mix) return;
+        const was = !!encore;
+        mix = clamp(level);
+        if (song) atmosphere();
+        if (!!encore !== was) scrap(shots);
+        else version++;
+      },
       /** Flash as hard as the song wants, past what's safe for everyone. */
       setBold(v) { bold = v; screen.bold = v; if (song) plan(); },
       /** Play on a frame of another size: { w, h, dpr }, `from` where nothing before shows, `sharp` for as sharp as it gets, however slow. null: back to the window.
@@ -2967,7 +2999,6 @@
         let lo = 0, hi = shots.length;
         while (lo < hi) { const m = (lo + hi) >> 1; if (shots[m].from <= t) lo = m + 1; else hi = m; }
         const s = shots[Math.max(0, lo - 1)], before = screen.film && s.from <= screen.film.from ? null : shots[lo - 2];
-        show.now = s;
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const first = s.words.length ? s.words[0].start : s.from + 0.2;
         const ordinary = !calm && !isTailored(mood);
@@ -2979,8 +3010,14 @@
         const p = before && !calm && moving
           ? ordinary ? gap : (t - s.from) / clamp(first - s.from, 0.09, 0.2) : 1;
         const q = ordinary ? p * (1 + (1 - p) * (2 * p - 1) * .6) : inOut(p);
-        if (before && ordinary && (p === 0 || soft === 0 || (!moving && !mood.soft && gap === 0))) {
-          show.now = before;
+        const held = before && ordinary && (p === 0 || soft === 0 || (!moving && !mood.soft && gap === 0));
+        show.now = held ? before : s;
+        if (encore) {
+          const current = show.now, voice = current.words.length ? heard(current) : null;
+          const energy = shape ? drive * lerp(.65, 1.12, shape.at(t)) : drive;
+          encore.frame(t, current, W, screen.h, dpr, screen.film?.sharp, mix, joltAt(current.words, t, energy), voice ? voice.hold(t) : 0);
+        }
+        if (held) {
           shoot(g, before, t);
         } else if (soft < 1) {
           // The old words go quickly: a nearly faded one behind the new line reads as a hidden message.

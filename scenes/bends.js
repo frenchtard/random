@@ -116,7 +116,9 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
       flood(g, W, H, items[Math.max(0, now - (tall ? 2 : 1))].ink.bg);
       for (let i = Math.max(0, now - 2); i <= now; i++) {
         const it = items[i], y0 = top(i), y1 = top(i + 1), R = y1 - y0; if (R < 2) continue;
-        const u = t - it.t, c = it.ink; g.fillStyle = c.bg; g.fillRect(-W, i ? y0 : -H, W * 3, y1 - (i ? y0 : -H) + (i === now ? H : 0));
+        const u = t - it.t, c = it.ink, start = i ? y0 : -H, high = y1 - start + (i === now ? H : 0);
+        g.fillStyle = c.bg; g.fillRect(-W, start, W * 3, high);
+        env.encore?.(g, "wall", c.bg, [-W, start, W * 3, high]);
         // Lanes. Letters of a drawn-out note push their way in as they come.
         const air = m * 0.013; ready(g, it.font); let first = 0, ceil = y0; const room = it.rows.map((row) => clamp(row[0].t - it.t < 0.02 ? 1 : spring(t - row[0].t + 0.08, 15, 0.12), 0, 1.2)), rooms = room.reduce((a, b) => a + b, 0);
         it.rows.forEach((row, n) => {
@@ -153,7 +155,8 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
         // Afterwards the bulge swims back through the word instead of stopping.
         const f = eye(it, t) - idle * (n - 1) * (0.5 - 0.5 * Math.cos(over_ * 1.5)), force = spring(u + 0.05, 13, 0.15) * (1 - 0.35 * idle) * Math.min(1, n / 3), born = it.list.map((q) => (q.t - it.t < 0.02 ? 1 : clamp((t - q.t + 0.05) / 0.12)));
         const size = it.list.map((q, j) => born[j] * it.base[j] * (1 + n * 0.34 * force * Math.exp(-(((j - f) / 0.72) ** 2)) + 0.12 * Math.sin(t * 2.3 - j * 0.9))), gap = 0.22, gaps = it.list.map((q) => (q.gap ? gap : 0)), sum = size.reduce((a, b) => a + b, 0) + gaps.reduce((a, b) => a + b, 0), unit = span / sum;
-        g.fillStyle = it.ink.bg; tall ? g.fillRect(-W, i === now && i ? x0 : i ? -H : -H, W * 3, i === now ? H * 3 : H + span) : g.fillRect(i === now && i ? x0 : -W, -H, i === now ? W * 3 : W + span, H * 3);
+        const pane = tall ? [-W, i === now && i ? x0 : -H, W * 3, i === now ? H * 3 : H + span] : [i === now && i ? x0 : -W, -H, i === now ? W * 3 : W + span, H * 3];
+        g.fillStyle = it.ink.bg; g.fillRect(...pane); env.encore?.(g, "tile", it.ink.bg, pane);
         g.fillStyle = it.ink.ink; ready(g, it.font); let x = x0; const air = Math.min(m * 0.02, unit * 0.12) / 2;
         it.list.forEach((q, j) => {
           x += gaps[j] * unit; const wide = size[j] * unit * 0.965, a = L * 0.0175 + x * 0.965 + air, w = wide - air * 2; x += size[j] * unit;
@@ -181,12 +184,14 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
       return { ...s, bands, up, play: up ? 1 : clamp(5 / most, 0.4, 1), ink: palette(env, i) };
     });
     const paint = (g, it, t) => {
-      const u = t - it.t, { up } = it, L = up ? H : W, long = it.held > 0.8 ? clamp((u - 0.12) / 0.3) * (1 - clamp((t - it.end) / 0.3)) : 0, all = it.bands.every((b) => u >= b.late); if (all) flood(g, W, H, it.ink.bg);
+      const u = t - it.t, { up } = it, L = up ? H : W, long = it.held > 0.8 ? clamp((u - 0.12) / 0.3) * (1 - clamp((t - it.end) / 0.3)) : 0, all = it.bands.every((b) => u >= b.late); if (all) { flood(g, W, H, it.ink.bg); env.encore?.(g, "fold", it.ink.bg); }
       it.bands.forEach((b, j) => {
         const v = u - b.late, p = land(v, LEAD, 2.6); if (p <= 0) return;
         // Afterwards a slow wave keeps going down through them, and a long note makes it a big one. The middle hardly moves, so there's always something to read.
         const calmest = 0.3 + 0.7 * Math.abs((2 * j) / Math.max(1, it.bands.length - 1) - 1), wave = calmest * it.play * clamp(v / 0.4) * L * 0.013 * Math.sin(t * 2.6 - j * 0.6), kick = v > 0 ? -b.dir * it.play * L * (calm ? 0.012 : 0.034) * Math.exp(-v / 0.11) * Math.sin(v * 21) : 0, pull = calmest * it.play * long * L * 0.062 * Math.sin((u - 0.12) * (calm ? 2.4 : 4.2) - j * 0.62), off = b.dir * (calm ? 1 - inOut(clamp(1 + v / LEAD)) : 1 - p) * L * 1.12 + wave + kick + pull;
-        const bar = (o, more) => { const a = j ? b.a : -L * 0.1, z = j < it.bands.length - 1 ? b.z + 0.5 : b.z + L * 0.1; up ? g.fillRect(a, o - more, z - a, L + more * 2) : g.fillRect(o - more, a, L + more * 2, z - a); };
+        const bar = (o, more) => { const a = j ? b.a : -L * 0.1, z = j < it.bands.length - 1 ? b.z + 0.5 : b.z + L * 0.1; const strip = up ? [a, o - more, z - a, L + more * 2] : [o - more, a, L + more * 2, z - a];
+          g.fillRect(...strip); env.encore?.(g, "fold", it.ink.bg, strip);
+        };
         if (!all) { g.fillStyle = it.ink.bg; bar(v < 0 ? off : 0, v < 0 ? L * 0.04 : L * 0.1); } g.fillStyle = it.ink.ink;
         // What slides off one side comes back in on the other.
         for (const o of v < 0 ? [off] : [off, off - L, off + L]) { if (Math.abs(o) > L * 1.08) continue; g.save(); up ? g.translate(0, o) : g.translate(o, 0); g.fill(b.path); g.restore(); }
@@ -210,8 +215,11 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
       const lift = new Float32Array(N + 1), pull = new Float32Array(N + 1); for (let i = 0; i <= N; i++) { const x = from + (i / N) * span; lift[i] = heave(x, t); pull[i] = Math.cos(x * k1 - t * speed + ph) * m * 0.024; }
       const bend = (x, y) => { const u = clamp((x + slant * (y - H / 2) - from) / span, 0, 0.9999) * N, i = Math.floor(u), f = u - i; return [x + lerp(pull[i], pull[i + 1], f), y + lerp(lift[i], lift[i + 1], f) * A]; };
       // A box on the cloth, its edges bent along with it.
-      const patch = (x0, y0, x1, y1) => { const n = Math.max(2, Math.ceil(((x1 - x0) / W) * 40)); g.beginPath(); for (let i = 0; i <= n; i++) g.lineTo(...bend(lerp(x0, x1, i / n), y0)); for (let i = 0; i <= 6; i++) g.lineTo(...bend(x1, lerp(y0, y1, i / 6))); for (let i = n; i >= 0; i--) g.lineTo(...bend(lerp(x0, x1, i / n), y1)); for (let i = 6; i >= 0; i--) g.lineTo(...bend(x0, lerp(y0, y1, i / 6))); g.fill(); };
+      const patch = (x0, y0, x1, y1) => { const n = Math.max(2, Math.ceil(((x1 - x0) / W) * 40)); g.beginPath(); for (let i = 0; i <= n; i++) g.lineTo(...bend(lerp(x0, x1, i / n), y0)); for (let i = 0; i <= 6; i++) g.lineTo(...bend(x1, lerp(y0, y1, i / 6))); for (let i = n; i >= 0; i--) g.lineTo(...bend(lerp(x0, x1, i / n), y1)); for (let i = 6; i >= 0; i--) g.lineTo(...bend(x0, lerp(y0, y1, i / 6))); g.fill();
+        if (env.encore) { g.save(); g.clip(); env.encore(g, "paper", g.fillStyle); g.restore(); }
+      };
       const X0 = -W * 0.1, X1 = W * 1.1, Y1 = H * 1.15, share = set.map((r) => Math.max(0, live(t - r.t)) * (0.62 + 1.5 * Math.max(0, ...r.cells.map((c) => lit(c.i, t))))), all = share.reduce((a, b) => a + b, 0) || 1, pad = m * 0.028, inset = m * 0.066; flood(g, W, H, set[0].ink.bg);
+      env.encore?.(g, "paper", set[0].ink.bg);
       // On a tall screen a short poster is pasted up more than once, rather than stretched into stripes.
       const U = tall ? clamp(all * W * 0.5, H * 0.22, H) : H, more = U > H * 0.97 ? 0 : clamp(Math.ceil((H * 0.58) / U - 0.5), 0, 3); let y = H / 2 - U * (more + 0.5);
       for (let copy = -more; copy <= more; copy++) set.forEach((r, n) => {
@@ -270,7 +278,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
     };
     return (g, t) => {
       const D = clamp(depth(t), 0, deep.length - 0.0001), k = Math.floor(D), p = D - k, l = deep[k], grow = Math.exp(-p * l.log[0]), turn = -p * l.log[1]; let a = [grow * Math.cos(turn), grow * Math.sin(turn)], q = mul(a, l.fix), o = [l.fix[0] - q[0], l.fix[1] - q[1]];
-      flood(g, W, H, tint(k)); g.translate(W / 2, H / 2);
+      flood(g, W, H, tint(k)); env.encore?.(g, "wall", tint(k)); g.translate(W / 2, H / 2);
       for (let i = k; i < deep.length && i < k + 4; i++) {
         const v = deep[i], big = Math.hypot(...a); if (big * v.w < 1.5) break;
         g.save(); g.transform(a[0], a[1], -a[1], a[0], o[0], o[1]); g.fillStyle = tint(i + 1); setRows(g, v); g.restore();
@@ -297,7 +305,8 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
       g.save(); g.translate(x, y); g.rotate(angle); const T = it.thick * scale, L = it.L * scale, a = -R / 2, b = R / 2, x0 = lerp(a, b, from), x1 = lerp(a, b, tip);
       const c = Math.cos(angle), s = Math.sin(angle), d = T * 0.075; g.globalAlpha = dark; g.fillStyle = shade; g.fillRect(x0 + d * s, -T / 2 + d * c, x1 - x0, T); g.globalAlpha = 1;
       if (tip < 1 || from > 0) { g.beginPath(); g.rect(x0, -T, x1 - x0, T * 2); g.clip(); }
-      g.fillStyle = it.ink.bg; g.fillRect(x0, -T / 2, x1 - x0, T); g.fillStyle = it.ink.ink; const w = it.w * scale, h = it.h * scale, gap = it.gap * scale, o = (((shift - w / 2 - a) % L) + L) % L;
+      g.fillStyle = it.ink.bg; g.fillRect(x0, -T / 2, x1 - x0, T); env.encore?.(g, "tile", it.ink.bg, [x0, -T / 2, x1 - x0, T]);
+      g.fillStyle = it.ink.ink; const w = it.w * scale, h = it.h * scale, gap = it.gap * scale, o = (((shift - w / 2 - a) % L) + L) % L;
       for (let p = a + o - L; p < b; p += L) {
         // Off the screen, or not out yet.
         const cx = x + c * (p + L / 2), cy = y + s * (p + L / 2), far = (L / 2) + T; if (p + L < x0 || p > x1 || cx < -far || cx > W + far || cy < -far || cy > H + far) continue;
@@ -311,6 +320,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
     };
     return (g, t, age) => {
       flood(g, W, H, way.ground); const LEAD = calm ? 0.34 : 0.17, now = latest(sets, t, LEAD); let hum = 0; if (!calm) for (const s of sets) { const u = t - s.t; if (u > 0 && u < 0.7) hum += Math.exp(-u / 0.12) * Math.sin(u * 44); }
+      env.encore?.(g, "hall", way.ground);
       old.forEach((it, k) => lay(g, it, it.x + hum * m * 0.008 * (k % 2 ? 1 : -1), it.y, it.angle, 1, it.run * (t - sets[0].t) , 0, 1, 0.22));
       for (let i = Math.max(0, now - 4); i <= now; i++) {
         const it = items[i], u = t - it.t, tip = calm ? out(clamp(1 + u / LEAD)) : land(u, LEAD, 1.7); if (tip <= 0) continue;
@@ -351,6 +361,7 @@ Show.share(({ clamp, lerp, out, inOut, TAU, setType, gather, bites, face, blend,
       const now = latest(sets, t, LEAD), it = items[now], u = t - it.t, open = now ? clamp((u + LEAD) / 0.2) : 1; flood(g, W, H, items[now ? now - 1 : 0].ink.bg);
       // The new colour opens like an eye from where the lump was.
       if (now) { g.fillStyle = it.ink.bg; const h = H * 0.62 * out(open); g.fillRect(-W * 0.2, H / 2 - h, W * 1.4, h * 2); }
+      env.encore?.(g, "print", it.ink.bg);
       if (u < -LEAD) return;
       const bends = pull(it, t), d = m * 0.02, f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0.1, it.ink.ink); f.addColorStop(0.5, it.neck); f.addColorStop(0.9, it.ink.ink);
       for (const [dx, dy, c] of [[d * 0.8, d, it.under], [0, 0, f]]) { g.save(); g.translate(dx, dy); g.fillStyle = c; g.beginPath(); for (const b of bends) if (b) trace(g, b.shape, b.bend); g.fill(); g.restore(); }

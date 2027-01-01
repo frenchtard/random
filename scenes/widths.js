@@ -41,6 +41,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
       items.forEach((o, i) => {
         const w = (share[i] / all) * W, x0 = i ? x : -W * 0.1, x1 = i === n - 1 ? W * 1.1 : x + w, mid = x + w / 2; x += w;
         g.save(); g.beginPath(); g.moveTo(x0 + (i ? swing : 0), -H * 0.1); g.lineTo(x1 + (i < n - 1 ? swing : 0), -H * 0.1); g.lineTo(x1 - (i < n - 1 ? swing : 0), H * 1.1); g.lineTo(x0 - (i ? swing : 0), H * 1.1); g.closePath(); g.fillStyle = o.sheet.bg; g.fill(); g.clip();
+        env.encore?.(g, "tile", o.sheet.bg);
         if (t > o.t - 0.4) {
           const v = clamp(t < o.t ? 1 : q[i]), turn = (1 - v) * ((Math.PI / 2) * (i % 2 ? 1 : -1) + Math.atan((2 * swing) / (1.2 * H)) * (i ? 1 : 0.5)), swell = 1 + 0.07 * hold(o.type, t) + 0.025 * out((t - o.t) / 2.5);
           g.translate(mid, H / 2); g.rotate(turn); g.scale(swell, swell); g.fillStyle = o.sheet.ink;
@@ -77,7 +78,9 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
         const shift = row * total * 0.38 + (row % 2 ? -1 : 1) * slide, first = q ? Math.floor((x0 - shift) / total) : 0, final = q ? Math.floor((x1 - shift) / total) : 0;
         for (let lap = first; lap <= final; lap++) items.forEach((p, k) => {
           const dx = lap * total + shift, l = dx + p.x0 - (!q && !k ? W : 0), r = dx + p.x1 + (!q && k === items.length - 1 ? W : 1); if (r < x0 || l > x1) return;
-          g.fillStyle = p.sheet.bg; g.fillRect(l, row * ROW - (q ? ROW / 2 : H * 0.62), r - l, q ? ROW + 1 : H * 1.24);
+          const top = row * ROW - (q ? ROW / 2 : H * 0.62), high = q ? ROW + 1 : H * 1.24;
+          g.fillStyle = p.sheet.bg; g.fillRect(l, top, r - l, high);
+          env.encore?.(g, "tile", p.sheet.bg, [l, top, r - l, high]);
           if (t < p.t - 0.4) return;
           g.save(); g.translate(dx + (p.x0 + p.x1) / 2, row * ROW); g.fillStyle = p.sheet.ink; draw(g, p.f.cut, p.f.w, p.f.h, t, p.enter); g.restore();
         });
@@ -99,9 +102,11 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
     const on = (o, t) => { const u = t - o.t + (calm ? 0.35 : 0.03); return u <= 0 ? 0 : calm ? out(u / 0.8) : u < 0.16 ? (Math.floor(u * 26) % 2 ? 0.55 : 1) : 1; };
     return (g, t) => {
       flood(g, W, H, dark); const q = back ? inOut((t - done) / Math.min(calm ? 2.4 : 1.4, (end - done) * 0.9)) : 0, z = lerp(1 + zoom(t), wideK, q), at = lerp(cam(t) + W * 0.01 * Math.sin(t * 0.6), total / 2, q), foot = lerp(FLOOR, H * 0.66, q);
+      env.encore?.(g, "stage", dark);
       g.save(); g.translate(W / 2, foot); g.scale(z, z); g.translate(-at, -FLOOR);
       // The floor catches a little of everything.
       const shine = g.createLinearGradient(0, FLOOR - H * 0.16, 0, H * 1.3); shine.addColorStop(0, blend(dark, beams[1], 0.3)); shine.addColorStop(1, dark); g.fillStyle = shine; g.fillRect(at - W * 2, FLOOR - H * 0.16, W * 4, H * 2);
+      env.encore?.(g, "floor", dark, [at - W * 2, FLOOR - H * 0.16, W * 4, H * 2]);
       const seen = items.filter((p) => t > p.t - 0.4 && Math.abs(p.x - at) * z < W * 0.5 + p.f.w * z * 0.6);
       g.globalCompositeOperation = "screen";
       for (const p of seen) {
@@ -140,6 +145,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
       const sky = g.createLinearGradient(0, 0, 0, H * 0.85); sky.addColorStop(0, blend(far, near, pale ? 0.1 : 0.35)); sky.addColorStop(1, blend(far, way.b, 0.5)); g.fillStyle = sky; g.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.2);
       // The sun crosses the whole width while the line lasts.
       const sx = W * lerp(0.14, 0.86, go), sy = H * (0.34 - 0.13 * Math.sin(go * Math.PI)), r = H * 0.2; lamp(g, sun, sx, sy, r * 6.5, pale ? 0.75 : 0.6); g.fillStyle = disc; g.beginPath(); g.arc(sx, sy, r, 0, TAU); g.fill();
+      env.encore?.(g, "sky", far);
       hills.forEach((h, k) => {
         for (const o of items) if (o.k === k && t > o.t - 0.9) {
           const x = W / 2 + o.x - at, f = o.f, u = at * h.move, T = calm ? 0.8 : 0.26, up = land(t - o.t, T, calm, 0.16), swell = 1 + 0.08 * hold(o.type, t); if (Math.abs(x - W / 2) > W * 0.55 + f.w / 2) continue;
@@ -148,6 +154,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
           g.save(); g.translate(x, foot + H * 0.022); g.rotate(Math.atan((e - l) / (f.w * 0.72))); g.translate(0, (1 - up) * (f.h + H * 0.1)); g.scale(swell, swell); g.translate(0, -f.h / 2); g.fillStyle = o.ink; draw(g, f.cut, f.w, f.h, slow || t >= o.t ? t : o.t, "rise"); g.restore();
         }
         g.fillStyle = h.ink; g.beginPath(); g.moveTo(-W * 0.1, H * 1.2); for (let i = 0; i <= 48; i++) { const x = W * (-0.1 + (1.2 * i) / 48); g.lineTo(x, ridge(h, x + at * h.move)); } g.lineTo(W * 1.1, H * 1.2); g.closePath(); g.fill();
+        if (env.encore) { g.save(); g.clip(); env.encore(g, "ridge", h.ink); g.restore(); }
       });
     };
   }
@@ -166,7 +173,7 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
       flood(g, W, H, dusk(way)); const i = nowAt(items, t, calm ? 0.3 : 0);
       /** Panel `k` while item `j` is on. */
       const shown = (j, k, w, h) => {
-        const o = items[j], c = o.crops[k], u = t - o.t, sheet = sheets[(k + j + lean) % sheets.length]; g.fillStyle = sheet.bg; g.fillRect(-W, -H, W * 2, H * 2); g.fillStyle = sheet.ink;
+        const o = items[j], c = o.crops[k], u = t - o.t, sheet = sheets[(k + j + lean) % sheets.length]; g.fillStyle = sheet.bg; g.fillRect(-W, -H, W * 2, H * 2); env.encore?.(g, "tile", sheet.bg); g.fillStyle = sheet.ink;
         if (!k) { const z = 1 + 0.03 * out(u / 2) + 0.09 * hold(o.type, t); g.scale(z, z); draw(g, o.f.cut, o.f.w, o.f.h, t, o.enter); return; }
         // The others are too close to read anything: a shoulder of a letter, a corner, always creeping along.
         const z = Math.max((w / 12) * W / o.f.w, (h / 12) * H / o.f.h) * c.z * (1 + 0.1 * out(u / 1.6)); g.rotate(c.turn); g.scale(z, z); g.translate(-c.x * o.f.w * 0.7 + o.f.w * 0.035 * c.slow * (k % 2 ? u : -u), -c.y * o.f.h * 0.4); draw(g, o.f.cut, o.f.w, o.f.h, t, calm ? "drift" : "punch");
@@ -196,9 +203,10 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
         const o = items[i], late = (Math.hypot(c - o.from[0], (r - o.from[1]) * 0.7) / FAR) * 0.5, q = clamp(((t - o.t + T[i] - 0.06) / T[i] - late) / 0.5), old = q < 0.5, p = old ? items[i - 1] : o, flip = Math.abs(Math.cos(q * Math.PI));
         const cx = (c + 0.5) * w, cy = (r + 0.5) * h; g.save(); g.translate(cx, cy); g.scale(Math.max(0.01, i || !old ? flip : 1), 1 - 0.06 * Math.sin(q * Math.PI));
         const iw = w - H * 0.008, ih = h - H * 0.008;
-        if (!p) { g.fillStyle = blend(frame, way.a, 0.16); g.fillRect(-iw / 2, -ih / 2, iw, ih); g.restore(); continue; }
+        if (!p) { g.fillStyle = blend(frame, way.a, 0.16); g.fillRect(-iw / 2, -ih / 2, iw, ih); env.encore?.(g, "cell", frame, [cx, cy, iw, ih]); g.restore(); continue; }
         // A few show the other colours, a few are zoomed in, and they swap twice a second. The word stays readable: never two neighbours.
         const beat = Math.floor((t - p.t) / 0.5), wild = (old || q >= 1) && t > p.t && (c * 2 + r) % 5 === (beat + Math.floor(at)) % 5 && chance(c + beat * 3, r) < 0.5, s = wild ? p.odd : p.sheet, pic = p.pic[wild ? 1 : 0]; g.fillStyle = s.bg; g.fillRect(-iw / 2, -ih / 2, iw, ih);
+        env.encore?.(g, "cell", s.bg, [cx, cy, iw, ih]);
         const swell = 1 + 0.03 * out((t - p.t) / 2.5) + 0.07 * hold(p.type, t), X = (cx - iw / 2 - W / 2) / swell + p.over / 2, Y = (cy - ih / 2 - H / 2) / swell + p.high / 2, sw = iw / swell, sh = ih / swell, x0 = clamp(X, 0, p.over), y0 = clamp(Y, 0, p.high), x1 = clamp(X + sw, 0, p.over), y1 = clamp(Y + sh, 0, p.high), kx = pic.width / p.over, ky = pic.height / p.high;
         if (x1 - x0 > 0.5 && y1 - y0 > 0.5) g.drawImage(pic, x0 * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky, -iw / 2 + (x0 - X) * swell, -ih / 2 + (y0 - Y) * swell, (x1 - x0) * swell, (y1 - y0) * swell);
         g.restore();
@@ -215,8 +223,10 @@ Show.share(({ screen, clamp, lerp, out, inOut, TAU, EM, fit, setType, draw, prin
     return (g, t) => {
       flood(g, W, H, rim); const look = cam(t) + 0.02 * Math.sin(t * 0.7), z = 1 + zoom(t); g.translate(W / 2, H / 2); g.rotate(tilt * Math.sin(t * 0.4)); g.scale(z, z);
       const px = (b) => Math.tan(b) * F, k = (b) => 1 / Math.cos(b), strip = (b0, b1, y0, y1) => { const x0 = px(b0), x1 = px(b1), p = k(b0), q = k(b1); g.beginPath(); g.moveTo(x0, y0 * p); g.lineTo(x1 + 0.6, y0 * q); g.lineTo(x1 + 0.6, y1 * q); g.lineTo(x0, y1 * p); g.closePath(); g.fill(); };
+      env.encore?.(g, "hall", rim);
       // Each word hangs on its own stretch of wall, and the next colour comes round before its word does.
       items.forEach((o, j) => { const a0 = Math.max(-LIMIT, (j ? o.a0 : -9) - look), a1 = Math.min(LIMIT, (j < items.length - 1 ? o.a1 : 99) - look); if (a1 <= a0) return; g.fillStyle = o.sheet.bg; for (let b = a0; b < a1; b += 0.06) strip(b, Math.min(a1, b + 0.06), -EYE, EYE); });
+      env.encore?.(g, "wall", rim);
       // Rows of lamps above and below, on rings that turn the other way.
       for (const [side, n] of [[-1, 1.6], [1, -1.3]]) {
         const shift = look * n + t * 0.05 * side; for (let m = Math.floor((-LIMIT + shift) / notches) - 1; m * notches - shift < LIMIT; m++) { g.fillStyle = sheets[((m >> 2) % sheets.length + sheets.length) % sheets.length].bg; if (((m % 4) + 4) % 4 === 3) continue; const b0 = Math.max(-LIMIT, m * notches - shift), b1 = Math.min(LIMIT, b0 + notches * 0.62); if (b1 > b0) strip(b0, b1, EYE * (side < 0 ? -1.34 : 1.12), EYE * (side < 0 ? -1.12 : 1.34)); }

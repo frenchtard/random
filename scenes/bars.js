@@ -38,6 +38,7 @@ Show.share(({ clamp, lerp, inOut, setType, face, blend, vivid, flood, inkOn, leg
     const tilt = (roll() < 0.5 ? -1 : 1) * (tall ? 0.03 : 0.028), gap = m * 0.012;
     return (g, t) => {
       flood(g, W, H, ground);
+      env.encore?.(g, "wall", ground);
       // How hard each family is ringing: a rhyme that lands sets off all of its kin.
       const ring = new Map(); for (const [f, at] of kin) { let r = 0; at.forEach((s, i) => { const u = t - s; if (u >= 0 && (i || rows.some((x) => x.gone && x.ws.some((w) => w.rhyme === f)))) r = Math.max(r, Math.exp(-u / (calm ? 0.5 : 0.2))); }); ring.set(f, r); }
       const ins = rows.map((r) => (r.gone ? 1 : clamp(grow(t - r.t), 0, 1.3))), heights = rows.map((r, i) => { let age = 0; for (let k = i + 1; k < rows.length; k++) age += clamp(ins[k]); const a = Math.min(ages.length - 1.001, age), lo = Math.floor(a); return ins[i] * lerp(ages[lo], ages[lo + 1], a - lo) * r.stout * (1 + 0.05 * Math.sin(t * 1.3 + r.ws[0].start * 1.8)); });
@@ -51,7 +52,11 @@ Show.share(({ clamp, lerp, inOut, setType, face, blend, vivid, flood, inkOn, leg
         let x = edge;
         r.cells.forEach((c, k) => {
           const w = (share[k] / sum) * full, rung = c.rhyme >= 0 ? ring.get(c.rhyme) || 0 : 0; if (w < 1.5) { x += w; return; }
-          if (c.bg) { g.fillStyle = blend(c.bg, dark ? "#ffffff" : "#000000", 0.35 * rung); g.fillRect(k ? x : -W, y, w + 0.6 + (k ? 0 : W + x) + (k === r.cells.length - 1 ? W : 0), h + 0.6); }
+          if (c.bg) {
+            const l = k ? x : -W, span = w + 0.6 + (k ? 0 : W + x) + (k === r.cells.length - 1 ? W : 0);
+            g.fillStyle = blend(c.bg, dark ? "#ffffff" : "#000000", 0.35 * rung); g.fillRect(l, y, span, h + 0.6);
+            if (!r.gone) env.encore?.(g, "paper", c.bg, [l, y, span, h + 0.6]);
+          }
           const left = c.bg || (k && r.cells[k - 1].bg) ? air * 0.7 : k ? air / 2 : 0, right = c.bg || (r.cells[k + 1] || {}).bg ? air * 0.7 : k < r.cells.length - 1 ? air / 2 : 0, room = Math.max(2, w - left - right), foot = Math.min(y + h - gap * 1.2, floor), hh = Math.max(2, foot - y - gap * 1.2), cut = c.type.cut(room / hh), tw = Math.min(room, (cut.w / cut.h) * hh * (c.type.text.length < 2 ? 1 : 3.2), c.type.text.length < 2 ? hh * 0.75 : 1e9);
           g.save(); g.translate(x + left + (c.type.text.length < 2 && !c.bg ? tw : room) / 2, foot - hh / 2); g.fillStyle = c.bg ? c.ink : blend(plain, ground, 0.32 * clamp(ins.slice(i + 1).reduce((a, b) => a + b, 0))); draw(g, cut, tw, hh, r.gone ? 1e6 + t : t + 0.24, calm ? "drift" : "rise"); g.restore();
           x += w;

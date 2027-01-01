@@ -37,6 +37,8 @@ const CORE = [
   "director.js",
   "traces.js",
   "effects.js",
+  "encore-art.js",
+  "encore.js",
   "show.js",
   "grounds.js",
   "looks.js",

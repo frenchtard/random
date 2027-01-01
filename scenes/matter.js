@@ -42,6 +42,7 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, packed, setType, draw, g
     return (g, t, age) => {
       flood(g, W, H, way.ground); const i = nowAt(items, t, 0.12);
       const gx = W * (0.5 + 0.3 * Math.sin(age * 0.4 + env.phase)), glow = g.createRadialGradient(gx, H * 0.35, 0, gx, H * 0.35, Math.max(W, H) * 0.8), tint = dark ? blend(way.ground, way.a, 0.3) : blend(way.ground, "#ffffff", 0.45); glow.addColorStop(0, tint); glow.addColorStop(1, way.ground); g.fillStyle = glow; g.fillRect(-W, -H, W * 3, H * 3);
+      env.encore?.(g, "paper", way.ground);
       const zoom = 1.02 + Math.min(0.06, age * 0.012); g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2); g.imageSmoothingQuality = "high";
       for (let j = Math.max(0, i - 1); j <= i; j++) {
         const it = items[j], u = t - it.t, v = j < i ? t - items[j + 1].t + 0.12 : -1, gone = v > 0 ? clamp(v / 1.05) : 0; if (u < -0.12 || gone >= 1) continue;
@@ -83,6 +84,7 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, packed, setType, draw, g
     const OUT = brisk(sets, 0.3);
     return (g, t, age) => {
       flood(g, W, H, bed); const i = nowAt(items, t, OUT);
+      env.encore?.(g, "hall", bed);
       for (let n = Math.max(0, i - 1); n <= i; n++) {
         const it = items[n], u = t - it.t, v = n < i ? t - items[n + 1].t + OUT : -1; if (u < -OUT || v > 0.55) continue;
         const open = spring(u + OUT * 0.9, 12.5, 0.15), rest = 0.42 + 0.13 * Math.sin(t * 2.1 + n * 2) , shut = v > 0 ? clamp(v / (OUT * 1.13)) ** 1.6 : 0, a = clamp(lerp(lerp(1.5, rest, open), 1.5, shut), 0.04, 1.52);
@@ -160,6 +162,7 @@ Show.share(({ asSet, clamp, lerp, out, inOut, TAU, fit, packed, setType, draw, g
       }
       draft.putImageData(sheet, 0, 0);
       const zoom = 1 + Math.min(0.05, age * 0.01), cx = W / 2, floor = g.createRadialGradient(cx, H * 0.5, 0, cx, H * 0.5, Math.max(W, H) * 0.7); floor.addColorStop(0, blend(bed, way.a, 0.22)); floor.addColorStop(1, bed); g.fillStyle = floor; g.fillRect(-W, -H, W * 3, H * 3);
+      env.encore?.(g, "hall", bed);
       g.translate(cx, H / 2); g.scale(zoom, zoom); g.rotate(0.012 * Math.sin(age * 0.8 + p1)); g.translate(-cx, -H / 2); g.imageSmoothingQuality = "high"; g.drawImage(draft.canvas, 0, 0, W, H);
     };
   }

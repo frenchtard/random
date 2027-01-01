@@ -43,6 +43,7 @@ Show.share((kit) => {
     let grain = null;
     return (g, t, age) => {
       const u = t - it.t, hit = u > 0 && !calm ? Math.exp(-u / 0.13) : 0; flood(g, W, H, ground); over(g);
+      env.encore?.(g, made === "glow" ? "hall" : "paper", ground);
       if (made !== "glow") { g.fillStyle = grain ||= g.createPattern(pulp(), "repeat"); g.fillRect(-W * 0.2, -H * 0.2, W * 1.4, H * 1.4); }
       lamp(g, sun, W * (0.5 + side * 0.4 * Math.cos(t * 0.23)), H * (0.4 + 0.25 * Math.sin(t * 0.19)), Math.max(W, H) * 1.5, made === "glow" ? 0.35 : 0.6);
       g.save(); g.translate(W / 2, it.y); g.scale(1 + 0.03 * hit, 1 + 0.03 * hit); g.rotate(side * 0.006 * hit); g.translate(-W / 2, -it.y);
@@ -96,6 +97,7 @@ Show.share((kit) => {
         ground: base,
         back(g, t) {
           flood(g, W, H, base); over(g); g.fillStyle = grain ||= g.createPattern(pulp(), "repeat"); g.fillRect(-W * 0.3, -H * 0.3, W * 1.6, H * 1.6);
+          env.encore?.(g, "wall", base);
           // Late light through a window somewhere, on its way across.
           lamp(g, sun, W * (0.5 + side * 0.4 * Math.sin(t * 0.11)), H * 0.3, Math.max(W, H) * 1.5, dark ? 0.25 : 0.7);
           g.save(); g.translate(W * (0.5 + side * 0.32 * Math.sin(t * 0.13 + 1)), H * 0.5); g.transform(1, 0.12, -0.5 * side, 1, 0, 0); g.fillStyle = dark ? "#ffffff" : "#fffaf0"; for (const [grow, a] of [[m * 0.02, 0.05], [m * 0.008, 0.06], [0, 0.09]]) { g.globalAlpha = a * (dark ? 0.8 : 3.6); for (const i of [-1, 0]) g.fillRect(i * m * 0.42 + m * 0.02 - grow, -H, m * 0.38 + grow * 2, H * 2); } g.restore(); g.globalAlpha = 1;
@@ -118,7 +120,7 @@ Show.share((kit) => {
       return {
         ground: wall,
         back(g, t, lit = 0) {
-          flood(g, W, H, wall); over(g); g.strokeStyle = blend(wall, "#ffffff", 0.055); g.lineWidth = Math.max(1, m * 0.003); g.beginPath(); for (let y = -4, k = 0; y * brick < H * 1.2; y++, k++) { g.moveTo(-W * 0.2, y * brick); g.lineTo(W * 1.2, y * brick); for (let x = -4 + (k % 2) * 0.5; x * brick * 2.2 < W * 1.2; x++) { g.moveTo(x * brick * 2.2, y * brick); g.lineTo(x * brick * 2.2, (y + 1) * brick); } } g.stroke();
+          flood(g, W, H, wall); env.encore?.(g, "wall", wall); over(g); g.strokeStyle = blend(wall, "#ffffff", 0.055); g.lineWidth = Math.max(1, m * 0.003); g.beginPath(); for (let y = -4, k = 0; y * brick < H * 1.2; y++, k++) { g.moveTo(-W * 0.2, y * brick); g.lineTo(W * 1.2, y * brick); for (let x = -4 + (k % 2) * 0.5; x * brick * 2.2 < W * 1.2; x++) { g.moveTo(x * brick * 2.2, y * brick); g.lineTo(x * brick * 2.2, (y + 1) * brick); } } g.stroke();
           g.globalCompositeOperation = "screen"; lamp(g, wash[1], W * (0.5 - side * 0.5), H * 1.05, Math.max(W, H) * 1.2, 0.16); lamp(g, wash[0], s.x, s.y, (s.w + s.h) * 1.1, 0.55 * lit);
           // A car goes by.
           this.x = W * (0.5 + side * (((t * 0.22) % 1.9) - 0.95) * 1.1); lamp(g, wash[2], this.x, H * 0.62, m * 1.5, 0.13); over(g);
@@ -142,7 +144,7 @@ Show.share((kit) => {
       return {
         ground: base,
         back(g, t) {
-          flood(g, W, H, base); over(g); g.save(); g.translate(W / 2, H / 2); g.rotate(tilt); const L = Math.hypot(W, H) * 1.2;
+          flood(g, W, H, base); env.encore?.(g, "paper", base); over(g); g.save(); g.translate(W / 2, H / 2); g.rotate(tilt); const L = Math.hypot(W, H) * 1.2;
           for (const [at, wide, p, k] of folds) { const x = (at - 0.5) * L + Math.sin(t * 0.35 + p) * m * 0.02, w = wide * L, f = g.createLinearGradient(x - w, 0, x + w, 0); f.addColorStop(0, veil(k ? "#000000" : "#ffffff", 0)); f.addColorStop(0.45, veil(k ? "#000000" : "#ffffff", dark ? (k ? 0.34 : 0.1) : k ? 0.11 : 0.45)); f.addColorStop(0.62, veil(k ? "#ffffff" : "#000000", dark ? 0.07 : 0.07)); f.addColorStop(1, veil("#000000", 0)); g.fillStyle = f; g.beginPath(); g.moveTo(x - w, -L); g.quadraticCurveTo(x - w + Math.sin(p + t * 0.3) * w * 0.7, 0, x - w, L); g.lineTo(x + w, L); g.quadraticCurveTo(x + w + Math.sin(p + t * 0.3) * w * 0.7, 0, x + w, -L); g.fill(); }
           g.restore(); lamp(g, sun, W * (0.5 + 0.25 * Math.sin(t * 0.2)), H * 0.35, Math.max(W, H) * 1.4, 0.5);
         },

@@ -120,6 +120,7 @@
         const reach = fh * 0.55, cy = fh / 2, cx = fw / 2, held = pull(words, t), loud = push(words, t, 0.6), bent = 0.045 * Math.sin(t * 1.15 + phase) + 0.03 * held * Math.sin(t * 5);
         z.setTransform(1, 0, 0, 1, 0, 0); z.globalCompositeOperation = "source-over"; z.globalAlpha = 1;
         const a = t * 0.12 + phase, wash = z.createLinearGradient(cx - Math.cos(a) * fw * 0.3, cy - fh * 0.62, cx + Math.cos(a) * fw * 0.3, cy + fh * 0.62); wash.addColorStop(0, deep); wash.addColorStop(0.42, blend(deep, hot, 0.5)); wash.addColorStop(0.72, blend(deep, blend(hot, warm, 0.45), 0.62)); wash.addColorStop(1, blend(deep, warm, 0.3)); z.fillStyle = wash; z.fillRect(0, 0, fw, fh);
+        env.encore?.(z, "hall", deep);
         z.globalCompositeOperation = "screen";
         lamps.forEach((l, k) => { const big = Math.max(fw, fh) * (0.85 + 0.2 * Math.sin(t * 0.31 + k)); z.globalAlpha = (0.26 + 0.1 * Math.sin(t * 0.5 + k * 2)) * (k === 2 ? 0.5 + 0.7 * loud : 1); z.drawImage(l, cx + Math.sin(t * 0.21 + k * 2.1 + phase) * fw * 0.42 - big / 2, cy + Math.cos(t * 0.17 + k * 1.7 + phase) * fh * 0.4 - big / 2, big, big); });
         const seen = items.map((it, i) => { const next = items[i + 1], since = t - it.start, on = ease(since, early[i], 0.3), gone = next ? ease(t - next.start, early[i + 1] * 0.55, 0.3) : 0; return { it, since, on, gone, much: on * (1 - gone) }; }).filter((s) => s.since > -0.34 && s.gone < 0.995);
@@ -187,6 +188,7 @@
       return (g, t) => {
         const held = pull(words, t), lift = push(words, t, 0.5), lx = 0.5 + 0.3 * Math.sin(t * 0.33 + phase), ly = 0.42 + 0.22 * Math.cos(t * 0.27 + phase);
         q.globalCompositeOperation = "source-over"; q.globalAlpha = 1; q.fillStyle = blend(flame, far, 0.35 + 0.2 * Math.sin(t * 0.4)); q.fillRect(0, 0, 160, 100); const spot = (s, big, a) => { q.globalAlpha = a; q.drawImage(s, lx * 160 - big / 2, ly * 100 - big / 2, big, big); }; spot(ember, 300, 0.5); spot(bulb, 250, 0.95); spot(bulb, 130, 0.75); q.globalAlpha = 1;
+        env.encore?.(q, "hall", flame);
         g.globalCompositeOperation = "source-over"; g.imageSmoothingQuality = "low"; let climb = 0; items.forEach((it, i) => { if (i) climb += climbs[i] * ease(t - it.start, 0.42, 0.5); });
         const front = H * (tall ? 0.5 : 0.54) - climb + (1 - ease(t - items[0].start, 0.5, 0.5)) * H * 0.25 - items[0].f.h / 2 - items[0].above + amp * 2 + m * 0.03; // everything below this is hidden by the first sheet
         if (front > -F * 0.05) g.drawImage(back, 0, 0, 160, clamp((front / F + 0.15) / 1.2, 0.01, 1) * 100, -W * 0.1, -F * 0.1, W * 1.2, clamp(front / F + 0.15, 0.012, 1.2) * F);
@@ -258,7 +260,9 @@
         z.setTransform(K, 0, 0, K, 0, 0); z.globalAlpha = 1; z.globalCompositeOperation = "source-atop"; z.drawImage(pour, 0, 0, W * 1.1, F);
         // The curtain: narrow pleats, with a light wandering along it, and whatever the letters throw onto it.
         { const d = folds.data, w = cloth.width, h = cloth.height, at = 0.5 + 0.34 * Math.sin(s * 0.8); for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const u = x / w, v = y / h, f = 0.5 + 0.5 * Math.sin(u * (tall ? 20 : 42) + 1.5 * Math.sin(v * 1.9 + s * 0.7 + u * 3) + 0.6 * Math.sin(u * 13 - s)), k = f * f, near = Math.exp(-((u - at - 0.12 * (v - 0.5)) ** 2) * 9) * (0.55 + 0.45 * Math.sin(v * 2.6 + 0.4)); mix(d, i, night, pile, k * (0.6 + 0.5 * near)); const p = clamp((k - 0.55) * 1.6 * near); for (let j = 0; j < 3; j++) d[i + j] += (gleam[j] - d[i + j]) * p; d[i + 3] = 255; } c.putImageData(folds, 0, 0); c.imageSmoothingQuality = "medium"; c.globalAlpha = 0.16 + 0.12 * lit + 0.16 * held; c.globalCompositeOperation = "screen"; for (const o of [-1.6, 0, 1.6]) c.drawImage(sheet, o, o * 0.7, w, h); c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; }
-        g.globalCompositeOperation = "source-over"; g.imageSmoothingQuality = "low"; g.drawImage(cloth, -W * 0.05, -F * 0.05, W * 1.1, F * 1.1); g.drawImage(sheet, -W * 0.05, 0, W * 1.1, F);
+        g.globalCompositeOperation = "source-over"; g.imageSmoothingQuality = "low"; g.drawImage(cloth, -W * 0.05, -F * 0.05, W * 1.1, F * 1.1);
+        env.encore?.(g, "wall", "#110916");
+        g.drawImage(sheet, -W * 0.05, 0, W * 1.1, F);
       };
     }
     return { only: { pillars: 3 }, scenes: { pillars } };
@@ -289,13 +293,15 @@
       function setting(g, it, t, since, now, held, aside) {
         const { f, band, ink, on, faint } = it, up = now ? Math.min(1 + 0.32 * held, Math.max(1, (H * 0.97) / band)) : 1, high = band * up;
         g.fillStyle = ink; g.fillRect(-W * 6, H - high, W * 13, high + (now ? H * 2 : 1));
+        env.encore?.(g, "tile", ink, [-W * 6, H - high, W * 13, high + (now ? H * 2 : 1)]);
         g.save(); if (now) { g.beginPath(); g.rect(-W * 6, H - high, W * 13, high + H); g.clip(); } g.translate(it.x, H - high / 2); g.scale(now ? 1 + 0.02 * Math.sin(t * 1.7 + it.seed) : lerp(1, it.long, aside) * (1 + 0.012 * Math.sin(t * 2.1 + it.seed)), up); // Words still to come are already on the sleeve, barely.
         if (now) for (const { a, b, at } of it.parts) if (t < at) { g.save(); g.beginPath(); g.rect((a - 0.5) * f.w, -band, (b - a) * f.w, band * 2); g.clip(); g.fillStyle = faint; draw(g, f.cut, f.w, f.h, 1e9); g.restore(); }
         g.fillStyle = on; draw(g, f.cut, f.w, f.h, since > 0.95 && !now ? 1e9 : t, "stamp", { held: t }); g.restore();
       }
       return (g, t) => {
         const i = nowAt(items, t, 0.17), it = items[i], before = items[i - 1], since = t - it.start, held = pull(it.type.words, t), p = before ? land(since, 0.17, 0.075, 0.09) : 1;
-        flood(g, W, H, base); g.translate(W / 2, H / 2); g.rotate(0.011 * Math.sin(t * 0.8 + phase)); g.translate(-W / 2, -H / 2);
+        flood(g, W, H, base); env.encore?.(g, "paper", base);
+        g.translate(W / 2, H / 2); g.rotate(0.011 * Math.sin(t * 0.8 + phase)); g.translate(-W / 2, -H / 2);
         g.save(); if (before) swing(g, it, p - 1); blocks(g, it, t, since); setting(g, it, t, since, true, held); g.restore();
         if (before) { g.save(); swing(g, it, p); if (p < 0.9) blocks(g, before, t, 9); setting(g, before, t, t - before.start, false, 0, p); g.restore(); }
       };
@@ -330,6 +336,7 @@
         const ring = (d) => { g.beginPath(); rim.forEach(([x, y], k) => g.lineTo(x + out[k][0] * d, y + out[k][1] * d)); g.closePath(); g.fill(); };
         flood(g, W, H, cold); const walk = t * 0.85 + 1.4 * hit * 0.12, whole = Math.floor(walk), many = Math.max(tall ? 5 : 6, Math.ceil((topY + m * 0.12) / step));
         for (let k = many; k >= 0; k--) { const d = (k + walk - whole) * step; g.fillStyle = [hot, dark, cold, cream][(((k - whole) % 4) + 4) % 4]; ring(d + step * 0.35 + step * 0.12 * Math.sin(breath * 2 - k)); }
+        env.encore?.(g, "tile", cold);
         g.fillStyle = dark; ring(step * 0.32);
         let y0 = 0; items.forEach((it, k) => {
           const share = size[k] / all, y1 = y0 + share, gap = Math.min(0.012, share * 0.08), a = y0 + (k ? gap : 0.012), b = y1 - (k < items.length - 1 ? gap : 0.012); y0 = y1; if (share < 0.004 || t < it.start - 0.17) return;
@@ -389,7 +396,8 @@
         const solid = (g, k, z, slip) => { const it = items[k], { solid } = it; g.save(); g.translate(it.x + it.off[0] + m * 0.02 * slip + jog(k + 60, m * 0.005), it.y + it.off[1] + jog(k + 70, m * 0.005)); g.rotate(it.spin + tick * 0.012 * (k % 2 ? 1 : -1)); g.scale(z, z); g.drawImage(solid, -solid.wide / 2, -solid.high / 2, solid.wide, solid.high); g.restore(); };
         // First pass: the whole page of shapes is there from the start.
         if (kept !== tick) { kept = tick; const g = under; g.setTransform(sharp, 0, 0, sharp, W * 0.06 * sharp, F * 0.06 * sharp); flood(g, W, H, paper); g.globalCompositeOperation = "multiply"; items.forEach((it, k) => { const { back } = it, ago = tick - began[k], z = 1 + 0.12 * (ago >= 0 ? Math.exp(-ago / 2) : 0) + 0.03 * Math.sin(tick * 0.7 + k * 2); g.save(); g.translate(it.x + jog(k, m * 0.006), it.y + jog(k + 20, m * 0.006)); g.rotate(-it.turn + jog(k + 40, 0.012) + 0.05 * Math.sin(tick * 0.16 + k)); g.scale(z, z); g.drawImage(back, -back.wide / 2, -back.high / 2, back.wide, back.high); g.restore(); }); items.forEach((_, k) => { if (tick - began[k] >= 6) solid(g, k, 1, 0); }); }
-        g.globalCompositeOperation = "source-over"; g.drawImage(page, -W * 0.06, -F * 0.06, W * 1.12, F * 1.12); g.globalCompositeOperation = "multiply";
+        g.globalCompositeOperation = "source-over"; g.drawImage(page, -W * 0.06, -F * 0.06, W * 1.12, F * 1.12);
+        env.encore?.(g, "paper", paper); g.globalCompositeOperation = "multiply";
         // Second pass: a solid shape drops in with each word.
         items.forEach((it, k) => { const since = t - it.start; if (since >= -0.05 && tick - began[k] < 6) solid(g, k, 1 + 0.6 * Math.exp(-Math.floor((since + 0.05) * 12) * 0.9), slip); });
         // Third: the words. Whoever's being sung comes forward and grows over its neighbours.
@@ -434,6 +442,7 @@
       function sign(g, it, i, t, now, from, to) {
         const [ground, ray, ink, low, line, side] = it.paint, since = t - it.start, held = now ? pull(it.type.words, t) : 0, hit = since > 0 ? Math.exp(-since / 0.22) : 0, w = it.w, h = it.h, sun = 0.62 * Math.sin(t * 0.5 + phase + i), vx = W * 0.42 * sun, vy = high * (0.62 + 0.1 * Math.cos(t * 0.6 + i));
         g.save(); if (!now) { g.beginPath(); g.rect(-W * 0.6, from, W * 1.2, to - from); g.clip(); } g.fillStyle = ground; g.fillRect(-W * 0.6, -high / 2, W * 1.2, high);
+        env.encore?.(g, "tile", ground, [-W * 0.6, -high / 2, W * 1.2, high]);
         // Rays from the same point the letters' sides run away to.
         g.fillStyle = ray; g.beginPath(); const many = tall ? 18 : 26, R = Math.hypot(W, high) * 1.3, spin = t * 0.05 + 0.06 * hit; for (let k = 0; k < many; k++) { const a = (k / many) * TAU + spin, b = a + (TAU / many) * (0.42 + 0.14 * hit); g.moveTo(vx, vy); g.lineTo(vx + Math.cos(a) * R, vy + Math.sin(a) * R); g.lineTo(vx + Math.cos(b) * R, vy + Math.sin(b) * R); } g.fill();
         // Border: a scalloped valance top and bottom, a ruled line, and diamonds that turn over in a wave.
