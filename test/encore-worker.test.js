@@ -6,7 +6,7 @@ const source = fs.readFileSync(path.join(__dirname, "..", "encore.js"), "utf8");
 
 function player({ blocked = false, query = "?encore=1" } = {}) {
   const jobs = [], drawn = [], sync = [], closed = [];
-  let worker, ended = 0, updates = 0;
+  let worker, ended = 0, updates = 0, clock = 1000;
   class Worker {
     constructor(url) {
       if (blocked) throw Error("blocked");
@@ -20,13 +20,13 @@ function player({ blocked = false, query = "?encore=1" } = {}) {
     const g = {
       getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
       save() {}, restore() {}, setTransform() {}, globalAlpha: 1,
-      drawImage(pic) { drawn.push(pic.id); },
+      drawImage(pic) { drawn.push(pic.id); drawn.alpha = g.globalAlpha; g.globalAlpha = 1; },
       getImageData: () => ({ data: new Uint8ClampedArray(32 * 18 * 4) }),
     };
     return g.canvas = { id: "local", getContext: () => g };
   }
   const scope = vm.createContext({
-    Worker, URL, URLSearchParams, location: { search: query }, Path2D: class {},
+    Worker, URL, URLSearchParams, Date: { now: () => clock }, location: { search: query }, Path2D: class {},
     document: { createElement: board, currentScript: { src: "https://example.test/lyrics/encore.js" } },
     OffscreenCanvas: class { transferToImageBitmap() {} },
     EncoreArt: () => (g, w, h, t) => sync.push(t),
@@ -47,7 +47,8 @@ function player({ blocked = false, query = "?encore=1" } = {}) {
     art.put(display, "room", "#000000");
     return drawn[0];
   }
-  return { api, art, paint, done, put, jobs, closed, sync, fail: () => worker.onerror(),
+  function alpha() { put(); return drawn.alpha; }
+  return { api, art, paint, done, put, alpha, wait: ms => { clock += ms; }, jobs, closed, sync, fail: () => worker.onerror(),
     get updates() { return updates; }, get ended() { return ended; } };
 }
 
@@ -71,21 +72,41 @@ test("a crowded worker keeps one active and one latest request without blocking 
   assert.equal(p.jobs.length, 2, "the paused repaint must not create another request");
 });
 
-test("seeks, resizes and timing edits reject the wrong picture and free each bitmap once", () => {
+test("a slow background stays on screen, a little behind, and never blinks", () => {
+  const p = player(), seen = [];
+  p.paint(0); p.done("first");
+  // Each picture takes 0.3 s, and the page itself hangs for a moment in the middle.
+  for (let i = 1, due = 0; i <= 240; i++) {
+    if (i > 100 && i < 130) continue;
+    p.paint(i / 60); seen.push(p.put());
+    if (p.jobs.length > due + 1 && i % 18 === 0) { due++; p.done("late " + i); seen.push(p.put()); }
+  }
+  assert.ok(seen.every(Boolean), `${seen.filter((x) => !x).length} of ${seen.length} frames had no background`);
+  assert.ok(new Set(seen).size > 8, "and it keeps moving");
+});
+
+test("the first picture comes up softly, once, and a clip's is there from the start", () => {
+  const p = player();
+  p.paint(0); p.done("first"); assert.equal(p.alpha(), 0);
+  p.wait(250); const half = p.alpha(); p.wait(250); const full = p.alpha();
+  assert.ok(half > 0 && half < full, `${half} then ${full}`);
+  p.paint(1); p.done("second"); assert.equal(p.alpha(), full);
+  const clip = player({ query: "?encore=sync" }); clip.paint(0); assert.equal(clip.alpha(), full);
+});
+
+test("after a seek, a resize or a timing edit the last picture holds until the right one is there, and each is freed once", () => {
   const p = player();
   p.paint(2); p.done("first");
   p.paint(2.01); p.paint(1.98);
-  assert.equal(p.put(), undefined);
-  p.done("wrong time"); p.done("sought");
-  assert.equal(p.put(), "sought");
-  p.paint(2); p.paint(2.01, 720); p.done("wrong size");
-  assert.equal(p.jobs.at(-1).pw, 640);
-  p.paint(2.01, 720, .93); p.done("old cue"); p.done("new cue");
-  assert.equal(p.put(), "new cue");
-  p.paint(3); p.art.dispose(); p.done("late");
-  assert.deepEqual(p.closed, ["first", "wrong time", "sought", "wrong size", "old cue", "new cue", "late"]);
+  assert.equal(p.put(), "first");
+  p.done("before the seek"); assert.equal(p.jobs.at(-1).t, 1.98);
+  p.done("sought"); assert.equal(p.put(), "sought");
+  p.paint(40); assert.equal(p.put(), "sought"); p.done("far"); assert.equal(p.put(), "far");
+  p.paint(40, 720); assert.equal(p.jobs.at(-1).pw, 640); p.done("resized"); assert.equal(p.put(), "resized");
+  p.paint(40, 720, .93); assert.equal(p.jobs.at(-1).signal.hit, .93); p.done("new cue"); assert.equal(p.put(), "new cue");
+  p.paint(41, 720); p.art.dispose(); p.done("late");
+  assert.deepEqual(p.closed, ["first", "before the seek", "sought", "far", "resized", "new cue", "late"]);
   assert.equal(p.ended, 1);
-  assert.equal(p.updates, 3);
 });
 
 test("worker failure renders the latest exact time and never restarts in a loop", () => {

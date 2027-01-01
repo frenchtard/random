@@ -13,7 +13,7 @@ On the existing `Show.create(canvas)` instance, call `setEncore(0)` for the stoc
 ## Keeping the layers separate
 
 - `encore-art.js` contains the nine procedural environments. Only the active family allocates textures. The art receives absolute song time and a separate signal for phrase progress, accents, holds and energy.
-- `encore-worker.js` draws on an OffscreenCanvas and transfers the finished bitmap and contrast samples. One job can run and only the newest pending time is kept. The words carry on while the environment warms up. Under load it may repeat the last picture and skip intermediate times. A rewind, large time jump, resize or same-time signal change invalidates the old picture. Responses more than 180 ms behind the requested time are discarded.
+- `encore-worker.js` draws on an OffscreenCanvas and transfers the finished bitmap and contrast samples. One job can run and only the newest pending time is kept. The words carry on while the environment warms up, and its first picture fades in over half a second. Under load it may repeat the last picture and skip intermediate times. Every finished picture is shown, even one that's late, and the last one holds after a rewind, a jump, a resize or a timing edit until the right one arrives, so the background never blinks off in the middle of a song.
 - `encore.js` keeps the original playback limits of 1280 pixels on the long edge and 60 updates per second. It closes replaced bitmaps. Blocked or unavailable workers use the synchronous renderer with the existing 900-pixel, 30 Hz fallback on a struggling device. A clip always renders its exact time synchronously, with up to 1600 pixels for sharp export. Both halves of a wipe use the same picture. The first frame supplies brightness bounds to `most()` for text contrast.
 - `show.js` resolves the visible shot before sampling the atmosphere, including an outgoing note that lasts past the scheduled cut. It keeps existing genre and Look scenery and suppresses a duplicate native vibe backdrop. The existing camera, transitions and finishing passes remain in place.
 - The main page still loads the two original scripts. Keep the new worker in the service worker's `CORE` list for offline playback. The art-only commit can be taken separately. The second commit adds the opt-in player integration.
@@ -33,7 +33,7 @@ The rectangle is local to the painter. The image stays in screen space behind it
 
 ## Checks for integration
 
-Run `node --test`. The planner tests cover registration of all dynamic scenes, portrait and landscape artwork, a held cut, a wipe, a backward seek and the bypasses. The worker tests cover queue bounds, invalidation while paused, timing edits, disposal, fallback, missing vibes and exact clip time.
+Run `node --test`. The planner tests cover registration of all dynamic scenes, portrait and landscape artwork, a held cut, a wipe, a backward seek and the bypasses. The worker tests cover queue bounds, a slow worker, seeks and resizes, timing edits, disposal, fallback, missing vibes and exact clip time.
 
 In headless Edge at 2560 × 1440, fast Pop across nine vibes, 3,888 timed calls per version after warm-up, mean main-thread `show.paint` time went from 0.76 ms (a463bf0 with Encore enabled) to 0.18 ms (worker). Browser callbacks averaged about 174 per second either way. The worker delivered about 53–60 background frames per second. These numbers measure main-thread cost and callback cadence. They exclude startup and do not measure display latency or Spotify playback.
 

@@ -80,9 +80,11 @@ globalThis.Encore = (() => {
   }
 
   // Never enqueue a whole passage. One render can be running and one newer
-  // request can be waiting. A seek invalidates the response already in flight.
+  // request can be waiting. Every picture that arrives is shown, late or not: scenery
+  // a moment behind goes unnoticed and a gap in it doesn't. After a seek or a resize the
+  // last one holds, and the newest request always comes through in the end.
   function stream(worker, present, fallback) {
-    let running = null, waiting = null, last = null, disposed = false, obsolete = false;
+    let running = null, waiting = null, last = null, disposed = false;
     function stop() {
       if (disposed) return;
       disposed = true;
@@ -96,23 +98,17 @@ globalThis.Encore = (() => {
     }
     function send(job) {
       running = job;
-      obsolete = false;
       try { worker.postMessage(job); } catch { fail(); }
     }
     worker.onerror = worker.onmessageerror = fail;
     worker.onmessage = ({ data }) => {
-      if (disposed || !running || obsolete || last.t - running.t > .18) data.bitmap.close();
-      else present(data.bitmap, data.tones, running);
+      if (disposed || !running) return data.bitmap.close();
+      present(data.bitmap, data.tones);
       running = null;
       if (waiting) { const next = waiting; waiting = null; send(next); }
     };
     function request(job) {
       if (disposed) return;
-      if (last && (job.t < last.t || job.t - last.t > .18 || job.t === last.t ||
-          job.pw !== last.pw || job.ph !== last.ph)) {
-        obsolete = true;
-        present(null);
-      }
       last = job;
       if (running) waiting = job;
       else send(job);
@@ -132,15 +128,15 @@ globalThis.Encore = (() => {
     if (!globalThis.EncoreArt || globalThis.EncoreArt.supports?.(key) === false || typeof Path2D !== "function") return null;
     const pale = key === "flirty" || key === "sunny";
     let target, base, gain, width, height, last = "", hero, tones = null, limits = new Map();
-    let plate = null, direct = null, lane = null;
+    let plate = null, direct = null, lane = null, since = 0; // since: when the worker's first picture came, which fades in
     function release() {
       plate?.close?.();
       plate = null;
     }
     function accept(bitmap, range) {
       release();
-      if (!bitmap) return;
       plate = bitmap;
+      since ||= Date.now();
       tones ||= range;
       invalidate();
     }
@@ -210,7 +206,7 @@ globalThis.Encore = (() => {
       const main = g === target, w = main ? width : g.canvas.width, h = main ? height : g.canvas.height;
       if (!w || !h) return;
       const high = typeof bg === "string" && bg.length === 7 && light(bg) > .55;
-      const opposite = high !== pale, wish = gain * strength[kind], amount = Math.min(wish, room(bg) / (opposite ? .52 : 1)), held = amount / wish;
+      const opposite = high !== pale, wish = gain * strength[kind], amount = Math.min(wish, room(bg) / (opposite ? .52 : 1)) * (lane ? clamp((Date.now() - since) / 500) : 1), held = amount / wish;
       g.save();
       try {
         // A cell turns with its screen. A clipped sheet is a window onto the room.
