@@ -240,15 +240,25 @@ test("Cat Eyes keeps every sung letter on the screen", () => {
   const plays = { leader: 2, cats: 5, dance: 3, bed: 2, heart: 3, whisper: 2, pair: 2, facade: 2, tricolour: 2 };
   for (const [W, H] of [[2560, 1440], [3440, 1440], [390, 844], [844, 390], [820, 1180]])
     for (const scene of Object.keys(film.scenes)) for (let play = 0; play < (plays[scene] || 1); play++) for (const n of [0, 1])
-      for (const line of ["oh", "paper boats", "extraordinarily", "one two three four five six seven eight nine ten"]) for (const pace of [0.2, 0.9]) for (const spare of [0.02, 1.2]) {
-        const words = phrase(0, 0.15, 0.15 + pace * line.split(" ").length, line).words, sung = words.at(-1).end, until = sung + spare;
+      for (const line of ["oh", "paper boats", "extraordinarily", "one two three four five six seven eight nine ten"]) for (const pace of [0.2, 0.9]) for (const spare of [0.02, 1.2]) for (const lead of [0, 0.15]) {
+        const words = phrase(0, lead, lead + pace * line.split(" ").length, line).words, sung = words.at(-1).end, until = sung + spare;
         const paint = film.scenes[scene]({ W, H }, words, { shot: { scene, play, n, words, from: 0, until, stop: until + 9 }, until });
-        for (const t of [...words.map((w) => Math.min(w.end, w.start + 0.5)), sung]) {
+        // Late to early, as after a rewind, down to the frame a word is first sung on.
+        for (const t of [sung, ...words.flatMap((w) => [Math.min(w.end, w.start + 0.5), w.start + 0.033, w.start])]) {
           m = [1, 0, 0, 1, 0, 0]; stack = []; seen = [];
           paint.lyrics(g, t);
           assert.ok(seen.length, `${scene}${play} shows nothing at ${t}`);
           for (const [s, x, y] of seen)
-            assert.ok(x > -0.03 * W && x < 1.03 * W && y > -0.03 * H && y < 1.03 * H, `${scene}${play} ${W}x${H} "${line}" at ${t}: ${s} at ${x | 0},${y | 0}`);
+            assert.ok(x > -0.03 * W && x < 1.03 * W && y > -0.03 * H && y < 1.03 * H, `${scene}${play} ${W}x${H} "${line}" lead ${lead} at ${t}: ${s} at ${x | 0},${y | 0}`);
         }
       }
+});
+
+test("Cat Eyes cuts to the glasses on the word when the line before leaves no gap", () => {
+  // The cue before ends where this one starts, so the shot can't open any earlier.
+  const before = phrase(0, 0.2, 1, "green kettle"), now = phrase(1, 1, 1.05, "my attention");
+  const shots = film.script({ lines: [before, now], duration: 3 }), shot = shots.find((s) => s.words[0] === now.words[0]);
+  assert.equal(shot.scene, "lenses");
+  assert.equal(shot.from, 1);
+  check([before, now], 3);
 });

@@ -532,6 +532,9 @@ Show.tailor((kit) => {
     const key=s.scene, play=s.play||0, wide=W>1.17*H, from=s.from||0, end=until??from+4;
     const take=s.n??s.visit??0, alt=take%2===1, size=min(H,W/1.15)/1000;
     const lensText=key==="lenses" && words.length>1 && words.length<=4 && words.every(w=>text(w).length<14);
+    // The glasses drop in and touch down a fifth of the way through their bounce.
+    // With a word due sooner than that, the shot opens that much further along.
+    const land=lensText ? max(0,.2-max(0,min(...words.map(w=>w.start))-from)/.62) : 0;
     function glasses(g,t,fn) {
       const tilt=sin(t*1.65), pulse=wave(t-from);
       // Stack two macro views on a phone. Each centres its own lens so the
@@ -546,7 +549,7 @@ Show.tailor((kit) => {
         return;
       }
       const k=size*(lensText?min(W/1130/size,1.97):(wide?1.212:.99))*(1+.032*pulse);
-      at(g,W*.5,H*(lensText ? .495:wide ? .34:.392)-H*.9*(1-bounce((t-from)/.62)),.055+tilt*.027,k,()=>fn(0));
+      at(g,W*.5,H*(lensText ? .495:wide ? .34:.392)-H*.9*(1-bounce((t-from)/.62+land)),.055+tilt*.027,k,()=>fn(0));
     }
     const box=stageFor(key,W,H,take,play);
     const leaving=key==="leaving", title=key==="titles"&&!words.length;
@@ -1086,7 +1089,7 @@ Show.tailor((kit) => {
             let dx=run?enter*min(83,room):mode==="cut"?step*enter*12:script?-14*enter:0;
             let dy=jump?(rows.length===1?-32*spring+7*step*hit:-9*spring+2*step*hit):drift?(4*sin(t*1.5+p.i*.6)+13*enter):mode==="wire"?5*sin(t*4+p.i*.9):print?step*29*enter:mode==="topple"?0:8*enter;
             let angle=print ? .038*step+.16*spring:jump ? .025*spring:0, grown=1, hinge=0;
-            if(mode==="climb")dy+=max(0,min(70,(b.floor-b.y)/k-y-x*sin(rot)-p.d*R-30))*(1-back(dt/.42)); // pulls itself up
+            if(mode==="climb")dy=min(dy+70*(1-back(dt/.42)),max(0,(b.floor-b.y)/k-y-x*sin(rot)-abs(p.w*R/2*sin(rot))-p.d*R-12)); // pulls itself up
             else if(mode==="lie"){angle=-min(1.15,210/(p.w*R),max(0,b.x/k+x-p.w*R/2)/(p.a*R))*(1-bounce(dt/.55));hinge=1;} // lies down, from as far up as there's room for
             else if(mode==="lean")dx-=26*(1-back(dt/.4));
             else if(mode==="spoken"){const q=1-ease(dt/.36);dx+=(b.from[0]/k-x)*q;dy+=(b.from[1]/k-y)*q;grown=1-.82*q;angle=step*.3*q;}
