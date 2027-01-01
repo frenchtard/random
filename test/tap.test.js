@@ -182,3 +182,57 @@ test("a finger that lets go late holds the word it tapped, not the one that repl
   s.back();
   assert.equal(s.done, 1, "the first tap is back");
 });
+
+// ---------- Which word lights up ----------
+
+const timedLine = (text, start, each) => { const ws = text.split(" "); return { text, start, end: start + ws.length * each, words: ws.map((w, k) => ({ text: w, space: k < ws.length - 1, start: start + k * each, end: start + (k + 1) * each })) }; };
+const two = () => [timedLine("paper moons rising", 2, 0.5), timedLine("over the harbour", 6, 0.5)];
+
+test("words light up when they're sung, and stay said", () => {
+  const taps = Tap.create(two());
+  assert.deepEqual(taps.lit(0, 1.9), { word: -1, on: false });
+  assert.deepEqual(taps.lit(0, 2.1), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 2.6), { word: 1, on: true });
+  assert.deepEqual(taps.lit(0, 3.8), { word: 2, on: false });
+});
+
+test("a tapped word lights up when it's tapped, and the rest of the line follows from there", () => {
+  const taps = Tap.create(two());
+  taps.follow(2); taps.release(taps.press(2.3), 2.4);
+  assert.deepEqual(taps.lit(0, 2.3), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 2.75), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 2.85), { word: 1, on: true });
+});
+
+test("a word stays lit for as long as it's held, and no longer than until the next one", () => {
+  const taps = Tap.create([timedLine("go", 2, 0.4)]);
+  taps.follow(2); const spot = taps.press(2);
+  assert.deepEqual(taps.lit(0, 5), { word: 0, on: true });
+  taps.release(spot, 5);
+  assert.deepEqual(taps.lit(0, 4.9), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 5.1), { word: 0, on: false });
+});
+
+test("with one tap a line, the line being sung is still known after the tap has moved on", () => {
+  const taps = Tap.create(two()); taps.each = "line";
+  taps.follow(2);
+  assert.equal(taps.singing(2), 0);
+  taps.release(taps.press(2.2), 2.3);
+  assert.equal(taps.line, 1);
+  assert.equal(taps.singing(2.3), 0);
+  assert.deepEqual(taps.lit(0, 2.8), { word: 1, on: true });
+  assert.equal(taps.singing(5), -1, "nobody sings in between");
+  assert.equal(taps.singing(6.3), 1);
+});
+
+test("lyrics nobody has timed only light up once they're tapped", () => {
+  const taps = Tap.create(Tap.untimed("paper moons rising\nover the harbour")); taps.each = "line";
+  taps.follow(3);
+  assert.equal(taps.singing(3), -1);
+  assert.deepEqual(taps.lit(0, 3), { word: -1, on: false });
+  taps.release(taps.press(3), 3.1);
+  assert.equal(taps.singing(3.1), 0);
+  assert.deepEqual(taps.lit(0, 3.1), { word: 0, on: true });
+  assert.ok(taps.lit(0, 9).word === 2, "its words get through at a likely pace");
+  assert.equal(taps.singing(60), -1);
+});

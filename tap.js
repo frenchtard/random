@@ -42,6 +42,17 @@
     // Too far into a line to start tapping it from its first word.
     const gone = (k, t) => t > due(k) + Math.min(2, 0.6 * (due(k + 1) - due(k)));
     const go = (line, word = 0) => { i = line; j = word; };
+    // When the words of line `k` are sung, as far as we can tell: [start, end] each. Taps say so for sure, and the words after them follow at the pace they had.
+    const paced = new Map();
+    function sung(k) {
+      const l = lines[k], t = taps[k], n = t.length;
+      if (l.start == null && !n) return null;
+      if (l.start == null && !paced.has(k)) paced.set(k, L.buildTimeline([{ text: l.text, start: 0 }, { text: "", start: 8 }])[0].words);
+      const old = l.start == null ? paced.get(k) : l.words;
+      if (!old || old.length !== l.words.length) return null;
+      const by = n ? t[n - 1].at - old[n - 1].start : shift();
+      return old.map((w, m) => (m >= n ? [w.start + by, w.end + by] : [t[m].at, t[m].down ? Infinity : t[m].end || t[m].at + w.end - w.start]));
+    }
 
     return {
       each: "word",
@@ -51,6 +62,17 @@
       get done() { return taps.filter((t) => t.length).length; },
       /** Seconds until the next line should start, if we know. */
       until: (t) => due(i) - t,
+
+      /** What to light up in line `k`: the last word that has been begun (-1: none), and whether it's still being sung. */
+      lit(k, t) {
+        const times = sung(k) || [], word = times.findLastIndex(([from]) => from <= t);
+        return { word, on: word >= 0 && t < times[word][1] };
+      },
+      /** The line being sung, which may be one that's been tapped already. -1 if nobody sings. */
+      singing(t) {
+        for (let k = Math.min(i, lines.length - 1); k >= 0; k--) { const times = sung(k); if (times && times[0][0] <= t) return t < times[times.length - 1][1] ? k : -1; }
+        return -1;
+      },
 
       /**
        * Call often. `run` goes up when the clock finds its place afresh, and `zero` moves a little whenever it corrects
@@ -100,7 +122,7 @@
         const spot = [i, j];
         // Tapping a line again replaces it, until that's taken back.
         if (j === 0 && taps[i].length) { before.set(spot, taps[i]); taps[i] = []; }
-        made.set(spot, (taps[i][j] = { at: t, end: null, run: place.run }));
+        made.set(spot, (taps[i][j] = { at: t, end: null, down: true, run: place.run }));
         order.push(spot);
         last = t;
         if (this.each === "line" || j === lines[i].words.length - 1) go(i + 1); else j++;
@@ -110,6 +132,7 @@
       /** The finger that tapped `spot` came up at `t`. */
       release(spot, t) {
         const tap = spot && made.get(spot);
+        if (tap) tap.down = false;
         if (tap && t - tap.at >= HELD) tap.end = t;
       },
 

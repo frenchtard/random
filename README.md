@@ -156,7 +156,7 @@ When several people have timed the same recording, their versions are compared, 
 
 ### Timing a song yourself
 
-**Tap timing** plays along with Spotify while you tap each word (or just each line) as you hear it. Click, touch, or press space, `F` or `J`, and hold for long notes. Lines you don't tap keep the timing they had, so you can fix only the bad parts and add more later. It also works for lyrics nobody has timed. Your timing is kept in that browser only, and wins over LRCLIB's until you press **Remove my timing**. The logic is in `tap.js`.
+**Tap timing** plays along with Spotify while you tap each word (or just each line) as you hear it. Click, touch, or press space, `F` or `J`, and hold for long notes. The word being sung lights up and the next one to tap has an outline, so you can also skip back and watch whether your taps were right. Lines you don't tap keep the timing they had, so you can fix only the bad parts and add more later. It also works for lyrics nobody has timed. Your timing is kept in that browser only, and wins over LRCLIB's until you press **Remove my timing**. The logic is in `tap.js`.
 
 The **Studio** (`T`, on a computer) is for when a few words are off and you'd rather not tap them again. The show keeps playing above a timeline where each word is a block, and its letters are as wide as the note is long.
 
