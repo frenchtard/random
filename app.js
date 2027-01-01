@@ -1349,7 +1349,7 @@ function offerTabs() { panel.offer(["look", ...(connected ? ["timing", "words"] 
 function startTaps() {
   if (!canTap(song)) return;
   const lines = [...(song.lines || []), ...Tap.untimed(song.plain)];
-  tapping = { song, lines, taps: Tap.create(lines), drawn: "", fingers: new Map() };
+  tapping = { song, lines, taps: Tap.create(lines), drawn: "", rows: {}, fingers: new Map() };
   $("tap-title").textContent = `Timing ${song.title}`;
   $("tap-remove").hidden = !song.own;
   tapEach(store.get("tap-each") === "line" ? "line" : "word");
@@ -1375,21 +1375,30 @@ function followTaps() {
     : taps.each === "line" ? "Tap as each line starts. Skip back in Spotify to redo a part."
     : "Tap each word as you hear it, and hold for long notes. Skip back in Spotify to redo a part.";
   if ($("tap-hint").textContent !== hint) $("tap-hint").textContent = hint;
+  const sung = taps.singing(at), before = sung < taps.line ? sung : -1, line = lines[taps.line];
+  tapWords("tap-now", before);
+  tapWords("tap-line", taps.line);
+  tapWords("tap-next", taps.line + 1);
   const state = `${taps.line} ${taps.word} ${taps.done}`;
   if (tapping.drawn === state) return;
-  const line = lines[taps.line], next = lines[taps.line + 1];
   tapping.drawn = state;
   $("tap-line").classList.toggle("long", !!line && line.text.length > 34);
-  $("tap-line").replaceChildren(...(line ? line.words.flatMap((w, k) => {
-    const span = document.createElement("span");
-    span.textContent = w.text;
-    span.className = taps.each === "line" || k === taps.word ? "due" : k < taps.word ? "hit" : "";
-    return w.space ? [span, " "] : [span];
-  }) : []));
-  $("tap-next").textContent = next ? next.text : "";
   $("tap-count").textContent = `${taps.done} of ${lines.length} lines tapped`;
   $("tap-back").disabled = $("tap-save").disabled = !taps.done;
   $("tap-cancel").textContent = taps.done ? "Discard" : "Close";
+}
+
+// Line `k` in `where`, with the word being sung lit up and an outline around the one to tap next.
+function tapWords(where, k) {
+  const { taps, lines, rows } = tapping, line = lines[k], at = clock.now() + offset, { word, on } = line ? taps.lit(k, at) : {}, mine = k === taps.line;
+  const state = `${k} ${word} ${on} ${mine && taps.word}`, row = rows[where] || (rows[where] = {});
+  if (row.state === state) return;
+  if (row.k !== k) {
+    row.spans = line ? line.words.map((w) => { const span = document.createElement("span"); span.textContent = w.text; return span; }) : [];
+    $(where).replaceChildren(...row.spans.flatMap((span, n) => (line.words[n].space ? [span, " "] : [span])));
+  }
+  Object.assign(row, { k, state });
+  row.spans.forEach((span, n) => { span.className = [mine && n === taps.word && "due", (n <= word || (mine && n < taps.word)) && "said", on && n === word && "sung"].filter(Boolean).join(" "); });
 }
 
 // When it happened, not when we got round to it.

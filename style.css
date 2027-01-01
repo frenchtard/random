@@ -203,10 +203,14 @@ dialog :focus-visible { outline-color: var(--ground); }
 }
 #tap-line { font-weight: 850; line-height: 1.12; font-size: clamp(30px, min(9vw, 13vh), 104px); overflow-wrap: anywhere; }
 #tap-line.long { font-size: clamp(26px, min(6.6vw, 9.5vh), 76px); }
-#tap-line span { padding: 0 0.09em; margin: 0 -0.09em; opacity: 0.55; }
-#tap-line .hit { opacity: 1; }
-#tap-line .due { opacity: 1; background: var(--ground); color: var(--ink); }
-#tap-next { font-size: clamp(17px, 3vw, 30px); opacity: 0.75; }
+#pad { padding: 0 clamp(8px, 1vw, 20px); } /* room for the outline at the edges */
+/* The line still being sung once you've tapped it. It keeps its place when it's empty, so nothing jumps. */
+#tap-now { font-weight: 850; line-height: 1.15; min-height: 2.3em; display: flow-root; align-content: end; font-size: clamp(21px, min(5vw, 7vh), 52px); overflow-wrap: anywhere; }
+:is(#tap-now, #tap-line, #tap-next) span { padding: 0 0.09em; margin: 0 -0.09em; color: color-mix(in oklab, var(--ground) 62%, var(--ink)); }
+:is(#tap-now, #tap-line, #tap-next) .said { color: var(--ground); }
+#tap-line .due { color: var(--ground); outline: max(2px, 0.04em) solid var(--ground); outline-offset: -0.02em; }
+:is(#tap-now, #tap-line, #tap-next) .sung { background: var(--ground); color: var(--ink); }
+#tap-next { font-size: clamp(17px, 3vw, 30px); }
 .pads footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pads footer > .primary { margin-left: auto; }
 #tap-count { flex: 1; min-width: 9em; padding: 0 8px; font-variant-numeric: tabular-nums; }

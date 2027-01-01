@@ -182,3 +182,125 @@ test("a finger that lets go late holds the word it tapped, not the one that repl
   s.back();
   assert.equal(s.done, 1, "the first tap is back");
 });
+
+// ---------- Which word lights up ----------
+
+const timedLine = (text, start, each) => { const ws = text.split(" "); return { text, start, end: start + ws.length * each, words: ws.map((w, k) => ({ text: w, space: k < ws.length - 1, start: start + k * each, end: start + (k + 1) * each })) }; };
+const two = () => [timedLine("paper moons rising", 2, 0.5), timedLine("over the harbour", 6, 0.5)];
+
+test("words light up when they're sung, and stay said", () => {
+  const taps = Tap.create(two());
+  assert.deepEqual(taps.lit(0, 1.9), { word: -1, on: false });
+  assert.deepEqual(taps.lit(0, 2.1), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 2.6), { word: 1, on: true });
+  assert.deepEqual(taps.lit(0, 3.8), { word: 2, on: false });
+});
+
+test("a tapped word lights up when it's tapped, and the rest of the line follows from there", () => {
+  const taps = Tap.create(two());
+  taps.follow(2); taps.release(taps.press(2.3), 2.4);
+  assert.deepEqual(taps.lit(0, 2.3), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 2.75), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 2.85), { word: 1, on: true });
+});
+
+test("a word stays lit for as long as it's held, and no longer than until the next one", () => {
+  const taps = Tap.create([timedLine("go", 2, 0.4)]);
+  taps.follow(2); const spot = taps.press(2);
+  assert.deepEqual(taps.lit(0, 5), { word: 0, on: true });
+  taps.release(spot, 5);
+  assert.deepEqual(taps.lit(0, 4.9), { word: 0, on: true });
+  assert.deepEqual(taps.lit(0, 5.1), { word: 0, on: false });
+});
+
+test("with one tap a line, the line being sung is still known after the tap has moved on", () => {
+  const taps = Tap.create(two()); taps.each = "line";
+  taps.follow(2);
+  assert.equal(taps.singing(2), 0);
+  taps.release(taps.press(2.2), 2.3);
+  assert.equal(taps.line, 1);
+  assert.equal(taps.singing(2.3), 0);
+  assert.deepEqual(taps.lit(0, 2.8), { word: 1, on: true });
+  assert.equal(taps.singing(5), -1, "nobody sings in between");
+  assert.equal(taps.singing(6.3), 1);
+});
+
+test("lyrics nobody has timed only light up once they're tapped", () => {
+  const taps = Tap.create(Tap.untimed("paper moons rising\nover the harbour")); taps.each = "line";
+  taps.follow(3);
+  assert.equal(taps.singing(3), -1);
+  assert.deepEqual(taps.lit(0, 3), { word: -1, on: false });
+  taps.release(taps.press(3), 3.1);
+  assert.equal(taps.singing(3.1), 0);
+  assert.deepEqual(taps.lit(0, 3.1), { word: 0, on: true });
+  assert.ok(taps.lit(0, 9).word === 2, "its words get through at a likely pace");
+  assert.equal(taps.singing(60), -1);
+});
+
+// Three words a line, half a second each.
+const even = (...starts) => starts.map((from) => ({ text: "one two three", start: from, end: from + 1.5, words: ["one", "two", "three"].map((text, k) => ({ text, space: k < 2, start: from + k / 2, end: from + k / 2 + 0.5 })) }));
+
+test("a held word stays lit until you let go or tap the next one", () => {
+  const taps = Tap.create(even(2, 6));
+  taps.follow(1.9);
+  const first = taps.press(2);
+  assert.deepEqual(taps.lit(0, 2.8), { word: 0, on: true }, "not the word that was expected at 2.5");
+  assert.equal(taps.word, 1, "which is still the one to tap");
+  assert.equal(taps.singing(3.9), 0, "however long it's held");
+  taps.release(first, 3.2);
+  assert.deepEqual(taps.lit(0, 3.25), { word: 0, on: false }, "nothing lights up between letting go and the next tap");
+  const second = taps.press(3.3);
+  assert.deepEqual(taps.lit(0, 3.35), { word: 1, on: true });
+  taps.release(second, 3.4);
+  assert.deepEqual(taps.lit(0, 2.8), { word: 0, on: true }, "and the same again on the way back");
+});
+
+test("a second finger takes over from one that's still down", () => {
+  const taps = Tap.create(even(2));
+  taps.follow(1.9); taps.press(2); taps.press(2.3);
+  assert.deepEqual(taps.lit(0, 2.35), { word: 1, on: true });
+});
+
+test("holding on with one tap a line doesn't stop its words", () => {
+  const taps = Tap.create(even(2, 6));
+  taps.each = "line"; taps.follow(1.9); taps.press(2);
+  assert.deepEqual(taps.lit(0, 2.7), { word: 1, on: true });
+  assert.deepEqual(taps.lit(0, 3.2), { word: 2, on: true });
+});
+
+test("a line you haven't tapped lights up when its saved words say so, however early or late you tap", () => {
+  for (const by of [-0.9, 0.9]) {
+    const taps = Tap.create(even(2, 6));
+    taps.each = "line"; taps.follow(1);
+    taps.release(taps.press(2 + by), 2.1 + by);
+    assert.equal(taps.lit(1, 5.9).word, -1);
+    assert.deepEqual(taps.lit(1, 6.2), { word: 0, on: true });
+    assert.equal(taps.singing(6.2), 1);
+  }
+});
+
+test("what lights up is what gets saved", () => {
+  const agree = (taps, count) => {
+    const saved = Tap.unpack(Tap.pack(taps.result())).lines;
+    for (let k = 0; k < count; k++) saved[k].words.forEach((w, m) => assert.equal(taps.lit(k, (w.start + w.end) / 2).word, m, `line ${k}, word ${m}`));
+  };
+  const late = Tap.create(even(2, 4)); // the first line runs into the second, which makes room
+  late.each = "line"; late.follow(1); late.release(late.press(3.2), 3.3);
+  agree(late, 2);
+  const tight = Tap.create(even(2, 4)); // both tapped, so the first has to hurry
+  tight.each = "line"; tight.follow(1); tight.release(tight.press(3.2), 3.3); tight.release(tight.press(4), 4.1);
+  agree(tight, 2);
+  tight.back();
+  agree(tight, 2);
+});
+
+test("the next line lights up on time even if the one before was only half tapped", () => {
+  const at = [5.9, 6.2, 6.7, 7.1, 7.3, 7.6], look = (taps, t) => { taps.follow(t); const k = taps.singing(t); return [k, k < 0 ? null : taps.lit(k, t)]; };
+  const start = () => { const taps = Tap.create(even(2, 6)); taps.follow(2); taps.release(taps.press(2.9), 3); return taps; };
+  const live = start(), seen = []; let asked = null;
+  for (let n = 60; n <= 152; n++) { const t = n / 20; const now = look(live, t); if (t === 6.2) asked = live.line; if (at.includes(t)) seen.push(now); }
+  assert.equal(asked, 0, "the tap is still for the line before, as it was");
+  assert.deepEqual(seen, [[-1, null], [1, { word: 0, on: true }], [1, { word: 1, on: true }], [1, { word: 2, on: true }], [1, { word: 2, on: true }], [-1, null]]);
+  const again = start(); again.follow(20); again.follow(5);
+  assert.deepEqual(at.map((t) => look(again, t)), seen, "and the same on replay");
+});
