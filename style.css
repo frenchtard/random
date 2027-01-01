@@ -308,3 +308,26 @@ dialog :focus-visible { outline-color: var(--ground); }
   :root, body, #bar, #stage, #adjust, #tabs button, #tabs button::after { transition: none; }
   body.adjusting.beside #now { animation: none; }
 }
+
+/* On a computer: the key that does the same is written on the button */
+.desk [data-key]::after { content: attr(data-key); content: attr(data-key) / ""; display: inline-block; min-width: 1.7em; margin-left: 0.6em; padding: 0 0.35em; border: 1.5px solid; font-size: 0.72em; line-height: 1.5; font-weight: 700; text-align: center; vertical-align: 0.12em; }
+
+/* A whole monitor: read from further away */
+@media (min-width: 1800px) and (min-height: 900px) and (hover: hover) and (pointer: fine) {
+  body { font-size: 19px; }
+  button { min-height: 54px; padding: 0 22px; }
+  #bar { padding-top: 16px; padding-bottom: 16px; gap: 12px; }
+  #cover { width: 68px; height: 68px; margin-right: 10px; }
+  #title { font-size: 25px; }
+  #artist { font-size: 19px; }
+  #progress { height: 4px; }
+  #adjust { width: 580px; }
+  #tabs { padding: 16px 22px 0; }
+  #tabs button { font-size: 21px; min-height: 58px; }
+  .sheet { padding: 22px 30px 30px; gap: 12px; }
+  .sheet small, .tool span { font-size: 17px; }
+  .tool { min-height: 78px; padding: 12px 18px; }
+  .pick { margin-bottom: 24px; }
+  .chips { gap: 9px; }
+  .chips label { height: 54px; padding: 0 18px; font-size: 21px; }
+}

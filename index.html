@@ -31,20 +31,20 @@
   <div id="look" class="sheet" role="tabpanel" aria-labelledby="tab-look">
     <fieldset id="mood" class="pick"><legend>Genre <small id="mood-reach"></small></legend><div class="chips"></div></fieldset>
     <fieldset id="vibe" class="pick" hidden><legend>Vibe <small>for this song</small></legend><div class="chips"></div></fieldset>
-    <button id="feel" class="tool" type="button" title="E" hidden><b>Draw energy</b><span>Show how big each part of the song should look.</span></button>
+    <button id="feel" class="tool" type="button" title="E" hidden><b data-key="E">Draw energy</b><span>Show how big each part of the song should look.</span></button>
     <button id="flash" class="tool" type="button" aria-pressed="false"><b>Flash harder</b><span>Choruses strobe. Not safe for people with photosensitive epilepsy.</span></button>
   </div>
 
   <div id="timing" class="sheet" role="tabpanel" aria-labelledby="tab-timing" hidden>
     <div id="nudge" role="group" aria-labelledby="nudge-name">
       <p id="nudge-name">Lyrics <small>for every song</small></p>
-      <button id="later" type="button" title="[" aria-label="Show lyrics later">Later</button>
+      <button id="later" data-key="[" type="button" title="[" aria-label="Show lyrics later">Later</button>
       <output id="offset"></output>
-      <button id="earlier" type="button" title="]" aria-label="Show lyrics earlier">Earlier</button>
+      <button id="earlier" data-key="]" type="button" title="]" aria-label="Show lyrics earlier">Earlier</button>
     </div>
     <button id="tap" class="tool" type="button" hidden><b>Tap timing</b><span>Tap each word as you hear it to time this song yourself.</span></button>
-    <button id="beat" class="tool" type="button" title="B" hidden><b>Tap beat</b><span>Tap along so the visuals hit on the beat.</span></button>
-    <button id="snap" class="tool" type="button" title="S" aria-pressed="false" hidden><b>Snap to beat</b><span>Move every word to the nearest beat.</span></button>
+    <button id="beat" class="tool" type="button" title="B" hidden><b data-key="B">Tap beat</b><span>Tap along so the visuals hit on the beat.</span></button>
+    <button id="snap" class="tool" type="button" title="S" aria-pressed="false" hidden><b data-key="S">Snap to beat</b><span>Move every word to the nearest beat.</span></button>
     <button id="report" class="tool" type="button" hidden><b>Copy timing report</b><span>Details to share when lyrics are out of time.</span></button>
   </div>
 
@@ -55,8 +55,8 @@
   </div>
 
   <div id="more" class="sheet" role="tabpanel" aria-labelledby="tab-more" hidden>
-    <button id="clip" class="tool" type="button" title="C" hidden><b>Save clip</b><span>Turn part of this song into a video.</span></button>
-    <button id="install" class="tool" type="button" hidden><b>Install</b><span>Put Big lyrics on your Home Screen.</span></button>
+    <button id="clip" class="tool" type="button" title="C" hidden><b data-key="C">Save clip</b><span>Turn part of this song into a video.</span></button>
+    <button id="install" class="tool" type="button" hidden><b>Install</b><span id="install-where">Put Big lyrics on your Home Screen.</span></button>
     <a id="credits" class="tool" href="photos/credits.html" target="_blank" hidden><b>Photo credits</b><span>Who took the pictures in this look.</span></a>
     <button id="forget" class="tool" type="button" hidden><b>Forget my taste</b><span>Wipe what your remixes, clips and vibe picks have taught it.</span></button>
     <button id="disconnect" class="tool" type="button" hidden><b>Disconnect</b><span>Sign this browser out of Spotify.</span></button>
@@ -71,9 +71,9 @@
     <span id="artist"></span>
   </div>
   <p id="status" role="status"></p>
-  <button id="full" type="button" title="F">Full screen</button>
-  <button id="remix" type="button" title="Give this song a different look ( R )">Remix</button>
-  <button id="toggle" type="button" title="A" aria-expanded="false" aria-controls="adjust">Adjust</button>
+  <button id="full" data-key="F" type="button" title="F">Full screen</button>
+  <button id="remix" data-key="R" type="button" title="Give this song a different look ( R )">Remix</button>
+  <button id="toggle" data-key="A" type="button" title="A" aria-expanded="false" aria-controls="adjust">Adjust</button>
   <button id="install-first" type="button" hidden>Install</button>
   <button id="connect" class="primary" type="button">Connect Spotify</button>
 </footer>
@@ -230,6 +230,7 @@
 </dialog>
 
 <script src="vendor/js-yaml.min.js"></script>
+<script src="desk.js"></script>
 <script src="clip.js"></script>
 <script src="clock.js"></script>
 <script src="lyrics.js"></script>
@@ -268,6 +269,7 @@
 <script src="scenes/craft.js"></script>
 <script src="scenes/pictures.js"></script>
 <script src="scenes/heights.js"></script>
+<script src="scenes/widths.js"></script>
 <script src="scenes/bars.js"></script>
 <script src="scenes/voices.js"></script>
 <script src="scenes/veils.js"></script>

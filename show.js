@@ -2018,6 +2018,7 @@
   // What suits a quiet part, and what a big one: how far each scene leans, from -1 to 1.
   const LEANS = { murmur: -1, solo: -0.5, cutout: -0.4, ribbon: -0.5, elastic: -0.5, ink: -0.8, shadows: -0.5, projector: -0.2, origami: 0.2, chrome: 0.3, magnets: -0.4, signs: -0.4, echo: 0.2, flaps: 0.3, wheel: -0.3, stripes: -0.3, crowd: 0.3, columns: 0.3, dominoes: 0.4, march: 0.8, stack: 0.6, chase: 0.5, lift: 0.5, tunnel: 0.8, pile: 0.8, slam: 0.9, swarm: 0, kaleido: 0.3, melt: -0.3, shatter: 0.9, crossword: -0.1, marquee: 0.4, stitched: -0.6, globe: 0.1, fogged: -0.9, strings: -0.7, vellum: -0.8, emboss: -0.8, mobile: -0.7, contours: -0.4, sunpatch: -0.9, typed: -0.8,
     emblem: 0.1, flight: 0.6, tower: 0.6, reels: 0.4, cascade: 0.3, mosaic: 0.4, accordion: 0.5, helix: 0.1, levels: 0.7, lens: 0, slices: 0.4, flag: -0.1, inside: 0.6, tape: 0.8, taffy: -0.2,
+    triptych: 0.4, closeup: 0.3, soundstage: -0.3, panorama: -0.7, splitscreen: 0.6, videowall: 0.5, surround: 0.3,
     extrude: 0.7, cube: 0.5, canyon: 0.8, monolith: 0, vortex: 0.8, stairs: 0.4, banners: -0.6, water: -0.8, passing: -0.5, aurora: -0.4, eclipse: -0.5, spill: -0.7, slowturn: -0.5, downpour: -0.6, arena: 0.6, bars: 0.4, reply: 0.1, windup: 0.5, hinge: 0, perches: -0.4, cutpaper: 0.1 };
 
   const HOLDS = ["echo", "taffy", "elastic", "accordion", "melt", "levels", "lens"]; // what a long note can stretch, pull or bend
@@ -2030,7 +2031,24 @@
   const ATONCE = ["slices", "inside", "marquee", "chrome", "tape", "forge", "raster", "arcade", "hoarding", "photocopy", "panels", "stickers", "pile"];
   // What your remixes have taught it about a scene. It counts once, wherever the scene comes from.
   const liking = (mood, k) => (mood.at ? window.Mind.taste(mood.taste, `scene:${k}`, mood.at) : 1);
+  // On a monitor the scenes built for its width come up about two lines in five, whatever the genre, or a hundred made for any screen would bury them.
+  const WIDE = new Set();
+  function widened(odds, facts) {
+    if (!screen.wide || !WIDE.size) return odds;
+    let fits = 0, now = 0, rest = 0;
+    for (const k of WIDE) { const v = SHARED[k](facts); fits += v; if (!(k in odds)) odds[k] = v; }
+    for (const k in odds) if (WIDE.has(k)) now += odds[k]; else rest += odds[k];
+    if (now) for (const k of WIDE) odds[k] *= (rest * 1.05 * Math.min(1, fits / 14)) / now;
+    return odds;
+  }
+
   function suits(line, mood, tall) {
+    const found = suited(line, mood, tall);
+    if (line.words.length && !mood.world && !mood.choose && !(mood.only && Object.keys(mood.only).length < 4)) widened(found.odds, factsOf(line));
+    return found;
+  }
+
+  function suited(line, mood, tall) {
     if (mood.only) return { must: line.sign && !mood.world ? ["emblem"] : [], odds: { ...(line.sign && !mood.world && { emblem: 6 }), ...(!mood.world && line.words.some((w) => w.back) && line.words.some((w) => !w.back) && { reply: 30 }), ...Object.fromEntries(Object.entries(mood.only).map(([k, v]) => [k, v * liking(mood, k) * 3 ** ((LEANS[k] || 0) * ((line.energy ?? 0.5) - 0.5) * 2) * (SHARED[k] && line.words.length ? 0.15 + SHARED[k](factsOf(line)) : 1)])) } };
     const { words } = line;
     const n = words.length, len = Math.max(0.2, line.end - line.start);
@@ -2566,12 +2584,14 @@
       const { film } = screen;
       dpr = screen.dpr = film ? film.dpr : Math.min(window.devicePixelRatio || 1, quality);
       screen.h = film ? film.h : window.innerHeight;
+      const broad = !film && window.innerWidth >= 1200 && window.innerWidth >= screen.h * 1.5, moved = Boolean(screen.wide) !== broad; // a monitor, or a window about as big as one
+      screen.wide = broad;
       W = film ? film.w : window.innerWidth; H = film ? film.h : Math.max(120, window.innerHeight - inset);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(screen.h * dpr);
       veil.width = canvas.width; veil.height = canvas.height;
       scrap(shots);
-      // Turning the phone calls for a different set of scenes.
-      if (anew !== false && song && tall !== H > W * 1.2) plan();
+      // Turning the phone calls for a different set of scenes, and so does filling a monitor.
+      if (anew !== false && song && (moved || tall !== H > W * 1.2)) plan();
     }
 
     // Pinholes in the ink, where the paper shows through.
@@ -2983,7 +3003,7 @@
         return show.now.label;
       },
       /** Trade sharpness for smoothness on slower machines. */
-      soften() { if (quality > 1) { quality = quality > 1.5 ? 1.5 : 1; resize(); } },
+      soften() { const next = window.Desk.lighter(dpr, W, screen.h); if (next < dpr) { quality = next; resize(); } },
     };
     resize();
     return show;
@@ -3171,7 +3191,7 @@
       m.star = Object.keys(more.scenes || {})[0] || m.star;
     },
     /** Add scenes any genre may use: `make` returns { scenes, odds, busy, full }, the last if they cover the whole frame. */
-    share(make) { const more = make(kit); Object.assign(SCENES, more.scenes); Object.assign(SHARED, more.odds); more.busy.forEach((k) => { BUSY.add(k); if (more.full) FULL.add(k); }); },
+    share(make) { const more = make(kit); Object.assign(SCENES, more.scenes); Object.assign(SHARED, more.odds); more.busy.forEach((k) => { BUSY.add(k); if (more.full) FULL.add(k); if (more.wide) WIDE.add(k); }); },
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
     /** What genres are printed on: `make` returns { backdrops, wear, grain, clean }. */
