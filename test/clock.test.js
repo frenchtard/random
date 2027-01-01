@@ -159,3 +159,27 @@ test('One fast but stale position cannot outweigh 59 subsequent accurate samples
   assert.ok(Math.abs(errors.at(-1)) < 0.15,
     'Still off by '+Math.round(errors.at(-1)*1000)+' ms after 59 accurate reports');
 });
+
+// Plays `seconds` with a report every 1.2 s, `stale(i)` seconds old. -> the time on screen, frame by frame
+function watched(seconds, stale) {
+  let now = 1000; const clock = create(() => now), seen = [];
+  for (let i = 0, next = 1000; now < 1000 + seconds * 1000; now += 1000 / 60) {
+    if (now >= next) { const sent = now - 80; clock.sync((now - 40) / 1000 + 4 - stale(i), sent, now, true, 90, i === 0); i++; next += 1200; }
+    seen.push({ now: (now - 1000) / 1000, shown: clock.shown(), told: clock.now() });
+  }
+  return { clock, seen };
+}
+test("what's on screen speeds up or slows down a little for a correction, and never jumps or goes back", () => {
+  const { seen } = watched(20, (i) => [0.3, 0.1, 0.24, 0.02, 0.2, 0.16, 0][i % 7]);
+  const steps = (k) => seen.slice(1).map((x, i) => (x[k] - seen[i][k]) * 60);
+  assert.ok(Math.max(...steps("told").map((d) => Math.abs(d - 1))) > 1.5, "the clock itself did jump");
+  for (const d of steps("shown")) assert.ok(d > 0.6 && d < 1.4, `${d.toFixed(2)} times the speed`);
+  for (const x of seen.filter((q) => q.now > 12)) assert.ok(Math.abs(x.shown - x.told) < 0.06, "and it arrives");
+});
+test("a skip, a pause and a nudge show at once", () => {
+  let now = 0; const clock = create(() => now), at = (pos, playing = true, fresh = false) => clock.sync(pos, now - 40, now, playing, 200, fresh);
+  at(10, true, true); now = 1200; at(11.1); now = 2400; at(40);
+  assert.equal(clock.shown(), clock.now()); now = 3600; at(41.1); now = 4000; clock.jump(80, true); assert.equal(clock.shown(), 80);
+  clock.shift(0.3); assert.ok(Math.abs(clock.shown() - 80.3) < 1e-9);
+  now = 5000; at(81.3, false); assert.equal(clock.shown(), clock.now());
+});

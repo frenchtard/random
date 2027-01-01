@@ -59,7 +59,7 @@ function frame(stamp) {
   if (tapping) return void followTaps();
   if (beating) return void followBeat();
   if (feeling) return void followFeel();
-  const real = song ? clock.now() : (performance.now() / 1000) % nothing.duration;
+  const real = song ? clock.shown() : (performance.now() / 1000) % nothing.duration;
   const at = real + (song ? offset + LEAD : 0);
   if (studio) bench.follow(real + offset, clock.playing);
   // Paused, there's nothing new to paint. Now and then is enough, for anything that was still loading.
