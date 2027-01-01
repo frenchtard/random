@@ -103,7 +103,13 @@ test("two people singing at once both get all their words", () => {
   // A choir that never lets go is shared out over several pictures, and still nothing is left out.
   const choir = plan(...Array.from({ length: 12 }, (_, i) => sing(i, ...Array.from({ length: 4 }, (_, k) => [`w${i}${k}`, 10 + i + k * 0.6, 10.5 + i + k * 0.6])))), sung = choir.filter((s) => s.words.length);
   assert.equal(new Set(sung.flatMap((s) => s.words.map((w) => w.text))).size, 48);
-  for (const s of sung) { assert.ok(s.words.length <= 18, `${s.words.length} words`); for (const w of s.words) assert.ok(w.start >= s.from && w.start < s.until, `${w.text} is sung while its line is up`); }
+  for (const s of sung) { assert.ok(s.words.length <= 18, `${s.words.length} words`); for (const w of s.words) assert.ok(w.end > s.from && w.start < s.until, `${w.text} is sung while its line is up`); }
+  // And a word held across the split goes on in the next picture.
+  const long = plan(sing(0, ...Array.from({ length: 7 }, (_, i) => [`n${i}`, 3 + i, 4 + i]), ["lanterns", 10, 13]), sing(1, ...Array.from({ length: 7 }, (_, i) => [`m${i}`, 11 + i * 0.32, 11.3 + i * 0.32])));
+  for (const s of long) for (const w of s.words) if (w.text === "lanterns") w.over = 2.7;
+  assert.ok(long.find((s) => s.from > 10 && s.from <= 11).words.some((w) => w.text === "lanterns"));
+  const only = plan(sing(1, ...Array.from({ length: 7 }, (_, i) => [`m${i}`, 11 + i * 0.32, 11.3 + i * 0.32])));
+  assert.equal(frame(style, long, 12.95).letters - frame(style, only, 12.95).letters, 8);
   // Lines that only touch stay apart.
   assert.equal(plan(sing(0, ["paper", 10, 11]), sing(1, ["boats", 11, 12])).filter((s) => s.words.length).length, 2);
 });

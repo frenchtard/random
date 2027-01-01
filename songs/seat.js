@@ -322,7 +322,8 @@ Show.tailor((kit) => {
       const label = l.label || l.text || "";
       if (half || (both && (start <= p.start || p.words.length + words.length <= CROWD))) { p.words.push(...words); p.of.add(l.line); p.label = `${p.label} ${label}`.trim(); continue; }
       // Too many at once for one picture: whatever is still to come moves on to the next.
-      const late = both ? p.words.filter((w) => w.start >= start) : [];
+      // A word that's still being held is in both, so that it goes on.
+      const late = both ? p.words.filter((w) => w.start >= start || w.end > start + 0.3) : [];
       if (late.length) p.words = p.words.filter((w) => w.start < start);
       sung.push({ of: new Set([l.line]), start, words: [...late, ...words], label, chorus: l.chorus });
     }
