@@ -256,13 +256,29 @@
     });
   }
 
-  const pack = (rounds, bpm = 0) => JSON.stringify({ v: 1, bpm, rounds: rounds.map((r) => [r.run, r.taps.map((t) => Math.round(t * 1000) / 1000)]) });
-  /** -> { rounds, bpm }, or null. */
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  const pack = (rounds, bpm = 0, by = 0) => JSON.stringify({ v: 1, bpm, rounds: rounds.map((r) => [r.run, r.taps.map(r3)]), ...(by && { by: r3(by) }) });
+  /** -> { rounds, bpm, by }, or null. `by`: how far a looked-up beat nobody has tapped was dragged. */
   function unpack(text) {
     try {
-      const { v, rounds, bpm = 0 } = JSON.parse(text), list = rounds.map(([run, taps]) => ({ run, taps }));
-      return v === 1 && list.every((r) => Number.isInteger(r.run) && r.taps.every(Number.isFinite)) && !solve(list, bpm).why ? { rounds: list, bpm } : null;
+      const { v, rounds, bpm = 0, by = 0 } = JSON.parse(text), list = rounds.map(([run, taps]) => ({ run, taps }));
+      if (v !== 1 || !Number.isFinite(by)) return null;
+      if (!list.length) return by ? { rounds: [], bpm, by } : null;
+      return list.every((r) => Number.isInteger(r.run) && r.taps.every(Number.isFinite)) && !solve(list, bpm).why ? { rounds: list, bpm, by: 0 } : null;
     } catch { return null; }
+  }
+  /** The same beat, `by` seconds later. */
+  const shifted = (b, by) => (!b || !by ? b : { ...b, at: b.at + by, ...(b.times && { times: b.times.map((t) => t + by) }), ...(b.ok && { ok: b.ok.map((s) => s.map((t) => t + by)) }) });
+  /** What to remember once a beat kept as `text` has been dragged `by` seconds. Taps move along, since that's where somebody says they belong. */
+  function dragged(text, by) {
+    const had = unpack(text) || { rounds: [], bpm: 0, by: 0 };
+    if (had.rounds.length) return pack(had.rounds.map((r) => ({ run: r.run, taps: r.taps.map((t) => t + by) })), had.bpm);
+    return r3(had.by + by) ? pack([], 0, had.by + by) : null;
+  }
+  /** The beat of a song, from what's kept of it and what was looked up. */
+  function known(text, heard) {
+    const kept = unpack(text);
+    return !kept ? heard || null : kept.rounds.length ? join(kept.rounds, kept.bpm, heard) : shifted(heard || null, kept.by);
   }
 
   /**
@@ -325,7 +341,7 @@
   /** The tempo people nod along to: 170 is felt as 85, and 55 as 110. */
   const felt = (bpm) => (bpm > 165 ? bpm / 2 : bpm < 65 ? bpm * 2 : bpm);
 
-  const api = { felt, ENOUGH, snap, solve, heard, join, count: countAt, when, sure, reach, late, warmed, tighten, pack, unpack };
+  const api = { felt, ENOUGH, snap, solve, heard, join, count: countAt, when, sure, reach, late, warmed, tighten, pack, unpack, shifted, dragged, known };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Beat = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

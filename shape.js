@@ -136,6 +136,13 @@
     } catch { return null; }
   }
 
+  /** `dots` with a straight line of the pen from [t, e] to [t, e], in either direction; `e` null rubs out. */
+  function stroke(dots, [t0, e0], [t1, e1]) {
+    const out = dots.slice(), a = Math.max(0, Math.round(t0 / STEP)), b = Math.max(0, Math.round(t1 / STEP)), n = Math.abs(b - a);
+    for (let k = 0; k <= n; k++) { const i = a + k * Math.sign(b - a); while (out.length < i) out.push(null); out[i] = e1 == null ? null : clamp(n ? e0 + ((e1 - e0) * k) / n : e1); }
+    return out;
+  }
+
   /** The guess, with a drawing laid over it. Works with no guess at all. */
   function follow(guess, drawing, lines) {
     const base = guess || { parts: [], builds: [], at: () => 0.5 }, { dots } = drawing, n = dots.length;
@@ -199,7 +206,7 @@
     return { hold, rush, loud, flow };
   }
 
-  const api = { read, follow, sketch, unpack, syllables, usual, voice, STEP };
+  const api = { read, follow, sketch, stroke, unpack, syllables, usual, voice, STEP };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Shape = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

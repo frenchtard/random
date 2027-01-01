@@ -77,6 +77,8 @@
         this.pos = Math.max(0, this.pos + by);
         this.pin = this.at / 1000 - this.pos;
       },
+      /** They take all of that back: `pin` is what it was before. */
+      unshift(by, pin) { this.pos = Math.max(0, this.pos - by); this.pin = pin; },
 
       // The earliest start, near enough: not the very first, in case one report is a fluke.
       best() {

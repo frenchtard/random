@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const Studio = require("../studio.js");
 const Tap = require("../tap.js");
 const Beat = require("../beat.js");
+const Shape = require("../shape.js");
 
 // "a@1-1.5 b@1.5-2": words with their times.
 const line = (text, more) => {
@@ -112,22 +113,43 @@ test("placing a word makes it certain, and its neighbours stay guesses", () => {
 test("everything can be undone and done again, and nudges in a row count as one step", () => {
   const e = Studio.edit(song());
   assert.ok(!e.changed && !e.undo());
-  e.commit(Studio.moved(e.lines, 0, 2, 2.5, 20), "nudge", 0);
-  e.commit(Studio.moved(e.lines, 0, 2, 2.6, 20), "nudge", 300);
-  e.commit(Studio.held(e.lines, 0, 2, 3.2, 20), "end", 500);
-  const end = e.lines;
+  e.commit(Studio.moved(e.now, 0, 2, 2.5, 20), "nudge", 0);
+  e.commit(Studio.moved(e.now, 0, 2, 2.6, 20), "nudge", 300);
+  e.commit(Studio.held(e.now, 0, 2, 3.2, 20), "end", 500);
+  const end = e.now;
   assert.ok(e.changed && e.canUndo && !e.canRedo);
   assert.ok(e.undo());
-  assert.equal(times(e.lines[0])[2][0], 2.6);
+  assert.equal(times(e.now[0])[2][0], 2.6);
   assert.ok(e.undo());
-  assert.deepEqual(e.lines, song());
+  assert.deepEqual(e.now, song());
   assert.ok(!e.changed && !e.canUndo);
   assert.ok(e.redo() && e.redo());
-  assert.deepEqual(e.lines, end);
+  assert.deepEqual(e.now, end);
   e.undo();
-  e.commit(Studio.slid(e.lines, 2, 1, false, 20), "slide", 9000);
+  e.commit(Studio.slid(e.now, 2, 1, false, 20), "slide", 9000);
   assert.ok(!e.canRedo, "a new change leaves nothing to do again");
-  assert.ok(!e.commit(e.lines, "slide", 9100), "no change isn't a step");
+  assert.ok(!e.commit(e.now, "slide", 9100), "no change isn't a step");
+});
+
+test("one undo covers words, energy and settings alike", () => {
+  const first = { lines: song(), energy: [], beat: null, spell: {}, letters: "", genre: "", vibe: "", offset: 0, stretch: true }, e = Studio.edit(first);
+  e.commit({ ...e.now, energy: Shape.stroke([], [1, 0.2], [3, 0.8]) }, undefined, 0);
+  e.commit({ ...e.now, vibe: "sad" }, undefined, 10);
+  e.commit({ ...e.now, lines: Studio.moved(e.now.lines, 0, 2, 2.6, 20) }, "move 0 2", 20);
+  e.undo(); assert.equal(e.now.lines, first.lines); assert.equal(e.now.vibe, "sad");
+  e.undo(); e.undo(); assert.equal(e.now, first); assert.ok(!e.changed);
+  e.redo(); assert.ok(e.now.energy.some((x) => x != null)); assert.equal(e.now.vibe, "");
+});
+
+test("putting every word on the beat leaves the lines that are on it alone", () => {
+  const beat = Beat.solve([{ run: 0, taps: Array.from({ length: 40 }, (_, i) => 1 + i * 0.5) }]), was = [line("paper@1-1.5 moons@1.5-2"), line("over@4.06-4.5 there@4.55-5")], now = Studio.snapped(was, beat);
+  assert.equal(now[0], was[0]); assert.notEqual(now[1], was[1]);
+  for (const w of now[1].words) { const n = Beat.count(beat, w.start) * 4; assert.ok(Math.abs(n - Math.round(n)) < 0.02, w.text); }
+});
+
+test("putting every word on the beat changes nothing where the beat isn't known", () => {
+  const beat = Beat.solve([{ run: 0, taps: Array.from({ length: 16 }, (_, i) => 1 + i * 0.5) }]), was = [line("paper@61.1-61.5"), line("moons@65.1-65.5")];
+  assert.equal(Studio.snapped(was, beat), was, "the very same, or it would count as timed by hand");
 });
 
 test("a word near a beat is pulled on to it, and one further off is left alone", () => {

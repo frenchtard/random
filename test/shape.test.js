@@ -135,3 +135,11 @@ test("guessed times don't move the scenery", () => {
   const w = said([["leave", 0.3], ["it", 0.3], ["open", 2]], 1).map((x) => ({ ...x, loose: true })), v = Shape.voice(w, { base: 3, from: 0.8 });
   for (let t = 0.8; t < 4; t += 0.2) { assert.equal(v.hold(t), 0); assert.equal(v.rush(t), 0); }
 });
+
+test("a stroke of the mouse fills in everything between its ends, either way, and rubs out the same", () => {
+  const there = Shape.stroke([], [1, 0], [3, 1]), back = Shape.stroke([], [3, 1], [1, 0]);
+  assert.deepEqual(there, [null, null, 0, 0.25, 0.5, 0.75, 1]); assert.deepEqual(back, there);
+  assert.deepEqual(Shape.stroke(there, [1.5, null], [2, null]), [null, null, 0, null, null, 0.75, 1]);
+  assert.deepEqual(Shape.stroke([], [0.5, 1.4], [0.5, 1.4]), [null, 1], "never off the scale");
+  assert.ok(!there.includes(undefined) && Shape.unpack(Shape.sketch(there).pack()), "and it can be kept");
+});

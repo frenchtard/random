@@ -182,3 +182,16 @@ test("lining words up never swaps neighbours, and leaves voices that overlap to 
   const both = [line(10.02, 10.51, 11.03, 11.49), line(10.52, 11.01), { text: "", start: 12, end: 12, words: [] }, line(12.49)];
   assert.deepEqual(Beat.tighten(both, beat).flatMap((l) => l.words.map((w) => w.start)), [10, 10.5, 11, 11.5, 10.5, 11, 12.5]);
 });
+
+test("a looked-up beat that was dragged stays where it was put", () => {
+  const heard = Beat.solve([{ run: 0, taps: Array.from({ length: 40 }, (_, i) => 1 + i * 0.5) }]), text = Beat.dragged(null, 0.08), now = Beat.known(text, heard);
+  assert.ok(Math.abs(Beat.when(now, 10) - Beat.when(heard, 10) - 0.08) < 1e-9);
+  assert.ok(Math.abs(Beat.unpack(Beat.dragged(text, 0.02)).by - 0.1) < 1e-9, "drags add up");
+  assert.equal(Beat.dragged(text, -0.08), null, "and dragging it back leaves nothing to remember");
+  assert.equal(Beat.known(null, heard), heard); assert.equal(Beat.known(text, null), null);
+});
+
+test("a tapped beat that's dragged takes its taps along", () => {
+  const taps = Array.from({ length: 16 }, (_, i) => 2 + i * 0.5), text = Beat.pack([{ run: 0, taps }]), was = Beat.known(text, null), now = Beat.known(Beat.dragged(text, -0.05), null);
+  assert.ok(Math.abs(Beat.when(now, 10) - Beat.when(was, 10) + 0.05) < 0.002);
+});
