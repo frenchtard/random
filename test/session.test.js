@@ -737,3 +737,21 @@ test('Forgetting the files takes their words off the screen, whatever the librar
     assert.deepEqual(state(), ['', false, false, ''], ending);
   }
 });
+
+test('Forgetting the files takes their beat off the stage too, whatever the library says', async () => {
+  for (const [looked, left] of [['-', null], [null, 200]]) for (const ending of ['empty', 'fail', 'pending']) {
+    const { app, library } = await importing();
+    app.read(`confirm = () => true; var beats = [], load = show.load.bind(show); show.load = (s, img) => { beats.push(s.beat ? s.beat.times.length : null); return load(s, img); };
+      store.set('pulse.spotify:track:L', ${looked ? `'${looked}'` : 'packBeats(Array.from({ length: 200 }, (_, i) => i * .5))'}); pulsing.clear();
+      Heard.keep(store, [{ title: 'Lanterns', artists: ['Example'], length: 100, shift: 0, timing: { v: 1, rest: [], lines: [['paper', 0, [['paper', 1, 2, 3]]]] },
+        beat: { times: Array.from({ length: 40 }, (_, i) => i * .4), ok: [[0, 39]] } }]);
+      useHeard(song)`); await flush();
+    assert.equal(app.read('beats.at(-1)'), 40);
+    app.read('beats.length = 0'); app.node('hear-forget').onclick();
+    assert.equal(app.read('beats[0]'), null, 'gone from the first picture after it');
+    if (ending === 'empty') library(''); else if (ending === 'fail') app.read('fail(new Error("offline"))');
+    await flush();
+    assert.ok(!app.read('beats.includes(40)'), ending);
+    assert.equal(app.read('beats.at(-1)'), left, `${ending}: what was looked up takes over`);
+  }
+});

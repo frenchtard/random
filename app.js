@@ -1554,6 +1554,7 @@ $("hear-forget").onclick = () => {
   if (!s.listened) return void fetchLyrics(s);
   // Off the screen at once: the library may have nothing to put in their place, or be out of reach.
   Object.assign(s, { lines: [], plain: "", listened: false, late: 0, exact: false });
+  ownPulse(s);
   if (!applyMood(s)) stageSong(s);
   offerTaps();
   fetchLyrics(s);
