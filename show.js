@@ -3014,8 +3014,10 @@
         show.now = held ? before : s;
         if (encore) {
           const current = show.now, voice = current.words.length ? heard(current) : null;
-          const energy = shape ? drive * lerp(.65, 1.12, shape.at(t)) : drive;
-          encore.frame(t, current, W, screen.h, dpr, screen.film?.sharp, mix, joltAt(current.words, t, energy), voice ? voice.hold(t) : 0);
+          // The scenery doesn't need a fast monitor's every frame, and on a device that's struggling every other one will do.
+          const weak = quality < 2 && !screen.film, rate = weak ? 30 : 60, at = screen.film ? t : Math.floor(t * rate + 1e-6) / rate;
+          const energy = shape ? drive * lerp(.65, 1.12, shape.at(at)) : drive;
+          encore.frame(at, current, W, screen.h, dpr, screen.film?.sharp, mix, joltAt(current.words, at, energy), voice ? voice.hold(at) : 0, ways[current.way]?.hero, weak);
         }
         if (held) {
           shoot(g, before, t);

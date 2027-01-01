@@ -395,7 +395,10 @@ test("Encore shares one absolute frame across a held cut, a wipe and a backward 
   const b = { scene: "panorama", words: line("late rain", 2).words, from: 1.82, seed: 2, way: 0, wipe: "iris", chorus: true };
   show.shots.splice(0, show.shots.length, a, b);
   for (const t of [1.86, 1.94, 2.2, 1.86]) show.paint(t);
-  assert.deepEqual(samples, [["sad", 1.86, false], ["sad", 1.94, true], ["sad", 2.2, true], ["sad", 1.86, false]]);
+  assert.deepEqual(samples.map(([key, , chorus]) => [key, chorus]), [["sad", false], ["sad", true], ["sad", true], ["sad", false]]);
+  // The scenery moves on the sixtieths of a second, and going back gives the same one.
+  samples.forEach(([, at], i) => { const t = [1.86, 1.94, 2.2, 1.86][i]; assert.ok(at <= t + 1e-6 && t - at < 1 / 60 + 1e-6, `${at} for ${t}`); });
+  assert.equal(samples[0][1], samples[3][1]);
   assert.equal(calls.filter(k => k === "room").length, 3);
   assert.equal(calls.filter(k => k === "sky").length, 2);
   show.setEncore(0);
@@ -407,6 +410,16 @@ test("Encore shares one absolute frame across a held cut, a wipe and a backward 
   assert.equal(samples.length, 5);
   show.setCalm(true); show.paint(6.2);
   assert.equal(samples.length, 5);
+});
+
+test("Encore holds back where the picture comes close to the lettering", () => {
+  const { most } = page().Encore, night = [[5, 5, 12], [40, 44, 70]], lanterns = [[90, 40, 20], [250, 190, 120]];
+  assert.equal(most("#101018", "#f5f0e8", night), 1);
+  const some = most("#101018", "#f5f0e8", lanterns);
+  assert.ok(some > 0.2 && some < 0.8, `${some}`);
+  assert.equal(most("rgb(16, 16, 24)", "#f5f0e8", lanterns), some);
+  assert.equal(most("#101018", "#151520", lanterns), most("#101018", undefined, lanterns)); // lettering that couldn't be read there isn't what's used there
+  assert.equal(most("no colour", "#ffffff", lanterns), 1);
 });
 
 test("Encore honours the native air switch and leaves Hopeful and bespoke songs alone", () => {
