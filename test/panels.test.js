@@ -52,3 +52,26 @@ for (const [w, h] of [[2560, 1440], [1280, 720], [390, 844]]) test(`every word h
   }
   assert.ok(seen > 10, `looked at ${seen} words`);
 });
+
+/** The last whole word drawn at `t`: its face comes after its shadow. */
+const sheet = (show, marks, t) => { marks.length = 0; show.paint(t); return marks.length ? marks.map((k) => k.s).join("").match(/[\p{L}'’]+$/u)?.[0] : ""; };
+/** What one held word says on its first sheet (twice), on its last, and on the first again after a rewind. */
+function held(w, h, text, length, own) {
+  const { env, marks, show } = stage(w, h), line = (at, t, len) => ({ text: t, label: t, start: at, end: at + len, words: [{ text: t, start: at, end: at + len, space: true }] });
+  const lines = env.Trail.sing([line(2, "Lamps", 0.4), line(6, text, length), line(12, "Lamps", 0.4)], own ? { edits: { [env.Trail.keyOf({ text }, 0)]: own } } : {});
+  show.load({ key: "panels", look: 0, title: "Landing", artists: ["Tester"], duration: 16, mood: "pop", style: null, lines });
+  for (const s of show.shots) if (s.words.length) s.scene = "panels";
+  const word = lines[1].words[0], last = 6 + 1.1 * Math.min(3, Math.floor(length / 1.1)) + 0.25, one = (t) => { const s = sheet(show, marks, t), half = s.length / 2; return s.slice(0, half) === s.slice(half) ? s.slice(half) : s; };
+  return { word, full: (word.sung ?? word.text).toUpperCase(), seen: [6.3, 6.8, last, 6.8].map(one) };
+}
+
+for (const [w, h] of [[1280, 720], [390, 844]]) test(`a held word keeps its ending on every sheet at ${w}×${h}`, () => {
+  for (const [text, length, own] of [["can't", 1.3], ["can’t", 1.3], ["forever", 2.6], ["can't", 1.3, "caaaaan't"], ["good", 1.3, "goooood"], ["ooh", 1.3, "oooooh"]]) {
+    const { word, full, seen } = held(w, h, text, length, own), plain = text.toUpperCase();
+    assert.ok(word.run, `${text} is drawn out`);
+    assert.deepEqual(seen, [plain, plain, full, plain], own ?? text);
+  }
+  // A correction that isn't just the written word drawn out is shown as the listener wrote it.
+  const { full, seen } = held(w, h, "gonna", 1.3, "gooooing");
+  assert.deepEqual(seen, [full, full, full, full]);
+});

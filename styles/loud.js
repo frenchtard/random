@@ -372,11 +372,18 @@
       const black = blend(vivid(way.a, 300, 0.2, 0.05), "#0d0910", 0.4), paper = "#fff7ea", mid = blend(way.a, way.b, 0.5), deep = [vivid(way.a, 15, 0.6, 0.24), vivid(way.b, 262, 0.52, 0.23), vivid(mid, 330, 0.36, 0.15)], bright = [loudest(vivid, rgb, way.a, 90), vivid(way.b, 200, 0.84, 0.15), blend(vivid(mid, 350, 0.88, 0.1), "#ffffff", 0.3)]; if (light(bright[0]) < 0.5) bright[0] = vivid(way.a, 90, 0.8, 0.18);
       // Three flat colours for each set of words and one ink that shouts on all of them.
       const sheets = [[deep, paper], [bright, black], [[deep[0], black, deep[1]], paper], [[paper, bright[0], bright[1]], black]].map(([s, ink]) => s.map((c) => [legible(c, ink, light(ink) > 0.5 ? "#000000" : "#ffffff", 0.5), ink])), first = Math.floor(roll() * 4);
+      // A held word from as it's written (0) to drawn out in full (1). Only the extra letters come and go, never its ending.
+      const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), drawn = (w, much) => {
+        const all = says(w); if (!w.run) return all;
+        const [at, n] = w.run, cut = (m) => all.slice(0, at + m) + all.slice(at + n); let few = 0;
+        while (few < n && plain(cut(few)) !== plain(w.text)) few++; // if it's another word altogether, all of it stays
+        return cut(Math.round(lerp(few, n, much)));
+      };
       const list = []; sets.forEach((b, i) => {
         const next = sets[i + 1] ? sets[i + 1][0].start : end, last = b[b.length - 1], held = Math.min(last.end, next - 0.15) - last.start, more = held > AGAIN ? Math.min(3, Math.floor(held / AGAIN)) : 0, most = Math.max(...b.map((w) => [...w.text].length)), family = most > (tall ? 4 : 6) ? "any" : faces[(i + shift) % 3];
         // A long note keeps rolling over in other colours, and picks up its extra letters on the way.
         for (let k = 0; k <= more; k++) {
-          const lines = []; b.forEach((w) => { const full = [...quiet(says(w)).toUpperCase()], n = w.run && more ? Math.round(lerp([...w.text].length, full.length, k / more)) : full.length, said = { s: full.slice(0, Math.max(1, n)).join("").trim(), at: w.start }, row = lines[lines.length - 1]; if (w.tuck && row && row.small) row.said.push(said); else lines.push({ said: [said], small: Boolean(w.tuck) }); });
+          const lines = []; b.forEach((w) => { const said = { s: quiet(drawn(w, more ? k / more : 1)).toUpperCase().trim(), at: w.start }, row = lines[lines.length - 1]; if (w.tuck && row && row.small) row.said.push(said); else lines.push({ said: [said], small: Boolean(w.tuck) }); });
           const rows = lines.map(({ said, small }) => {
             const cells = said.map(({ s, at }) => { const cut = setType([{ text: s, start: 0, end: 0.3, space: false }], family, true).cut((wide / said.length) / (high / lines.length)); return { cut, at, ratio: cut.w / cut.h, wide: cut.w / cut.h + GAP, thin: upright(s), post: s === "I" }; }), all = cells.reduce((a, c) => a + c.wide, 0);
             return { cells, small, h: Math.min(small && lines.length > 1 ? high * 0.26 : high, ((wide * 0.9) / all) * UP * 1.45) };
