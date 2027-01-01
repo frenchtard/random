@@ -98,3 +98,28 @@ test("a full browser keeps the songs it had, as they were", () => {
   store.set("heard", "not a list");
   assert.deepEqual(Heard.list(store), []);
 });
+
+test("a replaced song is looked for by its new length, and one that couldn't be replaced by its old one", () => {
+  const take = (length, text) => song({ length, shift: 0, timing: { v: 1, rest: [], lines: [[text, 0, [[text, 1, 1, 2]]]] } });
+  const store = browser(1e6), at = (duration) => Heard.find(store, track({ duration })).lines[0].text;
+  Heard.keep(store, Heard.read(file(take(99.55, "first"), take(100.55, "second"))));
+  Heard.keep(store, Heard.read(file(take(100.4, "newer"))));
+  store.reload();
+  assert.equal(Heard.list(store).length, 2);
+  assert.deepEqual([at(100.4), at(100.56)], ["newer", "second"]);
+
+  // At every size of browser: what's in the list is what's kept.
+  const long = take(99.5, "a word that is far too long to fit in there");
+  Heard.forget(store);
+  Heard.keep(store, Heard.read(file(take(100.4, "newer"), take(100.55, "second"))));
+  const before = new Map(store.disk), used = [...before].reduce((n, [k, v]) => n + k.length + v.length, 0), seen = new Set();
+  for (let more = 0; more < 200; more++) {
+    store.disk.clear(); for (const [k, v] of before) store.disk.set(k, v);
+    store.fill(used + more);
+    const { kept } = Heard.keep(store, Heard.read(file({ ...long, length: 99.501234 })));
+    seen.add(kept); store.reload();
+    for (const [name, , , length] of Heard.list(store)) assert.equal(JSON.parse(store.get(`heard.${name}`)).length, length, `${more}`);
+    if (!kept) assert.deepEqual(store.disk, before, `${more}`);
+  }
+  assert.equal(seen.size, 2);
+});

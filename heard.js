@@ -40,14 +40,18 @@
 
   /** Adds songs to the ones that are kept, in place of older timings of the same. What doesn't fit in the browser is left as it was. -> { kept, lost } */
   function keep(store, songs) {
-    const had = store.get("heard"), all = new Map(list(store).map((x) => [x[0], x])), fresh = new Map(songs.map((s) => [nameOf(s), s]));
-    const index = (names) => JSON.stringify([...all.values(), ...names.filter((n) => !all.has(n)).map((n) => { const s = fresh.get(n); return [n, s.title, s.artists, s.length]; })]);
+    const had = store.get("heard"), old = new Map(list(store).map((x) => [x[0], x])), fresh = new Map(songs.map((s) => [nameOf(s), s]));
+    const row = (n) => { const s = fresh.get(n); return [n, s.title, s.artists, s.length]; }, size = (x) => JSON.stringify(x).length;
     const back = (key, was) => store.set(key, was); // a store that's full keeps what it was given until the page closes, which would only hide the trouble
-    // The list goes first, so no song is ever stored that the list doesn't know about.
-    if (!store.set("heard", index([...fresh.keys()]))) { back("heard", had); return { kept: 0, lost: fresh.size }; }
+    // The list goes first, so no song is ever stored that the list doesn't know about. Of an old row and the one to replace it
+    // the longer goes in for now, so there's sure to be room for whichever is right in the end.
+    const first = new Map(old);
+    for (const n of fresh.keys()) if (!old.has(n) || size(row(n)) > size(old.get(n))) first.set(n, row(n));
+    if (!store.set("heard", JSON.stringify([...first.values()]))) { back("heard", had); return { kept: 0, lost: fresh.size }; }
     const kept = [];
     for (const [name, s] of fresh) { const key = `heard.${name}`, was = store.get(key); if (store.set(key, JSON.stringify(s))) kept.push(name); else back(key, was); }
-    if (kept.length < fresh.size) store.set("heard", kept.length || had != null ? index(kept) : null);
+    for (const n of kept) old.set(n, row(n));
+    store.set("heard", kept.length ? JSON.stringify([...old.values()]) : had);
     return { kept: kept.length, lost: fresh.size - kept.length };
   }
 

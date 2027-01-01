@@ -84,6 +84,17 @@ class Fitting(unittest.TestCase):
             self.assertTrue(np.isfinite([w[:2] for w in timed]).all(), texts)
             self.assertEqual(sorted(w[0] for w in timed), [w[0] for w in timed])
 
+    def test_silence_is_never_timed(self):
+        """Three goes at nothing agree perfectly, since the words have to go somewhere."""
+        lines = [dict(text=t, start=None, words=timing.split_words(t)) for t in ("paper boats rise", "violet lamps shine")]
+        class Ear:
+            def __init__(self, spelling): self.E = said(spelling)[0]
+            def listens(self, path): return np.zeros(len(self.E) * timing.FRAME, np.float32), [self.E] * 3
+            def spell(self, w): return [ord(c) - 96 for c in w]
+        for nothing in ("." * 500, "-" * 500, "-" * 200 + "x-x-q-x" + "-" * 300):
+            for start in (None, 2.0):
+                with self.assertRaisesRegex(timing.Skip, "no singing"): timing.time_lines(Ear(nothing), "x", [dict(l, start=start and start + i * 3) for i, l in enumerate(lines)])
+
 
 class Folder(unittest.TestCase):
     def test_done_songs_are_kept_and_a_bad_one_is_passed_over(self):
@@ -114,6 +125,31 @@ class Folder(unittest.TestCase):
             Path(d, timing.RESULT).write_text(json.dumps(dict(app="big-lyrics-timing", v=1, songs=poisoned)), "utf-8"); asked = []
             with mock.patch.object(timing, "time_song", lambda ear, p: asked.append(p.name) or dict(good)): timing.run(d, ear=object())
             self.assertEqual((asked, len(strict()["songs"])), (["odd.mp3"], 2))
+
+    def test_a_changed_song_that_fails_is_taken_out_and_the_others_stay(self):
+        song = lambda title: dict(title=title, artists=["A"], album="", length=9, shift=None, timing=dict(v=1, exact=1, rest=[], lines=[["hi", 0, [["hi", 1, 1, 2]]]]))
+        def fails(ear, p): raise timing.Skip("no")
+        with tempfile.TemporaryDirectory() as d, mock.patch("builtins.print"):
+            a, b = Path(d, "a.mp3"), Path(d, "b.mp3"); a.write_bytes(b"1"); b.write_bytes(b"1"); out = Path(d, timing.RESULT)
+            inside = lambda: [s["file"] for s in json.loads(out.read_text("utf-8"), parse_constant=lambda c: self.fail(c))["songs"]]
+            with mock.patch.object(timing, "time_song", lambda ear, p: song(p.stem)): timing.run(d, ear=object())
+            self.assertEqual(inside(), ["a.mp3", "b.mp3"])
+            a.with_suffix(".txt").write_text("other words", "utf-8")
+            with mock.patch.object(timing, "time_song", fails): timing.run(a, ear=object())
+            self.assertEqual(inside(), ["b.mp3"])  # also when only the one that failed was asked for
+            with mock.patch.object(timing, "time_song", lambda ear, p: song(p.stem)): timing.run(d, ear=object())
+            self.assertEqual(sorted(inside()), ["a.mp3", "b.mp3"])
+            # Files an older version spoiled, or nobody can read at all.
+            doc = json.loads(out.read_text("utf-8")); doc["songs"][0]["timing"]["lines"][0][2][0][2] = float("nan"); out.write_text(json.dumps(doc), "utf-8"); left = doc["songs"][1]["file"]
+            with mock.patch.object(timing, "time_song", fails): timing.run(d, ear=object())
+            self.assertEqual(inside(), [left])
+            for text in ("{", "[]", '{"songs": null}'):
+                out.write_text(text, "utf-8")
+                with mock.patch.object(timing, "time_song", fails): timing.run(d, ear=object())
+                self.assertEqual(inside(), [], text)
+            out.unlink()
+            with mock.patch.object(timing, "time_song", fails): timing.run(d, ear=object())
+            self.assertFalse(out.exists())
 
 
 if __name__ == "__main__": unittest.main()
