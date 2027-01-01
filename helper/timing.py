@@ -346,7 +346,9 @@ def time_lines(ear, path, lines):
     sure[known] = ((off[1] < 0.08) & (off[2] < 0.3))[known]
     if sure.mean() < SETTLED: raise Skip("it couldn't follow the singing. The words may be for another version, or the voice is too buried")
     # A word with nothing to listen for, like a dash, sits where the next one starts.
-    for n in np.flatnonzero(~known)[::-1]: start[n] = start[n + 1] if n + 1 < len(words) else end[n - 1]
+    # After the last word that could be heard there is no next one, so those follow on from its end.
+    last = int(np.flatnonzero(known)[-1]); start[last + 1:] = end[last]
+    for n in np.flatnonzero(~known[:last])[::-1]: start[n] = start[n + 1]
     out, before = [], -1.0
     for n in range(len(words)):
         a = max(float(start[n]), before + 0.02); before = a
@@ -355,6 +357,15 @@ def time_lines(ear, path, lines):
         nxt = out[n + 1][0] if n + 1 < len(out) else np.inf
         w[1] = float(max(w[0] + 0.02, min(w[0] + 0.05 if np.isnan(w[1]) else max(w[1], w[0] + 0.05), nxt)))
     return out, float(np.median(shifts)) if shifts else None
+
+
+def sound(song):
+    """Whether Big lyrics will be able to read it: every word has a time, and they're in order."""
+    import math
+    try:
+        times = [t for _, _, words in song["timing"]["lines"] for w in words for t in w[2:4]]; starts = times[::2]
+        return bool(times) and all(map(math.isfinite, times + [song["length"], song["shift"] or 0])) and starts == sorted(starts) and all(a <= b for a, b in zip(starts, times[1::2]))
+    except (KeyError, TypeError, ValueError): return False
 
 
 def time_song(ear, path):
@@ -381,7 +392,7 @@ def run(target, ear=None):
     result = folder / RESULT
     try: kept = json.loads(result.read_text("utf-8"))["songs"]
     except (OSError, ValueError, KeyError, TypeError): kept = []
-    done = {s["file"]: s for s in kept if isinstance(s, dict) and "file" in s}
+    done = {s["file"]: s for s in kept if isinstance(s, dict) and "file" in s and sound(s)}
     name = lambda p: p.relative_to(folder).as_posix()
     todo = [p for p in files if (done.get(name(p)) or {}).get("mark") != mark(p)]
     print(f"{len(files)} songs, {len(files) - len(todo)} done already.")
@@ -391,12 +402,13 @@ def run(target, ear=None):
         print(f"[{n} of {len(todo)}] {p.stem}", flush=True); began = time.time()
         try:
             song = time_song(ear, p)
+            if not sound(song): raise Skip("its timing came out broken")
         except Skip as e: print(f"  Left out: {e}."); missed.append(p.stem); continue
         except Exception as e: print(f"  Left out: something went wrong ({type(e).__name__}: {e})."); missed.append(p.stem); continue  # the others can still be done
         words = [w for l in song["timing"]["lines"] for w in l[2]]; doubt = sum(len(w) > 4 for w in words)
         done[name(p)] = dict(file=name(p), mark=mark(p), **song)
         # After every song, so stopping halfway loses nothing.
-        part = result.with_suffix(".part"); part.write_text(json.dumps(dict(app="big-lyrics-timing", v=1, songs=list(done.values())), ensure_ascii=False, separators=(",", ":")), "utf-8"); part.replace(result)
+        part = result.with_suffix(".part"); part.write_text(json.dumps(dict(app="big-lyrics-timing", v=1, songs=list(done.values())), ensure_ascii=False, allow_nan=False, separators=(",", ":")), "utf-8"); part.replace(result)
         print(f"  {len(words)} words in {time.time() - began:.0f} s. {f'Not sure of {doubt}: they are hollow in the Studio.' if doubt else 'Sure of all of them.'}", flush=True)
     if missed: print(f"\nLeft out: {len(missed)}. The reasons are above.")
     if done: print(f"\nNow open Big lyrics, go to Adjust, Timing, From your files, and load:\n{result}")

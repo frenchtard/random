@@ -72,6 +72,19 @@ class Fitting(unittest.TestCase):
         self.assertEqual((round(a, 2), round(b, 2), round(c, 2), round(d, 2)), (0.2, 0.6, 0.9, 1.4))
 
 
+    def test_words_with_no_letters_still_get_a_time(self):
+        """All of it but the two models, which are stood in for by a perfect ear."""
+        words = "paper boats rise".split(); spelling = "----" + "--".join("-".join(w) for w in words) + "-" * 30
+        E, _ = said(spelling); v = np.zeros(len(E) * timing.FRAME, np.float32); v[4 * timing.FRAME:-30 * timing.FRAME] = 0.5
+        class Ear:
+            def listens(self, path): return v, [E, E, E]
+            def spell(self, w): return [ord(c) - 96 for c in w if c.isalpha()]
+        for texts in (["paper boats rise", "\u266a \u266a"], ["\u266a \u266a", "paper boats rise"], ["paper \u266a \u266a", "boats rise \u266a \u266a \u266a"]):
+            timed, _ = timing.time_lines(Ear(), "x", [dict(text=t, start=None, words=timing.split_words(t)) for t in texts])
+            self.assertTrue(np.isfinite([w[:2] for w in timed]).all(), texts)
+            self.assertEqual(sorted(w[0] for w in timed), [w[0] for w in timed])
+
+
 class Folder(unittest.TestCase):
     def test_done_songs_are_kept_and_a_bad_one_is_passed_over(self):
         song = dict(title="T", artists=["A"], album="", length=9, shift=None, timing=dict(v=1, exact=1, rest=[], lines=[["hi", 0, [["hi", 1, 1, 2]]]]))
@@ -87,6 +100,20 @@ class Folder(unittest.TestCase):
             Path(d, "two.mp3").write_bytes(b"2"); asked.clear(); timing.run(d, ear=object())
             self.assertEqual(sorted(asked), ["bad.flac", "two.mp3", "worse.ogg"])
             doc = json.loads(out.read_text("utf-8")); self.assertEqual((doc["app"], sorted(s["file"] for s in doc["songs"])), ("big-lyrics-timing", ["in/one.mp3", "two.mp3"]))
+
+    def test_a_song_with_broken_times_never_reaches_the_file_and_is_replaced_if_it_did(self):
+        line = lambda *w: dict(title="T", artists=["A"], album="", length=9, shift=None, timing=dict(v=1, exact=1, rest=[], lines=[["hi yo", 0, [["hi", 1, *w[:2]], ["yo", 1, *w[2:]]]]]))
+        nan, good = float("nan"), line(1, 2, 2, 3); self.assertTrue(timing.sound(good))
+        for bad in (line(1, nan, 2, 3), line(nan, nan, 2, 3), line(3, 4, 2, 5), line(1, 2, 2, 1), {}, dict(good, length=nan)): self.assertFalse(timing.sound(bad))
+        with tempfile.TemporaryDirectory() as d, mock.patch("builtins.print"):
+            for n in ("good.mp3", "odd.mp3"): Path(d, n).write_bytes(b"1")
+            strict = lambda: json.loads(Path(d, timing.RESULT).read_text("utf-8"), parse_constant=lambda c: self.fail(c))
+            with mock.patch.object(timing, "time_song", lambda ear, p: line(1, 2, nan, nan) if p.stem == "odd" else dict(good)): timing.run(d, ear=object())
+            self.assertEqual([s["file"] for s in strict()["songs"]], ["good.mp3"])
+            poisoned = [dict(file=n, mark=timing.mark(Path(d, n)), **s) for n, s in (("good.mp3", good), ("odd.mp3", line(1, 2, nan, nan)))]
+            Path(d, timing.RESULT).write_text(json.dumps(dict(app="big-lyrics-timing", v=1, songs=poisoned)), "utf-8"); asked = []
+            with mock.patch.object(timing, "time_song", lambda ear, p: asked.append(p.name) or dict(good)): timing.run(d, ear=object())
+            self.assertEqual((asked, len(strict()["songs"])), (["odd.mp3"], 2))
 
 
 if __name__ == "__main__": unittest.main()

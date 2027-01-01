@@ -13,7 +13,7 @@ const track = (over = {}) => ({ title: "Paper Lanterns", artists: ["The Examples
 
 test("a song from the helper's file is found again when Spotify plays it", () => {
   const store = shelf();
-  assert.equal(Heard.keep(store, Heard.read(file(song()))), 1);
+  assert.deepEqual(Heard.keep(store, Heard.read(file(song()))), { kept: 1, lost: 0 });
   const { lines, late } = Heard.find(store, track({ title: "Paper Lanterns (feat. Someone)" }));
   assert.equal(late, 0);
   assert.deepEqual(lines[0].words[0], { text: "paper", space: true, start: 2, end: 2.4 });
@@ -59,8 +59,42 @@ test("anything but the helper's file is turned away, and a broken song doesn't t
   assert.equal(Heard.read(file(...broken, song())).length, 1);
 });
 
-test("it says how many songs there was room for", () => {
-  assert.equal(Heard.keep(shelf(1), Heard.read(file(song(), song({ title: "Other" })))), 1);
-  const store = shelf(); store.set("heard", "not a list");
+// Like the app's own: what doesn't fit is only remembered until the page closes.
+function browser(room) {
+  const disk = new Map(), ram = new Map();
+  const size = (k, v) => [...disk].reduce((n, [a, b]) => n + (a === k ? 0 : a.length + b.length), k.length + v.length);
+  return {
+    disk, reload: () => ram.clear(), fill: (n) => { room = n; },
+    get: (k) => (ram.has(k) ? ram.get(k) : disk.get(k) ?? null),
+    set(k, v) { if (v == null) { disk.delete(k); ram.delete(k); return true; } if (size(k, v) > room) { ram.set(k, v); return false; } disk.set(k, v); ram.delete(k); return true; },
+  };
+}
+
+test("when the browser is full, what it says it kept is there after a reload, and nothing is left behind", () => {
+  const songs = Heard.read(file(...["One", "Two", "Three", "Four"].map((title) => song({ title }))));
+  for (let room = 0; room < 2000; room += 7) {
+    const store = browser(room), { kept, lost } = Heard.keep(store, songs);
+    assert.equal(kept + lost, 4);
+    for (const when of ["now", "after a reload"]) {
+      assert.equal(Heard.list(store).length, kept, `${room} ${when}`);
+      assert.equal(songs.filter((s) => Heard.find(store, track({ title: s.title }))).length, kept, `${room} ${when}`);
+      store.reload();
+    }
+    Heard.forget(store);
+    assert.equal(store.disk.size, 0, `${room}`);
+  }
+});
+
+test("a full browser keeps the songs it had, as they were", () => {
+  const longer = song({ timing: { v: 1, rest: [], lines: [["again and again", 0, "again and again and again".split(" ").map((w, i) => [w, 1, i, i + 1])]] } });
+  const store = browser(1e6);
+  Heard.keep(store, Heard.read(file(song())));
+  const before = new Map(store.disk);
+  store.fill([...before].reduce((n, [k, v]) => n + k.length + v.length, 0));
+  assert.deepEqual(Heard.keep(store, Heard.read(file(longer, song({ title: "Other" })))), { kept: 0, lost: 2 });
+  assert.deepEqual(store.disk, before);
+  store.reload();
+  assert.equal(Heard.find(store, track()).lines[0].text, "paper lanterns");
+  store.set("heard", "not a list");
   assert.deepEqual(Heard.list(store), []);
 });

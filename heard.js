@@ -38,13 +38,17 @@
   /** [name, title, artists, length] of every song that's kept, without their words. */
   function list(store) { try { const all = JSON.parse(store.get("heard")); return Array.isArray(all) ? all : []; } catch { return []; } }
 
-  /** Adds songs to the ones that are kept, in place of older timings of the same. -> how many the browser had room for */
+  /** Adds songs to the ones that are kept, in place of older timings of the same. What doesn't fit in the browser is left as it was. -> { kept, lost } */
   function keep(store, songs) {
-    const all = new Map(list(store).map((x) => [x[0], x]));
-    let fit = 0;
-    for (const s of songs) { const name = nameOf(s); if (store.set(`heard.${name}`, JSON.stringify(s))) fit++; all.set(name, [name, s.title, s.artists, s.length]); }
-    store.set("heard", JSON.stringify([...all.values()]));
-    return fit;
+    const had = store.get("heard"), all = new Map(list(store).map((x) => [x[0], x])), fresh = new Map(songs.map((s) => [nameOf(s), s]));
+    const index = (names) => JSON.stringify([...all.values(), ...names.filter((n) => !all.has(n)).map((n) => { const s = fresh.get(n); return [n, s.title, s.artists, s.length]; })]);
+    const back = (key, was) => store.set(key, was); // a store that's full keeps what it was given until the page closes, which would only hide the trouble
+    // The list goes first, so no song is ever stored that the list doesn't know about.
+    if (!store.set("heard", index([...fresh.keys()]))) { back("heard", had); return { kept: 0, lost: fresh.size }; }
+    const kept = [];
+    for (const [name, s] of fresh) { const key = `heard.${name}`, was = store.get(key); if (store.set(key, JSON.stringify(s))) kept.push(name); else back(key, was); }
+    if (kept.length < fresh.size) store.set("heard", kept.length || had != null ? index(kept) : null);
+    return { kept: kept.length, lost: fresh.size - kept.length };
   }
 
   function forget(store) { for (const [name] of list(store)) store.set(`heard.${name}`, null); store.set("heard", null); }

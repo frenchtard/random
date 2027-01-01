@@ -21,7 +21,7 @@ const throttle = () => new Response(null, {status: 429, headers: {'Retry-After':
 // `pc`: on a computer, where `commands` collects what Spotify is told to do and `reply` decides what it says. `shared`: another tab's storage. `wake`: collects the holds that keep the screen on. `hold`: leave questions about the queue open.
 async function setup({expired = false, shared, wake = [], hold = false, locks, pc = false} = {}) {
   let ms = 0;
-  const nodes = new Map(), data = shared ?? new Map(), handlers = {}, polls = [], tokens = [], queues = [], loads = [], on = {}, commands = [], told = { reply: () => new Response(null, {status: 204}) };
+  const nodes = new Map(), data = shared ?? new Map(), handlers = {}, polls = [], tokens = [], queues = [], loads = [], shown = [], on = {}, commands = [], told = { reply: () => new Response(null, {status: 204}) };
   const noop = () => {};
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
@@ -61,7 +61,7 @@ async function setup({expired = false, shared, wake = [], hold = false, locks, p
     devicePixelRatio: 1,
     Show: {
       moods: [], tailored: () => null, isTailored: () => false, hasPhotos: () => false,
-      create: () => ({load: s => { loads.push(s.key); return {}; }, wearing: {free: false}, film: noop, shots: [],
+      create: () => ({load: s => { loads.push(s.key); shown.push((s.lines || []).map(l => l.text).join('/')); return {}; }, wearing: {free: false}, film: noop, shots: [],
         setBold: noop, reserve: noop, resize: noop, setCalm: noop}),
     },
     async fetch(url, opts = {}) {
@@ -86,7 +86,7 @@ async function setup({expired = false, shared, wake = [], hold = false, locks, p
   await flush();
   const read = expr => vm.runInContext(expr, ctx);
   return {
-    node, read, polls, tokens, localStorage, data, queues, loads, on, commands, told, pass: x => { ms += x; },
+    shown, node, read, polls, tokens, localStorage, data, queues, loads, on, commands, told, pass: x => { ms += x; },
     next: async (delay = 0) => { ms += delay; read('void poll()'); await flush(); },
     foreground: async () => {
       doc.hidden = true; handlers.visibilitychange();
@@ -590,4 +590,50 @@ test('Timing from the listener\'s files beats the library, and timing they made 
   app.read(`store.set('taps.spotify:track:L', null); void fetchLyrics(song)`);
   await flush();
   assert.equal(app.read('song.lines[0].text'), 'river');
+});
+
+// Loads the helper's file for a song called Lanterns, while the library's answer about it is still on its way.
+async function importing() {
+  const app = await setup({pc: true});
+  app.read(`let answer, fail; shelf.set('spotify:track:L', new Promise((yes, no) => { answer = yes; fail = no; }))`);
+  await app.polls[0](Response.json({ currently_playing_type: 'track', is_playing: true, progress_ms: 1000,
+    item: { name: 'Lanterns', uri: 'spotify:track:L', artists: [{name: 'Example'}], duration_ms: 100000 } }));
+  app.node('hear-file').files = [{ text: async () => JSON.stringify({ app: 'big-lyrics-timing', v: 1, songs: [{ title: 'Lanterns', artists: ['Example'], length: 100, shift: 0,
+    timing: { v: 1, rest: [], lines: [['paper', 0, [['paper', 1, 2, 3]]]] } }] }) }];
+  await app.node('hear-file').onchange(); await flush();
+  const state = () => [app.read('song.lines.map((l) => l.text).join("/")'), app.read('song.listened'), app.read('song.own'), app.shown[app.shown.length - 1]];
+  const library = word => app.read(`answer({ lines: ${word ? `[{ text: '${word}', start: 1, end: 2, words: [{ text: '${word}', space: true, start: 1, end: 2 }] }]` : '[]'}, note: '', plain: '', about: null })`);
+  return { app, state, library };
+}
+
+test('A slow answer from the library, or none, leaves the timing that was loaded meanwhile', async () => {
+  for (const ending of ['answer', 'fail']) {
+    const { app, state, library } = await importing();
+    assert.deepEqual(state(), ['paper', true, false, 'paper']);
+    if (ending === 'answer') library('library'); else app.read('fail(new Error("offline"))');
+    await flush();
+    assert.deepEqual(state(), ['paper', true, false, 'paper'], ending);
+    assert.doesNotMatch(app.node('status').textContent, /library/);
+  }
+});
+
+test('Nor does it replace timing made by hand meanwhile', async () => {
+  const { app, state, library } = await importing();
+  app.read('Heard.forget(store); void fetchLyrics(song)'); // asks the library again, and its answer is still on its way
+  app.read(`store.set('taps.spotify:track:L', null); studio = { song, had: {} }; bench.close = () => {};
+    Object.defineProperty(bench, 'lines', { value: [{ text: 'mine', start: 4, end: 5, words: [{ text: 'mine', space: true, start: 4, end: 5 }] }] });
+    Object.defineProperty(bench, 'changed', { value: true }); endStudio(true)`);
+  library('library'); await flush();
+  assert.deepEqual(state(), ['mine', false, true, 'mine']);
+});
+
+test('Forgetting the files takes their words off the screen, whatever the library says', async () => {
+  for (const ending of ['empty', 'fail', 'pending']) {
+    const { app, state, library } = await importing();
+    app.read('globalThis.confirm = () => true');
+    app.node('hear-forget').onclick();
+    if (ending === 'empty') library(''); else if (ending === 'fail') app.read('fail(new Error("offline"))');
+    await flush();
+    assert.deepEqual(state(), ['', false, false, ''], ending);
+  }
 });

@@ -473,7 +473,9 @@ function lyricsFor(s) {
   return shelf.get(s.key);
 }
 
+let searches = 0; // goes up whenever a song's words come from somewhere new, so a slow answer can't replace them
 async function fetchLyrics(s, tries = 0) {
+  const mine = ++searches, late = () => song !== s || searches !== mine;
   // The listener's own timing beats anyone else's.
   const own = Tap.unpack(store.get(`taps.${s.key}`));
   if (own) {
@@ -492,16 +494,16 @@ async function fetchLyrics(s, tries = 0) {
   }
   say("Finding lyrics");
   try {
-    const { lines, note, about, plain } = await lyricsFor(s);
-    if (song !== s) return;
+    const { lines, note, about, plain } = await lyricsFor(s), had = s.lines && s.lines.length;
+    if (late()) return;
     Object.assign(s, { lines, about, plain, own: false, listened: false, exact: false });
-    if (!applyMood(s) && (lines.length || plain)) stageSong(s);
+    if (!applyMood(s) && (lines.length || plain || had)) stageSong(s);
     offerTaps();
     say((s.note = note));
   } catch {
-    if (song !== s) return;
+    if (late()) return;
     say("Can't reach the lyrics library. Trying again.");
-    setTimeout(() => { if (song === s) fetchLyrics(s, tries + 1); }, Math.min(60, 3 * 2 ** tries) * 1000);
+    setTimeout(() => { if (!late()) fetchLyrics(s, tries + 1); }, Math.min(60, 3 * 2 ** tries) * 1000);
   }
 }
 
@@ -1438,7 +1440,8 @@ function endTaps(keep) {
   // Never put something broken over a timing that worked.
   if (!lines.length || !lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)))) return tell(s, "Those taps couldn't be saved. What you had before is untouched.");
   const text = Tap.pack(lines, taps.rest(), s.exact);
-  Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true });
+  Object.assign(s, { lines, plain: taps.rest().join("\n"), own: true, listened: false });
+  if (song === s) searches++;
   const note = store.set(`taps.${s.key}`, text) ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.";
   if (song === s) { stageSong(s); offerTaps(); }
   tell(s, note);
@@ -1495,9 +1498,9 @@ $("hear-file").onchange = async () => {
   try { songs = Heard.read(await file.text()); } catch {}
   input.value = ""; // so the same file can be loaded again once it has grown
   if (!songs || !songs.length) return showHeard(songs ? "There are no songs in that file yet." : "That isn't the helper's file. Look for Big lyrics timing in the folder you gave it.");
-  const fit = Heard.keep(store, songs), s = song, here = s && !s.demo && Heard.find(store, s);
-  const loaded = `${songs.length} ${songs.length === 1 ? "song" : "songs"} loaded.`;
-  const room = fit < songs.length ? ` This browser only has room to remember ${fit} of them, so the rest will be gone when you close the page.` : "";
+  const { kept, lost } = Heard.keep(store, songs), s = song, here = s && !s.demo && Heard.find(store, s);
+  const loaded = kept ? `${kept} ${kept === 1 ? "song" : "songs"} loaded.` : "Nothing was loaded.";
+  const room = lost ? ` This browser has no room for ${kept ? `${lost} more` : lost === 1 ? "it" : `those ${lost} songs`}.` : "";
   showHeard(loaded + room + (!here ? "" : s.own ? ` ${s.title} is one of them, but the timing you made yourself wins. To use this one, open Tap timing and remove yours.` : ` You're hearing one now: ${s.title}.`));
   if (here && !s.own) fetchLyrics(s);
 };
@@ -1505,7 +1508,13 @@ $("hear-forget").onclick = () => {
   if (!confirm("Forget the timing from your files? Timing you made yourself stays.")) return;
   Heard.forget(store);
   showHeard();
-  if (song && song.listened) fetchLyrics(song);
+  const s = song;
+  if (!s || !s.listened) return;
+  // Off the screen at once: the library may have nothing to put in their place, or be out of reach.
+  Object.assign(s, { lines: [], plain: "", listened: false, late: 0, exact: false });
+  if (!applyMood(s)) stageSong(s);
+  offerTaps();
+  fetchLyrics(s);
 };
 
 /* ---------- The Studio: words on a timeline, on a computer ---------- */
@@ -1554,7 +1563,8 @@ function endStudio(keep) {
     return;
   }
   studio = null;
-  Object.assign(s, { lines, own: true, exact: true });
+  Object.assign(s, { lines, own: true, listened: false, exact: true });
+  if (song === s) searches++;
   // Words that were on the beat are there already, and the ones that aren't were put where they are on purpose.
   if (store.get(`snap.${s.key}`) === "on") store.set(`snap.${s.key}`, null);
   const fits = store.set(`taps.${s.key}`, Tap.pack(lines, (s.plain || "").split("\n").filter(Boolean), true));
