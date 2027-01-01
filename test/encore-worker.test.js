@@ -47,7 +47,7 @@ function player({ blocked = false, query = "?encore=1" } = {}) {
     art.put(display, "room", "#000000");
     return drawn[0];
   }
-  function alpha() { put(); return drawn.alpha; }
+  function alpha() { paint(jobs.at(-1)?.t ?? 0); put(); return drawn.alpha; }
   return { api, art, paint, done, put, alpha, wait: ms => { clock += ms; }, jobs, closed, sync, fail: () => worker.onerror(),
     get updates() { return updates; }, get ended() { return ended; } };
 }

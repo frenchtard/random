@@ -9,9 +9,9 @@ function board(said = []) {
   return (g.canvas = { width: 1, height: 1, getContext: (kind) => (kind === "2d" ? g : null) });
 }
 /** A page with the show on it. `edit` may change a file on its way in. */
-function page({ films = false, encore = false, w = 405, h = 720, edit = (f, code) => code } = {}) {
+function page({ films = false, encore = false, w = 405, h = 720, edit = (f, code) => code, extra = {} } = {}) {
   const env = { console, performance, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} ellipse() {} closePath() {} rect() {} arc() {} }, requestIdleCallback() {} };
-  env.window = env; vm.createContext(env);
+  Object.assign(env, extra); env.window = env; vm.createContext(env);
   for (const f of files) if (films || !f.startsWith("songs/")) vm.runInContext(edit(f, f === "show.js" ? read(f).replace("window.Show = {", "window.inside = { suits, direct, MOODS }; window.Show = {") : read(f)), env, { filename: f });
   if (encore) env.Encore.on = true;
   return env;
@@ -448,6 +448,22 @@ test("a device that can't keep up gets a cheaper Encore even where the text can'
     show.film({ w: 1280, h: 720, from: 7, dpr: 1, sharp: true });
     assert.equal(second()[0], 60); // a clip gets every frame
   }
+});
+
+test("Encore's first picture fades in even while the song is paused, and then nothing is painted again", () => {
+  let clock = 1000, worker; const jobs = [], alphas = [];
+  const extra = { Date: class extends Date { static now() { return clock; } }, OffscreenCanvas: class { transferToImageBitmap() {} }, Worker: class { constructor() { worker = this; } postMessage(job) { jobs.push(job); } terminate() {} } };
+  const env = page({ encore: true, w: 1280, h: 720, extra }), canvas = board(), g = canvas.getContext("2d"), kept = []; g.globalAlpha = 1;
+  g.save = () => kept.push(g.globalAlpha); g.restore = () => { g.globalAlpha = kept.pop() ?? 1; }; g.drawImage = (pic) => { if (pic.sky) alphas.push(g.globalAlpha); };
+  const show = env.Show.create(canvas); show.load({ key: "a", look: 0, title: "Still", artists: ["Tester"], duration: 20, mood: "pop", vibe: "sad", style: null, lines: [line("Every window humming low", 1), line("Nobody is home tonight", 4)] });
+  // The page's own rule for leaving a paused picture alone, run at 60 frames a second.
+  const rule = read("app.js").match(/if \((at === painted\.at && .*?)\) return;/)[1], still = Function("at", "painted", "show", "stamp", `return ${rule}`); let painted = {}, paints = [];
+  const run = (ms) => { for (const end = clock + ms; clock < end; clock += 1000 / 60) { if (still(1.5, painted, show, clock)) continue; alphas.length = 0; show.paint(1.5); painted = { at: 1.5, version: show.version, stamp: clock }; paints.push([clock, alphas[0]]); } };
+  run(100); assert.equal(paints.at(-1)[1], undefined, "no picture yet"); assert.equal(jobs.length, 1);
+  const came = clock; worker.onmessage({ data: { bitmap: { sky: true, width: 1280, height: 720, close() {} }, tones: [[0, 0, 0], [60, 60, 60]] } }); paints = []; run(560);
+  const at = (ms) => paints.findLast(([when]) => when <= came + ms + 1)[1], full = paints.at(-1)[1];
+  assert.ok(at(0) === 0 && full > 0 && Math.abs(at(250) / full - 0.5) < 0.05, `${at(0)}, ${at(250)}, ${full}`); assert.equal(at(520), full);
+  paints = []; run(400); assert.equal(paints.length, 0, "settled"); assert.equal(jobs.length, 1);
 });
 
 test("Encore repaints when a word's timing changes under a stopped song, and only then", () => {

@@ -128,7 +128,7 @@ globalThis.Encore = (() => {
     if (!globalThis.EncoreArt || globalThis.EncoreArt.supports?.(key) === false || typeof Path2D !== "function") return null;
     const pale = key === "flirty" || key === "sunny";
     let target, base, gain, width, height, last = "", hero, tones = null, limits = new Map();
-    let plate = null, direct = null, lane = null, since = 0; // since: when the worker's first picture came, which fades in
+    let plate = null, direct = null, lane = null, since = 0, rise = 1; // since: when the worker's first picture came. rise: how far it had faded in when it was last painted
     function release() {
       plate?.close?.();
       plate = null;
@@ -136,7 +136,7 @@ globalThis.Encore = (() => {
     function accept(bitmap, range) {
       release();
       plate = bitmap;
-      since ||= Date.now();
+      if (!since) { since = Date.now(); rise = 0; }
       tones ||= range;
       invalidate();
     }
@@ -146,7 +146,7 @@ globalThis.Encore = (() => {
       tones = result.tones;
     }
     function fallback(job) {
-      lane = null;
+      lane = null; rise = 1;
       release();
       direct = renderer(key, board);
       limits.clear();
@@ -172,6 +172,7 @@ globalThis.Encore = (() => {
     // The plate is cheaper than live text. Do not downsample the text itself.
     function frame(t, shot, w, h, dpr, sharp, level, hit, hold, ink, weak) {
       width = w; height = h;
+      if (rise < 1) rise = clamp((Date.now() - since) / 500);
       if (hero !== ink) { hero = ink; limits.clear(); }
       const scale = Math.min(dpr, (sharp ? 1600 : weak ? 900 : 1280) / Math.max(w, h));
       const pw = Math.max(1, Math.round(w * scale)), ph = Math.max(1, Math.round(h * scale));
@@ -206,7 +207,7 @@ globalThis.Encore = (() => {
       const main = g === target, w = main ? width : g.canvas.width, h = main ? height : g.canvas.height;
       if (!w || !h) return;
       const high = typeof bg === "string" && bg.length === 7 && light(bg) > .55;
-      const opposite = high !== pale, wish = gain * strength[kind], amount = Math.min(wish, room(bg) / (opposite ? .52 : 1)) * (lane ? clamp((Date.now() - since) / 500) : 1), held = amount / wish;
+      const opposite = high !== pale, wish = gain * strength[kind], amount = Math.min(wish, room(bg) / (opposite ? .52 : 1)) * rise, held = amount / wish;
       g.save();
       try {
         // A cell turns with its screen. A clipped sheet is a window onto the room.
@@ -243,7 +244,7 @@ globalThis.Encore = (() => {
         }
       } finally { g.restore(); }
     }
-    return { key, frame, enter, put, dispose, get isolated() { return !!lane; } };
+    return { key, frame, enter, put, dispose, get isolated() { return !!lane; }, get rising() { return rise < 1; } };
   }
   // Trial on a separate URL. The ordinary player keeps the default from #70.
   return { create, ground, most, renderer, on: mode === "1" || mode === "sync" };

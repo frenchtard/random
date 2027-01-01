@@ -2984,7 +2984,7 @@
         resize(false); if (song && replan) plan(); return show.dressed;
       },
       /** Goes up whenever the picture needs painting again, even if the time hasn't moved. */
-      get version() { return version; },
+      get version() { return encore?.rising ? NaN : version; }, // NaN, which equals nothing, while Encore fades in: that takes every frame
       /** Done once the lettering and pictures for this song have arrived. */
       get dressed() { return dressing; },
       /** The complete look this song has taken on, if any. */
