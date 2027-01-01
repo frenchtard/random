@@ -74,19 +74,30 @@
   const people = (s) => (s || "").split(/\s*(?:,|;|\/|\bfeat\.?\s|\bft\.?\s)\s*/i).map((a) => a.trim()).filter(Boolean);
 
   const long = (s) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
-  /** Which song a file is: the one that's `playing` if it could be, or else what its tags or its name say. -> { title, artists, album, duration, playing } */
+  // What shops, sites and rips like to put after a title.
+  const NOISE = /\s*(?:[([][^)\]]*\b(?:official|audio|video|lyrics?|visuali[sz]er|explicit|hd|hq|4k)\b[^)\]]*[)\]]|\b(?:official (?:audio|video)|\d{3} ?kbps|320|spotisaver|spotidown(?:loader)?)\b[\s.]*)$/i;
+  function tidy(title) { for (let was = title; ; was = title) { title = title.replace(NOISE, "").trim(); if (!title) return was; if (title === was) return title; } }
+  const COUNT = /^(?:\d{1,3}\s*[.\-\u2013)]\s*|0\d\s+)(?=\S)/; // where it came on the album
+  /** Every way to cut "one - other" in two: -> [[one, other]]. */
+  const halves = (s) => { const bits = s.split(/\s+[-\u2013]\s+/); return bits.slice(1).map((_, i) => [bits.slice(0, i + 1).join(" - "), bits.slice(i + 1).join(" - ")]); };
+
+  /** Which song a file is: the one that's `playing` if that's what it says, or else what its tags or its name say. -> { title, artists, album, duration, playing } */
   function recognise(tag, file, length, playing) {
-    const name = file.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim(), all = L.fold([tag.title, ...tag.artists, name].join(" "));
+    const name = tidy(file.replace(/\.[^.]+$/, "").replace(/_+/g, " ").trim()), bare = name.replace(COUNT, ""), title = tidy(tag.title), same = (a, b) => L.fold(L.cleanTitle(a)) === L.fold(L.cleanTitle(b));
+    // What it may be: [title, artists], the likeliest first. Artists are null where nothing says who it's by.
+    let says;
+    const either = (s) => halves(s).flatMap(([a, b]) => [[tidy(b), people(a)], [tidy(a), people(b)]]);
+    if (title && tag.artists.length) says = [[title, tag.artists]];
+    else if (title) { const by = either(bare).find(([t]) => same(t, title)); says = by ? [[title, by[1]]] : halves(title).length ? either(title) : [[title, null]]; }
+    else says = halves(bare).length ? either(bare) : [[bare, null], [name, null]];
     if (playing) {
-      const off = Math.abs(length - playing.duration), title = L.fold(L.cleanTitle(playing.title)), says = title && all.includes(title), by = playing.artists.some((a) => L.fold(a) && all.includes(L.fold(a)));
-      if (says && by && off > ANY) throw new Skip(`your copy is ${long(length)} long and the one playing is ${long(playing.duration)}, so it's another version`);
-      if (off <= ANY && says && (by || !tag.artists.length)) return { ...playing, playing: true };
+      const off = Math.abs(length - playing.duration), it = says.find(([t, by]) => L.fold(t) && same(t, playing.title) && (!by || by.some((a) => playing.artists.some((b) => L.sameArtist(a, b)))));
+      if (it && off <= ANY) return { ...playing, playing: true };
+      if (it && it[1]) throw new Skip(`your copy is ${long(length)} long and the one playing is ${long(playing.duration)}, so it's another version`);
     }
-    if (tag.title && tag.artists.length) return { ...tag, duration: length, playing: false };
-    const m = /^(?:\d+[.\s-]+)?(.+?)\s+[-\u2013]\s+(.+)$/.exec(name);
-    if (m) return { title: tag.title || m[2].trim(), artists: tag.artists.length ? tag.artists : people(m[1]), album: tag.album, duration: length, playing: false };
+    if (says[0][1] && says[0][1].length) return { title: says[0][0], artists: says[0][1], album: tag.album, duration: length, playing: false };
     // It says nothing at all. If it's exactly as long as what's playing, that's what it'll be; if not, the listener won't find the words.
-    if (playing && !tag.title && Math.abs(length - playing.duration) <= 1) return { ...playing, playing: true };
+    if (playing && !title && Math.abs(length - playing.duration) <= 1) return { ...playing, playing: true };
     throw new Skip('the file doesn\'t say which song it is. Name it "Artist - Title", or play the song and drop it again');
   }
 

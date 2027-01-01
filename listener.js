@@ -42,12 +42,12 @@ const right = async (bytes, want) => hex(await crypto.subtle.digest("SHA-256", b
 const spotOf = (sum) => `https://part.invalid/${sum}`;
 
 /** One part, from this browser if it's there. `got(n)`: that many more bytes of it have arrived. */
-async function part([name, size, sum], shelf, got) {
+async function part([name, size, sum], shelf, got, signal) {
   const url = AT + name, spot = spotOf(sum), kept = shelf && (await shelf.match(spot).catch(() => null));
   if (kept) { const b = new Uint8Array(await kept.arrayBuffer()); if (await right(b, sum)) { got(size); return b; } }
   for (let again = 0, had = 0; ; again++) {
     try {
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store", signal });
       if (!res.ok) throw new Error(`${name}: ${res.status}`);
       const b = new Uint8Array(size), body = res.body.getReader(); let at = 0;
       for (let x; !(x = await body.read()).done; at += x.value.length) { b.set(x.value, at); got(x.value.length); had += x.value.length; }
@@ -56,7 +56,7 @@ async function part([name, size, sum], shelf, got) {
       return b;
     } catch (e) {
       got(-had); had = 0;
-      if (again === 3) throw e;
+      if (again === 3 || signal.aborted) throw e;
       await new Promise((r) => setTimeout(r, 1000 * 2 ** again));
     }
   }
@@ -69,9 +69,17 @@ async function fetchAll(say) {
   for (const old of shelf ? await shelf.keys().catch(() => []) : []) if (!used.has(old.url)) shelf.delete(old);
   let have = 0;
   for (const [file, parts] of Object.entries(FILES)) out[file] = new Uint8Array(parts.reduce((sum, p) => sum + p[1], 0));
+  // If one gives up, so do the others, and nothing is left running that could get in the way of the next try.
+  const off = new AbortController(); let why = null;
   await Promise.all([0, 1, 2].map(async () => {
-    for (let job; (job = todo.shift()); ) out[job.file].set(await part(job.p, shelf, (n) => say((have += n))), FILES[job.file].slice(0, job.i).reduce((sum, p) => sum + p[1], 0));
+    try {
+      for (let job; !why && (job = todo.shift()); ) {
+        const bytes = await part(job.p, shelf, (n) => { have += n; if (!why) say(have); }, off.signal);
+        out[job.file].set(bytes, FILES[job.file].slice(0, job.i).reduce((sum, p) => sum + p[1], 0));
+      }
+    } catch (e) { why ||= e; off.abort(); }
   }));
+  if (why) throw why;
   return out;
 }
 

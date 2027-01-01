@@ -39,6 +39,27 @@ test("another song is never taken for the one that's playing", () => {
   assert.throws(() => Drop.recognise(tag(), "track 7.mp3", 100, playing), /doesn't say which song/);
 });
 
+test("a file goes by what it says, not by what the playing song's name happens to be in", () => {
+  const paper = { key: "p", title: "Paper", artists: ["The Examples"], duration: 180 }, is = (t, name, s) => { const w = Drop.recognise(t, name, s, paper); return w.playing ? "playing" : `${w.artists[0]} - ${w.title}`; };
+  assert.equal(is(tag("Paper Boats", "The Examples"), "x.mp3", 181), "The Examples - Paper Boats");
+  assert.equal(is(tag("Paper Boats", "The Examples"), "x.mp3", 204), "The Examples - Paper Boats");
+  assert.equal(is(tag(), "Other Band - Paper.wav", 180), "Other Band - Paper");
+  assert.equal(is(tag("Paper"), "Other Band - Paper.wav", 180), "Other Band - Paper");
+  assert.equal(is(tag("Paper"), "x.mp3", 180), "playing");
+  assert.equal(is(tag("The Examples - Paper (Official Video)"), "x.mp3", 180), "playing");
+  assert.equal(is(tag("Paper", "Examples"), "x.mp3", 180.5), "playing");
+  for (const t of [tag("Paper", "The Examples"), tag("Paper - Remastered 2011", "The Examples")]) assert.throws(() => is(t, "x.mp3", 204), /another version/);
+  assert.throws(() => is(tag(), "The Examples - Paper.mp3", 204), /another version/);
+});
+
+test("what sites and albums add to a file's name is taken off, and numbers that belong there aren't", () => {
+  const is = (name) => { const w = Drop.recognise(tag(), name, 100, null); return [w.artists.join(), w.title]; };
+  assert.deepEqual(is("Nobody__Someone_-_Lanterns_SPOTISAVER.mp3"), ["Nobody Someone", "Lanterns"]);
+  assert.deepEqual(is("07. Nobody - Lanterns (Official Lyric Video) 320 kbps.mp3"), ["Nobody", "Lanterns"]);
+  assert.deepEqual(is("50 Cats - 99 Lanterns.mp3"), ["50 Cats", "99 Lanterns"]);
+  assert.deepEqual(is("Nobody - Audio.mp3"), ["Nobody", "Audio"]);
+});
+
 /* One after another, with stand-ins for everything that listens. */
 const file = (name) => ({ name, size: 9, arrayBuffer: async () => new ArrayBuffer(8) });
 const heard = { timing: { v: 1, lines: [] }, shift: 0.1 };

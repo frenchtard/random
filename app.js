@@ -1578,6 +1578,7 @@ const ears = Drop.create({
   hire: () => new Worker("listener.js"),
   keep(heard) {
     const fits = Heard.keep(store, [heard]).kept > 0, s = song;
+    if (fits && $("hearer").open) showHeard();
     if (fits && s && !s.demo && Heard.find(store, s) && L.sameTitle({ trackName: heard.title, artistName: heard.artists.join(", ") }, s)) useHeard(s);
     return fits;
   },
