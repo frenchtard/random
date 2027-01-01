@@ -90,6 +90,43 @@ test("a word comes whole when that's how somebody wants it", () => {
   assert.ok(at(undefined, 10.03) < 8 && at(undefined, 10.9) >= 1);
 });
 
+test("two people singing at once both get all their words", () => {
+  const style = load(), sing = (line, ...words) => ({ line, start: words[0][1], end: Math.max(...words.map((w) => w[2])), label: "", text: "", words: words.map(([text, start, end]) => ({ text, start, end, space: true })) });
+  const first = sing(0, ["paper", 10, 11], ["blue", 11, 12], ["lanterns", 12, 13]), plan = (...lines) => style.script({ lines, duration: 40 });
+  const over = plan(first, sing(1, ["(garden)", 11, 12]));
+  const alone = plan(first), more = (t) => frame(style, over, t).letters - frame(style, alone, t).letters;
+  assert.equal(over.filter((s) => s.words.length).length, 1);
+  for (const t of [12.5, 11.5, 12.5]) assert.ok(more(t) >= 1 && frame(style, alone, t).letters > 1, `${t}`);
+  // A long note under the next line stays as well.
+  const held = plan(sing(0, ["low", 10, 14]), sing(1, ["paper", 11, 11.5], ["boats", 11.5, 12]));
+  assert.equal(held.find((s) => s.words.length).words.length, 3);
+  // A choir that never lets go is shared out over several pictures, and still nothing is left out.
+  const choir = plan(...Array.from({ length: 12 }, (_, i) => sing(i, ...Array.from({ length: 4 }, (_, k) => [`w${i}${k}`, 10 + i + k * 0.6, 10.5 + i + k * 0.6])))), sung = choir.filter((s) => s.words.length);
+  assert.equal(new Set(sung.flatMap((s) => s.words.map((w) => w.text))).size, 48);
+  for (const s of sung) { assert.ok(s.words.length <= 18, `${s.words.length} words`); for (const w of s.words) assert.ok(w.start >= s.from && w.start < s.until, `${w.text} is sung while its line is up`); }
+  // Lines that only touch stay apart.
+  assert.equal(plan(sing(0, ["paper", 10, 11]), sing(1, ["boats", 11, 12])).filter((s) => s.words.length).length, 2);
+});
+
+test("every view gets made, whenever the workers give up", async () => {
+  const keep = { Worker: globalThis.Worker, OffscreenCanvas: globalThis.OffscreenCanvas, setTimeout: globalThis.setTimeout }, soon = [];
+  try {
+    for (const gap of [true, false]) {
+      const style = load(), crew = [], art = {};
+      globalThis.makeWindowSeat = (b) => Object.assign(art, real(b), { createPlate: () => ({ width: 1, height: 1 }) });
+      globalThis.OffscreenCanvas = class {}; globalThis.setTimeout = (f) => soon.push(f);
+      globalThis.Worker = class { constructor() { crew.push(this); } postMessage([v]) { this.on = v; } terminate() {} };
+      const drain = () => { while (soon.length) soon.shift()(); }, finish = (w) => w.onmessage({ data: { view: w.on, plate: { width: 1, height: 1 } } });
+      let ready = false; const all = style.warm().then(() => (ready = true));
+      for (let i = 0; i < 9; i++) finish(crew[i % 2]);
+      crew[0].onerror({}); if (gap) drain();
+      crew[1].onerror({}); drain();
+      assert.equal(Array.from({ length: 11 }, (_, v) => art.cache[v]).filter(Boolean).length, 11);
+      await all; assert.ok(ready);
+    }
+  } finally { Object.assign(globalThis, keep); }
+});
+
 test("nothing it draws depends on what was drawn before, and every frame can be drawn", () => {
   const style = load(), env = { W: 1280, H: 720, dpr: 1 }, shots = style.script({ lines: song, duration: DURATION });
   for (const size of [env, { W: 390, H: 844, dpr: 3 }, { W: 3440, H: 1440, dpr: 1 }]) for (const s of shots) {

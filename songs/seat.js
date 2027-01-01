@@ -19,13 +19,13 @@ Show.tailor((kit) => {
     if (making) return making;
     const a = look(), phone = min(innerWidth, innerHeight) < 600, high = phone ? 502 : Math.round(clamp(innerHeight * (window.devicePixelRatio || 1) * 0.86, 740, 1030));
     queue = ORDER.filter((v) => !a.cache[v]);
-    let left = queue.length, slow = false; const workers = [];
+    let left = queue.length, slow = false, busy = false; const workers = [];
     const mine = (making = new Promise((done) => {
       if (!left) return done();
       const put = (v, plate) => { if (making !== mine && making) return plate.close && plate.close(); a.cache[v] = plate; if (!--left) { workers.forEach((w) => w.terminate()); done(); } };
       // Without a worker they're made here, smaller, with a breather after each.
-      const slowly = () => { if (!queue.length) return; const v = queue.shift(); put(v, a.createPlate(v, min(high, 420))); setTimeout(slowly, 60); };
-      const fall = () => { if (!slow) { slow = true; setTimeout(slowly, 0); } };
+      const slowly = () => { if (!queue.length) { busy = false; return; } const v = queue.shift(); put(v, a.createPlate(v, min(high, 420))); setTimeout(slowly, 60); };
+      const fall = () => { slow = true; if (!busy) { busy = true; setTimeout(slowly, 0); } }; // a worker can give up after this has run dry
       if (typeof Worker !== "function" || typeof OffscreenCanvas !== "function") return fall();
       for (let i = 0; i < 2; i++) {
         let on = null, w;
@@ -312,13 +312,19 @@ Show.tailor((kit) => {
     }
     return shots;
   }
+  const CROWD = 14; // words in one picture when voices overlap
   function script({ lines, duration }) {
     // The app cuts long lines in two, and sometimes two people sing at once. Either way it's one line here.
-    const sung = [];
+    const sung = [], last = (l) => max(...l.words.map((w) => w.end));
     for (const l of lines) {
       if (!l.words.length) continue;
-      const words = l.words.map((w) => ({ ...w, act: undefined })), p = sung[sung.length - 1], start = min(...words.map((w) => w.start));
-      if (p && ((l.line !== undefined && l.line === p.line) || start <= p.start)) { p.words.push(...words); p.label = `${p.label} ${l.label || l.text || ""}`.trim(); } else sung.push({ line: l.line, start, words, label: l.label || l.text || "", chorus: l.chorus });
+      const words = l.words.map((w) => ({ ...w, act: undefined })), start = min(...words.map((w) => w.start)), p = sung[sung.length - 1], half = p && l.line !== undefined && p.of.has(l.line), both = p && (words.some((w) => w.start <= p.start) || last(p) > start + 0.3 || p.words.some((w) => w.start >= start));
+      const label = l.label || l.text || "";
+      if (half || (both && (start <= p.start || p.words.length + words.length <= CROWD))) { p.words.push(...words); p.of.add(l.line); p.label = `${p.label} ${label}`.trim(); continue; }
+      // Too many at once for one picture: whatever is still to come moves on to the next.
+      const late = both ? p.words.filter((w) => w.start >= start) : [];
+      if (late.length) p.words = p.words.filter((w) => w.start < start);
+      sung.push({ of: new Set([l.line]), start, words: [...late, ...words], label, chorus: l.chorus });
     }
     if (!sung.length) return [];
     const hush = max(...sung.flatMap((l) => l.words.map((w) => w.end))), end = max(duration || 0, hush), whole = max(0.1, hush - sung[0].start), shots = [];
