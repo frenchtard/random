@@ -200,7 +200,8 @@ Show.tailor((kit) => {
     A.reflection(g, v === 0 ? 0.195 : v === 10 ? lerp(0.16, 0.34, ramp(0, 0.9, u / span)) : v === 6 ? 0.232 : v === 4 ? 0.3 * exp(-u * 3.2) + 0.018 : v === 5 ? 0 : 0.029, u, a);
     if (v === 4 && u < 1.1) { g.globalAlpha = 0.72 * (1 - ramp(0, 1.08, u)); g.fillStyle = "#ffefcf"; g.fillRect(-1.3, 0, 2.6, 1); g.globalAlpha = 1; }
     A.glass(g, v === 10 ? 0 : v > 6 ? 1 : v, u, a);
-    const shut = s.end ? ramp(s.end - 1.1, s.end - 0.15, t) : 0; if (shut) { g.globalAlpha = shut; g.fillStyle = "#080e20"; g.fillRect(-1.3, 0, 2.6, 1); }
+    const dusk = s.end ? max(s.end - 1.1, s.quiet || 0) : 0, shut = dusk && s.end - dusk > 0.25 ? ramp(dusk, s.end - 0.1, t) : 0; // only once it's quiet
+    if (shut) { g.globalAlpha = shut; g.fillStyle = "#080e20"; g.fillRect(-1.3, 0, 2.6, 1); }
     g.restore();
   }
 
@@ -241,7 +242,7 @@ Show.tailor((kit) => {
     g.fillStyle = "#10213f"; g.fillText(q.s, pad, base + px * 0.0013); g.shadowColor = "transparent"; g.fillStyle = "#fffaea"; g.fillText(q.s, pad, base);
     let run = ""; const cuts = chars.map((ch) => { const x = run ? pad + wide(run) * size * px : 0; run += ch; return Math.round(x); }); cuts.push(c.width);
     const held = max(0.05, q.word.end - q.word.start), step = min(0.022, (held * 0.45) / chars.length);
-    return { c, pad, base, cuts, due: chars.map((_, i) => max(kit.lag ? kit.lag(q.word, i) : 0, i * step)) };
+    return { c, pad, base, cuts, due: chars.map((_, i) => (q.word.over === 0 ? 0 : max(kit.lag ? kit.lag(q.word, i) : 0, i * step))) }; // `over` is 0 when somebody wants whole words at once
   }
   function write(g, line, t, px, gone) {
     if (!line || gone >= 1) return;
@@ -260,7 +261,7 @@ Show.tailor((kit) => {
 
   /* ---------- The film ---------- */
 
-  const WALL = 0.55;
+  const WALL = 0.55, GO = 0.35;
   const frame = ({ W, H, dpr = 1 }) => { const D = max(H, (kit.screen && kit.screen.h) || 0), A = W / D; return { D, A, a: min(A, WIDEST), crop: max(1, A / WIDEST), share: H / D, px: D * dpr }; };
   /** The view behind and around, and the words in front of it, in heights of the window. */
   function show(g, f, W, paint) { g.save(); g.translate(W / 2, 0); g.scale(f.D, f.D); paint(); g.restore(); }
@@ -282,7 +283,7 @@ Show.tailor((kit) => {
         g.save(); if (f.crop > 1) { g.translate(0, 0.5); g.scale(1 / f.crop, 1 / f.crop); g.translate(0, -0.5); }
         if (name) write(g, name, t, f.px, ramp(s.sung * 0.5, s.sung * 0.62, t - s.since));
         if (old) write(g, old, t, f.px, clamp((t - shot.from - 0.05) / 0.34));
-        write(g, line, t, f.px, shot.leave ? ramp(shot.leave, shot.leave + 0.4, t) : 0);
+        write(g, line, t, f.px, shot.leave ? ramp(shot.leave, shot.leave + GO - 0.02, t) : 0);
         g.restore();
       };
       if (f.crop > 1) { g.translate(0, 0.5); g.scale(f.crop, f.crop); g.translate(0, -0.5); }
@@ -303,9 +304,10 @@ Show.tailor((kit) => {
   }
   /** Gives neighbouring shots at the same stop one beginning and one end. */
   function join(shots, end) {
+    const quiet = max(0, ...shots.flatMap((s) => s.words.map((w) => w.end)));
     for (let i = 0; i < shots.length; ) {
       let j = i; while (j < shots.length && shots[j].stop === shots[i].stop) j++;
-      for (let k = i; k < j; k++) Object.assign(shots[k], { since: shots[i].from, till: shots[j] ? shots[j].from : end, then: shots[j] && shots[j].stop, prior: i && shots[i - 1].stop ? { stop: shots[i - 1].stop, since: shots[i - 1].since, till: shots[i].from } : null, ...(!shots[j] && { end }) });
+      for (let k = i; k < j; k++) Object.assign(shots[k], { since: shots[i].from, till: shots[j] ? shots[j].from : end, then: shots[j] && shots[j].stop, prior: i && shots[i - 1].stop ? { stop: shots[i - 1].stop, since: shots[i - 1].since, till: shots[i].from } : null, ...(!shots[j] && { end, quiet }) });
       i = j;
     }
     return shots;
@@ -319,15 +321,16 @@ Show.tailor((kit) => {
       if (p && ((l.line !== undefined && l.line === p.line) || start <= p.start)) { p.words.push(...words); p.label = `${p.label} ${l.label || l.text || ""}`.trim(); } else sung.push({ line: l.line, start, words, label: l.label || l.text || "", chorus: l.chorus });
     }
     if (!sung.length) return [];
-    const last = sung[sung.length - 1], tail = last.words.reduce((m, w) => (w.start > m.start ? w : m)), hush = min(max(...last.words.map((w) => w.end)), tail.start + 1.3), end = max(duration || 0, hush), whole = max(0.1, hush - sung[0].start), shots = [];
+    const hush = max(...sung.flatMap((l) => l.words.map((w) => w.end))), end = max(duration || 0, hush), whole = max(0.1, hush - sung[0].start), shots = [];
     if (sung[0].start > 1.5) shots.push({ from: 0, stop: "pane", words: [], label: "", titled: sung[0].start > 7 });
     sung.forEach((l, i) => {
       const along = (l.start - sung[0].start) / whole, stop = ALONG.filter(([, k]) => along >= k - 0.02).pop()[0], from = max(0, l.start - 0.14), before = shots[shots.length - 1];
       shots.push({ from: before && from <= before.from ? before.from + 0.02 : from, stop, words: l.words, label: l.label, chorus: l.chorus, turn: 0, before: i ? before : null });
       const mine = shots.filter((s) => s.stop === stop && s.words.length); shots[shots.length - 1].turn = mine.length - 1;
     });
-    const rest = ending(hush + 0.02, end);
-    shots[shots.length - 1].leave = rest.length ? hush - 0.1 : null;
+    // The last word is sung to its end, and gone before the wall comes.
+    const rest = ending(hush + GO, end);
+    shots[shots.length - 1].leave = rest.length ? hush : null;
     for (const [stop, from] of rest) shots.push({ from, stop, words: [], label: "" });
     join(shots, end);
     for (const s of shots) { s.scene = s.stop === "berth" ? "berth" : s.stop; s.way = 0; s.wipe = "cut"; if (s.stop === "pane") s.sung = sung[0].start > 1.5 ? sung[0].start : 0; }

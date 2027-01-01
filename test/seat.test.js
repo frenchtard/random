@@ -12,9 +12,9 @@ function load(made = []) {
   let style;
   globalThis.window = globalThis;
   globalThis.setInterval = () => 0; globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
-  const board = (w, h) => { const g = paper(); made.push(g); return { width: w, height: h, getContext: () => g }; };
+  const board = (w, h) => { const g = paper(); made.push(g); return { width: w, height: h, getContext: () => g, get letters() { return g.drawn.length > 0; } }; };
   globalThis.makeWindowSeat = Object.assign((b) => { const art = real(b); for (let i = 0; i < 11; i++) art.cache[i] = { width: 1940, height: 1030 }; return art; });
-  globalThis.Show = { tailor: (make) => (style = make({ clamp, lerp: (a, b, t) => a + (b - a) * t, TAU: Math.PI * 2, board, says: (w) => w.sung ?? w.text, lag: () => 0 })) };
+  globalThis.Show = { tailor: (make) => (style = make({ clamp, lerp: (a, b, t) => a + (b - a) * t, TAU: Math.PI * 2, board, says: (w) => w.sung ?? w.text, lag: (w, k) => ((w.over || 0) * k) / Math.max(1, w.text.length - 1) })) };
   delete require.cache[require.resolve("../songs/seat.js")];
   require("../songs/seat.js");
   return style;
@@ -60,6 +60,34 @@ test("a song that stops with the singing still ends, without squeezing the sea i
   }
   assert.deepEqual(style.script({ lines: [], duration: 80 }), []);
   assert.ok(style.script({ lines: [line(0, "only this")], duration: 1 }).length);
+});
+
+// What a frame puts on the page, in order: the letters it uncovers, and the closing dark.
+function frame(style, shots, t) {
+  const s = shots.filter((x) => x.from <= t).pop(), g = paper(), seen = [], spy = new Proxy(g, { get: (o, k) => (k === "drawImage" ? (c) => { if (c.letters && o.globalAlpha > 0.02) seen.push("letter"); } : k === "fillRect" ? () => { if (o.fillStyle === "#080e20" && o.globalAlpha > 0.02) seen.push("dark"); } : o[k]), set: (o, k, v) => ((o[k] = v), true) });
+  style.scenes[s.scene]({ W: 1280, H: 720, dpr: 1 }, s.words, { shot: s, title: "" })(spy, t, t - s.from);
+  return { stop: s.stop, letters: seen.filter((x) => x === "letter").length, covered: seen.lastIndexOf("dark") > seen.lastIndexOf("letter") };
+}
+const one = (text, start, end, more) => [{ line: start, start, end, label: text, text, words: [{ text, start, end, space: true, ...more }] }];
+
+test("a held last word is sung to its end before the window goes dark", () => {
+  const style = load(), shots = style.script({ lines: one("lanterns", 10, 13, { over: 2.7 }), duration: 20 });
+  assert.ok(shots.find((s) => s.stop === "berth").from >= 13);
+  assert.deepEqual(frame(style, shots, 12.99), { stop: "pane", letters: 8, covered: false });
+  // When it leaves too little time, the seat and the sea stay out of it together.
+  assert.ok(!style.script({ lines: one("lanterns", 10, 17), duration: 20 }).some((s) => s.stop === "berth" || s.stop === "shore"));
+});
+
+test("the closing dark waits for the last word, or doesn't come", () => {
+  const style = load(), short = style.script({ lines: one("go", 9.9, 10), duration: 10 }), some = style.script({ lines: one("go", 8, 9), duration: 10 });
+  for (const t of [9.95, 9.999]) { const f = frame(style, short, t); assert.ok(f.letters && !f.covered, `${t}`); }
+  assert.ok(!frame(style, some, 8.99).covered && frame(style, some, 9.9).covered);
+});
+
+test("a word comes whole when that's how somebody wants it", () => {
+  const style = load(), at = (over, t) => frame(style, style.script({ lines: one("lanterns", 10, 11, { over }), duration: 30 }), t).letters;
+  assert.equal(at(0, 10.03), 8);
+  assert.ok(at(undefined, 10.03) < 8 && at(undefined, 10.9) >= 1);
 });
 
 test("nothing it draws depends on what was drawn before, and every frame can be drawn", () => {
