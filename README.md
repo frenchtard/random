@@ -178,6 +178,24 @@ The **Studio** (`T`, on a computer) is for when a few words are off and you'd ra
 
 There's no waveform, because Spotify doesn't share the sound. Words are placed by ear, which is what playing from a word and looping a line are for. Those need Spotify Premium and permission to control playback, so if you signed in before the Studio existed, it asks you to sign in again. Everything else works without. If the next song starts while you're in the middle of something, your changes are saved. What you place by hand stays exactly there: the beat doesn't tidy it up afterwards. **Original timing** throws yours away. The rules for what may move where are at the top of `studio.js`, and the screen is below them.
 
+### Timing songs from your own files
+
+A helper on your computer can do the listening. It takes songs you have as files and works out when every word starts and ends. Under **Adjust**, **Timing**, **From your files**:
+
+1. Download `Time my songs.bat` (Windows). It isn't signed, so Windows and the browser may warn you about it.
+2. Drop a folder of songs on it. The first time, it fetches what it needs: [uv](https://docs.astral.sh/uv/), Python and about 5 GB of tools and models. With an Nvidia card it listens on that. Without one it takes a few minutes a song.
+3. Load the `Big lyrics timing.json` it leaves in that folder.
+
+On a Mac or Linux, install uv and run `uv run helper/timing.py "/path/to/songs"`.
+
+It never downloads music, and the songs stay on your computer. Only the title, artist, album and length go out, to find the words on LRCLIB. If LRCLIB doesn't have them, or has them wrong, put them in a `.lrc` or `.txt` file with the same name as the song, next to it. A folder can be done again after adding songs: only new ones are listened to. Songs bought from a shop or ripped from a CD work; Spotify's own downloads are locked and don't.
+
+The voice is separated from the music ([Demucs](https://github.com/adefossez/demucs)), a model that knows what letters sound like ([MMS](https://docs.pytorch.org/audio/stable/tutorials/forced_alignment_for_multilingual_data_tutorial.html)) finds the words in it, and the ends come from where the voice lets go. It listens three times in slightly different ways. Words the three don't agree on are marked as guesses, hollow in the **Studio**, so you know where to look. Ad-libs that aren't in the lyrics are passed over. Songs it can't follow are left out, with the reason.
+
+Your own timing always wins over this, and this wins over LRCLIB. Songs are matched by title, artist and length, and if your copy starts later than Spotify's, the words are moved to fit. Like everything else you add, it's kept in that browser only. Meta shares the MMS model for non-commercial use only. The helper is `helper/timing.py`, and the app's side is `heard.js`.
+
+### The beat
+
 **Tap beat** (`B`) is for songs that keep one tempo. Tap along for at least eight beats, and cuts, pulses and slow movement land on them; calm songs breathe with the beat instead of being knocked by it. Words only move if they were within about six hundredths of a second of a beat or half beat. Taps are never perfectly even, so one round is only sure for a while either side of it, which the bar at the bottom shows. Another round further on carries it through the song. If the taps don't make one steady tempo, it says so and saves nothing.
 
 **Snap to beat** (`S`) goes further, for lyrics that are a little sloppy: every word moves to the nearest beat, half beat or quarter beat, by at most about a sixth of a second. It places a line at a time, so words never swap or pile up, and it allows for taps that are all a bit late. It needs a beat, tapped or looked up, and leaves lines alone where the beat isn't known or the words are too fast. It starts switched on for songs you timed yourself with **Tap timing**, and off for the rest, because a singer who drifts off the beat on purpose gets straightened out. The app remembers your choice for each song.
@@ -211,5 +229,7 @@ It has no sound, because Spotify doesn't share it. Add the song where you post t
 ```sh
 node --test
 ```
+
+The timing helper has its own, which need no downloads beyond numpy: `uv run --with numpy python -m unittest discover helper`.
 
 `vendor/fonts/` holds the typefaces with their licences (OFL or Apache 2.0). The word meanings behind `learned.js` come from [wink-embeddings-sg-100d](https://github.com/winkjs/wink-embeddings-sg-100d) (MIT, see `training/LICENSE-embeddings`), which is built on [GloVe](https://nlp.stanford.edu/projects/glove/) (public domain). `vendor/js-yaml.min.js` is [js-yaml](https://github.com/nodeca/js-yaml) (MIT).

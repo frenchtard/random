@@ -25,6 +25,7 @@ const CORE = [
   "rhyme.js",
   "tones.js",
   "tap.js",
+  "heard.js",
   "trail.js",
   "letters.js",
   "beat.js",

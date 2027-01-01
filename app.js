@@ -365,7 +365,7 @@ function fitShow() {
 }
 /** Tick what you've already made for this song. */
 function markMine(s) {
-  const has = { tap: !!s.own, beat: !!(Beat.unpack(store.get(`beat.${s.key}`)) || { rounds: [] }).rounds.length, feel: !!store.get(`energy.${s.key}`), spell: Object.keys(editsOf(s)).length > 0 };
+  const has = { tap: !!s.own, files: !!s.listened, beat: !!(Beat.unpack(store.get(`beat.${s.key}`)) || { rounds: [] }).rounds.length, feel: !!store.get(`energy.${s.key}`), spell: Object.keys(editsOf(s)).length > 0 };
   for (const [id, mine] of Object.entries(has)) $(id).classList.toggle("mine", !s.demo && mine);
 }
 /** What's on, beside the small picture. */
@@ -477,7 +477,15 @@ async function fetchLyrics(s, tries = 0) {
   // The listener's own timing beats anyone else's.
   const own = Tap.unpack(store.get(`taps.${s.key}`));
   if (own) {
-    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, exact: !!own.exact, about: null });
+    Object.assign(s, { lines: own.lines, plain: own.rest, own: true, listened: false, exact: !!own.exact, about: null });
+    if (!applyMood(s)) stageSong(s);
+    say((s.note = ""));
+    return offerTaps();
+  }
+  // Then what was heard in their own copy of it. Words are where they're sung, so the beat doesn't tidy them.
+  const heard = Heard.find(store, s);
+  if (heard) {
+    Object.assign(s, { lines: heard.lines, plain: "", own: false, listened: true, late: heard.late, exact: true, about: null });
     if (!applyMood(s)) stageSong(s);
     say((s.note = ""));
     return offerTaps();
@@ -486,7 +494,7 @@ async function fetchLyrics(s, tries = 0) {
   try {
     const { lines, note, about, plain } = await lyricsFor(s);
     if (song !== s) return;
-    Object.assign(s, { lines, about, plain, own: false, exact: false });
+    Object.assign(s, { lines, about, plain, own: false, listened: false, exact: false });
     if (!applyMood(s) && (lines.length || plain)) stageSong(s);
     offerTaps();
     say((s.note = note));
@@ -630,7 +638,7 @@ async function lookAhead() {
     if (!next || !next.duration_ms || (next.type && next.type !== "track")) return;
     const s = songFrom(next);
     if (song && s.key === song.key) return;
-    if (!store.get(`taps.${s.key}`)) lyricsFor(s).catch(() => {});
+    if (!store.get(`taps.${s.key}`) && !Heard.find(store, s)) lyricsFor(s).catch(() => {});
     genreFor(s);
     pulseFor(s); // which needs its facts as well
     if (s.cover) { ahead.cover = new Image(); ahead.cover.crossOrigin = "anonymous"; ahead.cover.src = s.cover; }
@@ -850,7 +858,9 @@ function describeTiming(s) {
   const out = [
     `Song: ${s.title} by ${s.artists.join(", ")} (${s.key})`,
     `Length ${s.duration.toFixed(1)} s, now at ${at.toFixed(1)} s, ${clock.playing ? "playing" : "paused"}, nudge ${signed(offset, 1)} s, style ${s.mood}`,
-    s.own ? `Lyrics: timed by the listener, ${lines.filter((l) => l.tapped).length} of ${lines.length} lines, on line ${line}` : !a || !lines.length ? "Lyrics: none with timing"
+    s.own ? `Lyrics: timed by the listener, ${lines.filter((l) => l.tapped).length} of ${lines.length} lines, on line ${line}`
+      : s.listened ? `Lyrics: heard in the listener's own file${s.late ? `, which runs ${signed(s.late)} s late` : ""}, ${lines.length} lines, unsure of ${lines.flatMap((l) => l.words).filter((w) => w.loose).length} words, on line ${line}`
+      : !a || !lines.length ? "Lyrics: none with timing"
       : `Lyrics: LRCLIB ${a.id}, ${a.machine ? "timed by word" : "timed by line"}${lent(lines)}, ${lines.length} lines, on line ${line}${line ? ` (starts ${lines[line - 1].start.toFixed(2)} s)` : ""}`,
   ];
   if (a && a.people) {
@@ -1340,7 +1350,7 @@ $("speller").onclose = () => {
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
 function offerTaps() {
-  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("retime").hidden = !canStudio(song); $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
+  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("retime").hidden = !canStudio(song); $("files").hidden = !desk || !connected; $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
   markSnap();
   offerTabs();
 }
@@ -1467,6 +1477,36 @@ for (const [dialog, pad, down] of [["tapper", "pad", tapDown], ["beater", "beat-
 }
 for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => lift(e, e.pointerId));
 addEventListener("keyup", (e) => lift(e, e.key.toLowerCase()));
+
+/* ---------- Timing that a helper on this computer heard in the listener's own files ---------- */
+
+function showHeard(news = "") {
+  const n = Heard.list(store).length;
+  $("hear-state").textContent = news || (n ? `${n} ${n === 1 ? "song is" : "songs are"} loaded.` : "");
+  $("hear-forget").hidden = !n;
+}
+$("files").onclick = () => { showHeard(); $("hearer").showModal(); };
+$("hear-close").onclick = () => $("hearer").close();
+$("hear-load").onclick = () => $("hear-file").click();
+$("hear-file").onchange = async () => {
+  const input = $("hear-file"), file = input.files[0];
+  if (!file) return;
+  let songs = null;
+  try { songs = Heard.read(await file.text()); } catch {}
+  input.value = ""; // so the same file can be loaded again once it has grown
+  if (!songs || !songs.length) return showHeard(songs ? "There are no songs in that file yet." : "That isn't the helper's file. Look for Big lyrics timing in the folder you gave it.");
+  const fit = Heard.keep(store, songs), s = song, here = s && !s.demo && Heard.find(store, s);
+  const loaded = `${songs.length} ${songs.length === 1 ? "song" : "songs"} loaded.`;
+  const room = fit < songs.length ? ` This browser only has room to remember ${fit} of them, so the rest will be gone when you close the page.` : "";
+  showHeard(loaded + room + (!here ? "" : s.own ? ` ${s.title} is one of them, but the timing you made yourself wins. To use this one, open Tap timing and remove yours.` : ` You're hearing one now: ${s.title}.`));
+  if (here && !s.own) fetchLyrics(s);
+};
+$("hear-forget").onclick = () => {
+  if (!confirm("Forget the timing from your files? Timing you made yourself stays.")) return;
+  Heard.forget(store);
+  showHeard();
+  if (song && song.listened) fetchLyrics(song);
+};
 
 /* ---------- The Studio: words on a timeline, on a computer ---------- */
 

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const source = ['clock.js', 'lyrics.js', 'singing.js', 'tap.js', 'beat.js', 'trail.js', 'letters.js',
+const source = ['clock.js', 'lyrics.js', 'singing.js', 'tap.js', 'heard.js', 'beat.js', 'trail.js', 'letters.js',
   'studio.js', 'shape.js', 'genre.js', 'learned.js', 'vibe.js', 'mind.js', 'tones.js', 'app.js']
   .map(file => new vm.Script(fs.readFileSync(`${__dirname}/../${file}`, 'utf8'), { filename: file }));
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -561,4 +561,33 @@ test('Words placed in the Studio are shown exactly there, beat or no beat', asyn
   assert.equal(app.read('sungLines(song, beatOf(song))[0].start'), 2.03);
   app.localStorage.setItem('biglyrics.snap.' + app.read('song.key'), 'on');
   assert.equal(app.read('sungLines(song, beatOf(song))[0].start'), 2, 'unless Snap to beat is switched on by hand');
+});
+
+test('Timing from the listener\'s files beats the library, and timing they made themselves beats both', async () => {
+  const app = await setup({pc: true});
+  const play = () => Response.json({ currently_playing_type: 'track', is_playing: true, progress_ms: 1000,
+    item: { name: 'Lanterns', uri: 'spotify:track:L', artists: [{name: 'Example'}], duration_ms: 100000 } });
+  await app.polls[0](play());
+  await flush();
+  const file = (word) => ({ size: 1, text: async () => JSON.stringify({ app: 'big-lyrics-timing', v: 1, songs: [{ title: 'Lanterns', artists: ['Example'], length: 100, shift: 0,
+    timing: { v: 1, rest: [], lines: [[word, 0, [[word, 1, 2, 3]]]] } }] }) });
+  const load = async (f) => { app.node('hear-file').files = [f]; await app.node('hear-file').onchange(); await flush(); };
+  await load({ text: async () => 'a shopping list' });
+  assert.match(app.node('hear-state').textContent, /isn't the helper's file/);
+  await load(file('paper'));
+  assert.deepEqual([app.read('song.lines[0].text'), app.read('song.listened'), app.read('song.exact'), app.read('song.own')], ['paper', true, true, false]);
+  assert.equal(app.read('beatOf(song)'), null, 'a song without a beat still has none');
+  app.read('song.heard = { at: 1, period: 0.5, ok: [[0, 9]] }; void fetchLyrics(song)');
+  assert.equal(app.read('beatOf(song).period'), 0.5, 'and a looked-up beat is kept');
+  assert.match(app.node('hear-state').textContent, /^1 song loaded\. You're hearing one now: Lanterns\.$/);
+  assert.match(app.read('timingReport()'), /heard in the listener's own file, 1 lines, unsure of 0 words/);
+
+  app.read(`store.set('taps.spotify:track:L', Tap.pack([{text:'mine', words:[{text:'mine', space:true, start:4, end:5}]}])); void fetchLyrics(song)`);
+  await flush();
+  await load(file('river'));
+  assert.deepEqual([app.read('song.lines[0].text'), app.read('song.listened'), app.read('song.own')], ['mine', false, true]);
+  assert.match(app.node('hear-state').textContent, /the timing you made yourself wins/);
+  app.read(`store.set('taps.spotify:track:L', null); void fetchLyrics(song)`);
+  await flush();
+  assert.equal(app.read('song.lines[0].text'), 'river');
 });
