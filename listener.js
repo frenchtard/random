@@ -1,11 +1,11 @@
-// A worker that listens to songs, so the show doesn't have to wait for it. It gets its two models and the engine that runs them
+// A worker that listens to songs, so the show doesn't have to wait for it. It gets its models and the engine that runs them
 // once, keeps them in this browser, and runs them on the graphics card, or on the processor where there isn't one.
 "use strict";
 
-importScripts("lyrics.js", "ear.js");
+importScripts("lyrics.js", "ear.js", "foot.js");
 
 // The branch `listening-models` of this repository, which says where each file comes from. Nothing is used unless it's the very file meant here.
-const AT = "https://raw.githubusercontent.com/frenchtard/random/4d762f5019f9c814ac7c18ef8def75b1cb860bde/", SHELF = "lyrics-ear";
+const AT = "https://raw.githubusercontent.com/frenchtard/random/e81139cb60bb8eb44374db32096b42ed996b4e49/", SHELF = "lyrics-ear";
 // [part, bytes, SHA-256]
 const FILES = {
   "engine.mjs": [
@@ -18,9 +18,12 @@ const FILES = {
     ["latin.js", 547153, "8273ebd1adf8077c094b044a5d8e218d7e7391de7a6bc035d7f208c964dcf879"],
   ],
   "voice.onnx": [
-    ["voice.onnx.0", 41943040, "e7b92023d01aadd703630df2046161aad54b2c99177c8d8df4684432194faae9"],
-    ["voice.onnx.1", 41943040, "8ef3d654b96cac323838dc21db27db735203207eb21cfde01cacbf17060f8ab7"],
-    ["voice.onnx.2", 6532300, "d22f108c86fb3a9edf2a1624240e3ef81d1cff57ff5646382430470dab6789a2"],
+    ["voice.onnx.0", 41943040, "50707b5549d963f32e5c91619ddfffecb6e0b06f22fde419a3eb78e7b06d21f9"],
+    ["voice.onnx.1", 41943040, "7e1d30039ba325311339e01eee89179e544240d0e86a21d2539c68f78271fb8e"],
+    ["voice.onnx.2", 6532018, "8e02b924f5e508f2807d9f40ed8bd9868290fd90ca17432626e75a62c798354c"],
+  ],
+  "beats.bin": [
+    ["beats.bin", 1428816, "e442314036784518cfe8e3b04a6ae4de536a5eaa1572bf27b1628e9358413f86"],
   ],
   "letters.onnx": [
     ["letters.onnx.0", 41943040, "d45ffe48cf4d0edee9463774c8c9b4417a25de81fd0809fc2bf2567950de82b7"],
@@ -100,7 +103,8 @@ async function wake({ gpu, tell }) {
     return Object.fromEntries(Object.entries(out).map(([k, t]) => [k, t.data]));
   };
   return {
-    part: (mix, mag) => run(voice, { mix: [mix, [1, 2, Ear.PIECE]], mag: [mag, [1, 4, Ear.BINS, Ear.FRAMES]] }, ["wave", "spec"]), // it can also give the drums
+    part: (mix, mag) => run(voice, { mix: [mix, [1, 2, Ear.PIECE]], mag: [mag, [1, 4, Ear.BINS, Ear.FRAMES]] }, ["wave", "spec"]),
+    beats: files["beats.bin"],
     hear: async (v) => (await run(letters, { x: [v, [1, v.length]] }, ["e"])).e,
     latin(s) { if (!self.anyAscii && /[^\0-\u024f\u2000-\u206f]/.test(s)) importScripts(script(files["latin.js"])); return self.anyAscii ? anyAscii(s) : s; },
   };
@@ -117,8 +121,13 @@ onmessage = async ({ data: { left, right, lines, plain } }) => {
   const tell = (m) => postMessage({ gpu, ...m });
   try {
     if (!models) { gpu = !plain && (await card()); models = await wake({ gpu, tell }); }
-    tell({ stage: "listening", part: 0 });
-    tell({ heard: await Ear.time({ left, right, lines, models, latin: models.latin, tick: (part) => tell({ stage: "listening", part }) }) });
+    // The words are nearly all of the work, unless the graphics card does them.
+    const words = gpu ? 0.8 : 0.96, step = (part) => tell({ stage: "listening", part });
+    step(0);
+    const heard = await Ear.time({ left, right, lines, models, latin: models.latin, tick: (part) => step(part * words) });
+    let beat = null;
+    try { beat = Foot.tap({ left, right, bytes: models.beats, tick: (part) => step(words + part * (1 - words)) }); } catch (e) { console.warn(e); } // the words are worth having without it
+    tell({ heard: { ...heard, beat } });
   } catch (e) {
     if (!(e instanceof Ear.Skip)) console.warn(e);
     tell(e instanceof Ear.Skip ? { skip: e.message } : { broke: String((e && e.message) || e) });

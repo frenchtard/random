@@ -208,9 +208,16 @@ async function pulseFor(s) {
   return pulsing.get(s.key);
 }
 
+/** Uses the beat that was heard in the listener's own copy of `s`, or stops using one that's been forgotten. -> whether there is one */
+function ownPulse(s) {
+  const heard = s.demo ? null : Heard.find(store, s), beat = (heard && heard.beat) || null;
+  if (beat || s.pulse === "file") Object.assign(s, { heard: beat, pulse: beat && "file" });
+  return Boolean(beat);
+}
 async function matchPulse(s) {
+  if (ownPulse(s)) return;
   const list = await pulseFor(s), heard = list && Beat.heard(list, s.facts ? s.facts.tempo : 0);
-  if (!heard) return;
+  if (!heard || s.pulse === "file") return;
   s.heard = heard;
   if (song === s && staged === s) stageSong(s);
 }
@@ -484,6 +491,7 @@ function lyricsFor(s) {
 let searches = 0; // goes up whenever a song's words come from somewhere new, so a slow answer can't replace them
 async function fetchLyrics(s, tries = 0) {
   const mine = ++searches, late = () => song !== s || searches !== mine;
+  ownPulse(s);
   // The listener's own timing beats anyone else's.
   const own = Tap.unpack(store.get(`taps.${s.key}`));
   if (own) {
@@ -992,9 +1000,9 @@ function beatHint({ found, rounds, song: s, saved }) {
   if (found.why === "few") return "Tap on every beat, the way you'd nod along.";
   if (found.why === "uneven") return "Those taps don't make one steady beat yet. Keep going, or start over.";
   if (found.why === "between") return "Those taps fall between the beats you saved. Start over on the beat, or remove the old one.";
-  if (found.why === "tempo") return `This part goes at ${(60 / found.now).toFixed(0)} a minute and the rest at ${(60 / found.was).toFixed(0)}. This only works for songs that keep one tempo.`;
+  if (found.why === "tempo") return `This part goes at ${(60 / found.now).toFixed(0)} a minute and the rest at ${(60 / found.was).toFixed(0)}. Tapping only works for songs that keep one tempo.${desk ? " For one that doesn't, drop its file on this window." : ""}`;
   if (found.why === "far") return `That's too far from your other taps to be sure. Tap some more around ${minutes(found.between)}.`;
-  if (!saved.length && !rounds.length) return "This song's beat was looked up for you. If the ring is off, tap 8 beats to put it right.";
+  if (!saved.length && !rounds.length) return "This song's beat was found for you. If the ring is off, tap 8 beats to put it right.";
   const [from, to] = Beat.reach(found), lined = rounds.length ? "" : saved.length ? "Lyrics off today? Tap 8 beats to line them up. " : "";
   // A looked-up beat runs from the first drum to the last.
   if (found.ok) return "Your taps set the beat for the whole song.";
@@ -1534,19 +1542,21 @@ $("hear-file").onchange = async () => {
   const loaded = kept ? `${kept} ${kept === 1 ? "song" : "songs"} loaded.` : "Nothing was loaded.";
   const room = lost ? ` This browser has no room for ${kept ? `${lost} more` : lost === 1 ? "it" : `those ${lost} songs`}.` : "";
   showHeard(loaded + room + (!here ? "" : s.own ? ` ${s.title} is one of them, but the timing you made yourself wins. To use this one, ${canStudio(s) ? "open the Studio and press Original timing" : "open Tap timing and remove yours"}.` : ` You're hearing one now: ${s.title}.`));
-  if (here && !s.own) fetchLyrics(s);
+  if (here) useHeard(s);
 };
 $("hear-forget").onclick = () => {
   if (!confirm("Forget the timing from your files? Timing you made yourself stays.")) return;
   Heard.forget(store);
   showHeard();
   const s = song;
-  if (!s || !s.listened) return;
+  if (!s || (!s.listened && s.pulse !== "file")) return;
+  if (!s.listened) { fetchLyrics(s); return void matchPulse(s); }
   // Off the screen at once: the library may have nothing to put in their place, or be out of reach.
   Object.assign(s, { lines: [], plain: "", listened: false, late: 0, exact: false });
   if (!applyMood(s)) stageSong(s);
   offerTaps();
   fetchLyrics(s);
+  matchPulse(s);
 };
 
 /* Songs dropped on the window. The listening itself is in `listener.js`. */
@@ -1555,7 +1565,7 @@ let unheard = null; // a song whose new timing waits until nobody is working on 
 /** Puts what was just heard of `s` on screen, now or as soon as they're done. */
 function useHeard(s) {
   unheard = null;
-  if (song !== s || s.own) return;
+  if (song !== s) return;
   if (studio || tapping || beating) unheard = s; else fetchLyrics(s);
 }
 addEventListener("close", () => { if (unheard) useHeard(unheard); }, true);

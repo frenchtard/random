@@ -27,6 +27,7 @@ const CORE = [
   "tap.js",
   "heard.js",
   "ear.js",
+  "foot.js",
   "drop.js",
   "listener.js",
   "trail.js",

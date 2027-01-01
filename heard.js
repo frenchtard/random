@@ -23,6 +23,15 @@
     }
     return got.lines;
   }
+  /** The song's beat, the way `beat.js` has them, or null if there is none or something about it is off. */
+  function beatOf(s, late = 0) {
+    const b = s && s.beat;
+    if (!b || !Array.isArray(b.times) || !Array.isArray(b.ok) || !b.ok.length || b.times.length < 2) return null;
+    if (!b.times.every((t, i) => Number.isFinite(t) && t >= 0 && (!i || t > b.times[i - 1]))) return null;
+    if (!b.ok.every((x, i) => Array.isArray(x) && x.length === 2 && x.every(Number.isInteger) && x[0] >= (i ? b.ok[i - 1][1] : 0) && x[1] > x[0] && x[1] < b.times.length)) return null;
+    const times = b.times.map((t) => t - late), gaps = b.ok.flatMap(([i, j]) => times.slice(i + 1, j + 1).map((t, k) => t - times[i + k])).sort((x, y) => x - y);
+    return { period: gaps[gaps.length >> 1], at: times[0], times, ok: b.ok.map(([i, j]) => [times[i], times[j]]) };
+  }
   const sound = (s) => Boolean(s) && words(s.title) && Array.isArray(s.artists) && s.artists.length > 0 && s.artists.every(words) && Number.isFinite(s.length) && s.length > 0
     && (s.shift == null || Number.isFinite(s.shift)) && linesOf(s) !== null;
 
@@ -31,7 +40,7 @@
     let doc = null;
     try { doc = JSON.parse(text); } catch {}
     if (!doc || doc.app !== "big-lyrics-timing" || doc.v !== 1 || !Array.isArray(doc.songs)) return null;
-    return doc.songs.filter(sound).map(({ title, artists, length, shift, timing }) => ({ title, artists, length, shift: shift ?? null, timing }));
+    return doc.songs.filter(sound).map(({ title, artists, length, shift, timing, beat }) => ({ title, artists, length, shift: shift ?? null, timing, ...(beatOf({ beat }) && { beat }) }));
   }
 
   const nameOf = (s) => `${L.fold(s.title) || s.title}/${L.fold(s.artists[0]) || s.artists[0]}/${Math.round(s.length)}`;
@@ -68,7 +77,7 @@
       if (!lines) continue;
       // A copy with a longer silence in front runs late all the way. How late shows in where people have put the lines.
       const late = Math.abs(s.length - track.duration) > SAME && s.shift ? s.shift : 0, at = (t) => Math.max(0, t - late);
-      return { late, lines: late ? lines.map((l) => ({ ...l, start: at(l.start), end: at(l.end), words: l.words.map((w) => ({ ...w, start: at(w.start), end: at(w.end) })) })) : lines };
+      return { late, beat: beatOf(s, late), lines: late ? lines.map((l) => ({ ...l, start: at(l.start), end: at(l.end), words: l.words.map((w) => ({ ...w, start: at(w.start), end: at(w.end) })) })) : lines };
     }
     return null;
   }
