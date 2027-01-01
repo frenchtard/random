@@ -513,7 +513,7 @@ Show.tailor((kit) => {
         g.save();
         const carried=l.carry?.(i,t);
         g.globalAlpha*=clamp(dt/.09)*(l.gone ? 1-smooth((t-l.gone-i*.02)/.4) : 1);
-        const dx=l.mode==="trail" ? 60*(1-rise)*sign : 0;
+        const dx=l.mode==="trail" ? min(60,.05*m/l.k)*(1-rise)*sign : 0;
         const dy=em*(lift+(1-rise)*(l.mode==="sink"?-.12:.12));
         // What becomes of the foil once the line is over: let go, swinging on its string, or out of air.
         const after=l.then ? max(0,t-l.done-(l.then==="swing" ? 0 : i*.24)) : 0;
@@ -590,7 +590,19 @@ Show.tailor((kit) => {
         return out.filter(Boolean);
       };
       const start=(run,otherwise=last)=>run&&run.length?run[0].start:otherwise;
-      let keys=[[0,.5,.5]];
+      let keys=[[0,.5,.5]], skip=0;
+      // From one run of words to the next, each with a place to look at. The camera starts on the first, doesn't leave
+      // a run before its last letter is there, and hurries when the next word follows closely.
+      const travel=(stops,long,lead=0)=>{
+        stops=stops.filter(([run])=>run&&run.length);
+        keys=[[0,...(stops[0]||[0,.5,.5]).slice(1)]];
+        for(let i=1;i<stops.length;i++) {
+          const [run,x,y,z=1,r=0]=stops[i], before=stops[i-1][0].at(-1), to=run[0].start, rest=max(0,to-before.start-(before.over||.1));
+          keys.push([to+.04-min(lead+.04,rest*.3),x,y,z,r,min(long,.4+rest*.9)]);
+        }
+      };
+      // Fewer stops when the line goes by quickly, and none at all when it's nearly rapped.
+      const quick=set.length>1&&(last-first)/(set.length-1)<.35, floors=quick ? 1 : min(3,1+floor((last-first)/.9)), knot=quick ? 2 : n%3;
 
       /* Where the words go, and where the camera goes to read them. */
       // The side the words are on, and the balloon's: left and right on a wide screen, below and above on a phone.
@@ -617,9 +629,9 @@ Show.tailor((kit) => {
           }
           break;
         case "low": { // every few words a storey down, next to the drop
-          const r=runs(3);
+          const r=runs(floors);
           r.forEach((run,i)=>put(run,tall?.5:[.33,.37,.31][i],(tall?[.30,1.00,1.70]:[.5,1.3,2.1])[i],tall?.86:.56,tall?.3:.48,"instrument",ink,{slant:-.11,mode:"sink",rows:tall?3:2}));
-          keys=[[0,.5,.42]];r.forEach((run,i)=>keys.push([start(run)-(i?.35:0),.5,(tall?[.5,1.2,1.9]:[.5,1.3,2.1])[i],1,[0,.012,-.012][i],i?1.4:.6]));break;
+          travel(r.map((run,i)=>[run,.5,(tall?[.5,1.2,1.9]:[.5,1.3,2.1])[i],1,[0,.012,-.012][i]]),1.4,.35);break;
         }
         case "hop":
           put(set,tall?.5:.725,tall?.74:.5,tall?.88:.49,tall?.40:.80,"grace",ink,{mode:"bounce",rows:4,tilt:-.06});
@@ -633,7 +645,7 @@ Show.tailor((kit) => {
           if(way===0) {
             put(a,.5,tall?.57:.64,tall?.84:.66,tall?.12:.2,"grace",ink,{rows:1,tilt:-.034,mode:"script"});
             put(b,.5,tall?.77:.865,tall?.9:.72,tall?.2:.23,"pinyon","#771915",{rows:1,mode:"script",stroke:1.75,tilt:-.04});
-            keys=[[0,.5,tall?.42:.34,tall?1.1:1.5,tall?.02:.05],[first+.35,.5,.5,1,0,1.5],[done+.7,.5,.5,1.06,-.02,2.6]];
+            keys=[[0,.5,.45,tall?1.1:1.15,tall?.02:.03],[first+.35,.5,.5,1,0,1.5],[done+.7,.5,.5,1.06,-.02,2.6]];
           } else if(way===2) {
             put(a,tall?.5:.27,tall?.6:.33,tall?.84:.47,tall?.13:.42,"grace",ink,{rows:tall?1:2,tilt:-.034,mode:"script"});
             put(b,tall?.5:.28,tall?.79:.75,tall?.9:.50,tall?.2:.34,"pinyon","#771915",{rows:1,mode:"script",stroke:1.75,tilt:-.04});
@@ -660,25 +672,28 @@ Show.tailor((kit) => {
         }
         case "lose": // what he had gets away: up the first time, down the second
           put(set,X,Y,tall?.86:.52,tall?.36:.66,"instrument",warm,{mode:"climb",rows:2,slant:-.16});
-          keys=[[0,.5,.5,1.06],[last,.5,.5,1,0,1.2],[max(done+.45,end-2.3),.5,flip?1.42:-.42,1,0,2.3]];break;
+          keys=[[0,.5,.5,1.06],[last,.5,.5,1,0,1.2],[max(done+1.2,end-2.3),.5,flip?1.42:-.42,1,0,2.3]];break;
         case "another": {
-          const way=n%3, c=max(0,pairIndex-(pairIndex>1&&/^to$/i.test(say(set[pairIndex-1]))?1:0));
+          const way=knot, c=max(0,pairIndex-(pairIndex>1&&/^to$/i.test(say(set[pairIndex-1]))?1:0));
           const her=at(/^(?:her|she|his|he)\b/i,-1), b=her>0&&her<c ? her : Math.ceil(c/2);
           const A=set.slice(0,b), B=set.slice(b,c), C=set.slice(c);
+          // With nothing in the middle, the end of the line moves up into its place.
+          if(!B.length)skip=way===0 ? (tall?1.05:.71) : way===1 ? (tall?.80:.79) : 0;
           if(way===0) { // along her ribbon to where it goes
             put(A,tall?.5:.68,tall?.70:.5,tall?.84:.50,tall?.3:.56,"instrument",ink,{rows:2,slant:-.12,mode:"script"});
             put(B,tall?1.55:1.45,.76,tall?.86:.72,tall?.28:.36,"instrument",cool,{rows:2,slant:-.12,mode:"script"});
-            put(C,tall?2.62:2.16,.76,tall?.86:.62,tall?.24:.36,"instrument",rust,{rows:tall?2:1,slant:-.12,mode:"script"});
-            keys=[[0,.5,.5],[start(B,first)+(tall?-.3:0),tall?1.55:1.4,.5,1,0,tall?1.6:2],[start(C),tall?2.60:2.11,.5,1,0,2]];
-            if(!tall)keys.push([max(last+1.7,end-4.6),1.33,.5,.40,0,3]);
+            put(C,(tall?2.62:2.16)-skip,.76,tall?.86:.62,tall?.24:.36,"instrument",rust,{rows:tall?2:1,slant:-.12,mode:"script"});
+            travel([[A,.5,.5],[B,tall?1.55:1.4,.5],[C,(tall?2.60:2.11)-skip,.5]],tall?1.4:2,tall?.35:.2);
+            if(!tall)keys.push([max(done+1.5,end-4.6),1.33-skip/2,.5,skip?.55:.40,0,3]);
           } else if(way===1) { // down the string, from the two of them to him
             put(A,tall?.5:.28,tall?.72:.45,tall?.84:.46,tall?.26:.56,"instrument",ink,{rows:2,slant:-.12,mode:"script"});
             put(B,tall?.5:.38,tall?1.32:1.25,tall?.88:.62,tall?.34:.62,"instrument",cool,{rows:2,slant:-.12,mode:"script"});
-            put(C,tall?.5:.63,tall?2.24:2.06,tall?.88:.60,tall?.24:.46,"instrument",warm,{rows:tall?2:1,slant:-.12,mode:"script"});
-            keys=[[0,.5,.38],[first+.2,.5,.5,1,0,1],[start(B,first),.5,tall?1.34:1.26,1,.012,2.1],[start(C),.5,2.05,1,-.01,2.1],[done+1.8,tall?.5:.44,2.05,1.1,-.02,4]];
+            put(C,tall?.5:.63,(tall?2.17:2.06)-skip,tall?.88:.60,tall?.24:.46,"instrument",warm,{rows:tall?2:1,slant:-.12,mode:"script"});
+            travel([[A,.5,.47],[B,.5,tall?1.34:1.26,1,.012],[C,.5,2.05-skip,1,-.01]],tall?1.5:2.1,tall?.35:.2);
+            keys.push([done+1.8,tall?.5:.44,2.05-skip,1.1,-.02,4]);
           } else {
             put(set.slice(0,pairIndex),tall?.5:.255,tall?.60:.34,tall?.86:.43,tall?.2:.50,"grace",ink,{rows:tall?2:3,tilt:-.04,mode:"script"});
-            put(set.slice(pairIndex),tall?.5:.30,tall?.81:.80,tall?.92:.54,tall?.2:.34,"pinyon","#771915",{rows:1,tilt:-.03,stroke:1.75,mode:"script"});
+            put(set.slice(pairIndex),tall?.5:.30,tall?.81:.80,tall?.92:.54,tall?.2:.34,"pinyon",dark?warm:"#771915",{rows:1,tilt:-.03,stroke:1.75,mode:"script"});
             keys=[[0,tall?.5:.51,.49,1.05],[first+.9,.5,.5,1,0,2.4],[done+2.2,tall?.5:.56,.48,1.1,.02,4.5]];
           }
           break;
@@ -694,9 +709,9 @@ Show.tailor((kit) => {
           put(set,X,Y,tall?.86:.54,tall?.38:.84,"instrument",ink,{mode:"shove",slant:.102,rows:2,tilt:.03});
           keys=[[0,.5,.5,1.06,-.03],[last+.35,.5,.5,1,.075,1.3]];break;
         case "help": { // and up: he pushes, a few words at a time
-          const r=runs(3);
+          const r=runs(floors);
           r.forEach((run,i)=>put(run,tall?.5:[.70,.66,.71][i],(tall?[.74,.14,-.46]:[.5,-.2,-.9])[i],tall?.86:.54,tall?.3:.46,"grace",ink,{mode:"climb",rows:tall?3:2,tilt:-.041}));
-          keys=[[0,.5,.6]];r.forEach((run,i)=>keys.push([start(run)-(i?(tall?.1:.35):0),.5,(tall?[.5,-.1,-.7]:[.5,-.2,-.9])[i],1,[0,-.012,.012][i],i?1.4:.7]));break;
+          travel(r.map((run,i)=>[run,.5,(tall?[.5,-.1,-.7]:[.5,-.2,-.9])[i],1,[0,-.012,.012][i]]),1.4,tall?.1:.35);break;
         }
         case "stubborn": {
           const a=at(/^stubborn/i,0), z=max(a+1,heartIndex+1);
@@ -879,7 +894,7 @@ Show.tailor((kit) => {
             break;
           }
           case "another": {
-            const act=n%3, u=smooth((t-paired+.55)/1.1), pull=pulse(t-paired-.35);
+            const act=knot, u=smooth((t-paired+.55)/1.1), pull=pulse(t-paired-.35);
             const tie=(mid,y,s,spread=1)=>{ // blue, then gold, and one knot between their strings
               const bx=mid-.43*s*lerp(spread,1,u)-.052*s*pull, gx=lerp(mid+W*.9,mid+.43*s,u)-.107*s*pull, linkY=y+s*.771;
               const a=heart("tide",bx,y,s,.08+turn+.126*u,.37*u+yaw*.56,1,.04);
@@ -893,13 +908,17 @@ Show.tailor((kit) => {
               return a;
             };
             if(act===0) {
-              const s=m*(tall?.44:.48), mid=W*(tall?2.55:2.04), y=H*(tall?.33:.27)+bob*.55;
+              const s=m*(tall?.44:.48), mid=W*((tall?2.55:2.04)-skip), y=H*(tall?.33:.27)+bob*.55;
               const a=tie(mid,y,s,tall?1:1.5), him=heart("claret",W*(tall?.5:.22),H*(tall?.34:.44)-bob,m*(tall?.5:.56),-.14+turn,yaw);
               tail(g,m,t,him,"red",.9);
               // The long ribbon the camera follows.
               const [x0]=tip(a), from0=W*(tall?.1:.42), y0=H*(tall?1.02:.90);
-              silk(g,m,t,"ink",[from0-.5*W,y0+.05*H,from0+.2*W,y0-.1*H,W*(tall?1.2:1.0),y0+.1*H,W*(tall?1.6:1.35),H*.55],.0045);
-              silk(g,m,t,"ink",[W*(tall?1.6:1.35),H*.55,W*(tall?1.9:1.55),H*.18,x0-.3*W,H*.16,x0-.1*s,y-.1*s],.0045);
+              const on=y-.1*s, by=x0-.1*s;
+              if(skip)silk(g,m,t,"ink",[from0-.5*W,y0+.05*H,from0+.1*W,y0,by-.35*W,on-.05*H,by,on],.0045);
+              else {
+                silk(g,m,t,"ink",[from0-.5*W,y0+.05*H,from0+.2*W,y0-.1*H,W*(tall?1.2:1.0),y0+.1*H,W*(tall?1.6:1.35),H*.55],.0045);
+                silk(g,m,t,"ink",[W*(tall?1.6:1.35),H*.55,W*(tall?1.9:1.55),H*.18,x0-.3*W,H*.16,by,on],.0045);
+              }
             } else if(act===1) {
               const s=m*(tall?.44:.54), mid=W*(tall?.5:.735), y=H*(tall?.28:.32)+bob*.55;
               const pairU=smooth((t-first+.6)/1.1), spin=.2*sin(t*.8);
@@ -907,9 +926,12 @@ Show.tailor((kit) => {
               const cx=mid, linkY=y+s*.771;
               for(const [o,k,c] of [[a,1,"ink"],[b,-1,"gold"]]) {const [x,h]=tip(o);silk(g,m,t,c,[x,h,x-k*.12*s,h+.31*s,cx-k*.26*s,linkY+.053*s,cx,linkY],.006);}
               add("bow","claret",cx,linkY,s*.29,-.15+turn,yaw);
-              const hx=W*(tall?.5:.17), hy=H*(tall?1.86:2.02)+bob, h=m*(tall?.5:.56);
-              silk(g,m,t,"red",[cx,linkY,cx+.2*W,H*1.15,W*(tall?1.05:1.0),H*1.35,W*(tall?.9:.86),H*1.55],.0045);
-              silk(g,m,t,"red",[W*(tall?.9:.86),H*1.55,W*.70,H*1.76,W*(tall?.3:.42),H*(tall?1.5:1.56),hx+.02*h,hy-h*.27],.0045);
+              const hx=W*(tall?.5:.17), hy=H*((tall?1.86:2.02)-skip)+bob, h=m*(tall?.5:.56);
+              if(skip)silk(g,m,t,"red",[cx,linkY,cx+.35*W,linkY+.22*H,hx+.45*W,hy-.42*H,hx+.02*h,hy-h*.27],.0045);
+              else {
+                silk(g,m,t,"red",[cx,linkY,cx+.2*W,H*1.15,W*(tall?1.05:1.0),H*1.35,W*(tall?.9:.86),H*1.55],.0045);
+                silk(g,m,t,"red",[W*(tall?.9:.86),H*1.55,W*.70,H*1.76,W*(tall?.3:.42),H*(tall?1.5:1.56),hx+.02*h,hy-h*.27],.0045);
+              }
               const sad=smooth((t-paired-.2)/2.6), him=heart("claret",hx,hy+.05*h*sad,h,-.1+turn,yaw,.95-.45*sad);
               tail(g,m,t,him,"red",.8);
             } else { // a slow dance
