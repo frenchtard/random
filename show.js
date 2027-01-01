@@ -2572,7 +2572,7 @@
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, lead = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     let dressing = Promise.resolve(), finish = null;
-    let encore = null, mix = .86, madeFor = null, tired = false; // tired: this device has been too slow at least once
+    let encore = null, mix = window.Encore?.on ? .86 : 0, madeFor = null, tired = false; // tired: this device has been too slow at least once
     function atmosphere() {
       const key = mix && !calm && !mood.world && !isTailored(mood) && song.vibe;
       if (!key) encore = null;

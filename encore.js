@@ -149,5 +149,6 @@ window.Encore = (() => {
     }
     return { key, frame, enter, put };
   }
-  return { create, ground, most };
+  // Off until it's cheap enough: painting a whole place again for every frame made every song stutter.
+  return { create, ground, most, on: false };
 })();
