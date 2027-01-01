@@ -1615,6 +1615,7 @@ const bench = Studio.create(document, {
       return tapped(b);
     },
     hint: () => beatHint(studio.taps),
+    short: () => shortOf(studio.taps),
     end(leaving) {
       const b = studio.taps, made = beatMade(b, leaving);
       studio.taps = null;
@@ -1644,6 +1645,8 @@ const bench = Studio.create(document, {
   },
   full: () => $("full").click(),
 });
+/** Why these taps can't be saved as a beat, if they can't. */
+const shortOf = (b) => (!b.rounds.length || beatMade(b) ? "" : b.found.why && b.found.why !== "few" ? beatHint(b) : `That's too few taps to save. Keep going until you have ${Beat.ENOUGH} in a row, or discard them.`);
 const tapped = (b) => ({ taps: b.rounds.flatMap((r) => r.taps), found: !b.found.why && goodRounds(b).length ? b.found : null });
 
 /** Put the song on stage the way the Studio has it now. */

@@ -593,6 +593,15 @@ test('Discarding the Studio puts the clock back, and saving leaves it', async ()
   }
 });
 
+test('Taps that are no beat yet say so before they are saved', async () => {
+  const app = await allowed();
+  const why = n => app.read(`{ const b = tapsFor(song); if (${n}) b.rounds.push({ run: runId(song, []), taps: [], stamps: [] });
+    for (let i = 0; i < ${n}; i++) b.rounds[0].stamps.push(5 + i * 0.5 - clock.zero()); settleTaps(b); weigh(b); shortOf(b); }`);
+  assert.equal(why(0), '');
+  assert.match(why(7), /too few taps to save/);
+  assert.equal(why(8), '');
+});
+
 test('A song that is only partly timed keeps Tap timing next to the Studio', async () => {
   const app = await allowed();
   const hidden = () => JSON.parse(app.read(`offerTaps(), JSON.stringify([$('tap').hidden, $('retime').hidden])`));

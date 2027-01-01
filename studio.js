@@ -85,9 +85,10 @@
     return to - from < 1 || l.end <= from || l.start >= to ? null : [from, to];
   }
 
-  /** Every word on the beat nearest to it. Lines that are on it already stay the very same. */
+  /** Every word on the beat nearest to it. Lines that are on it already stay the very same, and so does the lot if they all are. */
   function snapped(lines, beat) {
-    return B.snap(lines, beat).map((l, i) => (l.words.every((w, j) => Math.abs(w.start - lines[i].words[j].start) < 0.005 && Math.abs(w.end - lines[i].words[j].end) < 0.005) ? lines[i] : { ...l, tapped: true }));
+    const out = B.snap(lines, beat).map((l, i) => (l.words.every((w, j) => Math.abs(w.start - lines[i].words[j].start) < 0.005 && Math.abs(w.end - lines[i].words[j].end) < 0.005) ? lines[i] : { ...l, tapped: true }));
+    return out.every((l, i) => l === lines[i]) ? lines : out;
   }
 
   /** How things are now, and every step that led there. */
@@ -328,7 +329,7 @@
       if (!any) s.rub = false; // nothing left to rub out, so the mouse draws again
       $("studio-undo").disabled = !(tap ? tap.count() : edit.canUndo); $("studio-redo").disabled = Boolean(tap) || !edit.canRedo;
       $("studio-save").disabled = !edit.changed && !(tap && tap.count());
-      $("studio-close").textContent = edit.changed ? "Discard" : "Close";
+      $("studio-close").textContent = edit.changed || (tap && tap.count()) ? "Discard" : "Close";
       $("studio-play").firstChild.textContent = s.playing ? "Pause" : "Play";
       $("studio-play").disabled = $("studio-loop").disabled = !s.can.steer;
       $("studio-loop").setAttribute("aria-pressed", s.loop); $("studio-after").setAttribute("aria-pressed", s.after);
@@ -349,7 +350,7 @@
       clip: () => "Drag the block to the part you want and pull its ends, then make the video.",
     };
     function hint() {
-      const say = s.tap ? s.tap.hint() : s.note || (s.can.steer || s.row !== "words" ? HINTS[s.row]() : "To play and loop from here, sign in to Spotify again and allow it.");
+      const say = s.note || (s.tap ? s.tap.hint() : s.can.steer || s.row !== "words" ? HINTS[s.row]() : "To play and loop from here, sign in to Spotify again and allow it.");
       if ($("studio-hint").textContent !== say) $("studio-hint").textContent = say;
     }
     function note(text) { if (!s) return; const mine = s; clearTimeout(s.noting); s.note = text; hint(); if (text) s.noting = setTimeout(() => { if (s === mine) { s.note = ""; hint(); } }, 7000); }
@@ -471,7 +472,7 @@
 
     function startTap(what) {
       if (s.tap) { const was = s.tap.what; finishTap(); if (was === what) return; }
-      stop(); drop(false);
+      stop(); drop(false); note("");
       unfold(what);
       s.tap = what === "words" ? tapWords() : tapBeat();
       if (s.can.steer && !s.playing) ask(what === "words" ? act.go(Math.max(0, lines()[s.picked[0]].start - 2)) : act.toggle());
@@ -484,7 +485,7 @@
       const keep = () => { s.live = taps.done ? { lines: taps.result() } : null; lay(lines()); read(); buttons(); };
       const settle = () => taps.settle(act.run(), act.zero());
       return { what: "words", taps, count: () => taps.done,
-        press(e, finger) { if (!s.playing || fingers.has(finger)) return; const at = act.at(e); settle(); taps.follow(at); fingers.set(finger, taps.press(at)); keep(); },
+        press(e, finger) { if (!s.playing || fingers.has(finger)) return; s.note = ""; const at = act.at(e); settle(); taps.follow(at); fingers.set(finger, taps.press(at)); keep(); },
         release(e, finger) { if (!fingers.has(finger)) return; taps.release(fingers.get(finger), act.at(e)); fingers.delete(finger); keep(); },
         follow(t) { if (s.playing) { settle(); taps.follow(t); } const due = taps.over ? null : s.words[taps.line][taps.word]; if (due !== s.due) { if (s.due) s.due.classList.remove("due"); if (due) due.classList.add("due"); s.due = due; } },
         back() { taps.back(); keep(); },
@@ -497,10 +498,10 @@
         /** `gone`: the clock already belongs to another song. */
         end(gone) { if (!gone && s.playing) settle(); if (s.due) s.due.classList.remove("due"); s.due = null; const lines = taps.done ? taps.result() : null; return lines && lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end))) ? { lines } : null; } };
     }
-    // The app knows what makes a beat: tapBeat.start(), press(e, finger), release(finger), undo(), end(gone) -> { beat, ear } or { why }, and hint().
+    // The app knows what makes a beat: tapBeat.start(), press(e, finger), release(finger), undo(), short() -> why it can't be saved yet, end(gone) -> { beat, ear } or { why }, and hint().
     function tapBeat() {
       const t = act.tapBeat, self = { what: "beat", taps: [], found: null, count: () => self.taps.length,
-        press(e, finger) { if (s.playing) look(t.press(e, finger)); }, release(e, finger) { t.release(finger); }, follow() {}, back() { look(t.undo()); }, hint: () => (s.playing ? t.hint() : "Paused. Press play to carry on."),
+        press(e, finger) { if (!s.playing) return; s.note = ""; look(t.press(e, finger)); }, release(e, finger) { t.release(finger); }, follow() {}, back() { look(t.undo()); }, short: t.short, hint: () => (s.playing ? t.hint() : "Paused. Press play to carry on."),
         end(gone) { const { why, ...change } = t.end(gone); if (why) note(why); return change.beat ? change : null; } };
       const look = (to) => { Object.assign(self, to); draw(); buttons(); };
       t.start();
@@ -574,14 +575,18 @@
     $("studio-loop").onclick = loop;
     $("studio-after").onclick = () => { s.after = !s.after; buttons(); };
     $("studio-snap").onclick = () => { s.snap = !s.snap; buttons(); };
-    $("studio-snap-all").onclick = () => { if (s.beat) put({ lines: snapped(s.edit.now.lines, s.beat) }); };
+    $("studio-snap-all").onclick = () => { if (!s.beat) return; const { lines } = s.edit.now, to = snapped(lines, s.beat); if (to === lines) note("Nothing to move. Every word the beat reaches is on it already."); else put({ lines: to }); };
     $("studio-in").onclick = () => zoom(1.4);
     $("studio-out").onclick = () => zoom(1 / 1.4);
     $("studio-undo").onclick = () => step(true);
     $("studio-redo").onclick = () => step(false);
     $("studio-allow").onclick = () => act.allow();
     $("studio-original").onclick = () => act.original();
-    $("studio-save").onclick = () => act.leave(true);
+    $("studio-save").onclick = () => {
+      // Taps that don't make a beat yet aren't thrown away: carry on, or discard them.
+      const why = s.tap && s.tap.short && s.tap.short();
+      if (why) { note(why); scroll.focus({ preventScroll: true }); } else act.leave(true);
+    };
     $("studio-close").onclick = () => act.leave(false);
     $("studio-rub").onclick = () => { s.rub = !s.rub; buttons(); };
     $("studio-clear").onclick = () => { s.rub = false; put({ energy: [] }); };

@@ -147,6 +147,11 @@ test("putting every word on the beat leaves the lines that are on it alone", () 
   for (const w of now[1].words) { const n = Beat.count(beat, w.start) * 4; assert.ok(Math.abs(n - Math.round(n)) < 0.02, w.text); }
 });
 
+test("putting every word on the beat changes nothing where the beat isn't known", () => {
+  const beat = Beat.solve([{ run: 0, taps: Array.from({ length: 16 }, (_, i) => 1 + i * 0.5) }]), was = [line("paper@61.1-61.5"), line("moons@65.1-65.5")];
+  assert.equal(Studio.snapped(was, beat), was, "the very same, or it would count as timed by hand");
+});
+
 test("a word near a beat is pulled on to it, and one further off is left alone", () => {
   const beat = Beat.solve([{ run: 0, taps: Array.from({ length: 40 }, (_, i) => 1 + i * 0.5) }]);
   assert.ok(!beat.why);
