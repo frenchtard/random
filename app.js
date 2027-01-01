@@ -13,6 +13,9 @@ const store = {
   },
 };
 
+/** What's kept under `k`, as the Studio has it while that's open: nothing it changes is kept until you save. */
+const saved = (k) => (studio && studio.draft && k in studio.draft ? studio.draft[k] : store.get(k));
+
 /* ---------- What's playing, and where in it we are ---------- */
 
 const clock = Clock.create();
@@ -36,7 +39,7 @@ function stageSong(s, img) {
   if (img !== undefined) stagedCover = img;
   if (clipping) return; // the stage is taken; whatever is playing by then goes up when the clip is done
   const beat = s.demo ? null : beatOf(s);
-  const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(store.get(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
+  const { ground, hero } = show.load({ ...s, beat, taste: s.demo ? null : taste, drawing: s.demo ? null : Shape.unpack(saved(`energy.${s.key}`)), ...(s.lines && s.lines.length ? { lines: sungLines(s, beat) } : s.plain && { hooks: L.hooks(L.roughly(s.plain, s.duration), s.title) }) }, img);
   document.documentElement.style.setProperty("--ground", ground);
   document.documentElement.style.setProperty("--ink", hero);
   if (desk) { let m = document.querySelector("meta[name=theme-color]"); if (!m) document.head.append(m = Object.assign(document.createElement("meta"), { name: "theme-color" })); m.content = ground; } // the window's own title bar
@@ -72,16 +75,20 @@ function frame(stamp) {
 
 const picker = Panel.chooser($("mood"), Show.moods);
 const vibePicker = Panel.chooser($("vibe"), [...Vibe.list, { id: "none", name: "None" }]);
+// The Studio has the same three beside its timeline.
+const beside = { genre: Panel.chooser($("studio-genre"), Show.moods), vibe: Panel.chooser($("studio-vibe"), [...Vibe.list, { id: "none", name: "None" }]), letters: Panel.chooser($("studio-letters"), Letters.LEVELS) };
 
 // How fast the letters of a word turn up: as fast as the song calls for, unless you've said otherwise.
 const letterPicker = Panel.chooser($("letters"), Letters.LEVELS);
 function markLetters() {
   const ready = song && !song.demo && song.lines && song.lines.length;
-  letterPicker.hidden = !ready;
+  letterPicker.hidden = !ready || canStudio(song);
   $("no-words").hidden = !!ready;
   if (!ready) return;
-  letterPicker.match(`Match: ${{ fast: "Fast", medium: "Medium", slow: "Slow", sung: "Slow" }[Letters.nearest(Letters.auto(song.lines)).id]}`);
-  letterPicker.value = store.get(`letters.${song.key}`) || "";
+  for (const p of [letterPicker, beside.letters]) {
+    p.match(`Match: ${{ fast: "Fast", medium: "Medium", slow: "Slow", sung: "Slow" }[Letters.nearest(Letters.auto(song.lines)).id]}`);
+    p.value = saved(`letters.${song.key}`) || "";
+  }
 }
 // Every genre's name is in its own lettering. The files only come once somebody opens the panel.
 function dressPicker() {
@@ -256,7 +263,7 @@ const choiceKey = (s) => (Show.tailored(L.cleanTitle(s.title), s.artists) ? `moo
 
 /** Settle on a genre and a vibe from everything known so far. -> whether that changed the look. */
 function applyMood(s) {
-  const chosen = store.get(choiceKey(s)) || "", feel = store.get(`vibe.${s.key}`) || "";
+  const chosen = saved(choiceKey(s)) || "", feel = saved(`vibe.${s.key}`) || "";
   const own = Show.tailored(L.cleanTitle(s.title), s.artists), tailored = chosen ? Show.isTailored(chosen) : !!own;
   const lean = Mind.leanFor(taste, s.artistKey), called = L.cleanTitle(s.title), plain = s.demo || tailored;
   // Genre and vibe are worked out together, unless you've settled one of them.
@@ -272,13 +279,10 @@ function applyMood(s) {
   s.matched = both && !feel ? both.genre : Genre.pick(s.scores, vibe ? (m) => Vibe.pull(vibe, m) : undefined);
   const mood = chosen || (own && own.id) || s.matched || "pop";
   const nameOf = (id) => (Show.moods.find((m) => m.id === id) || {}).name;
-  picker.match(own ? "Made for this song" : s.matched ? `Match: ${nameOf(s.matched)}` : "Match");
-  picker.value = chosen;
-  vibePicker.match(heard ? `Match: ${Vibe.nameOf(heard.id)}` : "Match");
-  vibePicker.value = feel;
-  vibePicker.hidden = tailored || !!s.demo;
+  for (const p of [picker, beside.genre]) { p.match(own ? "Made for this song" : s.matched ? `Match: ${nameOf(s.matched)}` : "Match"); p.value = chosen; }
+  for (const p of [vibePicker, beside.vibe]) { p.match(heard ? `Match: ${Vibe.nameOf(heard.id)}` : "Match"); p.value = feel; p.hidden = tailored || !!s.demo; }
   $("credits").hidden = !Show.hasPhotos(mood);
-  $("mood-reach").textContent = s.demo ? "" : tailored ? "for this song" : "for this artist";
+  $("mood-reach").textContent = $("studio-reach").textContent = s.demo ? "" : tailored ? "for this song" : "for this artist";
   // Picking the vibe it had already guessed still makes that vibe count for more.
   if (mood === s.mood && vibe === (s.vibe ?? null) && feel === s.feel) return false;
   Object.assign(s, { mood, vibe, feel });
@@ -307,7 +311,7 @@ function farewell(s, at) {
 }
 /** Once a song has settled in, it keeps its look for good, whatever is learned later. */
 function settle(s) {
-  if (!s || s.demo || clipping || s.kept !== undefined || staged !== s || !s.mood || !(s.lines && s.lines.length) || performance.now() - s.since < 25000) return;
+  if (!s || s.demo || clipping || studio || s.kept !== undefined || staged !== s || !s.mood || !(s.lines && s.lines.length) || performance.now() - s.since < 25000) return;
   const w = show.wearing;
   if (!w.free) return;
   s.kept = w.look;
@@ -382,7 +386,7 @@ const say = (text) => { if ($("status").textContent !== text) $("status").textCo
 
 function setSong(s) {
   if (tapping) endTaps(true);
-  if (studio) endStudio(true);
+  if (studio) endStudio(true, { leaving: true });
   if (spelling) $("speller").close();
   if (beating) endBeat(true, true);
   if (feeling) endFeel(true, true);
@@ -397,10 +401,14 @@ function setSong(s) {
   offerTaps();
 }
 
+const tenths = (v) => Math.round(clamp(v, -5, 5) * 10) / 10;
 function setOffset(v) {
-  offset = Math.round(clamp(v, -5, 5) * 10) / 10;
+  showOffset(v);
   store.set("offset", offset);
-  $("offset").textContent = offset ? `${offset > 0 ? "+" : "\u2212"}${Math.abs(offset).toFixed(1)} s` : "In sync";
+}
+function showOffset(v) {
+  offset = tenths(v);
+  for (const id of ["offset", "studio-offset"]) $(id).textContent = offset ? `${offset > 0 ? "+" : "\u2212"}${Math.abs(offset).toFixed(1)} s` : "In sync";
 }
 
 /* ---------- Lyrics, from LRCLIB ---------- */
@@ -893,15 +901,15 @@ $("close-report").onclick = () => $("report-box").close();
 
 /* ---------- Tapping the beat ---------- */
 
-let beating = null; // while tapping: { song, saved, rounds, found, nudge, fingers }
+let beating = null; // while tapping: see tapsFor
 const canBeat = (s) => connected && s && !s.demo && s.duration > 0;
-const muted = (s) => store.get(`beat.${s.key}`) === "off";
+const muted = (s) => saved(`beat.${s.key}`) === "off";
 // Taps win over what was looked up, but borrow from it.
 let beatKnown = {}; // the last one worked out, since several places ask about the same song in a row
 function beatOf(s) {
-  const text = store.get(`beat.${s.key}`);
+  const text = saved(`beat.${s.key}`);
   if (beatKnown.key === s.key && beatKnown.text === text && beatKnown.heard === s.heard) return beatKnown.beat;
-  const saved = Beat.unpack(text), beat = saved ? Beat.join(saved.rounds, saved.bpm, s.heard) : muted(s) ? null : s.heard || null;
+  const beat = muted(s) ? null : Beat.known(text, s.heard);
   beatKnown = { key: s.key, text, heard: s.heard, beat };
   return beat;
 }
@@ -917,10 +925,15 @@ function runId(s, saved) {
   return ids.get(clock.run);
 }
 
+/** Somebody is about to tap the beat of `s`: -> { song, saved, bpm, rounds, found, nudge, fingers }. */
+function tapsFor(s) {
+  const kept = Beat.unpack(saved(`beat.${s.key}`)) || { rounds: [], bpm: 0 };
+  return { song: s, saved: kept.rounds, bpm: kept.bpm || (s.facts && s.facts.tempo) || 0, rounds: [], found: null, nudge: 0, fingers: new Set() };
+}
+
 function startBeat() {
   if (!canBeat(song) || asking()) return;
-  const kept = Beat.unpack(store.get(`beat.${song.key}`)) || { rounds: [], bpm: 0 };
-  beating = { song, saved: kept.rounds, bpm: kept.bpm || (song.facts && song.facts.tempo) || 0, rounds: [], found: null, nudge: 0, fingers: new Set() };
+  beating = tapsFor(song);
   $("beat-title").textContent = `The beat of ${song.title}`;
   weighBeat();
   $("beater").showModal();
@@ -929,30 +942,38 @@ function startBeat() {
 
 function beatTap(e, finger) {
   e.preventDefault();
-  if (!beating || !clock.playing || beating.fingers.has(finger)) return;
-  beating.fingers.add(finger);
-  const at = songTime(e), { rounds, saved, song: s } = beating, run = runId(s, saved), round = rounds[rounds.length - 1], last = round && round.stamps[round.stamps.length - 1] + clock.zero();
+  if (beating && tapInto(beating, e, finger)) weighBeat();
+}
+/** One tap. -> whether it counted. */
+function tapInto(b, e, finger) {
+  if (!clock.playing || b.fingers.has(finger)) return false;
+  b.fingers.add(finger);
+  const at = songTime(e), { rounds, saved, song: s } = b, run = runId(s, saved), round = rounds[rounds.length - 1], last = round && round.stamps[round.stamps.length - 1] + clock.zero();
   // A long rest, a pause or a skip starts a new round.
   if (!round || round.run !== run || at < last || at - last > 4) rounds.push({ run, taps: [at], stamps: [at - clock.zero()] }); else { round.taps.push(at); round.stamps.push(at - clock.zero()); }
-  settleTaps();
-  weighBeat();
+  settleTaps(b);
+  return true;
 }
 
 // Early in a song the clock is still finding its place, and taps that moved along with it would come out as another
 // tempo. How far apart they were is known exactly, so they're kept that far apart and moved together.
-function settleTaps() {
-  const run = runId(beating.song, beating.saved);
-  for (const round of beating.rounds) if (round.run === run) round.taps = round.stamps.map((t) => t + clock.zero());
+function settleTaps(b) {
+  const run = runId(b.song, b.saved);
+  for (const round of b.rounds) if (round.run === run) round.taps = round.stamps.map((t) => t + clock.zero());
 }
 
-const goodRounds = () => beating.rounds.filter((r) => r.taps.length >= Beat.ENOUGH).map((r) => ({ run: r.run, taps: Beat.warmed(r.taps) }));
+const goodRounds = (b) => b.rounds.filter((r) => r.taps.length >= Beat.ENOUGH).map((r) => ({ run: r.run, taps: Beat.warmed(r.taps) }));
 
 // What all the taps so far add up to.
-function weighBeat() {
-  const { song: s, saved, rounds, bpm } = beating, known = beatOf(s), mine = goodRounds(), round = rounds[rounds.length - 1];
-  const found = (beating.found = mine.length ? Beat.join([...saved, ...mine], bpm, s.heard) : known || { why: "few" }), good = !found.why;
+function weigh(b) {
+  const { song: s, saved, bpm } = b, known = beatOf(s), mine = goodRounds(b);
+  const found = (b.found = mine.length ? Beat.join([...saved, ...mine], bpm, s.heard) : known || { why: "few" }), good = !found.why;
   // How far ahead of the beat we've been running this time, which goes for the lyrics too.
-  beating.nudge = (good && mine.length && -found.ahead[mine[mine.length - 1].run]) || 0;
+  b.nudge = (good && mine.length && -found.ahead[mine[mine.length - 1].run]) || 0;
+  return { known, mine, found, good };
+}
+function weighBeat() {
+  const { song: s, saved, rounds } = beating, { known, mine, found, good } = weigh(beating), round = rounds[rounds.length - 1];
   const shown = good ? found : known;
   if (shown) { const small = document.createElement("small"); small.textContent = "beats a minute"; $("beat-tempo").replaceChildren(tempo(shown), small); } else $("beat-tempo").textContent = round ? round.taps.length : "Tap";
   const [from, to] = shown ? Beat.reach(shown) : [0, 0], bar = $("beat-map").firstElementChild, share = (t) => clamp(t / s.duration, 0, 1) * 100;
@@ -964,8 +985,8 @@ function weighBeat() {
   $("beat-cancel").textContent = rounds.length ? "Discard" : "Close";
 }
 
-function beatHint() {
-  const { found, rounds, song: s, saved } = beating, round = rounds[rounds.length - 1];
+function beatHint({ found, rounds, song: s, saved }) {
+  const round = rounds[rounds.length - 1];
   if (!clock.playing) return "Paused. Press play in Spotify to carry on.";
   if (round && round.taps.length < Beat.ENOUGH && clock.now() + offset - round.taps[round.taps.length - 1] < 4) return `Keep going, ${Beat.ENOUGH - round.taps.length} more.`;
   if (found.why === "few") return "Tap on every beat, the way you'd nod along.";
@@ -983,7 +1004,7 @@ function beatHint() {
 
 // Runs every frame in place of the show.
 function followBeat() {
-  const hint = beatHint(), at = clock.now() + offset, known = beating.found.why ? null : beating.found;
+  const hint = beatHint(beating), at = clock.now() + offset, known = beating.found.why ? null : beating.found;
   if ($("beat-hint").textContent !== hint) $("beat-hint").textContent = hint;
   $("beat-map").lastElementChild.style.left = `${clamp(at / beating.song.duration, 0, 1) * 100}%`;
   // The ring shows the beat we think you mean.
@@ -992,17 +1013,24 @@ function followBeat() {
   $("beat-ring").style.opacity = 0.14 + 0.2 * push;
 }
 
-// `leaving`: the clock already belongs to another song.
-function endBeat(keep, leaving) {
-  if (keep && !leaving && clock.playing) { settleTaps(); weighBeat(); }
-  const { song: s, saved, found, nudge, bpm } = beating, mine = goodRounds();
-  beating = null;
-  $("beater").close();
-  if (!keep || !mine.length || found.why) return;
+/** What to remember of the taps once they're done: { text, here, nudge }, `here` if the clock turned out to be `nudge` off. Or null. */
+function beatMade(b, leaving) {
+  if (!leaving && clock.playing) { settleTaps(b); weigh(b); }
+  const { song: s, saved, found, nudge, bpm } = b, mine = goodRounds(b);
+  if (!mine.length || found.why) return null;
   // Once the clock has been put right, this run's taps count as right as well.
   const now = mine[mine.length - 1].run, here = !leaving && now === runId(s, saved);
   const all = [...(found.alone ? [] : saved), ...(found.alone ? mine.slice(-1) : mine).map((r) => (here && r.run === now ? { run: r.run, taps: r.taps.map((t) => t + nudge) } : r))];
-  const text = Beat.pack(all.length > 12 ? [all[0], ...all.slice(-11)] : all, found.measured ? bpm : 0);
+  return { text: Beat.pack(all.length > 12 ? [all[0], ...all.slice(-11)] : all, found.measured ? bpm : 0), here, nudge };
+}
+
+// `leaving`: the clock already belongs to another song.
+function endBeat(keep, leaving) {
+  const s = beating.song, made = keep && beatMade(beating, leaving);
+  beating = null;
+  $("beater").close();
+  if (!made) return;
+  const { text, here, nudge } = made;
   const fits = store.set(`beat.${s.key}`, text);
   if (here) clock.shift(nudge);
   if (!leaving) stageSong(s);
@@ -1023,7 +1051,7 @@ const canSnap = (s) => connected && s && !s.demo && s.lines && s.lines.length > 
 // Fingers are less exact than singers, so timing somebody tapped themselves is snapped unless they'd rather not.
 const snaps = (s) => { if (studio && studio.song === s && s.exact) return false; const kept = store.get(`snap.${s.key}`); return kept ? kept === "on" : !!s.own && !s.exact; };
 function markSnap() {
-  $("snap").hidden = !canSnap(song);
+  $("snap").hidden = !canSnap(song) || canStudio(song);
   $("snap").setAttribute("aria-pressed", !!(canSnap(song) && beatOf(song) && snaps(song)));
 }
 $("snap").onclick = () => {
@@ -1140,10 +1168,11 @@ let clipHow = null; // how this device can make one, if it can
 Clip.able().then((how) => { clipHow = how; offerTaps(); }).catch(() => {});
 const canClip = (s) => connected && clipHow && s && !s.demo && s.lines && s.lines.length > 0;
 
-function startClip() {
-  if (!canClip(song) || asking() || staged !== song) return;
-  const lines = song.lines.filter((l) => l.words.length), now = clock.now() + offset;
-  clipping = { song, lines, line: Math.max(0, lines.findLastIndex((l) => l.start <= now + 0.3)), want: Number(store.get("clip")) || 15, from: 0, to: 1, began: 0, file: null, url: null, stop: null, note: "" };
+/** `span`: exactly which part, { from, to }, picked in the Studio. Otherwise it's picked here. */
+function startClip(span = null) {
+  if (!canClip(song) || (asking() && !span) || staged !== song) return;
+  const lines = song.lines.filter((l) => l.words.length), now = span ? span.from : clock.now() + offset;
+  clipping = { span, song, lines, line: Math.max(0, lines.findLastIndex((l) => l.start <= now + 0.3)), want: Number(store.get("clip")) || 15, from: 0, to: 1, began: 0, file: null, url: null, stop: null, note: "" };
   show.film({ ...CLIP, dpr: Math.min(2, devicePixelRatio || 1), from: 0 });
   $("clip-title").textContent = `Save a clip of ${song.title}`;
   $("clip-from").max = lines.length - 1;
@@ -1155,7 +1184,7 @@ function startClip() {
 function chooseClip() {
   const c = clipping, line = c.lines[c.line], cuts = show.shots.map((s) => s.from);
   const at = Math.max(line.start - 1, cuts.findLast((t) => t <= line.start) ?? 0, 0);
-  Object.assign(c, Clip.span(at, c.want, cuts, c.song.duration), { began: performance.now(), file: null, note: "" });
+  Object.assign(c, c.span || Clip.span(at, c.want, cuts, c.song.duration), { began: performance.now(), file: null, note: "" });
   if (c.url) URL.revokeObjectURL(c.url);
   c.url = null;
   show.film({ ...CLIP, dpr: Math.min(2, devicePixelRatio || 1), from: c.from + LEAD + 0.01 });
@@ -1172,13 +1201,14 @@ function clipButtons() {
   $("clip-line").textContent = `${minutes(line.start)}  ${line.text}`;
   for (const b of $("clip-long").children) { b.setAttribute("aria-pressed", Number(b.value) === c.want); b.disabled = busy; }
   $("clip-from").disabled = $("clip-chorus").disabled = $("clip-save").disabled = busy;
-  $("clip-chorus").hidden = chorusAfter(c) === undefined;
+  $("clip-chorus").hidden = !!c.span || chorusAfter(c) === undefined;
+  $("clip-long").hidden = !!c.span;
   $("clip-close").textContent = busy ? "Stop" : "Close";
   $("clip-save").hidden = !!c.file;
   $("clip-file").hidden = !c.file;
   $("clip-share").hidden = !c.file || !navigator.canShare?.({ files: [c.file] });
   $("clip-done").hidden = !busy;
-  $("clip-where").hidden = busy;
+  $("clip-where").hidden = busy || !!c.span;
   $("clip-hint").textContent = c.note || (c.file ? `Your clip is ready. It has no sound, so add the song where you post it and start it at ${exactly(c.from)}.`
     : busy ? "Making your clip. Keep this page open." : `${Math.round(c.to - c.from)} seconds, from ${minutes(c.from)} to ${minutes(c.to)}. The video has no sound.`);
 }
@@ -1239,7 +1269,7 @@ function endClip() {
   stageSong(song || nothing, stagedCover);
 }
 
-$("clip").onclick = startClip;
+$("clip").onclick = () => startClip();
 $("clip-from").oninput = () => { clipping.line = Number($("clip-from").value); chooseClip(); };
 for (const b of $("clip-long").children) b.onclick = () => { clipping.want = Number(b.value); store.set("clip", b.value); chooseClip(); };
 $("clip-chorus").onclick = () => { clipping.line = chorusAfter(clipping); chooseClip(); };
@@ -1253,14 +1283,14 @@ $("clipper").onclose = endClip;
 
 let spelling = null; // while the list is open: { song, edits, picked: { key, said, buttons }, changed }
 const canSpell = (s) => connected && s && !s.demo && s.lines && s.lines.length > 0;
-const stretches = () => store.get("stretch") !== "off";
+const stretches = () => saved("stretch") !== "off";
 function editsOf(s) {
-  try { return JSON.parse(store.get(`spell.${s.key}`)) || {}; } catch { return {}; }
+  try { return JSON.parse(saved(`spell.${s.key}`)) || {}; } catch { return {}; }
 }
 /** The song's lines when they're sung: on the beat if that's wanted, and otherwise only tidied up. Words placed by hand in the Studio are where they belong. */
 const timed = (s, beat) => (!beat ? s.lines : snaps(s) ? Beat.snap(s.lines, beat) : s.exact ? s.lines : Beat.tighten(s.lines, beat));
 function sungLines(s, beat) {
-  try { return Letters.pace(Trail.sing(timed(s, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }), s.demo ? "" : store.get(`letters.${s.key}`)); } catch { return s.lines; }
+  try { return Letters.pace(Trail.sing(timed(s, beat), { auto: stretches(), edits: s.demo ? {} : editsOf(s) }), s.demo ? "" : saved(`letters.${s.key}`)); } catch { return s.lines; }
 }
 
 function startSpelling() {
@@ -1352,11 +1382,13 @@ $("speller").onclose = () => {
 
 const canTap = (s) => connected && s && !s.demo && ((s.lines && s.lines.length) || s.plain);
 function offerTaps() {
-  $("tap").hidden = !canTap(song); $("spell").hidden = !canSpell(song); $("retime").hidden = !canStudio(song); $("files").hidden = !desk || !connected; $("beat").hidden = !canBeat(song); $("feel").hidden = !canFeel(song); $("clip").hidden = !canClip(song);
-  markSnap();
+  const one = canStudio(song); // it does all of these
+  $("tap").hidden = one || !canTap(song); $("spell").hidden = one || !canSpell(song); $("beat").hidden = one || !canBeat(song); $("feel").hidden = one || !canFeel(song); $("clip").hidden = one || !canClip(song);
+  $("retime").hidden = !one; $("files").hidden = !desk || !connected;
+  markSnap(); markLetters();
   offerTabs();
 }
-function offerTabs() { panel.offer(["look", ...(connected ? ["timing", "words"] : []), ...(connected || !$("install").hidden || !$("forget").hidden ? ["more"] : [])]); }
+function offerTabs() { panel.offer(["look", ...(connected ? ["timing"] : []), ...(connected && !canStudio(song) ? ["words"] : []), ...(connected || !$("install").hidden || !$("forget").hidden ? ["more"] : [])]); }
 
 function startTaps() {
   if (!canTap(song)) return;
@@ -1517,64 +1549,154 @@ $("hear-forget").onclick = () => {
   fetchLyrics(s);
 };
 
-/* ---------- The Studio: words on a timeline, on a computer ---------- */
+/* ---------- The Studio: the whole song on a timeline, on a computer ---------- */
 
 const canStudio = (s) => desk && canSpell(s) && s.lines.some((l) => l.words.length);
+
+/** Everything there is to set for `s`, as the Studio keeps it. */
+function settings(s, lines) {
+  const drawn = Shape.unpack(store.get(`energy.${s.key}`));
+  return { lines, energy: drawn ? drawn.dots : [], beat: store.get(`beat.${s.key}`), spell: editsOf(s), letters: store.get(`letters.${s.key}`) || "",
+    genre: store.get(choiceKey(s)) || "", vibe: store.get(`vibe.${s.key}`) || "", offset, stretch: stretches() };
+}
+/** What of it has changed, the way it's kept. Words and sync are kept their own way. */
+function draftOf(s, now, first) {
+  const draft = {}, put = (what, key, value) => { if (now[what] !== first[what]) draft[key] = value; };
+  put("energy", `energy.${s.key}`, now.energy.some((e) => e != null) ? Shape.sketch(now.energy).pack() : null);
+  put("beat", `beat.${s.key}`, now.beat);
+  put("spell", `spell.${s.key}`, Object.keys(now.spell).length ? JSON.stringify(now.spell) : null);
+  put("letters", `letters.${s.key}`, now.letters || null);
+  put("genre", choiceKey(s), now.genre || null);
+  put("vibe", `vibe.${s.key}`, now.vibe || null);
+  put("stretch", "stretch", now.stretch ? null : "off");
+  return draft;
+}
+
 const bench = Studio.create(document, {
-  // Planning the show again takes a moment, so a key that's held down gets one new show at the end of it.
-  change(lines) { const mine = studio, s = mine.song; Object.assign(s, { lines, exact: true }); clearTimeout(mine.restage); mine.restage = setTimeout(() => { if (studio === mine) stageSong(s); }, 120); },
+  change(state) {
+    const mine = studio, { song: s, had } = mine, { first } = bench, dressed = state.genre === first.genre && state.vibe === first.vibe;
+    mine.draft = draftOf(s, state, first);
+    Object.assign(s, had, state.lines !== first.lines && { lines: state.lines, exact: true }, !dressed && { kept: undefined, tried: undefined });
+    showOffset(state.offset);
+    $("studio-stretch").checked = state.stretch;
+    // Planning the show again takes a moment, so it waits for a lull, though not for long.
+    const now = performance.now();
+    clearTimeout(mine.restage);
+    mine.since = mine.since || now;
+    mine.restage = setTimeout(() => { if (studio === mine) restudio(); }, now - mine.since > 350 ? 0 : 120);
+  },
+  beat: () => beatOf(studio.song),
+  sung: (state) => Trail.sing(state.lines, { auto: state.stretch, edits: state.spell }),
   toggle: () => steer(null, !clock.playing),
   go: (t) => steer(t - offset, true),
   shift: () => offset,
+  at: songTime,
+  run: () => clock.run,
+  zero: () => clock.zero(),
+  tapBeat: {
+    start() { studio.taps = tapsFor(studio.song); weigh(studio.taps); },
+    press(e, finger) { const b = studio.taps; if (tapInto(b, e, finger)) weigh(b); return tapped(b); },
+    release(finger) { studio.taps.fingers.delete(finger); },
+    undo() {
+      const b = studio.taps, last = b.rounds[b.rounds.length - 1];
+      if (last) { last.taps.pop(); last.stamps.pop(); if (!last.taps.length) b.rounds.pop(); weigh(b); }
+      return tapped(b);
+    },
+    hint: () => beatHint(studio.taps),
+    end(leaving) {
+      const b = studio.taps, made = beatMade(b, leaving);
+      studio.taps = null;
+      if (!made) return b.rounds.length ? { why: b.found.why && b.found.why !== "few" ? beatHint(b) : `That's too few taps to go on. It takes ${Beat.ENOUGH} in a row.` } : {};
+      if (made.here) clock.shift(made.nudge);
+      return { beat: made.text };
+    },
+  },
+  beatButton(state) {
+    const kept = Beat.unpack(state.beat);
+    return state.beat === "off" ? "Turn on" : kept ? (kept.rounds.length ? "Clear taps" : "Put back") : studio.song.heard ? "Turn off" : "";
+  },
+  noBeat: (state) => (state.beat ? null : "off"),
+  cuts: () => show.shots.map((s) => s.from),
+  film(span) { clearTimeout(studio.restage); restudio(); startClip(span); },
+  fold: (names) => store.set("folded", names.length ? names.join(" ") : null),
+  each: (what) => store.set("tap-each", what),
   leave: (keep) => endStudio(keep),
   allow() { if (bench.changed && !confirm("Save your changes and go to Spotify to sign in?")) return; endStudio(true); login(store.get("client")); },
   original() {
     const s = studio.song;
     if (!confirm("Go back to the timing this song came with? Yours will be deleted.")) return;
-    endStudio(false);
+    endStudio(true, { words: false });
     store.set(`taps.${s.key}`, null);
     fetchLyrics(s);
   },
   full: () => $("full").click(),
 });
-new ResizeObserver(() => { if (studio) { panel.shelve(bench.height); bench.redraw(); } }).observe($("studio"));
+const tapped = (b) => ({ taps: b.rounds.flatMap((r) => r.taps), found: !b.found.why && goodRounds(b).length ? b.found : null });
 
-function startStudio() {
+/** Put the song on stage the way the Studio has it now. */
+function restudio() {
+  const s = studio.song;
+  studio.since = 0;
+  if (!applyMood(s)) stageSong(s);
+  bench.allow({ energy: canFeel(s) });
+}
+beside.genre.onchange = () => bench.put({ genre: beside.genre.value });
+beside.vibe.onchange = () => bench.put({ vibe: beside.vibe.value });
+beside.letters.onchange = () => bench.put({ letters: beside.letters.value });
+$("studio-stretch").onchange = (e) => bench.put({ stretch: e.target.checked });
+$("studio-earlier").onclick = () => bench.put({ offset: tenths(offset + 0.1) }, "offset");
+$("studio-later").onclick = () => bench.put({ offset: tenths(offset - 0.1) }, "offset");
+
+const makeRoom = () => { if (studio) { panel.shelve(bench.size); bench.redraw(); } };
+const roomy = new ResizeObserver(makeRoom);
+roomy.observe($("studio-bench")); roomy.observe($("studio-side"));
+
+/** `row`: which one to begin in, if it isn't the words. */
+function startStudio(row) {
   if (!canStudio(song) || asking()) return;
-  const s = song, beat = beatOf(s), lines = timed(s, beat).filter((l) => l.words.length);
+  const s = song, lines = timed(s, beatOf(s)).filter((l) => l.words.length), state = settings(s, lines);
   panel.show(false);
-  studio = { song: s, had: { lines: s.lines, exact: s.exact } };
+  studio = { song: s, had: { lines: s.lines, exact: s.exact, kept: s.kept, tried: s.tried }, draft: {}, taps: null, restage: 0, since: 0 };
   document.body.classList.add("studio");
-  bench.open({ title: s.title, lines, length: s.duration, beat, chorus: L.findChorus(lines), can: steers(), own: s.own, at: clock.now() + offset });
-  panel.shelve(bench.height);
+  for (const [id, { label }] of beside.genre.chips) if (id) { const { family, size } = Show.sign(id); label.style.fontFamily = family; label.style.fontSize = `${size}em`; }
+  $("studio-stretch").checked = state.stretch;
+  bench.open({ title: s.title, state, length: s.duration, chorus: L.findChorus(lines), can: { steer: steers(), energy: canFeel(s), clip: canClip(s) }, own: s.own, at: clock.now() + offset, row,
+    guess: Shape.read(lines, s.duration, s.facts ? s.facts.energy : null), folds: (store.get("folded") || "").split(" "), each: store.get("tap-each") === "line" ? "line" : "word", clip: Number(store.get("clip")) || 15, lang: Trail.tongue(lines) });
+  panel.shelve(bench.size);
 }
 
-function endStudio(keep) {
-  const { song: s, had } = studio, { lines, changed } = bench;
+/** `leaving`: another song is taking over, and the clock is already on it. `words`: false to leave how they were timed out of it. */
+function endStudio(keep, { leaving = false, words = true } = {}) {
+  if (keep) bench.finish(leaving);
+  const { song: s, had } = studio, { state, first } = bench, { lines } = state, draft = keep ? draftOf(s, state, first) : {};
+  const timed = keep && words && lines !== first.lines && lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)));
   clearTimeout(studio.restage);
   bench.close();
   document.body.classList.remove("studio");
-  panel.shelve(0);
-  const sound = changed && lines.every((l) => l.words.every((w) => Number.isFinite(w.start) && Number.isFinite(w.end)));
-  if (!keep || !sound) {
-    studio = null;
-    Object.assign(s, had);
-    if (song === s && staged === s) stageSong(s);
-    return;
-  }
+  panel.shelve({ down: 0, side: 0 });
   studio = null;
-  Object.assign(s, { lines, own: true, listened: false, exact: true });
-  if (song === s) searches++;
-  // Words that were on the beat are there already, and the ones that aren't were put where they are on purpose.
-  if (store.get(`snap.${s.key}`) === "on") store.set(`snap.${s.key}`, null);
-  const fits = store.set(`taps.${s.key}`, Tap.pack(lines, (s.plain || "").split("\n").filter(Boolean), true));
-  if (song === s) { stageSong(s); offerTaps(); }
-  tell(s, fits ? `Saved your timing for ${s.title}` : "This browser is out of room, so your timing will be lost when you close the page.");
+  Object.assign(s, had);
+  if (keep && state.offset !== first.offset) setOffset(state.offset); else showOffset(first.offset);
+  let fits = true;
+  for (const [key, value] of Object.entries(draft)) fits = store.set(key, value) && fits;
+  if (state.genre !== first.genre || state.vibe !== first.vibe) {
+    if (keep) undress(s);
+    if (keep && state.vibe !== first.vibe && state.vibe && state.vibe !== "none") { Mind.correct(taste, s.artistKey, s.guess, state.vibe); keepTaste(); }
+  }
+  if (timed) {
+    Object.assign(s, { lines, own: true, listened: false, exact: true });
+    if (song === s) searches++;
+    // Words that were on the beat are there already, and the ones that aren't were put where they are on purpose.
+    if (store.get(`snap.${s.key}`) === "on") store.set(`snap.${s.key}`, null);
+    fits = store.set(`taps.${s.key}`, Tap.pack(lines, (s.plain || "").split("\n").filter(Boolean), true)) && fits;
+  }
+  if (song === s && !leaving) { if (!applyMood(s)) stageSong(s); offerTaps(); }
+  if (timed || Object.keys(draft).length) tell(s, fits ? `Saved your changes to ${s.title}` : "This browser is out of room, so your changes will be lost when you close the page.");
 }
 // Closing the window in the middle of it doesn't throw the work away.
 addEventListener("pagehide", () => { if (studio && bench.changed) endStudio(true); });
 
-$("retime").onclick = startStudio;
+$("retime").onclick = () => startStudio();
 
 /* ---------- Buttons and keys ---------- */
 
@@ -1695,9 +1817,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") panel.show(false);
   if (e.key === "r" || e.key === "R") remix();
   if (e.key === "t" || e.key === "T") startStudio();
-  if (e.key === "b" || e.key === "B") startBeat();
-  if (e.key === "e" || e.key === "E") startFeel();
-  if (e.key === "c" || e.key === "C") startClip();
+  if (e.key === "b" || e.key === "B") (canStudio(song) ? startStudio("beat") : startBeat());
+  if (e.key === "e" || e.key === "E") (canStudio(song) && canFeel(song) ? startStudio("energy") : startFeel());
+  if (e.key === "c" || e.key === "C") (canStudio(song) && canClip(song) ? startStudio("clip") : startClip());
   if (e.key === "s" || e.key === "S") $("snap").click();
   if (e.key === "[") $("later").click();
   if (e.key === "]") $("earlier").click();

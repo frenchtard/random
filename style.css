@@ -123,7 +123,7 @@ body.adjusting #adjust { visibility: visible; translate: 0 0; transition-delay: 
 .sheet small { font-size: 14px; font-weight: 500; color: var(--quiet); }
 
 .pick { border: 0; padding: 0; min-width: 0; margin-bottom: 14px; }
-.pick legend, #nudge-name { padding: 0; margin-bottom: 8px; font-weight: 750; }
+.pick legend, .nudge p { padding: 0; margin-bottom: 8px; font-weight: 750; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips label { position: relative; display: flex; align-items: center; height: 44px; padding: 0 13px; cursor: pointer; background: color-mix(in oklab, var(--ink) 10%, var(--ground)); border: 2px solid transparent; font-size: 17px; -webkit-tap-highlight-color: transparent; }
 .chips label:hover { border-color: var(--ink); }
@@ -132,20 +132,20 @@ body.adjusting #adjust { visibility: visible; translate: 0 0; transition-delay: 
 .chips input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .chips span { line-height: 1; white-space: nowrap; }
 /* A vibe has no lettering of its own, but one typeface can put on quite a few faces. */
-#vibe span { font-weight: var(--heavy, 550); font-stretch: var(--wide, 100%); }
-#vibe :is([value="sultry"], [value="dreamy"]) + span { --heavy: 300; --wide: 140%; }
-#vibe :is([value="tender"], [value="hopeful"]) + span { --heavy: 350; --wide: 105%; }
-#vibe [value="sad"] + span { --heavy: 300; --wide: 70%; }
-#vibe [value="flirty"] + span { --heavy: 600; --wide: 75%; }
-#vibe [value="dark"] + span { --heavy: 850; --wide: 60%; }
-#vibe [value="fierce"] + span { --heavy: 900; --wide: 85%; }
-#vibe [value="party"] + span { --heavy: 850; --wide: 135%; }
-#vibe [value="sunny"] + span { --heavy: 700; --wide: 120%; }
+.vibes span { font-weight: var(--heavy, 550); font-stretch: var(--wide, 100%); }
+.vibes :is([value="sultry"], [value="dreamy"]) + span { --heavy: 300; --wide: 140%; }
+.vibes :is([value="tender"], [value="hopeful"]) + span { --heavy: 350; --wide: 105%; }
+.vibes [value="sad"] + span { --heavy: 300; --wide: 70%; }
+.vibes [value="flirty"] + span { --heavy: 600; --wide: 75%; }
+.vibes [value="dark"] + span { --heavy: 850; --wide: 60%; }
+.vibes [value="fierce"] + span { --heavy: 900; --wide: 85%; }
+.vibes [value="party"] + span { --heavy: 850; --wide: 135%; }
+.vibes [value="sunny"] + span { --heavy: 700; --wide: 120%; }
 
-#nudge { display: grid; grid-template-columns: 1fr minmax(5.4em, auto) 1fr; align-items: center; margin-bottom: 14px; }
-#nudge-name { grid-column: 1 / -1; }
-#nudge button { background: color-mix(in oklab, var(--ink) 10%, var(--ground)); }
-#nudge output { text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
+.nudge { display: grid; grid-template-columns: 1fr minmax(5.4em, auto) 1fr; align-items: center; margin-bottom: 14px; }
+.nudge p { grid-column: 1 / -1; }
+.nudge button { background: color-mix(in oklab, var(--ink) 10%, var(--ground)); }
+.nudge output { text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
 
 .tool {
   display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: center; flex: none; min-height: 64px; padding: 9px 13px;
@@ -157,6 +157,7 @@ body.adjusting #adjust { visibility: visible; translate: 0 0; transition-delay: 
 .tool span { grid-column: 1; color: var(--quiet); font-size: 15px; line-height: 1.35; }
 .tool::after { grid-area: 1 / 2 / span 2; font-weight: 750; }
 .tool.mine::after { content: "Yours"; }
+#retime { margin-bottom: 14px; }
 .tool[aria-pressed]::after { content: "Off"; min-width: 3.1em; padding: 5px 0; text-align: center; border: 2px solid var(--ink); }
 .tool[aria-pressed="true"]::after { content: "On"; background: var(--ink); color: var(--ground); }
 
@@ -220,36 +221,94 @@ dialog :focus-visible { outline-color: var(--ground); }
 .pads button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
 #tap-each [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
 
-/* The Studio: the show above, its words on a timeline below */
+/* The Studio: the show, the song's settings beside it, and everything that has a place in the song on a timeline below */
 body.studio { background: var(--ink); }
 #studio {
-  --row: 78px; --rows: 1;
-  inset: auto 0 0; width: 100vw; max-width: none; height: auto; max-height: 62dvh; margin: 0; padding: 14px var(--edge) 16px;
-  flex-direction: column; gap: 12px; overflow: hidden; user-select: none; -webkit-user-select: none;
+  --ruler: 26px; --row: 62px; --rows: 1; --fold: 34px; --gap: 6px;
+  --energy: 76px; --words: calc((var(--row) + 34px) * var(--rows) + 4px); --beat: 42px; --clip: 42px; --side: clamp(300px, 26vw, 500px);
+  --soft: color-mix(in oklab, var(--ground) 14%, var(--ink));
+  inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; background: none;
+  grid: "show side" minmax(0, 1fr) "bench bench" auto / minmax(0, 1fr) var(--side);
+  overflow: hidden; user-select: none; -webkit-user-select: none; pointer-events: none;
 }
-#studio[open] { display: flex; }
+#studio[open] { display: grid; }
 #studio::backdrop { background: none; }
 #studio.voices { --rows: 2; }
-#studio header { display: flex; align-items: baseline; gap: 8px 24px; }
-#studio h1 { flex: none; max-width: 30vw; margin: 0; font-size: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#studio.no-energy { --energy: var(--fold); }
+#studio.no-words { --words: var(--fold); }
+#studio.no-beat { --beat: var(--fold); }
+#studio.no-clip { --clip: var(--fold); }
+#studio.without-energy { --energy: 0px; }
+#studio.without-clip { --clip: 0px; }
+#studio > * { background: var(--ink); pointer-events: auto; }
+#studio button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
+:where(#studio) :is(button, .tick):not(.word, .line) { min-height: 36px; padding: 0 12px; font-size: 15px; }
+#studio [aria-pressed="true"]:not(.word, .line) { background: var(--ground); color: var(--ink); }
+
+#studio-side { grid-area: side; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px var(--edge) 4px 12px; }
+#studio-title { font-size: 24px; margin-bottom: 14px; overflow-wrap: anywhere; }
+#studio small { font-size: 13px; font-weight: 500; color: inherit; opacity: 0.75; }
+#studio-side :is(.pick, .nudge) { margin-bottom: 14px; }
+#studio-side .chips { gap: 4px; }
+#studio-side .chips label { height: 32px; padding: 0 9px; font-size: 14px; background: var(--soft); }
+#studio-side .chips label:hover { border-color: var(--ground); }
+#studio-side .chips label:has(:checked) { background: var(--ground); color: var(--ink); }
+#studio-side .chips label:has(:focus-visible) { outline-color: var(--ground); }
+#studio .tick { display: flex; align-items: center; gap: 0.5em; padding: 0; cursor: pointer; }
+.tick input { width: 1.15em; height: 1.15em; margin: 0; accent-color: var(--ground); }
+#studio-side .nudge button { background: var(--soft); }
+
+#studio-bench { grid-area: bench; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px var(--edge) 14px; }
+#studio header { display: flex; align-items: center; gap: 8px 20px; min-height: 38px; }
 #studio-hint { flex: 1; min-width: 0; }
-#studio-allow { align-self: center; }
-#studio-word { flex: none; min-width: 15em; text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; white-space: pre; }
-#studio-map { position: relative; flex: none; height: 38px; overflow: hidden; cursor: pointer; touch-action: none; }
+#studio-spell { display: flex; gap: 4px; }
+#studio-spell[hidden] { display: none; }
+#studio-text { width: 9em; min-width: 0; padding: 0 10px; font: inherit; font-weight: 750; border: 0; background: var(--ground); color: var(--ink); user-select: text; -webkit-user-select: text; }
+#studio-word { flex: none; min-width: 13em; text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; white-space: pre; }
+#studio-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
+#studio-whole { align-self: center; font-weight: 750; }
+#studio-map { position: relative; height: 34px; margin-right: calc(-1 * var(--edge)); overflow: hidden; cursor: pointer; touch-action: none; }
 #studio-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #studio-map i { position: absolute; inset: 0 auto; min-width: 6px; border: 2px solid var(--ground); background: color-mix(in oklab, var(--ground) 14%, transparent); }
 #studio-map b { position: absolute; inset: 0 auto; width: 3px; margin-left: -1px; background: var(--ground); }
-#studio-track { position: relative; flex: none; margin: 0 calc(-1 * var(--edge)); }
-#studio-beats { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* The rows' names and the timeline are as tall as each other, row for row */
+#studio-rows { position: relative; padding-top: var(--ruler); }
+#studio .row { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px; width: 292px; margin-bottom: var(--gap); overflow: hidden; }
+#studio .row button, #studio .row output { min-height: 30px; padding: 0 9px; }
+#studio-row-energy { height: var(--energy); }
+#studio-row-words { height: var(--words); }
+#studio-row-beat { height: var(--beat); }
+#studio .row#studio-row-clip { height: var(--clip); margin-bottom: 0; }
+#studio.without-energy #studio-row-energy, #studio.without-clip #studio-row-clip { display: none; }
+#studio .row .fold { background: none; padding: 0; font-weight: 750; font-size: inherit; text-align: left; }
+#studio :is(#studio-row-energy, #studio-row-words) .fold { flex: 1 0 100%; }
+#studio .fold::before { content: ""; display: inline-block; width: 0.42em; height: 0.42em; margin: 0 0.6em 0 0.2em; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -0.2em; }
+#studio .fold[aria-expanded="false"]::before { rotate: -45deg; translate: 0 -0.05em; }
+#studio .row:has([aria-expanded="false"]) > :not(.fold) { display: none; }
+#studio .row output { display: flex; align-items: center; padding: 0 4px; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+#studio-track { position: relative; margin-right: calc(-1 * var(--edge)); }
+#studio-chart { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #studio-scroll { position: relative; overflow: auto hidden; scrollbar-width: none; outline: 0; }
 #studio-scroll::-webkit-scrollbar { display: none; }
-#studio-lane { position: relative; height: calc(30px + (var(--row) + 38px) * var(--rows)); cursor: text; touch-action: pan-x; font-size: 22px; }
+#studio-lane { --top: calc(var(--ruler) + var(--energy) + var(--gap)); position: relative; height: calc(var(--top) + var(--words) + var(--beat) + var(--clip) + 2 * var(--gap)); cursor: text; touch-action: pan-x; font-size: 20px; }
+#studio.without-energy #studio-lane { --top: var(--ruler); }
+#studio.without-clip #studio-lane { height: calc(var(--top) + var(--words) + var(--beat) + var(--gap)); }
 #studio-head { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--ground); pointer-events: none; }
-#studio .rack { position: absolute; visibility: hidden; white-space: nowrap; font-size: 22px; font-weight: 750; }
+:is(#studio-hill, #studio-grid) { position: absolute; left: 0; right: 0; touch-action: none; }
+#studio-hill { top: var(--ruler); height: var(--energy); cursor: crosshair; }
+#studio-grid { top: calc(var(--top) + var(--words) + var(--gap)); height: var(--beat); cursor: ew-resize; }
+#studio #studio-clip { position: absolute; top: calc(var(--top) + var(--words) + var(--beat) + var(--gap) * 2); height: var(--clip); background: color-mix(in oklab, var(--ground) 26%, transparent); border: solid var(--ground); border-width: 2px 0; cursor: grab; touch-action: none; }
+#studio-clip i { position: absolute; inset: -2px auto; width: 12px; background: var(--ground); cursor: ew-resize; }
+#studio-clip [data-edge="from"] { left: 0; } #studio-clip [data-edge="to"] { right: 0; }
+#studio.no-energy #studio-hill, #studio.without-energy #studio-hill, #studio.no-beat #studio-grid, #studio:is(.no-clip, .without-clip) #studio-clip { display: none; }
+#studio.no-words :is(.word, .line) { visibility: hidden; }
+#studio .rack { position: absolute; visibility: hidden; white-space: nowrap; font-size: 20px; font-weight: 750; }
 #studio .rack span { display: inline-block; }
 #studio-lane button { position: absolute; min-height: 0; padding: 0; overflow: hidden; touch-action: none; }
-#studio-lane .word { top: 28px; height: calc(var(--row) - 6px); border: 2px solid transparent; font-weight: 750; cursor: grab; background: color-mix(in oklab, color-mix(in oklab, var(--ground) 26%, var(--ink)) 88%, transparent); }
-#studio-lane .word.low { top: calc(28px + var(--row)); }
+#studio-lane .word { top: var(--top); height: calc(var(--row) - 4px); border: 2px solid transparent; font-weight: 750; cursor: grab; background: color-mix(in oklab, color-mix(in oklab, var(--ground) 26%, var(--ink)) 88%, transparent); }
+#studio-lane .word.low { top: calc(var(--top) + var(--row)); }
 #studio-lane .word span { display: block; text-align: center; white-space: nowrap; }
 #studio-lane .word i { position: absolute; inset: 0 0 0 auto; width: min(11px, 34%); cursor: ew-resize; }
 #studio-lane .word:hover i { background: color-mix(in oklab, currentColor 45%, transparent); }
@@ -258,16 +317,18 @@ body.studio { background: var(--ink); }
 #studio-lane .word.sung { background: color-mix(in oklab, var(--ground) 42%, var(--ink)); }
 #studio-lane button[aria-pressed="true"]:is(.word, .line) { background: var(--ground); color: var(--ink); border-color: var(--ground); }
 #studio-lane :focus-visible { outline: 3px solid var(--ground); outline-offset: 2px; z-index: 1; }
-#studio-lane .line { top: calc(28px + var(--row) * var(--rows)); height: 32px; text-align: left; font-size: 15px; font-weight: 550; cursor: grab; background: color-mix(in oklab, var(--ground) 12%, var(--ink)); overflow: clip; }
-#studio-lane .line.low { top: calc(66px + var(--row) * var(--rows)); }
+#studio-lane :is(#studio-hill, #studio-grid):focus-visible { outline-offset: -3px; }
+#studio-lane .line { top: calc(var(--top) + var(--row) * var(--rows)); height: 30px; text-align: left; font-size: 15px; font-weight: 550; cursor: grab; background: color-mix(in oklab, var(--ground) 12%, var(--ink)); overflow: clip; }
+#studio-lane .line.low { top: calc(var(--top) + var(--row) * var(--rows) + 34px); }
 #studio-lane .line span { position: sticky; left: 8px; padding: 0 8px; white-space: nowrap; }
-#studio-lane:active :is(.word, .line) { cursor: grabbing; }
+#studio-lane:active :is(.word, .line, #studio-clip) { cursor: grabbing; }
 #studio.pulling #studio-lane, #studio.pulling #studio-lane * { cursor: ew-resize; }
-#studio footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#studio.tapping #studio-lane, #studio.tapping #studio-lane * { cursor: pointer; }
+#studio.tapping #studio-lane button[aria-pressed="true"]:is(.word, .line) { background: var(--soft); color: inherit; border-color: transparent; }
+#studio-lane .word.due { outline: 4px solid var(--ground); outline-offset: -2px; z-index: 1; }
+#studio footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #studio footer > div { display: flex; gap: 2px; }
-#studio footer > div button { font-size: 1.5em; line-height: 1; font-weight: 700; }
-#studio footer [aria-pressed="true"] { background: var(--ground); color: var(--ink); }
-#studio button:disabled { opacity: 0.45; cursor: default; border-color: transparent; }
+#studio footer > div button { font-size: 1.4em; line-height: 1; font-weight: 700; }
 #studio-undo { margin-left: auto; }
 
 /* Tapping the beat */
@@ -384,9 +445,23 @@ body.studio { background: var(--ink); }
   .pick { margin-bottom: 24px; }
   .chips { gap: 9px; }
   .chips label { height: 54px; padding: 0 18px; font-size: 21px; }
-  #studio { --row: 108px; padding: 20px var(--edge) 22px; gap: 16px; }
-  #studio h1 { font-size: 30px; }
-  #studio-map { height: 54px; }
-  #studio-lane, #studio .rack { font-size: 30px; }
-  #studio-lane .line { font-size: 18px; }
+}
+/* The Studio needs the height as well, or there'd be little left of the show */
+@media (min-width: 1800px) and (min-height: 1200px) and (hover: hover) and (pointer: fine) {
+  #studio { --ruler: 30px; --row: 92px; --fold: 42px; --gap: 8px; --energy: 124px; --words: calc((var(--row) + 42px) * var(--rows) + 4px); --beat: 56px; --clip: 56px; --side: 660px; }
+  :where(#studio) :is(button, .tick):not(.word, .line) { min-height: 46px; padding: 0 18px; font-size: 18px; }
+  #studio-side { padding-top: 26px; }
+  #studio-title { font-size: 32px; margin-bottom: 20px; }
+  #studio small { font-size: 16px; }
+  #studio-side :is(.pick, .nudge) { margin-bottom: 20px; }
+  #studio-side .chips { gap: 6px; }
+  #studio-side .chips label { height: 42px; padding: 0 13px; font-size: 18px; }
+  #studio-bench { gap: 14px; padding: 18px var(--edge) 20px; }
+  #studio-body { gap: 12px 18px; }
+  #studio-map { height: 48px; }
+  #studio .row { width: 350px; gap: 6px; }
+  #studio .row button, #studio .row output { min-height: 40px; padding: 0 13px; font-size: 17px; }
+  #studio-lane, #studio .rack { font-size: 28px; }
+  #studio-lane .line { height: 38px; font-size: 18px; }
+  #studio-lane .line.low { top: calc(var(--top) + var(--row) * var(--rows) + 42px); }
 }

@@ -29,21 +29,21 @@
   </div>
 
   <div id="look" class="sheet" role="tabpanel" aria-labelledby="tab-look">
+    <button id="retime" class="tool" type="button" title="T" hidden><b data-key="T">Studio</b><span>Words, energy, beat and clips on one timeline.</span></button>
     <fieldset id="mood" class="pick"><legend>Genre <small id="mood-reach"></small></legend><div class="chips"></div></fieldset>
-    <fieldset id="vibe" class="pick" hidden><legend>Vibe <small>for this song</small></legend><div class="chips"></div></fieldset>
+    <fieldset id="vibe" class="pick vibes" hidden><legend>Vibe <small>for this song</small></legend><div class="chips"></div></fieldset>
     <button id="feel" class="tool" type="button" title="E" hidden><b data-key="E">Draw energy</b><span>Show how big each part of the song should look.</span></button>
     <button id="flash" class="tool" type="button" aria-pressed="false"><b>Flash harder</b><span>Choruses strobe. Not safe for people with photosensitive epilepsy.</span></button>
   </div>
 
   <div id="timing" class="sheet" role="tabpanel" aria-labelledby="tab-timing" hidden>
-    <div id="nudge" role="group" aria-labelledby="nudge-name">
+    <div id="nudge" class="nudge" role="group" aria-labelledby="nudge-name">
       <p id="nudge-name">Lyrics <small>for every song</small></p>
       <button id="later" data-key="[" type="button" title="[" aria-label="Show lyrics later">Later</button>
       <output id="offset"></output>
       <button id="earlier" data-key="]" type="button" title="]" aria-label="Show lyrics earlier">Earlier</button>
     </div>
     <button id="tap" class="tool" type="button" hidden><b>Tap timing</b><span>Tap each word as you hear it to time this song yourself.</span></button>
-    <button id="retime" class="tool" type="button" title="T" hidden><b data-key="T">Studio</b><span>Drag words along a timeline to put them right.</span></button>
     <button id="files" class="tool" type="button" hidden><b>From your files</b><span>Have your PC listen to your own copies and time every word.</span></button>
     <button id="beat" class="tool" type="button" title="B" hidden><b data-key="B">Tap beat</b><span>Tap along so the visuals hit on the beat.</span></button>
     <button id="snap" class="tool" type="button" title="S" aria-pressed="false" hidden><b data-key="S">Snap to beat</b><span>Move every word to the nearest beat.</span></button>
@@ -147,29 +147,80 @@
 </dialog>
 
 <dialog id="studio" aria-labelledby="studio-title">
-  <header>
+  <aside id="studio-side" aria-label="This song">
     <h1 id="studio-title"></h1>
-    <p id="studio-hint" role="status"></p>
-    <button id="studio-allow" type="button" hidden>Sign in again</button>
-    <output id="studio-word"></output>
-  </header>
-  <div id="studio-map" aria-hidden="true"><canvas></canvas><i></i><b></b></div>
-  <div id="studio-track">
-    <canvas id="studio-beats" aria-hidden="true"></canvas>
-    <div id="studio-scroll" tabindex="-1"><div id="studio-lane" role="group" aria-label="Words as they're sung. Up and down pick a word, left and right move it."><i id="studio-head"></i></div></div>
+    <fieldset id="studio-genre" class="pick"><legend>Genre <small id="studio-reach"></small></legend><div class="chips"></div></fieldset>
+    <fieldset id="studio-vibe" class="pick vibes"><legend>Vibe</legend><div class="chips"></div></fieldset>
+    <fieldset id="studio-letters" class="pick"><legend>Letter speed</legend><div class="chips"></div>
+      <label class="tick"><input id="studio-stretch" type="checkbox"> Stretch long notes <small>in every song</small></label></fieldset>
+    <div class="nudge" role="group" aria-labelledby="studio-sync-name">
+      <p id="studio-sync-name">Lyrics <small>for every song</small></p>
+      <button id="studio-later" type="button" aria-label="Show lyrics later">Later</button>
+      <output id="studio-offset"></output>
+      <button id="studio-earlier" type="button" aria-label="Show lyrics earlier">Earlier</button>
+    </div>
+  </aside>
+  <div id="studio-bench">
+    <header>
+      <p id="studio-hint" role="status"></p>
+      <button id="studio-allow" type="button" hidden>Sign in again</button>
+      <div id="studio-spell" role="group" aria-label="The word you picked">
+        <input id="studio-text" type="text" aria-label="Spelling" title="Spell it the way it's sung. It changes every time this line comes back." maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="studio-less" type="button">Shorter</button>
+        <button id="studio-more" type="button">Longer</button>
+        <button id="studio-written" type="button">As written</button>
+      </div>
+      <output id="studio-word"></output>
+    </header>
+    <div id="studio-body">
+      <span id="studio-whole">Whole song</span>
+      <div id="studio-map" aria-hidden="true"><canvas></canvas><i></i><b></b></div>
+      <div id="studio-rows">
+        <div id="studio-row-energy" class="row">
+          <button id="studio-fold-energy" class="fold" type="button">Energy</button>
+          <button id="studio-rub" type="button" aria-pressed="false" title="Give parts back to the app's guess. The right mouse button does it too.">Rub out</button>
+          <button id="studio-clear" type="button">Clear</button>
+        </div>
+        <div id="studio-row-words" class="row">
+          <button id="studio-fold-words" class="fold" type="button">Words</button>
+          <button id="studio-tap-words" type="button" aria-pressed="false" title="T">Tap along</button>
+          <button id="studio-snap-all" type="button" title="Put every word on the beat nearest to it">All on beat</button>
+          <button id="studio-each" type="button" aria-pressed="false" hidden>Lines only</button>
+        </div>
+        <div id="studio-row-beat" class="row">
+          <button id="studio-fold-beat" class="fold" type="button">Beat</button>
+          <button id="studio-tap-beat" type="button" aria-pressed="false" title="B">Tap along</button>
+          <button id="studio-no-beat" type="button"></button>
+        </div>
+        <div id="studio-row-clip" class="row">
+          <button id="studio-fold-clip" class="fold" type="button">Clip</button>
+          <output id="studio-long"></output>
+          <button id="studio-film" type="button">Make video</button>
+        </div>
+      </div>
+      <div id="studio-track">
+        <canvas id="studio-chart" aria-hidden="true"></canvas>
+        <div id="studio-scroll" tabindex="-1"><div id="studio-lane" role="group" aria-label="Words as they're sung. Up and down pick a word, left and right move it.">
+          <i id="studio-head"></i>
+          <div id="studio-hill" tabindex="0" role="group" aria-label="Energy. Draw with the mouse, or press up and down to lift or lower the line you picked."></div>
+          <div id="studio-grid" tabindex="0" role="group" aria-label="Beat lines. Left and right move them."></div>
+          <div id="studio-clip" tabindex="0" role="group"><i data-edge="from"></i><i data-edge="to"></i></div>
+        </div></div>
+      </div>
+    </div>
+    <footer>
+      <button id="studio-play" data-key="Space" type="button">Play</button>
+      <button id="studio-loop" data-key="L" type="button" aria-pressed="false">Loop line</button>
+      <button id="studio-after" type="button" aria-pressed="false" title="Sliding a line takes every line after it along">Slide later lines too</button>
+      <button id="studio-snap" type="button" aria-pressed="false">Snap to beat</button>
+      <div role="group" aria-label="Zoom"><button id="studio-out" type="button" aria-label="Zoom out" title="-">&minus;</button><button id="studio-in" type="button" aria-label="Zoom in" title="+">+</button></div>
+      <button id="studio-undo" type="button" title="Ctrl Z">Undo</button>
+      <button id="studio-redo" type="button" title="Ctrl Shift Z">Redo</button>
+      <button id="studio-original" type="button" hidden>Original timing</button>
+      <button id="studio-close" type="button">Close</button>
+      <button id="studio-save" class="primary" type="button">Save</button>
+    </footer>
   </div>
-  <footer>
-    <button id="studio-play" data-key="Space" type="button">Play</button>
-    <button id="studio-loop" data-key="L" type="button" aria-pressed="false">Loop line</button>
-    <button id="studio-after" type="button" aria-pressed="false" title="Sliding a line takes every line after it along">Slide later lines too</button>
-    <button id="studio-snap" type="button" aria-pressed="false">Snap to beat</button>
-    <div role="group" aria-label="Zoom"><button id="studio-out" type="button" aria-label="Zoom out" title="-">&minus;</button><button id="studio-in" type="button" aria-label="Zoom in" title="+">+</button></div>
-    <button id="studio-undo" type="button" title="Ctrl Z">Undo</button>
-    <button id="studio-redo" type="button" title="Ctrl Shift Z">Redo</button>
-    <button id="studio-original" type="button" hidden>Original timing</button>
-    <button id="studio-close" type="button">Close</button>
-    <button id="studio-save" class="primary" type="button">Save timing</button>
-  </footer>
 </dialog>
 
 <dialog id="beater" class="pads" aria-labelledby="beat-title">
@@ -282,7 +333,6 @@
 <script src="trail.js"></script>
 <script src="letters.js"></script>
 <script src="beat.js"></script>
-<script src="studio.js"></script>
 <script src="shape.js"></script>
 <script src="genre.js"></script>
 <script src="learned.js"></script>
@@ -346,6 +396,7 @@
 <script src="songs/superficiel.js"></script>
 <script src="songs/sweetest.js"></script>
 <script src="panel.js"></script>
+<script src="studio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

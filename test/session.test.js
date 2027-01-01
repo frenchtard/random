@@ -5,8 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const source = ['clock.js', 'lyrics.js', 'singing.js', 'tap.js', 'heard.js', 'beat.js', 'trail.js', 'letters.js',
-  'studio.js', 'shape.js', 'genre.js', 'learned.js', 'vibe.js', 'mind.js', 'tones.js', 'app.js']
+// In the order the page loads them, since some lean on others.
+const wanted = ['clock.js', 'lyrics.js', 'singing.js', 'tap.js', 'heard.js', 'beat.js', 'trail.js', 'letters.js',
+  'studio.js', 'shape.js', 'genre.js', 'learned.js', 'vibe.js', 'mind.js', 'tones.js', 'app.js'];
+const source = [...fs.readFileSync(`${__dirname}/../index.html`, 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).filter(f => wanted.includes(f))
   .map(file => new vm.Script(fs.readFileSync(`${__dirname}/../${file}`, 'utf8'), { filename: file }));
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const rotated = () => Response.json({
@@ -549,6 +551,22 @@ test('Pausing while a jump is waiting still goes there, and a new song calls it 
   }
 });
 
+test('What the Studio changes shows at once, and is only kept once it is saved', async () => {
+  for (const keep of [false, true]) {
+    const app = await allowed();
+    const kept = () => JSON.parse(app.read(`JSON.stringify([store.get('letters.' + song.key), store.get('energy.' + song.key) !== null, store.get('spell.' + song.key), store.get('beat.' + song.key), store.get('vibe.' + song.key), store.get('taps.' + song.key), offset, Number(store.get('offset')) || 0])`));
+    app.read(`song.lines = Lyrics.buildTimeline([{start: 2, text: 'paper moons'}, {start: 6, text: 'over the harbour'}], 100);
+      studio = { song, had: { lines: song.lines, exact: song.exact, kept: 'swiss', tried: undefined }, draft: {} };
+      { const first = settings(song, song.lines), state = { ...first, letters: 'fast', energy: Shape.stroke([], [1, 0.2], [3, 0.9]), spell: { [Trail.keyOf(song.lines[0], 0)]: 'papeeer' }, beat: 'off', vibe: 'party', offset: 0.3 };
+        Object.defineProperty(bench, 'first', { value: first }); Object.defineProperty(bench, 'state', { value: state }); studio.draft = draftOf(song, state, first); showOffset(0.3); }`);
+    assert.deepEqual(JSON.parse(app.read(`JSON.stringify([saved('letters.' + song.key), saved('vibe.' + song.key), muted(song), editsOf(song)[Trail.keyOf(song.lines[0], 0)], offset])`)), ['fast', 'party', true, 'papeeer', 0.3], 'shown');
+    assert.deepEqual(kept(), [null, false, null, null, null, null, 0.3, 0], 'and not kept yet');
+    app.read(`endStudio(${keep})`);
+    assert.deepEqual(kept(), keep ? ['fast', true, '{"paper moons\\n0":"papeeer"}', 'off', 'party', null, 0.3, 0.3] : [null, false, null, null, null, null, 0, 0]);
+    assert.equal(app.read('song.kept'), keep ? undefined : 'swiss', 'another vibe calls for another look');
+  }
+});
+
 test('Words placed in the Studio are shown exactly there, beat or no beat', async () => {
   const app = await allowed();
   app.read(`
@@ -621,8 +639,8 @@ test('Nor does it replace timing made by hand meanwhile', async () => {
   const { app, state, library } = await importing();
   app.read('Heard.forget(store); void fetchLyrics(song)'); // asks the library again, and its answer is still on its way
   app.read(`store.set('taps.spotify:track:L', null); studio = { song, had: {} }; bench.close = () => {};
-    Object.defineProperty(bench, 'lines', { value: [{ text: 'mine', start: 4, end: 5, words: [{ text: 'mine', space: true, start: 4, end: 5 }] }] });
-    Object.defineProperty(bench, 'changed', { value: true }); endStudio(true)`);
+    Object.defineProperty(bench, 'first', { value: settings(song, song.lines) });
+    Object.defineProperty(bench, 'state', { value: { ...bench.first, lines: [{ text: 'mine', start: 4, end: 5, words: [{ text: 'mine', space: true, start: 4, end: 5 }] }] } }); endStudio(true)`);
   library('library'); await flush();
   assert.deepEqual(state(), ['mine', false, true, 'mine']);
 });

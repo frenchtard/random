@@ -54,7 +54,7 @@ Open the site in Chrome or Edge and press **Install**. If the browser doesn't of
 
 It isn't the phone version stretched. Seven scenes exist only where there's room for them (`scenes/widths.js`): a row of panels that shove each other aside, a strip of words wider than the screen with a camera running along it, a dark stage with a spotlight for every word, hills that words rise behind, a split screen with six cameras, a wall of forty screens and a round room you stand in the middle of. They take about a third of the lines, in every genre, when the window is at least 1200 wide and clearly wider than it's high. Phones, tablets and clips never get them. If a monitor is too much for the graphics, the picture gets a little softer before it gets choppy, down to about 1080p (`desk.js`).
 
-Computers also get the **Studio** (`T`), for putting a song's words right on a timeline. See [Timing a song yourself](#timing-a-song-yourself).
+Computers also get the **Studio** (`T`), where everything that can be set for a song sits on one timeline. See [The Studio](#the-studio).
 
 ## On your phone
 
@@ -84,6 +84,8 @@ The strip at the bottom only has the song, **Remix** and **Adjust**, and hides w
 - **Timing**: lyrics earlier or later, tapping words or the beat yourself, the Studio (on a computer), snapping to the beat.
 - **Words**: how fast letters appear, and how words are spelled.
 - **More**: saving a clip, installing, forgetting your taste, disconnecting.
+
+On a computer, once a song has timed words, everything with a place in the song moves into the **Studio** instead: tapping, energy, the beat, spelling, letter speed and clips. `B`, `E` and `C` open it at the right row. **Adjust** keeps the quick things.
 
 The panel is in `panel.js`.
 
@@ -148,6 +150,32 @@ Files in `songs/` give a single song its own scenes, inks and shot-by-shot scrip
 
 The pictures are grey photos in `photos/`, printed in each song's colours by `plate` in `show.js`. The Open Images photos are licensed CC BY 2.0. The two game portraits have separate credits. See `photos/credits.html`, which the app links to while one of these styles is on. To add one, credit it there, list it in the song's `photos` and in `sw.js`, and raise the cache number.
 
+## The Studio
+
+Press `T` on a computer. The show keeps playing at the top, settings for the whole song are beside it, and below is the song on a timeline. Everything you change shows right away, **Undo** covers all of it, and nothing is kept until you press **Save**. Click a row's name to fold it away.
+
+- **Energy**: draw how big each part should look, playing or paused. The dotted line is the app's guess. The right mouse button, or **Rub out**, gives a part back to it.
+- **Words**: each word is a block, and its letters are as wide as the note is long. Drag one to move it, or pull its right edge to hold it longer. Drag the bar under a line to slide the whole line, and with **Slide later lines too** everything after it comes along. Hollow words are guesses. The box above the timeline spells the word you picked, or stretches its letters. **Tap along** times words as you hear them, and puts your taps on the timeline so you can drag the bad ones right.
+- **Beat**: **Tap along** to find it, and drag the lines if they're a little off. Words you drag catch on a beat when they come close. Hold Alt, or switch **Snap to beat** off, to put them anywhere. **All on beat** moves every word to the nearest one.
+- **Clip**: drag the block over the part you want and pull its ends, from 3 to 60 seconds, then press **Make video**.
+
+| Key | Does |
+| --- | --- |
+| `←` `→` | Move the word (or line) by 0.02 s. On the beat or the clip, move that |
+| Shift `←` `→` | Hold the word shorter or longer |
+| `↑` `↓` | Previous or next word. On the energy, lift or lower the line you picked |
+| `Enter`, or a double-click | Play from just before the word |
+| `Space` | Play or pause. While tapping, tap |
+| `T`, `B` | Tap the words or the beat, and again when you're done |
+| `Backspace` | Take the last tap back |
+| `L` | Loop the line |
+| `+` `-`, or Ctrl and the wheel | Zoom |
+| Ctrl `Z`, Ctrl Shift `Z` | Undo, redo |
+
+There's no waveform, because Spotify doesn't share the sound. Words are placed by ear, which is what playing from a word and looping a line are for. Those need Spotify Premium and permission to control playback, so if you signed in before the Studio existed, it asks you to sign in again. Everything else works without. If the next song starts while you're in the middle of something, your changes are saved. What you place by hand stays exactly there: the beat doesn't tidy it up afterwards. **Original timing** throws your timing away and keeps the rest.
+
+The rules for what may move where are at the top of `studio.js`, and the screen is below them. It edits one object that holds all of a song's settings. Until it's saved, `app.js` reads that before what's kept in the browser (`saved`).
+
 ## Where the lyrics come from
 
 [LRCLIB](https://lrclib.net), a free community library. Some songs have a time for every word. Most only have one per line. For those the app searches a second time in other words, since a search stops at twenty results, and if another edition of the song has a time for every word, its rhythm is borrowed line by line. What's left is worked out from how tightly the singer packs their lines (`singing.js`). Songs without timed lyrics, and instrumentals, play with their title and the artist's name instead (and, if the words are known but not timed, the lines the song keeps coming back to), using the same scenes as any other song.
@@ -158,25 +186,7 @@ When several people have timed the same recording, their versions are compared, 
 
 **Tap timing** plays along with Spotify while you tap each word (or just each line) as you hear it. Click, touch, or press space, `F` or `J`, and hold for long notes. The word being sung lights up and the next one to tap has an outline, so you can also skip back and watch whether your taps were right. Lines you don't tap keep the timing they had, so you can fix only the bad parts and add more later. It also works for lyrics nobody has timed. Your timing is kept in that browser only, and wins over LRCLIB's until you press **Remove my timing**. The logic is in `tap.js`.
 
-The **Studio** (`T`, on a computer) is for when a few words are off and you'd rather not tap them again. The show keeps playing above a timeline where each word is a block, and its letters are as wide as the note is long.
-
-- Drag a word to move it, or pull its right edge to hold it longer. A word can't cross its neighbours.
-- Drag the bar under a line to slide the whole line. With **Slide later lines too**, everything after it comes along, for songs that start fine and then drift.
-- If the song has a beat, words you drag catch on it when they come close. Hold Alt while you drag, or switch **Snap to beat** off, to put them anywhere.
-- Hollow words are guesses: nobody has timed them yet.
-
-| Key | Does |
-| --- | --- |
-| `←` `→` | Move the word (or line) by 0.02 s |
-| Shift `←` `→` | Hold the word shorter or longer |
-| `↑` `↓` | Previous or next word |
-| `Enter`, or a double-click | Play from just before the word |
-| `Space` | Play or pause |
-| `L` | Loop the line |
-| `+` `-`, or Ctrl and the wheel | Zoom |
-| Ctrl `Z`, Ctrl Shift `Z` | Undo, redo |
-
-There's no waveform, because Spotify doesn't share the sound. Words are placed by ear, which is what playing from a word and looping a line are for. Those need Spotify Premium and permission to control playback, so if you signed in before the Studio existed, it asks you to sign in again. Everything else works without. If the next song starts while you're in the middle of something, your changes are saved. What you place by hand stays exactly there: the beat doesn't tidy it up afterwards. **Original timing** throws yours away. The rules for what may move where are at the top of `studio.js`, and the screen is below them.
+On a computer, the **Studio** does this on a timeline. See [The Studio](#the-studio).
 
 ### Timing songs from your own files
 
