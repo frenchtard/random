@@ -2572,11 +2572,12 @@
     let W = 0, H = 0, inset = 0, dpr = 1, quality = 2;
     let song = null, shots = [], ways = [], cover = null, plate = null, cast = null, lead = null, mood = MOODS.pop, melted = null, calm = false, bold = false, seed = 0, ready = 0, tall = false, photos = new Map(), glides = false;
     let dressing = Promise.resolve(), finish = null;
-    let encore = null, mix = .86;
+    let encore = null, mix = .86, madeFor = null, tired = false; // tired: this device has been too slow at least once
     function atmosphere() {
       const key = mix && !calm && !mood.world && !isTailored(mood) && song.vibe;
       if (!key) encore = null;
-      else if (encore?.key !== key) encore = window.Encore?.create(key, light) || null;
+      // A new song measures its own picture, even with the vibe of the one before.
+      else if (encore?.key !== key || madeFor !== song.key) { madeFor = song.key; encore = window.Encore?.create(key, light) || null; }
     }
     let shape = null, drive = 1, shades = new Map(); // how the song goes, and how hard it hits overall
     let at = null, choices = [null]; // where the song is on every scale, and the looks that suit it, best first (see mind.js)
@@ -3015,7 +3016,7 @@
         if (encore) {
           const current = show.now, voice = current.words.length ? heard(current) : null;
           // The scenery doesn't need a fast monitor's every frame, and on a device that's struggling every other one will do.
-          const weak = quality < 2 && !screen.film, rate = weak ? 30 : 60, at = screen.film ? t : Math.floor(t * rate + 1e-6) / rate;
+          const weak = tired && !screen.film, rate = weak ? 30 : 60, at = screen.film ? t : Math.floor(t * rate + 1e-6) / rate;
           const energy = shape ? drive * lerp(.65, 1.12, shape.at(at)) : drive;
           encore.frame(at, current, W, screen.h, dpr, screen.film?.sharp, mix, joltAt(current.words, at, energy), voice ? voice.hold(at) : 0, ways[current.way]?.hero, weak);
         }
@@ -3042,7 +3043,7 @@
         return show.now.label;
       },
       /** Trade sharpness for smoothness on slower machines. */
-      soften() { const next = window.Desk.lighter(dpr, W, screen.h); if (next < dpr) { quality = next; resize(); } },
+      soften() { tired = true; const next = window.Desk.lighter(dpr, W, screen.h); if (next < dpr) { quality = next; resize(); } },
     };
     resize();
     return show;

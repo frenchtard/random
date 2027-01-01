@@ -72,14 +72,14 @@ window.Encore = (() => {
       const duration = Math.max(.1, b - a);
       const dense = clamp((words.length / duration - 1.65) * .32);
       gain = clamp(level * (lyrics ? 1 - .24 * dense + .06 * hold : 1.14));
-      // The same moment of the same shot is the same picture.
-      const now = `${t}/${shot.from}/${pw}x${ph}`;
-      if (now === last) return;
-      last = now;
       const signal = {
         hit: clamp(hit) * (1 - .4 * dense), hold: clamp(hold), energy: clamp(shot.energy ?? .54),
         phase: clamp((t - a) / duration), chorus: !!shot.chorus, lyrics, palette: 0,
       };
+      // Painted again only when something that goes into the picture has changed, a word's timing included.
+      const now = `${t}/${w}x${h}/${pw}x${ph}/${Object.values(signal)}`;
+      if (now === last) return;
+      last = now;
       // Crop to the viewport rather than stretching circles into ellipses.
       const k = Math.max(pw / W, ph / H);
       pen.save();

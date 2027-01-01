@@ -422,6 +422,47 @@ test("Encore holds back where the picture comes close to the lettering", () => {
   assert.equal(most("no colour", "#ffffff", lanterns), 1);
 });
 
+// Encore's own canvas, as wide as it was for each picture painted on it.
+function watched(env) {
+  const seen = [];
+  env.EncoreArt = () => (g, w, h, t, signal) => seen.push({ wide: g.canvas ? g.canvas.width : 0, t, hit: signal.hit });
+  return seen;
+}
+
+test("a device that can't keep up gets a cheaper Encore even where the text can't get any softer", () => {
+  for (const [w, h] of [[1920, 1080], [1280, 720], [2560, 1440]]) {
+    const env = page(); Object.assign(env, { innerWidth: w, innerHeight: h, devicePixelRatio: 1 });
+    const seen = watched(env), show = sung(env, "pop", HALL, { vibe: "sad", style: "wide" }); show.resize();
+    const second = () => { seen.length = 0; for (let i = 0; i < 60; i++) show.paint(7 + (i + .5) / 60); return [seen.length, Math.max(...seen.map(x => x.wide))]; };
+    assert.deepEqual(second(), [60, 1280], `${w}x${h}`);
+    show.soften(); show.soften();
+    const [times, wide] = second();
+    assert.ok(times >= 30 && times <= 31, `${w}x${h}: ${times} times`); assert.equal(wide, 900);
+    show.film({ w: 1280, h: 720, from: 7, dpr: 1, sharp: true });
+    assert.equal(second()[0], 60); // a clip gets every frame
+  }
+});
+
+test("Encore repaints when a word's timing changes under a stopped song, and only then", () => {
+  const env = page(), seen = watched(env), show = env.Show.create(board());
+  const load = (long, key = "hall") => show.load({ key, look: 0, title: "Hallway", artists: ["Tester"], duration: 20, mood: "pop", vibe: "party", style: "wide", lines: [{ ...line("carry me", 6), end: 6 + long, words: ["carry", "me"].map(text => ({ text, start: 6, end: 6 + long, space: true })) }] });
+  load(.25); show.paint(6.25); show.paint(6.25);
+  assert.equal(seen.length, 1);
+  load(.75); show.paint(6.25);
+  assert.equal(seen.length, 2);
+  show.paint(8); show.paint(6.25);
+  assert.equal(seen.at(-1).hit, seen[1].hit);
+  assert.notEqual(seen[0].hit, seen[1].hit);
+});
+
+test("another song with the same vibe measures Encore's picture again", () => {
+  const env = page(), made = [], make = env.Encore.create; env.Encore.create = (...a) => { made.push(a[0]); return make(...a); };
+  const show = sung(env, "pop", HALL, { vibe: "sad", style: "wide" }); assert.equal(made.length, 1);
+  const again = (key) => show.load({ key, look: 0, title: "Hallway", artists: ["Tester"], duration: 80, mood: "pop", vibe: "sad", style: "wide", lines: HALL.map(([t, at]) => line(t, at, .45)) });
+  again("hall"); assert.equal(made.length, 1);
+  again("stairs"); assert.equal(made.length, 2);
+});
+
 test("Encore honours the native air switch and leaves Hopeful and bespoke songs alone", () => {
   const env = page({ films: true }), started = [], make = env.EncoreArt;
   env.EncoreArt = (key, board) => { started.push(key); return make(key, board); };
