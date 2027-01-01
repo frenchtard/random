@@ -9,8 +9,8 @@ function board() {
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
   return (g.canvas = { width: 1, height: 1, getContext: (kind) => (kind === "2d" ? g : null) });
 }
-function page(w, h) {
-  const env = { console, performance, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} arc() {} closePath() {} rect() {} }, requestIdleCallback() {}, setTimeout, clearTimeout };
+function page(w, h, { touch = false, agent = touch ? "Mozilla/5.0 (Linux; Android 14)" : "Mozilla/5.0 (Windows NT 10.0)" } = {}) {
+  const env = { console, navigator: { userAgent: agent }, matchMedia: () => ({ matches: !touch }), performance, innerWidth: w, innerHeight: h, devicePixelRatio: 1, document: { createElement: () => board(), fonts: Object.assign(new Set(), { check: () => true }) }, FontFace: class { async load() { return this; } }, Path2D: class { moveTo() {} lineTo() {} arc() {} closePath() {} rect() {} }, requestIdleCallback() {}, setTimeout, clearTimeout };
   env.window = env; vm.createContext(env);
   for (const f of files) vm.runInContext(f === "show.js" ? read(f).replace("window.Show = {", "window.inside = { MOODS }; window.Show = {") : read(f), env, { filename: f });
   return env;
@@ -32,6 +32,18 @@ test("every genre uses the wide scenes on a monitor, and keeps its own", () => {
 
 test("a phone, a tablet and a small window never see them", () => {
   for (const [w, h] of [[390, 844], [844, 390], [1180, 820], [1100, 600], [1300, 1000]]) { const env = page(w, h); for (const id of ["pop", "haze", "street"]) assert.equal(count(load(env, id, "a").shots), 0, `${id} at ${w}×${h}`); }
+});
+
+test("a tablet as big as a small monitor doesn't get them either, and a computer that size does", () => {
+  for (const id of ["pop", "haze", "street"]) { assert.equal(count(load(page(1280, 800, { touch: true }), id, "a").shots), 0, id); assert.ok(count(load(page(1280, 800), id, "a").shots) > 0, id); }
+});
+
+test("a picture softened for a big screen is sharp again in a small window", () => {
+  const canvas = board(), env = page(3840, 2160); 
+  const show = env.Show.create(canvas); show.resize(); for (let i = 0; i < 3; i++) show.soften();
+  assert.deepEqual([canvas.width, canvas.height], [1920, 1080]);
+  env.innerWidth = 1280; env.innerHeight = 720; show.resize(); assert.deepEqual([canvas.width, canvas.height], [1280, 720]);
+  env.innerWidth = 3840; env.innerHeight = 2160; show.resize(); assert.deepEqual([canvas.width, canvas.height], [1920, 1080]);
 });
 
 test("filling the screen brings them in, and leaving it takes them out", () => {

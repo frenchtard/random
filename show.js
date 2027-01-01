@@ -2582,9 +2582,9 @@
 
     function resize(anew) {
       const { film } = screen;
-      dpr = screen.dpr = film ? film.dpr : Math.min(window.devicePixelRatio || 1, quality);
+      dpr = screen.dpr = film ? film.dpr : Math.min(window.devicePixelRatio || 1, Math.max(quality, window.Desk.least(window.innerWidth, window.innerHeight))); // softened for a big screen, still sharp in a small window
       screen.h = film ? film.h : window.innerHeight;
-      const broad = !film && window.innerWidth >= 1200 && window.innerWidth >= screen.h * 1.5, moved = Boolean(screen.wide) !== broad; // a monitor, or a window about as big as one
+      const broad = !film && window.Desk.here() && window.innerWidth >= 1200 && window.innerWidth >= screen.h * 1.5, moved = Boolean(screen.wide) !== broad; // a monitor, or a window about as big as one
       screen.wide = broad;
       W = film ? film.w : window.innerWidth; H = film ? film.h : Math.max(120, window.innerHeight - inset);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(screen.h * dpr);

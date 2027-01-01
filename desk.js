@@ -5,6 +5,9 @@
   /** Whether this is a computer. Phones that have been given a mouse still say what they are. */
   const is = (media, agent) => media("(hover: hover) and (pointer: fine)").matches && !/iPhone|iPad|iPod|Android/.test(agent);
 
+  /** The same, for the page this is running on. */
+  const here = () => typeof root.matchMedia === "function" && is((q) => root.matchMedia(q), root.navigator.userAgent);
+
   /** Filling the screen. Browsers only allow it on a click or a key, so in the installed app the first click anywhere on the show does it.
    *  Two clicks go in or out. Once somebody has left, single clicks leave them be. `busy()`: a click now means something else. */
   function curtain({ page, stage, app, busy, onchange, now = () => performance.now() }) {
@@ -20,15 +23,16 @@
   }
 
   /** The next step down in sharpness, for a picture `w` by `h` that's too much work at `dpr`. It never goes below about 1080p, or below 1 where that's already less. */
+  const least = (w, h) => Math.min(1, Math.sqrt((1920 * 1080) / (w * h)));
   function lighter(dpr, w, h) {
     if (dpr > 1.5) return 1.5;
     if (dpr > 1) return 1;
-    return Math.min(dpr, Math.max(dpr * 0.75, Math.min(1, Math.sqrt((1920 * 1080) / (w * h)))));
+    return Math.min(dpr, Math.max(dpr * 0.75, least(w, h)));
   }
 
   /** Whether to let the screens go to sleep: a few minutes after the music stops, they may. `playing` is asked every so often. */
   function drowsy(after = 300) { let still = null; return (playing, at) => { if (playing) still = null; else if (still === null) still = at; return still !== null && at - still >= after; }; }
 
-  const api = { is, curtain, lighter, drowsy };
+  const api = { is, here, curtain, lighter, least, drowsy };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Desk = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
