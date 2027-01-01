@@ -1,344 +1,1091 @@
-// "Louise" by TV Girl, after the band's own covers: black, with photographs lit out of it in one
-// harsh ink each. She's pink and he's blue, as on "Who Really Cares". You only get the back of her
-// head, her shoes, her sunglasses; nobody finds out who she is, and she leaves without saying goodbye.
+// Louise · CAT EYES — TV Girl
+// Two silhouettes, fleeting contact, one heart left swinging. Everything is
+// inked from paths. Even the tiny pictures in the film strip are drawn here.
 Show.tailor((kit) => {
   "use strict";
-  const { plate, place, clamp, lerp, out, inOut, back, TAU, dice, setType, fit, draw, joltAt, beats, stack, printRow } = kit;
-
-  // Measured from the covers, with a lit and a shaded step either side.
-  const BLACK = "#070104", WHITE = "#f6e8f0";
-  const PINK = { hi: "#ff4fa8", mid: "#ee2189", low: "#8a0d52", off: "#22040f" }, BLUE = { hi: "#3177f0", mid: "#1a4fb4", low: "#102e70", off: "#060b1f" };
-  const [NIGHT, HERS, HIS] = [0, 1, 2]; // black, or a flat panel of one ink inside a black border
-  const INKS = [
-    { ground: BLACK, hero: WHITE, a: PINK.mid, b: BLUE.mid, mode: "screen" },
-    { ground: BLACK, hero: PINK.mid, a: BLUE.mid, b: PINK.low, mode: "screen" },
-    { ground: BLACK, hero: BLUE.hi, a: PINK.mid, b: BLUE.low, mode: "screen" },
-  ];
-  const mix = (g) => (g.globalCompositeOperation = "source-over");
-  const wide = (env) => env.W > env.H * 0.95;
-  const inkOf = (env) => (env.way === INKS[HERS] ? PINK : env.way === INKS[HIS] ? BLUE : null);
-  const tints = (env) => (env.way === INKS[HERS] ? [BLACK, WHITE, BLACK] : env.way === INKS[HIS] ? [WHITE, "#ff7cbd", WHITE] : [WHITE, PINK.hi, BLUE.hi]);
-  const slipOf = (env) => (env.way === INKS[HERS] ? PINK.low : env.way === INKS[HIS] ? BLUE.low : BLUE.low);
-  // Rows shuffle past each other a little, like a sheet that won't sit straight on the glass.
-  const print = (g, env, rows, t, from = 0) => { const c = tints(env); rows.forEach((r, i) => { g.save(); g.translate((i % 2 ? 1 : -1) * Math.sin(t * 1.7 + i) * env.W * 0.012, 0); printRow(g, env, r, t, c[(i + from) % 3], slipOf(env)); g.restore(); }); };
-
-  const PACE = 1.45; // beats a second
-  const thump = (t) => Math.exp(-(((t * PACE) % 1) / PACE) / 0.13);
-
-  // Once a line is out, the copier's lamp goes over it, and whatever it passes comes out in the other ink.
-  function copier(g, env, words, t) {
-    const { W, H } = env, since = t - words[words.length - 1].start - 0.12; if (since < 0) return;
-    const p = (since % 2.6) / 1.5; if (p > 1) return;
-    const down = Math.floor(since / 2.6) % 2 === 0, band = H * 0.34, y = down ? lerp(0, H + band, p) : lerp(H, -band, p), top = down ? y - band : y;
-    g.save(); g.globalCompositeOperation = "hue"; g.fillStyle = env.way === INKS[HIS] ? PINK.mid : BLUE.mid; g.fillRect(-W, top, W * 3, band);
-    g.globalCompositeOperation = "screen"; const e = H * 0.035, f = g.createLinearGradient(0, y - e, 0, y + e); f.addColorStop(0, "#000"); f.addColorStop(0.5, WHITE); f.addColorStop(1, "#000"); g.fillStyle = f; g.fillRect(-W, y - e, W * 3, e * 2); g.restore();
+  const { TAU, clamp } = kit;
+  const { PI, sin, cos, min, max, abs, exp, floor } = Math;
+  const K = "#100a19", U = "#1c1540", B = "#2443bb", C = "#5586ff", I = "#aecffc";
+  const V = "#741441", R = "#df1651", P = "#ff4486", L = "#ffacc4", F = "#fff1df";
+  const text = w => (kit.says ? kit.says(w) : (w.sung ?? w.text)).normalize("NFC");
+  const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
+  const ease = x => 1 - (1 - clamp(x)) ** 3;
+  const wave = x => x < 0 ? 0 : exp(-5*x)*sin(14*x);
+  const noise = x => (x = sin(x*97.65+0.33)*27354.745, x-floor(x));
+  const rect = (g,c,x,y,w,h) => {g.fillStyle=c; g.fillRect(x,y,w,h);};
+  function at(g,x,y,r,s,fn,v=s) {
+    g.save(); g.translate(x,y); if(r) g.rotate(r); g.scale(s,v); fn(); g.restore();
   }
-
-  // A sheet of one ink, badly squared up on the copier, a little uneven across.
-  function panel(g, env, ink, inset = 0.035) {
-    const { W, H } = env, m = Math.min(W, H) * inset, k = env.lean ? 1 : -1;
-    const f = g.createLinearGradient(0, 0, W * 0.8, H); f.addColorStop(0, ink.mid); f.addColorStop(0.45, ink.mid); f.addColorStop(1, ink === PINK ? "#d1167a" : "#143f94");
-    g.fillStyle = f; g.beginPath(); g.moveTo(m, m * (1.5 + k * 0.5)); g.lineTo(W - m, m * (1.5 - k * 0.5)); g.lineTo(W - m * 0.8, H - m); g.lineTo(m * 1.3, H - m * 0.9); g.fill();
+  function dot(g,c,x,y,r,w=0,h=r) {
+    g.beginPath(); g.ellipse(x,y,r,h,0,0,TAU);
+    if(w){g.strokeStyle=c; g.lineWidth=w; g.stroke();}
+    else {g.fillStyle=c;g.fill();}
   }
-  const paper = (g, env) => { mix(g); const ink = inkOf(env); if (ink) panel(g, env, ink); };
-
-  /* ---------- What there is of her ---------- */
-
-  const HEART = new Path2D("M0 .92C-.35 .6 -1.05 .2 -1.05 -.32C-1.05 -.78 -.72 -.95 -.48 -.95C-.22 -.95 -.06 -.78 0 -.6C.06 -.78 .22 -.95 .48 -.95C.72 -.95 1.05 -.78 1.05 -.32C1.05 .2 .35 .6 0 .92Z");
-
-  // Printed out of the dark in one ink, or in the other ink on a sheet of the first.
-  const lit = (name, ink = PINK, more) => plate(name, [BLACK, ink.low, ink.mid, ink.hi], { contrast: 1.5, dots: 3, ...more });
-  const onto = (name, sheet, more) => plate(name, [BLACK, sheet === PINK ? BLUE.mid : PINK.mid, WHITE], { contrast: 1.5, dots: 3, ...more });
-  // How each picture sits: its size against a box, and which way it leans.
-  const THINGS = { braid: [1, 0], rose: [0.96, 0.1], heel: [0.92, -0.12], wayfarer: [0.98, -0.1], nails: [1.25, 0.1], phone: [1.15, -0.08] };
-
-  function heartAt(g, x, y, s, colour, turn = 0) { g.save(); g.translate(x, y); g.rotate(turn); g.scale(s, s); g.fillStyle = colour; g.fill(HEART); g.restore(); }
-  // Rays that bend as they go, turning slowly.
-  function rays(g, env, x, y, turn, colour, n = 11) {
-    const R = Math.hypot(env.W, env.H); g.save(); g.translate(x, y); g.rotate(turn); g.fillStyle = colour;
-    for (let i = 0; i < n; i++) { g.save(); g.rotate((i / n) * TAU); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(R * 0.4, -R * 0.02, R, R * 0.36); g.lineTo(R * 0.93, R * 0.62); g.quadraticCurveTo(R * 0.36, R * 0.11, 0, 0); g.fill(); g.restore(); }
-    g.restore();
+  function line(g,c,w,...pts) {
+    g.beginPath(); g.moveTo(pts[0],pts[1]); for(let i=2;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);
+    g.strokeStyle=c; g.lineWidth=w;g.stroke();
   }
-
-  // Set like a subtitle: the words said so far, kept to what fits.
-  function subtitle(g, env, words, t, colour, y) {
-    const { W, H } = env, size = Math.min(W * 0.052, H * 0.062), said = words.filter((w) => t >= w.start);
-    if (!said.length) return;
-    g.save(); mix(g); g.font = `${size}px "any100", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = colour;
-    const lines = [""];
-    for (const w of said) { const next = lines[lines.length - 1] + w.text + " "; if (g.measureText(next).width > W * 0.86) lines.push(`${w.text} `); else lines[lines.length - 1] = next; }
-    lines.slice(-3).forEach((l, i, all) => g.fillText(l.trim(), W / 2, y + (i - (all.length - 1) / 2) * size * 1.25));
-    g.restore();
+  const paths = new Map();
+  function shape(d) {
+    if(!paths.has(d)) paths.set(d,new Path2D(d));
+    return paths.get(d);
   }
-
-  /* ---------- Scenes ---------- */
-
-  // Before the film: the leader, sweeping round while somebody talks.
-  function leader(env, words) {
-    const { W, H } = env;
-    return (g, t, age) => {
-      mix(g); const R = Math.min(W, H) * 0.36, a = ((age % 2) / 2) * TAU, y = H * 0.45;
-      g.fillStyle = BLUE.low; g.beginPath(); g.moveTo(W / 2, y); g.arc(W / 2, y, Math.hypot(W, H), -Math.PI / 2, -Math.PI / 2 + a); g.fill();
-      g.strokeStyle = PINK.mid; g.lineWidth = Math.max(2, R * 0.018); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke();
-      g.fillStyle = BLACK; g.beginPath(); g.arc(W / 2, y, R, 0, TAU); g.fill(); for (const r of [1, 0.88]) { g.beginPath(); g.arc(W / 2, y, R * r, 0, TAU); g.stroke(); }
-      place(g, lit("braid"), W / 2, y + R * 0.04, { h: R * 1.55, turn: Math.sin(age * 0.9) * 0.05 });
-      g.fillStyle = BLACK; g.fillRect(-W, H * 0.84, W * 3, H); subtitle(g, env, words, t, WHITE, H * 0.91);
-    };
+  function ink(g,c,d,w=0) {
+    const p=shape(d);
+    if(!w){g.fillStyle=c;g.fill(p);}else{g.strokeStyle=c;g.lineWidth=w;g.stroke(p);}
   }
-
-  // Titles whose letters turn up in alphabetical order, as in "Pierrot le Fou". Then so does she.
-  function titles(env, _w, { shot }) {
-    const { W, H, cast } = env, wideOne = wide(env), length = shot.until - shot.from, rows = [shot.title, shot.artist].map((x) => x.toUpperCase().split("")), most = Math.max(...rows.map((r) => r.length));
-    const order = [...new Set(rows.flat().filter((c) => c.trim()))].sort(), cw = (W * 0.94) / most, ch = Math.min(H * (wideOne ? 0.36 : 0.17), cw * 1.7);
-    const letters = rows.flatMap((r, y) => r.map((c, x) => ({ c, x: W / 2 + (x - (r.length - 1) / 2) * cw, y: (wideOne ? H * 0.5 : H * 0.23) + (y - 0.5) * ch * 1.12, row: y, at: order.indexOf(c) / order.length })))
-      .filter((l) => l.c.trim()).map((l) => ({ ...l, f: fit(setType([{ text: l.c, start: 0, end: 0.1 }], cast.loud[0], true), cw * 0.84, ch * 0.9, 1.5) }));
-    const gap = rows[1].indexOf(" "), fits = wideOne && gap > 0, x = fits ? W / 2 + (gap - (rows[1].length - 1) / 2) * cw : W / 2; // on a wide screen there's a gap between "TV" and "GIRL" just her size
-    return (g, t, age) => {
-      mix(g); const p = age / Math.max(1, length * 0.55), rise = back((age - length * 0.6) / 0.7);
-      for (const l of letters) if (p >= l.at + 0.04) { g.save(); g.translate(l.x, l.y); g.fillStyle = l.row ? BLUE.hi : PINK.mid; draw(g, l.f.cut, l.f.w, l.f.h, 1e9); g.restore(); }
-      if (age > length * 0.6) place(g, lit("braid"), x, lerp(H * 1.5, fits ? H * 0.5 + ch * 0.56 : H * 0.68, rise), { ...(fits ? { h: ch * 0.98 } : { h: H * 0.42 }), turn: Math.sin(age * 0.8) * 0.05 });
-    };
+  function crop(g,x,y,w,h) { g.beginPath(); g.rect(x,y,w,h);g.clip(); }
+  function star(g,x,y,r,c,a=0) {
+    at(g,x,y,a,r/100,()=>ink(g,c,"M0 -116 Q7 -11 85 0 Q7 9 0 116 Q-7 11 -85 0 Q-7 -10 0 -116"));
   }
-
-  // Heavy lettering, and the first word down the side the way they set "Natalie Wood".
-  function card(env, words) {
-    const { W, H, cast, roll } = env, tall = !wide(env), first = words[0], letters = [...(first.sung ?? first.text).replace(/[^\p{L}\p{N}']/gu, "").toUpperCase()], strip = words.length > 2 && letters.length > 1 && letters.length < 8, sw = strip ? Math.min(W * (tall ? 0.2 : 0.15), H * 0.2) : 0;
-    const lh = (H * 0.86) / letters.length, side = strip ? letters.map((c, i) => ({ y: H * 0.07 + lh * (i + 0.5), f: fit(setType([{ text: c, start: first.start, end: first.end }], cast.loud[0], true), sw * 0.8, lh * 0.84, 1.5) })) : [];
-    const rows = stack(env, strip ? words.slice(1) : words, { x: W * 0.06 + sw, y: H * (tall ? 0.14 : 0.08), w: W * 0.88 - sw, h: H * (tall ? 0.72 : 0.84) }, { most: tall ? 5 : 3, quickest: 0.4, enters: ["stamp", "slam"] }), from = Math.floor(roll() * 2);
-    return (g, t) => { paper(g, env); if (strip) { g.fillStyle = BLACK; g.fillRect(-W, -H, W + W * 0.035 + sw, H * 3); g.fillStyle = env.way === INKS[HIS] ? PINK.mid : BLUE.hi; for (const l of side) { g.save(); g.translate(W * 0.03 + sw / 2 + Math.sin(t * 3 - l.y / H * 5) * sw * 0.07, l.y); draw(g, l.f.cut, l.f.w, l.f.h, t, "slam"); g.restore(); } } print(g, env, rows, t, from); copier(g, env, words, t); };
+  function heart(g,x,y,s,c,a=0) {
+    at(g,x,y,a,s/96,()=>ink(g,c,"M0 85 C-20 58 -96 19 -96 -31 C-96 -86 -33 -107 0 -53 C33 -107 96 -86 96 -31 C96 19 20 58 0 85"));
   }
-
-  // Something of hers on one side: lit out of the dark, or printed on a sheet of ink.
-  function cameo(env, words, { shot }) {
-    const { W, H, roll } = env, tall = !wide(env), left = roll() < 0.5, ink = inkOf(env), rows = stack(env, words, tall ? { x: W * 0.07, y: H * 0.05, w: W * 0.86, h: H * 0.45 } : { x: left ? W * 0.45 : W * 0.06, y: H * 0.09, w: W * 0.49, h: H * 0.82 }, { most: 4, quickest: 0.4 });
-    const [scale, turn] = THINGS[shot.thing] || THINGS.braid, box = tall ? Math.min(W * 0.86, H * 0.42) : Math.min(W * 0.4, H * 0.84), x = tall ? W / 2 : W * (left ? 0.225 : 0.775), y = H * (tall ? 0.74 : 0.5);
-    return (g, t, age) => {
-      paper(g, env); const jolt = joltAt(words, t), print1 = (ink ? onto : lit)(shot.thing, ink || PINK), up = back(age / 0.3); if (print1) { const k = (box * scale * lerp(0.7, 1, up) * (1 + jolt * 0.05 + thump(t) * 0.025 + age * 0.01)) / Math.max(print1.width, print1.height), swing = (at) => Math.sin(at * PACE * Math.PI) * 0.085;
-        // Swinging on the beat, with the last two copies of itself still catching up.
-        const ghost = (at, pic) => pic && place(g, pic, x + swing(t - at) * W * 0.9, y, { w: print1.width * k, flip: !left, turn: (left ? 1 : -1) * turn + swing(t - at) + jolt * 0.04 });
-        ghost(0.26, plate(shot.thing, ink ? [BLACK, ink.low] : [BLACK, BLUE.low], { dots: 3 })); ghost(0.13, plate(shot.thing, ink ? [BLACK, BLACK] : [BLACK, BLUE.mid], { dots: 3 })); ghost(0, print1); }
-      print(g, env, rows, t); if (shot.thing !== "braid") copier(g, env, words, t);
-    };
-  }
-
-  // Her hand and his, and everything they aren't saying in between.
-  function pair(env, words) {
-    const { W, H } = env, tall = !wide(env), rows = stack(env, words, { x: W * 0.06, y: H * (tall ? 0.05 : 0.07), w: W * 0.88, h: H * (tall ? 0.48 : 0.44) }, { most: tall ? 4 : 2, quickest: 0.36 }), y = H * (tall ? 0.77 : 0.74), w = tall ? W * 0.72 : Math.min(W * 0.62, H * 1.05);
-    return (g, t, age) => { mix(g); const gap = W * (lerp(0.2, 0.012, out(age / 1.6)) + 0.03 * (1 - Math.cos(Math.max(0, age - 1) * 2.3))); place(g, lit("palm", BLUE, { lift: 0.14 }), W / 2 + gap, y, { w: w * 0.98, flip: true, ax: 0.98, ay: 0.62, turn: 0.04 + Math.sin(age * 2.3) * 0.05 }); place(g, lit("nails"), W / 2 - gap, y, { w, ax: 1, ay: 0.72, turn: -0.1 - Math.sin(age * 2.3 + 0.8) * 0.06 }); print(g, env, rows, t); };
-  }
-
-  // Her name, enormous, with her in front of it; the echo comes back in the other ink.
-  function name(env, words) {
-    const { W, H, cast } = env, tall = !wide(env), type = setType(words.slice(0, 1), cast.loud[0], true), echo = words.slice(1), f = fit(type, W * 0.94, H * (tall ? 0.2 : 0.5), 1.5), y0 = H * (tall ? 0.17 : 0.32), turn = env.phase;
-    return (g, t, age) => {
-      mix(g); const jolt = joltAt(words, t), up = back((t - words[0].start + 0.1) / 0.4), cy = H * (tall ? 0.72 : 0.68), h = H * (tall ? 0.46 : 0.72);
-      rays(g, env, W / 2, cy, turn + age * 0.14, BLUE.low);
-      if (echo.length) for (let i = 3; i > 0; i--) { const since = t - echo[0].start - (i - 1) * 0.13; if (since <= 0) continue; g.save(); g.translate(W / 2, y0 + i * f.h * (tall ? 0.5 : 0.26) * out(since / 0.25)); g.fillStyle = [0, BLUE.hi, PINK.low, BLUE.mid][i]; draw(g, f.cut, f.w, f.h, 1e9); g.restore(); }
-      g.save(); g.translate(W / 2, y0); g.fillStyle = PINK.mid; draw(g, f.cut, f.w, f.h, t, "slam"); g.restore();
-      const at = [W / 2, lerp(H * 1.7, cy, up)], turned = Math.sin(age * 1.5) * 0.06 + jolt * 0.05; place(g, plate("braid", [BLACK, BLACK]), ...at, { h: h * 1.05, turn: turned }); place(g, lit("braid"), ...at, { h, turn: turned });
-    };
-  }
-
-  // A contact sheet of everything she left lying around. None of it helps.
-  function sheet(env, words) {
-    const { W, H, roll, cast } = env, tall = !wide(env), cols = tall ? 2 : 4, rows = tall ? 4 : 2, gap = Math.min(W, H) * 0.022, cw = (W - gap * (cols + 1)) / cols, ch = (H - gap * (rows + 1)) / rows, start = words[0].start, long = Math.max(1, words[words.length - 1].end - start);
-    const cells = ["braid", "wayfarer", "backlit", "heart", "heel", "phone", "rose", "nails"].map((shows, i) => ({ shows, x: gap + (i % cols) * (cw + gap), y: gap + Math.floor(i / cols) * (ch + gap), flip: roll() < 0.5, tilt: (roll() - 0.5) * 0.3, dark: (i + Math.floor(i / cols)) % 2 === 0, ink: i % 3 ? BLUE : PINK }));
-    const things = cells.map((c) => c.shows), order = cells.map((_, i) => i).sort(() => roll() - 0.5), type = setType(words, cast.loud[0], true), f = fit(type, W * 0.94, H * (tall ? 0.17 : 0.26), 1.9);
-    return (g, t, age) => {
-      mix(g); for (const c of cells) { g.fillStyle = c.ink.off; g.fillRect(c.x, c.y, cw, ch); }
-      order.forEach((n, k) => {
-        const lit0 = t - start + 0.16 - (k / order.length) * Math.min(1.2, long * 0.6); if (lit0 < 0) return;
-        // Every couple of beats a frame is swapped for the next thing of hers, two at a time.
-        const step = 4 / PACE, turnAt = lit0 + ((n * 3) % 4) / PACE, swaps = Math.floor(turnAt / step), since = swaps ? turnAt % step : lit0, c = { ...cells[n], shows: things[(n + swaps * 3) % 8], dark: cells[n].dark === (swaps % 2 === 0), ink: swaps % 2 ? (cells[n].ink === PINK ? BLUE : PINK) : cells[n].ink };
-        const x = c.x + cw / 2, y = c.y + ch / 2, kick = Math.exp(-since * 3) * Math.sin(since * 14), turn = c.tilt + kick * 0.12;
-        g.save(); g.beginPath(); g.rect(c.x, c.y, cw, ch); g.clip(); g.fillStyle = c.dark ? c.ink.off : c.ink.mid; g.fillRect(c.x, c.y, cw, ch);
-        if (c.shows === "heart") heartAt(g, x, y, Math.min(cw, ch) * 0.34 * (1 + 0.05 * Math.sin(age * 9)), c.dark ? c.ink.mid : BLACK, turn);
-        else if (c.shows === "backlit") place(g, lit("backlit", c.ink), x, y, { w: cw * 1.12, h: ch * 1.12, flip: c.flip });
-        else { const p = c.dark ? lit(c.shows, c.ink, { lift: 0.16 }) : onto(c.shows, c.ink); if (p) { const k2 = Math.min((cw * 0.96) / p.width, (ch * 0.96) / p.height) * 1.1; place(g, p, x, y, { w: p.width * k2, flip: c.flip, turn }); } }
-        g.restore();
-      });
-      g.save(); g.translate(W / 2, H / 2); g.rotate(-0.045); const pad = f.h * 0.2; if (t >= start - 0.1) { g.fillStyle = BLACK; g.fillRect(-W, -f.h / 2 - pad, W * 2, f.h + pad * 2); g.fillStyle = PINK.hi; draw(g, f.cut, f.w, f.h, t, "stamp"); } g.restore();
-    };
-  }
-
-  // Her sunglasses, enormous, with the words reflected in them. Nobody's wearing them.
-  function lenses(env, words) {
-    const { W, H, cast } = env, tall = !wide(env), list = beats(words, 6, 0.4), cut = Math.max(1, Math.ceil(list.length / 2)), sides = [list.slice(0, cut), list.slice(cut)].filter((x) => x.length), S = tall ? W * 2.3 : Math.min(W * 1.02, H * 1.75), ink = inkOf(env);
-    // Where the glass is in the picture, against its width.
-    const GLASS = [{ x: 0.228, y: 0.307, w: 0.27, h: 0.2, turn: 0.13 }, { x: 0.722, y: 0.365, w: 0.33, h: 0.185, turn: -0.03 }];
-    const sets = sides.map((bs, k) => { const o = GLASS[k], h = (o.h * S) / bs.length; return bs.map((b, i) => ({ y: (i - (bs.length - 1) / 2) * h, f: fit(setType(b, cast.loud[i % 2], true), o.w * S * 0.92, h * 0.82, 1.6) })); }), turn = sides[1] ? sides[1][0][0].start : 1e9;
-    return (g, t, age) => {
-      paper(g, env); const look = tall ? lerp(GLASS[0].x, GLASS[1].x, sides.length > 1 ? inOut((t - turn + 0.35) / 0.4) : 0) : 0.5, pic = ink ? onto("wayfarer", ink) : lit("wayfarer");
-      if (!ink) { const f = g.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, Math.max(W, H) * 0.6); f.addColorStop(0, BLUE.low); f.addColorStop(1, BLACK); g.fillStyle = f; g.fillRect(-W, -H, W * 3, H * 3); }
-      g.translate(W / 2, H * (tall ? 0.46 : 0.5)); g.rotate(Math.sin(age * 1.7) * 0.05); g.scale(1 + thump(t) * 0.02, 1 + thump(t) * 0.02); g.translate((0.5 - look) * S + Math.sin(age * 1.1) * W * 0.025, 0); place(g, pic, 0, 0, { w: S });
-      g.translate(-S / 2, -S * 0.255); sets.forEach((set, k) => { const o = GLASS[k]; g.save(); g.translate(o.x * S, o.y * S); g.rotate(o.turn);
-        { const gw = o.w * S * 0.5, gh = o.h * S * 0.62, at = lerp(-1.6, 1.6, ((age * 0.62 + k * 0.4) % 1)) * gw; g.save(); g.beginPath(); g.ellipse(0, 0, gw, gh, 0, 0, TAU); g.clip(); g.globalCompositeOperation = "screen"; g.transform(1, 0, -0.5, 1, at, 0); const f = g.createLinearGradient(-gw * 0.4, 0, gw * 0.4, 0); f.addColorStop(0, "#000"); f.addColorStop(0.5, ink === BLUE ? PINK.mid : BLUE.mid); f.addColorStop(1, "#000"); g.fillStyle = f; g.fillRect(-gw * 0.4, -gh, gw * 0.8, gh * 2); g.restore(); }
-        for (const r of set) { g.save(); g.translate(0, r.y); g.fillStyle = WHITE; draw(g, r.f.cut, r.f.w, r.f.h, t, "punch"); g.restore(); } g.restore(); });
-    };
-  }
-
-  // Whispered by somebody with the light behind them. Each word sends out a ripple.
-  function whisper(env, words) {
-    const { W, H } = env, tall = !wide(env), ink = inkOf(env) || PINK, rows = stack(env, words, tall ? { x: W * 0.07, y: H * 0.05, w: W * 0.86, h: H * 0.42 } : { x: W * 0.47, y: H * 0.09, w: W * 0.48, h: H * 0.82 }, { most: 4, quickest: 0.4, enters: ["punch"] }), x = W * (tall ? 0.5 : 0.23), y = H * (tall ? 0.74 : 0.52), h = H * (tall ? 0.56 : 1.15), r = h * 0.2;
-    return (g, t, age) => {
-      mix(g); place(g, lit("backlit", ink, { contrast: 1.35, lift: -0.06 }), x + Math.sin(age * 1.3) * W * 0.025, tall ? H : H * 0.5, { h: h * (1.04 + age * 0.02), ax: 0.505, ay: tall ? 1 : 0.5 });
-      const f = tall ? g.createLinearGradient(0, H * 0.46, 0, H * 0.62) : g.createLinearGradient(W * 0.36, 0, W * 0.62, 0); f.addColorStop(0, tall ? BLACK : "rgba(7,1,4,0)"); f.addColorStop(1, tall ? "rgba(7,1,4,0)" : BLACK); g.fillStyle = f; if (tall) g.fillRect(-W, -H, W * 3, H * 2.2); else g.fillRect(-W, -H, W * 3, H * 3);
-      g.lineCap = "round"; g.strokeStyle = ink === PINK ? BLUE.hi : PINK.mid; const from = words[words.length - 1].start, rings = words.map((w) => t - w.start); for (let k = Math.max(1, Math.floor((t - from) * PACE) - 1); k <= (t - from) * PACE; k++) rings.push(t - from - k / PACE);
-      for (const q of rings) { if (q < 0 || q > 1.3) continue; g.globalAlpha = (1 - q / 1.3) ** 0.6; g.lineWidth = r * 0.26 * (1 - q / 1.5); g.beginPath(); g.arc(x, y, r * (1.2 + q * 3.4), tall ? -2.3 : -0.75, tall ? -0.84 : 0.6); g.stroke(); }
-      g.globalAlpha = 1; print(g, env, rows, t);
-    };
-  }
-
-  // From the ceiling. The words are the blanket.
-  function bed(env, words) {
-    const { W, H, cast } = env, tall = !wide(env), top = H * (tall ? 0.3 : 0.36), list = beats(words, tall ? 5 : 3, 0.4), full = (H * 0.97 - top) / list.length, side = W * (tall ? 0.03 : 0.1);
-    const rows = list.map((b, i) => ({ f: fit(setType(b, cast.loud[i % 2], true), (W - side * 2) * 0.93, full * 0.78, 1.7), paper: i % 2 ? BLUE.mid : PINK.mid, ink: i % 2 ? WHITE : BLACK }));
-    return (g, t, age) => {
-      mix(g); const inn = inOut((age - 0.1) / 0.7), breath = Math.sin(age * 1.5);
-      const sw = Math.max(W * 0.54, H * 0.36); for (const k of [-1, 1]) { g.save(); g.beginPath(); g.rect(k < 0 ? -W : W / 2, -H, W * 1.5, H * 3); g.clip(); place(g, lit("sheets", k < 0 ? PINK : BLUE, { contrast: 1.4 }), W / 2 + k * W * 0.004, H * 0.03 * (inn - 1), { w: sw * 1.02, ax: 1, ay: 0, flip: k > 0 }); g.restore(); } // hers, and his
-      // Somebody's turning over under there: each fold swells as the one above it flattens.
-      const grown = clamp(age / 0.6), folds = rows.map((_, i) => 1 + (rows.length > 1 ? 0.42 : 0) * grown * Math.sin(t * 2.3 - i * 1.5)), sum = folds.reduce((a, b) => a + b, 0) / rows.length; let below = top;
-      rows.forEach((r, i) => {
-        const y = below, h = (full * folds[i]) / sum, lift = Math.sin(age * 1.5 - i * 0.5) * H * 0.004; below += h; g.fillStyle = r.paper; g.beginPath(); g.moveTo(side, y + lift);
-        g.quadraticCurveTo(W * 0.28, y + lift - (i ? 0 : h * 0.07 * (1.2 + 0.3 * breath)), W / 2, y + lift); g.quadraticCurveTo(W * 0.74, y + lift - (i ? 0 : h * 0.09), W - side, y + lift); g.lineTo(W - side, y + h * 1.02); g.lineTo(side, y + h * 1.02); g.fill();
-        g.save(); g.translate(W / 2, y + h * 0.53 + lift); g.fillStyle = r.ink; draw(g, r.f.cut, r.f.w, (r.f.h * h) / full, t, "stamp"); g.restore();
-      });
-    };
-  }
-
-  // The same apartment. A window lights up for every word, and one of them is hers.
-  function facade(env, words) {
-    const { W, H, cast, roll } = env, tall = !wide(env), list = beats(words, tall ? 6 : 8, 0.3), floors = tall ? Math.min(4, list.length) : Math.min(3, Math.ceil(list.length / 2)), sizes = list.map((b) => b.reduce((n, w) => n + w.text.length, 0) + 2), total = sizes.reduce((a, b) => a + b, 0), per = Array.from({ length: floors }, () => []);
-    let run = 0; list.forEach((b, i) => { per[Math.min(floors - 1, Math.floor(((run + sizes[i] / 2) / total) * floors))].push({ b, size: sizes[i] }); run += sizes[i]; });
-    const roof = H * 0.1, fh = (H - roof) / (floors + (tall ? 0.7 : 0.2)), x0 = W * 0.04, bw = W * 0.92, wins = [], used = per.filter((p) => p.length), hers = Math.floor(roll() * used.length), first = words[0].start;
-    used.forEach((p, y) => { const slots = p.map((q) => ({ ...q })), extra = y === hers ? 4.5 : 0, sum = p.reduce((n, q) => n + q.size, 0) + extra; if (extra) slots.splice(roll() < 0.5 ? 0 : slots.length, 0, { size: extra }); let x = x0; for (const q of slots) { const w = (q.size / sum) * bw, type = q.b && setType(q.b, cast.loud[y % 2], true); wins.push({ x: x + w / 2, y: roof + fh * (y + 0.52), w: w * 0.84, h: fh * 0.72, type, f: type && fit(type, w * 0.77, fh * 0.56, 1.8) }); x += w; } });
-    return (g, t, age) => {
-      mix(g); g.fillStyle = BLUE.off; g.fillRect(-W, roof, W * 3, H * 2); g.fillStyle = BLUE.low; g.fillRect(-W, roof, W * 3, H * 0.012); for (let i = 1; i <= floors; i++) g.fillRect(-W, roof + fh * i, W * 3, H * 0.005);
-      for (const c of [0.16, 0.8]) { g.fillStyle = BLUE.off; g.fillRect(W * c, roof * 0.3, W * 0.05, roof); }
-      for (const o of wins) {
-        const on = o.type ? t >= o.type.start : t >= first + 0.4, x = o.x - o.w / 2, y = o.y - o.h / 2;
-        if (on) { const f = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.w * 0.75); f.addColorStop(0, o.type ? PINK.low : BLUE.mid); f.addColorStop(1, "rgba(7,1,4,0)"); g.globalAlpha = 0.6; g.fillStyle = f; g.fillRect(x - o.w * 0.25, y - o.h * 0.4, o.w * 1.5, o.h * 1.8); g.globalAlpha = 1; }
-        g.fillStyle = on ? (o.type ? PINK.mid : BLUE.hi) : "#0b1433"; g.fillRect(x, y, o.w, o.h);
-        if (on && o.type) { g.save(); g.translate(o.x, o.y); g.fillStyle = BLACK; draw(g, o.f.cut, o.f.w, o.f.h, t, "punch"); g.restore(); } else if (on) { g.save(); g.beginPath(); g.rect(x, y, o.w, o.h); g.clip(); place(g, lit("backlit", BLUE, { lift: 0.12 }), o.x + Math.sin(age * 0.5) * o.w * 0.04, o.y, { w: o.w * 1.15, h: o.h * 1.15 }); g.restore(); }
-        g.fillStyle = BLUE.low; g.fillRect(x - o.w * 0.03, y + o.h, o.w * 1.06, H * 0.014);
+  const tiles = new Map();
+  // A fixed screen for lithographic shadows and an independent paper tooth.
+  function screen(g,key) {
+    if(tiles.has(key)) return tiles.get(key);
+    const paper=key==="tooth", n=paper?251:10, canvas=kit.board ? kit.board(n,n) : document.createElement("canvas");
+    canvas.width=canvas.height=n;
+    const c=canvas.getContext("2d");
+    if(paper) {
+      const px=c.createImageData(n,n);
+      let seed=72496;
+      for(let j=0;j<px.data.length;j+=4){
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        px.data[j]=px.data[j+1]=px.data[j+2]=(seed&1024)?255:0;
+        px.data[j+3]=floor((seed>>>24)*.155);
       }
-      // A car goes by, and its headlights go up over the front of the building.
-      const car = (age * 0.55) % 1, cx = lerp(-W * 0.6, W * 1.6, car), beam = W * 0.6; g.save(); g.globalCompositeOperation = "screen"; g.transform(1, 0, -0.35, 1, cx + H * 0.17, 0); const f = g.createLinearGradient(-beam, 0, beam, 0); f.addColorStop(0, "#000"); f.addColorStop(0.3, BLUE.off); f.addColorStop(0.5, BLUE.low); f.addColorStop(0.7, BLUE.off); f.addColorStop(1, "#000"); g.fillStyle = f; g.fillRect(-beam, roof, beam * 2, H); g.restore();
-    };
+      c.putImageData(px,0,0);
+    } else {
+      dot(c,key,2.5,2.5,1.52);dot(c,key,7.5,7.5,1.52);
+    }
+    const p=g.createPattern(canvas,"repeat");
+    tiles.set(key,p);
+    return p;
+  }
+  function grain(g,W,H) {
+    g.save();g.globalCompositeOperation="source-over";g.globalAlpha=.52;
+    rect(g,screen(g,"tooth"),0,0,W,H);g.restore();
+  }
+  function torn(g,x,y,w,h,c,seed) {
+    g.beginPath();
+    for(let edge=0;edge<2;edge++)for(let i=0;i<=100;i++){
+      const u=edge?100-i:i;
+      const X=x+w*u/100, Y=y+edge*h+6*(noise(seed+u+edge*211)-.5)+3*sin(u*.32+seed);
+      if(!edge&&!i)g.moveTo(X,Y);else g.lineTo(X,Y);
+    }
+    g.closePath();g.fillStyle=c;g.fill();
   }
 
-  // Across the country, by train, with her back to us.
-  function train(env, words) {
-    const { W, H, roll } = env, tall = !wide(env), rows = stack(env, words, tall ? { x: W * 0.1, y: H * 0.1, w: W * 0.8, h: H * 0.38 } : { x: W * 0.08, y: H * 0.11, w: W * 0.56, h: H * 0.5 }, { most: tall ? 4 : 3, quickest: 0.4, enters: ["whip"] }), off = roll() * 9;
-    const hill = (g, t, pace, base, high, wave, colour) => { g.fillStyle = colour; g.beginPath(); g.moveTo(0, H); for (let i = 0; i <= 40; i++) { const x = (i / 40) * W, u = x / (H * wave) + t * pace + off; g.lineTo(x, H * base - H * high * (0.5 + 0.35 * Math.sin(u) + 0.15 * Math.sin(u * 2.3 + 1))); } g.lineTo(W, H); g.fill(); };
-    return (g, t, age) => {
-      mix(g); const hop = Math.sin(age * 9) * H * 0.0025, m = Math.min(W, H) * 0.045, s = H * (tall ? 0.115 : 0.21);
-      g.save(); g.beginPath(); g.roundRect(m, m + hop, W - m * 2, H * (tall ? 0.72 : 0.8), m * 1.6); g.clip(); g.fillStyle = PINK.mid; g.fillRect(0, 0, W, H); g.fillStyle = PINK.hi; g.beginPath(); g.arc(W * (0.8 - age * 0.004), H * (tall ? 0.52 : 0.36), Math.min(W, H) * 0.15, 0, TAU); g.fill();
-      hill(g, t, 0.7, 0.7, 0.2, 0.42, PINK.low); hill(g, t, 1.9, 0.8, 0.16, 0.3, BLUE.mid); hill(g, t, 4.4, 0.88, 0.1, 0.22, BLACK); g.fillStyle = "#c01470"; for (let i = -1; i < 3; i++) { const x = W * (((i + 1 - (t * 1.5 + off)) % 3 + 3) % 3 - 0.5) * 1.1; g.fillRect(x, H * 0.02, W * 0.008, H); g.fillRect(x - W * 0.03, H * 0.62, W * 0.068, H * 0.008); }
-      rows.forEach((r, i) => printRow(g, env, r, t, BLACK, PINK.low)); g.restore();
-      place(g, lit("braid", BLUE), W * (tall ? 0.66 : 0.83), H * 1.06 + hop * 2, { h: H * (tall ? 0.42 : 0.74), ay: 1 });
-    };
-  }
-
-  // The flag, one third at a time, in the inks we've got.
-  function tricolour(env, words) {
-    const { W, H, cast } = env, tall = !wide(env), list = beats(words, tall ? 3 : 6, 0.3), sail = (t, k) => Math.sin(t * 3.4 - k * 1.1), each = Math.ceil(list.length / 3), bands = [BLUE.mid, WHITE, PINK.mid], inks = [WHITE, BLACK, BLACK], begin = words[0].start;
-    const cols = [0, 1, 2].map((k) => list.slice(k * each, (k + 1) * each)).map((bs, k) => bs.map((b, i) => { const type = setType(b, cast.loud[(i + k) % 2], true), room = (H * 0.92) / bs.length; return { type, y: H * 0.04 + room * (i + 0.5), f: tall ? fit(type, H * 0.86, (W / 3) * 0.72, 1.8) : fit(type, (W / 3) * 0.86, room * 0.8, 2.2) }; }));
-    return (g, t) => { mix(g); cols.forEach((c, k) => { const at = c.length ? c[0].type.start : begin + k * 0.3, down = out((t - at + 0.16) / 0.16); if (down <= 0) return; g.fillStyle = bands[k]; g.fillRect((k * W) / 3, 0, W / 3 + 1, H * down); for (const r of c) { g.save(); g.translate(((k + 0.5) * W) / 3 + (tall ? 0 : sail(t, k) * W * 0.008), r.y + sail(t, k) * H * (tall ? 0.022 : 0.012)); if (tall) g.rotate(-Math.PI / 2); g.fillStyle = inks[k]; draw(g, r.f.cut, r.f.w, r.f.h, t, "stamp"); g.restore(); } });
-      // The wind gets into it: folds running across, dark side and light side.
-      g.save(); g.beginPath(); cols.forEach((c, k) => { const at = c.length ? c[0].type.start : begin + k * 0.3; g.rect((k * W) / 3, 0, W / 3 + 1, H * clamp(out((t - at + 0.16) / 0.16))); }); g.clip(); for (let k = -1; k < 3; k++) { const x = W * (((k + t * 0.62) % 4 + 4) % 4 - 1) * 0.62, w = W * 0.3; for (const [mode, shade, o] of [["multiply", "#5b5470", 0], ["screen", "#5a3550", w * 0.8]]) { g.globalCompositeOperation = mode; const none = mode === "screen" ? "#000" : "#fff", f = g.createLinearGradient(x + o - w * 0.5, 0, x + o + w * 0.5, 0); f.addColorStop(0, none); f.addColorStop(0.5, shade); f.addColorStop(1, none); g.fillStyle = f; g.fillRect(x + o - w * 0.5, 0, w, H); } } g.restore(); };
-  }
-
-  // A heart that beats while it's being sung to. If the line ends badly, it goes cold.
-  function heart(env, words) {
-    const { W, H } = env, tall = !wide(env), s = tall ? W * 0.52 : Math.min(H * 0.6, W * 0.4), last = words[words.length - 1], doomed = /^(dead|die|gone|never)\W*$/i.test(last.text), cy = H * 0.52, rows = stack(env, words, { x: W / 2 - s * (tall ? 0.8 : 0.9), y: cy - s * 0.72, w: s * (tall ? 1.6 : 1.8), h: s * 1.12 }, { most: 3, quickest: 0.5, enters: ["punch"] });
-    return (g, t, age) => {
-      mix(g); const beat = (age * 1.45) % 1, over = doomed ? clamp((t - last.start) / 0.12) : 0, pulse = 1 + (1 - over) * 0.1 * Math.exp(-beat / 0.16), drop = doomed ? Math.max(0, t - last.start - 0.1) : 0, ink = over > 0.5 ? BLUE : PINK;
-      // Every beat goes out as a ring, all the way to the edges, until the line that stops it.
-      const run = Math.min(t, doomed ? last.start : 1e9), ph = 2 - ((run * PACE * 0.7) % 2), far = Math.hypot(W, H) / s; for (let k = Math.ceil(far / 0.42); k >= -1; k--) heartAt(g, W / 2, cy + s * 0.04, s * (0.9 + (k + 2 - ph) * 0.42 + Math.exp(-((run * PACE) % 1) * 5) * 0.06), over > 0.5 ? (k & 1 ? BLUE.off : BLUE.low) : k & 1 ? PINK.off : PINK.low);
-      g.save(); g.translate(W / 2, cy); g.rotate(over * 0.1 * Math.min(1, drop * 2)); g.save(); g.scale(s * pulse * 1.03, s * pulse * 1.03); const f = g.createRadialGradient(0.3, -0.5, 0.1, 0, 0, 1.35); f.addColorStop(0, ink.hi); f.addColorStop(0.35, ink.mid); f.addColorStop(1, ink.low); g.fillStyle = f; g.fill(HEART); g.restore(); g.translate(-W / 2, -cy); rows.forEach((r) => printRow(g, env, r, t, over > 0.5 ? WHITE : BLACK, ink.low)); g.restore();
-    };
-  }
-
-  // Her shoes, going off into the distance, all on the beat and each printed in the wrong colour.
-  function dance(env, words) {
-    const { W, H } = env, tall = !wide(env), rows = stack(env, words, { x: W * 0.05, y: H * 0.05, w: W * 0.9, h: H * (tall ? 0.4 : 0.38) }, { most: tall ? 4 : 2, quickest: 0.36 }), n = 7;
-    return (g, t, age) => {
-      mix(g); const f = g.createLinearGradient(0, H * 0.5, 0, H); f.addColorStop(0, BLACK); f.addColorStop(1, BLUE.off); g.fillStyle = f; g.fillRect(-W, H * 0.5, W * 3, H);
-      for (let i = n - 1; i >= 0; i--) {
-        const z = 1 / (1 + i * 0.42), h = H * (tall ? 0.36 : 0.56) * z, x = lerp(W * 0.02, W * (tall ? 0.6 : 0.76), z ** 0.8), y = lerp(H * 0.56, H * 0.98, z), beat = t * 2.6 - i * 0.28, tap = Math.abs(Math.sin(beat * Math.PI / 2)), flip = Math.floor(beat / 2) % 2 === 0;
-        place(g, plate("heel", i % 2 ? [BLUE.low, BLUE.mid, BLUE.hi, WHITE] : [PINK.low, PINK.mid, PINK.hi, WHITE], { contrast: 1.6, dots: 3 }), x + (flip ? 0.03 : -0.03) * W * z, y - tap * h * 0.16, { h, ay: 1, turn: (flip ? 1 : -1) * tap * 0.22, flip: i % 2 === 1 });
-      }
-      print(g, env, rows, t, 1);
-    };
-  }
-
-  // A French exit. No goodbye; she's out of the frame, the door swings to, and her sunglasses are still here.
-  function leaving(env, words, { shot }) {
-    const { W, H, cast } = env, tall = !wide(env), long = shot.until - shot.from, walk = Math.min(long * 0.62, 22), dh = H * (tall ? 0.42 : 0.6), dw = Math.min(dh * 0.46, W * 0.5), dx = W * (tall ? 0.5 : 0.62), floor = H * (tall ? 0.62 : 0.74);
-    const fin = fit(setType([{ text: "FIN", start: 0, end: 0.1 }], cast.loud[0], true), W * (tall ? 0.6 : 0.34), H * (tall ? 0.09 : 0.24), 1.4), gx = W * (tall ? 0.5 : 0.45), gy = H * (tall ? 0.79 : 0.875);
-    // The last word is heard out before FIN comes up. With no time left for both, FIN is the one that goes.
-    const sung = words.length ? words[words.length - 1].end + 0.9 : -1e9, finAt = Math.max(shot.until - 6, shot.from + walk, sung), room = finAt < shot.until - 1.4;
-    return (g, t, age) => {
-      mix(g); const shut = inOut((age - walk) / 3) * 0.86, w = dw * (1 - shut), left = dx + dw / 2 - w;
-      const f = g.createLinearGradient(0, floor, 0, H); f.addColorStop(0, BLUE.mid); f.addColorStop(1, BLUE.off); g.fillStyle = f; g.beginPath(); g.moveTo(left, floor); g.lineTo(dx + dw / 2, floor); g.lineTo(dx + dw * (tall ? 1.1 : 0.4), H * 1.1); g.lineTo(lerp(dx - dw * (tall ? 1.4 : 2.9), dx + dw * 0.1, shut), H * 1.1); g.fill();
-      const l = g.createLinearGradient(0, floor - dh, 0, floor); l.addColorStop(0, BLUE.mid); l.addColorStop(1, BLUE.hi); g.fillStyle = l; g.fillRect(left, floor - dh, w, dh);
-      const seen = clamp((age - walk * 0.3) / 1.5); if (seen) { g.globalAlpha = seen; place(g, plate("wayfarer", [BLACK, PINK.low, PINK.hi, WHITE], { contrast: 1.5, dots: 3 }), gx, gy, { w: Math.min(W * 0.5, H * 0.42), turn: 0.05 }); g.globalAlpha = 1; }
-      const gone = clamp(age / (walk * 0.42)); if (gone < 1) { const step = age * 4, h = H * (tall ? 0.62 : 1.05); place(g, lit("braid"), lerp(W * (tall ? 0.5 : 0.34), W + h * 0.45, gone ** 1.7), H * (tall ? 0.72 : 0.6) - Math.abs(Math.sin(step)) * h * 0.018, { h, turn: Math.sin(step) * 0.02 }); }
-      if (room && t > finAt) { g.save(); g.translate(W * (tall ? 0.5 : 0.24), H * (tall ? 0.1 : 0.34)); g.fillStyle = PINK.mid; draw(g, fin.cut, fin.w, fin.h, 1e9); g.restore(); } else subtitle(g, env, words, t, WHITE, H * (tall ? 0.92 : 0.08));
-    };
-  }
-
-  /* ---------- The script ---------- */
-
-  const SHOWN = ["braid", "rose", "wayfarer", "heel", "nails"];
-
-  const CUES = [
-    [/\bdance\b/, "dance", [NIGHT]],
-    [/\b(whisper\w*|answer|whatever|even if)\b/, "whisper", [NIGHT, HIS]],
-    [/\b(bed|beside)\b/, "bed", [NIGHT]],
-    [/\bcountry\b/, "train", [NIGHT]],
-    [/\bphone\b/, "cameo", [HERS, HIS], "phone"],
-    [/\battention\b/, "lenses", [NIGHT, HERS]],
-    [/\b(apartment|streets?|rent)\b/, "facade", [NIGHT]],
-    [/\bfrance\b/, "tricolour", [NIGHT]],
-    [/\b(dead|puppy|hell)\b/, "heart", [NIGHT]],
-  ];
-
-  function script({ lines, roll, duration, title = "Louise", artist = "TV Girl" }) {
-    const shots = [], lastSung = lines.map((l) => l.chorus).lastIndexOf(true), names = { n: 0 };
-    let ground = NIGHT, plain = 0, seen = 0;
-    // Somebody talking before the music gets going.
-    const talk = lines.slice(0, 4).findIndex((l, i) => lines[i + 1] && lines[i + 1].start - l.end > 5);
-    const pick = (list) => { const other = list.filter((w) => w !== ground); return (ground = roll.pick(other.length ? other : list)); };
-    const opening = (from, until) => shots.push({ from, until, scene: "titles", way: (ground = NIGHT), wipe: "cut", words: [], label: `${title} by ${artist}`, title, artist });
-    lines.forEach((l, i) => {
-      const before = lines[i - 1], from = Math.max(l.start - 0.16, before ? Math.min(before.end, l.start) - 0.04 : -1), said = l.text.toLowerCase(), shot = { from, words: l.words, label: l.label, chorus: l.chorus, wipe: "cut", force: l.chorus ? 1 : 0.7 };
-      // After the last chorus there's only the door.
-      if (lastSung >= 0 && i > lastSung) return;
-      const gap = from - (before ? before.end : 0);
-      if (gap > 5 && !shots.some((s) => s.scene === "titles")) opening(before ? before.end + 0.4 : -1, from);
-      if (i <= talk && gap <= 5) Object.assign(shot, { scene: "leader", way: (ground = NIGHT) });
-      else if (/^\W*louise\b/.test(said) && l.words.length <= 3) Object.assign(shot, { scene: ["name", "sheet", "lenses"][names.n % 3], way: names.n++ % 3 === 2 ? pick([HERS, HIS]) : (ground = NIGHT), wipe: l.opens ? "iris" : "cut" });
-      else {
-        // The cue can be anywhere in the line, so a line cut into phrases stays in one place.
-        const cue = CUES.find(([re]) => re.test(l.label.toLowerCase()));
-        if (cue) Object.assign(shot, { scene: cue[1], way: pick(cue[2]), thing: cue[3] });
-        else { const at = plain++ % 4; Object.assign(shot, { scene: ["cameo", "card", "cameo", "pair"][at], way: (ground = [NIGHT, HERS, HERS, NIGHT][at]) }); if (at === 1 && plain > 4) shot.way = ground = HIS; if (shot.scene === "cameo") shot.thing = SHOWN[seen++ % SHOWN.length]; }
-      }
-      if (shots.length && shot.from <= shots[shots.length - 1].from) shot.from = shots[shots.length - 1].from + 0.05;
-      shots.push(shot);
+  // Three independently moving pieces. Positive x points at the other cat.
+  const coat="M-176 -39 C-110 156 -395 153 -420 472 Q-417 633 -303 740 L171 747 Q44 504 112 267 Q86 207 138 78Z";
+  const head="M-197 -12 Q-191 -71 -153 -108 Q-222 -241 -188 -397 Q-54 -307 -17 -190 Q7 -196 38 -187 L136 -345 Q190 -219 148 -108 Q156 -47 225 -17 L220 12 Q204 17 200 44 Q190 73 153 72 Q138 123 26 135 Q-66 132 -127 100 L-108 127 Q-160 116 -181 70 L-208 89 L-199 35 L-224 43Z";
+  function charm(g,t,hit,scale=1) {
+    at(g,-137,-83,.18*sin(t*3.1)+.14*hit,scale,()=>{
+      dot(g,K,0,58,40,11,64);dot(g,F,0,58,40,5,64);
+      dot(g,F,0,0,10);dot(g,P,0,0,5);
+      dot(g,F,0,124,10,3);heart(g,0,149,25,P);heart(g,-4,144,12,L);
+      star(g,33,91,16+6*sin(6*t),F);
     });
-    const after = lines.slice(lastSung + 1), end = lastSung >= 0 ? lines[lastSung].end : lines[lines.length - 1].end;
-    if (duration - end > 6 || (lastSung >= 0 && after.length)) shots.push({ from: Math.max(end + 0.5, shots[shots.length - 1].from + 0.05), until: Math.max(duration, end + 8), scene: "leaving", way: NIGHT, wipe: "iris", words: (lastSung >= 0 ? after : []).flatMap((l) => l.words.map((w) => ({ ...w, act: undefined }))), label: after.map((l) => l.text).join(" ") || "Fin" });
+  }
+  function feline(g,t,blue,shut,hit,earring=true,shadow=false) {
+    const low=blue?B:V, high=blue?C:P, light=blue?I:L;
+    const turn=.048*sin(t*1.67+(blue ? .6:0))-.029*hit;
+    ink(g,K,coat);ink(g,high,coat,7);
+    if(!shadow) {
+      g.save();g.clip(shape(coat));
+      ink(g,low,"M-357 202 Q75 309 -70 -23 L198 81 L128 567 Q48 160 -357 202");
+      ink(g,screen(g,high),coat);
+      ink(g,high,"M-211 82 Q-91 166 121 69 L102 134 Q-34 247 -237 139Z");
+      ink(g,F,"M-177 116 Q-15 196 143 98 Q-13 216 -177 116");
+      for(let j=0;j<21;j++){
+        g.beginPath();g.moveTo(-152+j*4,160+j);
+        g.bezierCurveTo(-247+j*9,272,-450+j*19,290,-362+j*11,557);
+        g.strokeStyle=j%5?low:high;g.lineWidth=j%5?2:4;g.stroke();
+      }
+      g.restore();
+    }
+    at(g,0,3*sin(t*2),turn,1,()=>{
+      ink(g,K,head);ink(g,high,head,7);
+      if(!shadow) {
+        ink(g,high,"M-188 -383 Q-40 -232 -23 -147 Q-67 -193 -128 -174Z");
+        ink(g,low,"M-170 -341 Q-105 -250 -69 -179 Q-117 -189 -132 -188Z");
+        ink(g,high,"M41 -184 L133 -331 Q141 -246 119 -152 Q85 -190 41 -184");
+        ink(g,low,"M72 -178 L130 -295 L116 -164Z");
+        ink(g,high,"M-149 -105 Q-36 -229 115 -151 Q156 -42 223 -16 L207 24 Q192 66 138 63 Q114 119 27 133 Q96 84 54 37 C35 -25 -29 -94 -149 -105");
+        ink(g,screen(g,low),"M-146 -104 Q-26 -204 118 -151 Q146 -49 214 -14 L112 -19 L45 31 Q5 -90 -146 -104");
+        ink(g,K,"M-93 -148 Q-47 -155 14 -107 L-65 -176Z M-21 -179 L60 -111 L14 -188Z M52 -188 L94 -124 L95 -172Z");
+        ink(g,light,"M59 48 Q140 -17 203 13 Q207 52 151 59 Q94 110 74 105Z");
+        ink(g,K,"M180 -14 L226 -18 L207 10 Q196 4 180 -14 M157 48 Q187 47 199 19 Q178 60 157 48");
+        at(g,55,-55,.112,1,()=>{
+          // Squeeze the iris with the lid. Both taper into the same lash.
+          const lid=1-smooth(shut);
+          at(g,0,1,0,1,()=>{
+            ink(g,K,"M-94 -54 C-36 -14 14 -65 70 -14 Q14 53 -51 -8Z");
+            ink(g,F,"M-56 -21 Q10 -45 61 -12 Q4 27 -56 -21");
+            dot(g,blue?P:C,15,-14,21,0,18);
+            ink(g,K,"M20 -33 Q4 -14 21 5 Q35 -14 20 -33");
+            dot(g,F,11,-22,5);
+          },max(.0001,lid));
+          if(shut>.1) {
+            g.globalAlpha*=smooth((shut-.1)/.58);
+            ink(g,K,"M-99 -37 Q-8 9 67 -13 Q2 49 -99 -37");
+            ink(g,K,"M-71 -18 L-105 -49 L-52 -16 M-55 -13 L-80 -43 L-39 -12");
+          }
+        });
+        for(let i=0;i<3;i++) {
+          g.beginPath();g.moveTo(98,24+i*12);g.quadraticCurveTo(-61,-1+i*29,-285-i*20,13+i*62+6*sin(t));
+          g.strokeStyle=i===1?light:F;g.lineWidth=i===1?4:2.5;g.stroke();
+          dot(g,K,116+i*11,24+(i%2)*11,3);
+        }
+        if(!blue&&earring)charm(g,t,hit);
+        if(blue)star(g,-133,-57,22+6*sin(t*3),I,.16);
+      }
+    });
+  }
+  function tails(g,t,beat,spread) {
+    // At rest, the inner edge of each tail draws half the same heart.
+    for(const dir of [-1,1]){
+      const blue=dir>0,col=blue?C:P, tip=5+spread*175+4*sin(2*t+dir), rise=14*sin(2*t+dir)+beat*31;
+      at(g,0,0,0,dir,()=>{
+        g.beginPath();g.moveTo(1340,475);
+        g.bezierCurveTo(700,577,412,322,235,135);
+        g.bezierCurveTo(744,-293,207,-559,tip,-207+rise);
+        g.bezierCurveTo(tip-7,-179+rise,tip+24,-170+rise,tip+46,-195+rise);
+        g.bezierCurveTo(286,-436,538,-211,104,144);
+        g.bezierCurveTo(327,514,831,587,1369,836);
+        g.fillStyle=col;g.fill();g.lineWidth=7;g.strokeStyle=K;g.stroke();
+        g.save();g.clip();
+        rect(g,screen(g,blue?B:V),-15,-487,1530,1450);
+        for(let j=0;j<11;j++){
+          at(g,165+j*74,173+j*37,.42,1,()=>{
+            ink(g,K,"M-37 -85 Q-13 -12 -46 101 Q39 26 24 -104Z");
+          });
+        }
+        g.restore();
+        g.beginPath();g.moveTo(tip+14,-203+rise);
+        g.bezierCurveTo(201,-480,664,-303,195,139);
+        g.bezierCurveTo(344,336,861,635,1264,663);
+        g.lineWidth=4;g.strokeStyle=blue?I:L;g.stroke();
+        star(g,tip+40,-239+rise,21+beat*9,F,-.31);
+      },1);
+    }
+  }
+
+  // A cut-paper eye. The pupil tracks the next cue. The lashes follow the
+  // closing lid, while the iris and its reflection remain at full size.
+  const almond="M-311 26 Q-18 -218 305 -15 Q38 188 -311 26";
+  function eye(g,t,look,blink,hot,tear=false) {
+    const open=1-.983*blink, dy=blink*51;
+    const accent=hot?P:C, dark=hot?R:B;
+    at(g,0,dy,0,1,()=>{
+      ink(g,K,almond);
+      g.save();g.clip(shape(almond));
+      rect(g,F,-340,-240,680,480);ink(g,screen(g,accent), "M-302 15 Q-10 -206 310 -13 Q-39 -126 -302 56");
+      at(g,look*92,-11,0,1,()=>{
+        dot(g,K,0,0,115);dot(g,dark,0,0,106);dot(g,accent,0,0,99);
+        for(let i=0;i<99;i++){
+          const a=TAU*i/99,s=62+noise(i)*21;
+          line(g,i%4?dark:K,1+i%3,s*cos(a),s*sin(a),103*cos(a),103*sin(a));
+        }
+        const slit=.61+.115*cos(t*1.35);
+        at(g,0,0,0,slit,()=>ink(g,K,"M0 -105 Q-111 -3 0 105 Q111 -3 0 -105"),1);
+        heart(g,0,3,24,hot?I:L,-.10);
+        star(g,-46,-26,34,F,.08);dot(g,F,-20,-42,7);dot(g,F,40,26,10);
+      },1/open);
+      g.restore();
+      ink(g,K, "M-354 -35 C-278 56 -147 -178 76 -109 Q226 -85 353 -84 L299 -13 Q-1 -188 -309 39Z");
+      ink(g,K, "M-315 25 Q41 175 318 -26 Q53 205 -315 25");
+    },open);
+    for(let i=0;i<17;i++){
+      const u=i/16,x=-284+564*u, y=dy+open*(24-432*u*(1-u)-41*u)-12*open;
+      at(g,x,y,(u-.5)*1.57-blink*.92,1,()=>{
+        ink(g,K,"M-13 6 Q-9 -32 -26 -69 Q6 -39 8 7");
+      },.56+.54*u+.26*sin(i*1.63));
+    }
+    for(let i=0;i<11;i++){
+      const u=i/10,x=-223+440*u,y=dy+open*(43-38*u+245*u*(1-u));
+      line(g,K,4,x,y,x+38*(u-.5),y+11+11*noise(i));
+    }
+    ink(g,K,"M-308 -96 Q-92 -238 107 -180 Q-97 -207 -308 -96 M162 -167 Q248 -137 350 -189 Q274 -124 162 -167");
+    if(tear)at(g,148,91+((t*.75)%1)**2*332,-.06,.7,()=>{
+      ink(g,B,"M0 -46 C-6 -26 -68 36 0 43 C67 37 7 -24 0 -46");
+      star(g,-11,12,15,F);
+    });
+  }
+  function lips(g,t,p) {
+    const gape=13+23*(1+sin(t*5.1))+.75*p*83;
+    const outline="M-344 -8 C-228 -34 -131 -157 -24 -114 C6 -100 20 -115 48 -123 C136 -158 232 -55 336 -8 Q166 -41 1 -12 Q-164 -54 -344 -8";
+    ink(g,K,"M-346 -9 Q0 -135 338 -9 Q-11 236 -346 -9");
+    at(g,0,-15,0,1,()=>{
+      ink(g,F,"M-257 -36 L241 -37 Q204 19 142 6 Q96 23 72 8 Q15 23 1 6 Q-60 24 -77 9 Q-121 26 -154 9 Q-213 15 -257 -36");
+      for(let j=-2;j<=2;j++)line(g,K,2.4,j*73,-27,j*73,10);
+    },.52+gape/39);
+    at(g,0,0,0,1,()=>{
+      ink(g,R,"M-343 -8 C-236 43 -209 152 -54 157 Q178 181 336 -8 Q149 66 8 49 Q-177 66 -343 -8");
+      ink(g,P,"M-246 37 Q-70 73 237 29 Q27 255 -246 37");
+      ink(g,screen(g,V),"M-343 -8 Q-143 131 -4 131 Q207 125 336 -8 Q61 346 -343 -8");
+      for(let i=0;i<21;i++){
+        const x=(i-10)*18;
+        line(g,R,1.8,x,59-13*(x/180)**2,x*1.09,93+noise(i)*19-42*(x/180)**2);
+      }
+      ink(g,L,"M-126 90 Q-76 75 13 83 Q-91 81 -105 109 M65 72 Q116 59 141 69 L102 80");
+      star(g,90,82,18+5*sin(7*t),F);
+    },.52+gape/114);
+    ink(g,R,outline);ink(g,screen(g,V),outline);
+    ink(g,P,"M-335 -7 Q-127 -163 -16 -81 Q72 -150 230 -51 Q150 -89 37 -40 Q-89 -74 -335 -7");
+    ink(g,K,"M-332 -9 Q-92 -51 -22 -23 Q98 -46 338 -8 Q181 -22 44 -1 Q10 13 -46 2 Q-206 -33 -332 -9");
+    ink(g,L,"M-214 -57 Q-119 -140 -69 -100 Q-145 -101 -214 -57");
+    dot(g,K,273,-124,12);
+    ink(g,V,"M-306 -7 Q-227 -13 -164 9 Q-236 0 -256 11");
+    ink(g,V,"M161 0 Q280 -17 331 -8 L255 8 Q236 -4 161 0");
+  }
+  function disc(g,t,r) {
+    at(g,0,0,0,r/440,()=>{
+      dot(g,K,0,0,447);
+      for(let i=0;i<56;i++){
+        const rad=434-i*5.25;
+        dot(g,i%13===0?I:U,0,0,rad,i%13===0?1:2.4);
+      }
+      at(g,0,0,t*1.98,1,()=>{
+        for(let i=0;i<2;i++){
+          g.rotate(PI);
+          for(let j=-28;j<=28;j++){
+            const a=j*.009, col=abs(j)<5?C:B;
+            g.globalAlpha=.12+.48*(1-abs(j)/29);
+            line(g,col,2,130*cos(a),130*sin(a),439*cos(a),439*sin(a));
+          }
+        }
+        g.globalAlpha=1;
+        dot(g,P,0,0,146);dot(g,K,0,0,133,2);
+        for(let j=0;j<7;j++) {g.rotate(TAU/7);heart(g,0,-96,18,K);}
+        dot(g,F,0,0,45);dot(g,K,0,0,16);
+      });
+    });
+  }
+  function tornHeart(g,t,rift) {
+    // The stitches pull free on the return.
+    for(const dir of [-1,1]){
+      at(g,dir*rift*111,dir*rift*26,.135*dir*rift,dir,()=>{
+        const half="M0 -235 C90 -420 379 -385 404 -170 C439 31 200 171 0 352 L32 198 L-25 104 L33 8 L-15 -59 L12 -130Z";
+        ink(g,V,half);ink(g,screen(g,K),half);
+        at(g,-8,-17,0,.98,()=>ink(g,P,half));
+        g.save();g.clip(shape(half));
+        rect(g,dir<0?R:B,-415,-396,870,805);
+        at(g,163,-40,.12*t,1.3,()=>rose(g,t,.65,dir>0));g.restore();
+        ink(g,F,half,6);
+      },1);
+    }
+    for(let i=0;i<6;i++) {
+      const x=15*cos(i*2.35), y=-198+i*87;
+      for(const d of [-1,1]){
+        const a=x+d*(59+rift*(159-.26*y)),b=y+d*rift*43;
+        dot(g,F,a,b,12);dot(g,K,a,b,7);
+        g.beginPath();g.moveTo(a,b);g.quadraticCurveTo(a-d*24,b-30+20*sin(i+t),x+rift*d*100,y+28+rift*(i%2?-41:62));
+        g.strokeStyle=i%2?F:L;g.lineWidth=7;g.stroke();
+      }
+    }
+  }
+  function perforate(g,w,h,c) {
+    for(let y=-h/2;y<h/2;y+=40)for(const d of [-1,1])rect(g,c,d*(w/2-20)-9,y+8,18,24);
+  }
+
+  // Three whorls of curled petals move out from the bud under pressure.
+  function rose(g,t,bloom,cool) {
+    const low=cool?U:V, high=cool?C:P, light=cool?I:L, core=cool?B:R;
+    const petal="M-112 -48 C-280 -120 -147 -322 -34 -281 C58 -327 157 -263 152 -178 Q149 -45 39 -5 Q-53 16 -112 -48";
+    for(let k=0;k<3;k++){
+      const n=6-k, scale=[1,.72,.44][k]*(.89+.11*bloom);
+      for(let j=0;j<n;j++){
+        const angle=j*TAU/n+1.6*k+.05*sin(2*t+j+k)+.126*bloom*(1-k);
+        at(g,0,0,angle,scale,()=>{
+          ink(g,core,petal);ink(g,K,petal,6);
+          ink(g,screen(g,low),petal);
+          ink(g,high,"M-158 -89 C-242 -244 -103 -307 -39 -277 C52 -327 134 -263 146 -193 Q45 -145 30 -110 Q-95 -93 -158 -89");
+          ink(g,light,"M-169 -177 Q-165 -266 -61 -252 Q-78 -227 8 -213 Q-114 -244 -169 -177 M-24 -273 Q81 -313 120 -237 Q48 -263 -24 -273");
+          ink(g,low,"M-122 -80 Q-90 -195 129 -197 Q-1 -147 -29 -52Z");
+          ink(g,core,"M-79 -103 Q-41 -148 33 -165 Q-27 -142 -79 -103");
+          for(let l=0;l<5;l++){
+            g.beginPath();g.moveTo(-162+l*6,-130+l*7);g.quadraticCurveTo(-127,-191,-36-l*5,-186);
+            g.lineWidth=2;g.strokeStyle=core;g.stroke();
+          }
+        });
+      }
+    }
+    dot(g,low,0,0,53);ink(g,light,"M-38 26 Q-72 -41 26 -41 Q-43 -16 -12 23 Q24 18 2 -15 Q75 -12 28 27Z");
+  }
+  function moth(g,t,cool,flap) {
+    const main=cool?C:P,shade=cool?B:R,light=cool?I:L;
+    for(const dir of [-1,1]){
+      const k=.225+.775*abs(cos(flap+dir*.06));
+      at(g,0,0,dir*(.064*sin(flap*2.0)-.025),dir*k,()=>{
+        const lower="M13 -14 Q177 -23 157 85 Q117 137 86 119 Q69 158 54 143 Q24 144 13 -14";
+        const upper="M7 23 Q62 -141 226 -143 C231 -63 186 39 150 31 Q66 76 7 23";
+        ink(g,shade,lower);ink(g,light,lower,4);
+        ink(g,K,"M14 -10 Q153 40 122 95 Q78 123 14 -10");
+        heart(g,85,76,23,light,.4);
+        ink(g,main,upper);ink(g,K,upper,8);ink(g,light,upper,3);
+        ink(g,screen(g,K),upper);
+        ink(g,K,"M5 10 Q37 -73 193 -119 Q158 -40 5 10");
+        ink(g,light,"M156 -117 Q167 -129 220 -135 L185 -70 L201 -119Z M14 13 Q86 33 155 -7 Q129 58 14 13");
+        dot(g,K,128,-47,53);dot(g,light,128,-47,43);dot(g,shade,131,-47,32);dot(g,K,133,-47,21);
+        star(g,127,-51,15,F);dot(g,F,148,-38,5);
+        for(let i=0;i<5;i++)dot(g,light,45+i*22,39+i*.8,4);
+        ink(g,light,"M3 -43 Q15 -101 65 -102",3);dot(g,light,65,-102,6);
+      },1);
+    }
+    dot(g,K,0,10,14,0,75);dot(g,F,0,-41,9);
+    for(let j=0;j<5;j++)line(g,light,4,-9,3+j*12,9,3+j*12);
+  }
+  function flower(g,t,p,turn) {
+    for(let j=0;j<5;j++){
+      at(g,0,0,j*TAU/5+.1*t+turn,.99,()=>{
+        ink(g,B,"M0 -63 Q-203 -168 -112 -392 Q28 -302 0 -63");
+        ink(g,screen(g,I),"M-9 -103 Q-203 -168 -112 -392 L-9 -103");
+        ink(g,K,"M-10 -98 Q-62 -258 -112 -392",5);
+        for(let k=0;k<7;k++)line(g,K,3,-54-k*6,-175-k*25,-26-k*11,-231-k*23);
+      });
+    }
+    at(g,0,0,turn-t*.13,.995+.038*p,()=>rose(g,t,p+smooth(t*1.3),false));
+    at(g,140*cos(t*1.42),-84-125*sin(t*1.6),-.21+.17*cos(t*2.12),.79,()=>moth(g,t,true,t*5.2));
+  }
+  function heel(g,blue,t) {
+    const c=blue?C:P, shade=blue?B:R,shine=blue?I:L;
+    // The arch stays rigid as the shoe pitches around the toe.
+    const shoe="M-212 -311 Q-167 -345 -99 -316 C-65 -274 16 -149 72 -127 Q109 -134 134 -106 L226 -71 Q269 -52 210 -25 Q180 0 70 0 Q20 4 -19 -72 Q-87 -205 -143 -202 L-169 -8 L-200 -7 Q-183 -199 -217 -241 Q-232 -283 -212 -311Z";
+    ink(g,K,shoe,11);ink(g,c,shoe);ink(g,screen(g,shade),shoe);
+    ink(g,K,"M-207 -304 C-80 -354 -37 -125 82 -119 Q64 -89 18 -101 Q-129 -247 -207 -304");
+    ink(g,shade,"M-204 -288 Q-138 -257 -58 -135 Q-26 -80 1 -58 Q-64 -103 -114 -199 Q-211 -171 -204 -288");
+    ink(g,K,"M-204 -239 C-105 -286 -31 1 77 -19 Q158 -11 240 -50 Q189 6 62 0 C-46 6 -46 -196 -145 -192 L-178 -7 L-187 -7 L-171 -208Z");
+    ink(g,shine,"M-208 -290 Q-173 -246 -183 -227 Q-212 -227 -208 -290 M68 -54 Q166 -84 194 -64 Q81 -66 68 -54");
+    ink(g,F,"M-185 -310 Q-151 -323 -114 -295 Q-161 -306 -185 -295 M-199 -266 L-189 -241 L-201 -237 M-103 -219 Q-82 -194 -60 -157 L-102 -209");
+    ink(g,K,"M-8 -123 Q51 -180 61 -114 Q-12 -218 -4 -149 Q105 -234 62 -107 L63 -85Z");
+    heart(g,53,-124,24,shine,.12);star(g,52,-127,14+5*cos(3*t),F);
+    line(g,K,10,-202,-5,-164,-5);
+    for(let j=0;j<10;j++)dot(g,F,68+j*12,-30-.089*j*j,2.4);
+  }
+
+  function phone(g,t,hit) {
+    // The spring in the dial releases after the word. The receiver rattles
+    // against two fixed cradle hooks, with the lead tethered to the left cup.
+    const lift=32*hit+7*cos(28*t),r=.085*sin(20*t)+hit*.12;
+    const shell="M-319 259 Q-347 255 -342 193 L-224 -104 L-215 -210 Q-209 -242 -164 -206 L-144 -160 L141 -160 L161 -204 Q196 -247 212 -222 L226 -90 L342 189 Q353 255 312 259Z";
+    g.save();g.lineCap="round";
+    for(const [color,w] of [[K,16],[F,5]]) {
+      g.beginPath();g.moveTo(-235,218);g.bezierCurveTo(-537,421,-343,51,-415,-43);g.lineTo(-320,-161-lift-310*sin(r));
+      g.lineWidth=w;g.strokeStyle=color;g.stroke();
+    }
+    for(let i=0;i<16;i++) {
+      const px=-404+19*sin(.3*i+t),py=231-i*(17+lift*.044);
+      dot(g,K,px,py,32,12,13);dot(g,C,px-2,py-2,32,3,13);
+    }
+    at(g,0,22,0,1,()=>ink(g,K,shell,15));
+    ink(g,K,shell,14);ink(g,R,shell);ink(g,screen(g,K),shell);
+    ink(g,P,"M-306 178 L-203 -113 Q-4 -87 204 -113 L297 179Z");
+    ink(g,L,"M-285 165 L-199 -109 L-158 -105 L-246 166Z M228 102 L198 -90 L266 122Z");
+    ink(g,K,"M-334 190 L336 191 L340 220 L-341 212Z");
+    line(g,L,4,-293,232,261,231);
+    dot(g,K,0,38,172);dot(g,F,0,33,160);dot(g,R,0,33,149,4);
+    at(g,0,33,-1.23*hit-.2*sin(t*3),1,()=>{
+      for(let j=0;j<10;j++){
+        g.rotate(.529);
+        dot(g,K,0,-115,25);dot(g,B,-1,-118,20);dot(g,K,0,-120,16);
+        dot(g,F,-6,-129,4);
+      }
+    });
+    dot(g,K,0,33,77);dot(g,C,0,33,68);dot(g,screen(g,B),0,33,68);
+    heart(g,0,34,41,K);heart(g,-3,31,37,P);star(g,16,19,12,F);
+    ink(g,K,"M127 -55 L177 -40 L124 18 L100 4Z");dot(g,F,140,-23,8);
+    at(g,0,-237-lift,r,1,()=>{
+      const grip="M-355 42 Q-365 -108 -227 -134 Q0 -187 235 -130 Q370 -110 352 49 L223 40 Q212 -45 124 -47 L-109 -46 Q-200 -45 -223 37Z";
+      ink(g,K,grip,16);ink(g,R,grip);ink(g,screen(g,K),grip);
+      ink(g,P,"M-350 12 Q-356 -110 -204 -130 Q0 -173 232 -123 Q341 -104 346 -25 C198 -113 -203 -124 -350 12");
+      ink(g,F,"M-273 -101 Q-118 -164 99 -136 Q-158 -126 -273 -79 M126 -133 Q207 -122 252 -106 L149 -119Z");
+      for(const d of [-1,1])at(g,282*d,27,d*.185,1,()=>{
+        rect(g,K,-92,-24,184,69);rect(g,P,-84,-16,168,41);rect(g,L,-66,-16,19,38);
+        dot(g,K,0,41,95,0,25);dot(g,F,0,48,87,0,17);
+        for(let i=-4;i<=4;i++)dot(g,K,i*16,48,5);
+      });
+      star(g,235,-112,31+22*hit,F);
+    });
+    g.restore();
+  }
+
+  function frames(g,t,p) {
+    // Cat-eye acetate. The little pin heads also hold the legs in place.
+    for(const dir of [-1,1])at(g,0,0,0,dir,()=>{
+      const rim="M15 -22 Q181 -89 512 -167 Q503 -87 459 22 Q459 234 260 231 Q101 227 65 96 Q53 35 -7 33 L-7 -16Z";
+      at(g,0,14,0,1,()=>ink(g,K,rim,14));
+      ink(g,K,rim,14);ink(g,B,rim);ink(g,screen(g,U),rim);
+      ink(g,C,"M32 -10 Q198 -90 502 -152 Q479 -13 428 -10 Q375 -75 203 -27 L41 56Z");
+      ink(g,I,"M56 -3 Q218 -79 476 -125 Q346 -75 301 -75Z M88 75 Q158 275 379 162 Q295 263 176 199Z");
+      ink(g,F,"M244 -69 L419 -113 L305 -69 M81 85 Q146 230 280 209 Q115 221 81 85");
+      at(g,242,67,-.094,1,()=>{
+        dot(g,K,0,0,190,0,124);dot(g,dir>0?P:I,0,0,176,3,108);
+        ink(g,B,"M-72 105 Q76 70 148 -40 Q158 108 -72 105");
+      });
+      for(let i=0;i<3;i++){dot(g,K,433-26*i,-64+i*6,11);dot(g,F,431-26*i,-66+i*6,7);}
+      star(g,452,-120,24+13*cos(t*4+dir)+8*p,F);
+    },1);
+    ink(g,B,"M-54 -34 Q0 -8 54 -34 L55 49 Q0 16 -55 49Z");
+    ink(g,I,"M-53 -28 Q0 -4 52 -28 Q0 9 -53 -28");
+  }
+
+  function linen(g,W,H,t,warm) {
+    const low=warm?V:U, mid=warm?R:B, high=warm?P:C;
+    rect(g,mid,0,0,W,H);
+    for(let i=0;i<12;i++){
+      const y=H*(.39+i*.066), ripple=sin(t*.72+i*.5)*.084*H;
+      g.beginPath();g.moveTo(-10,y);
+      g.bezierCurveTo(.4*W,y+ripple,.6*W,y-.241*H-ripple,W+10,y-.014*H);
+      g.lineTo(W+10,H);g.lineTo(-10,H);g.closePath();
+      g.fillStyle=i%3===0?low:i%3===1?mid:high;g.fill();
+      if(i%3===2){g.fillStyle=screen(g,low);g.fill();}
+    }
+  }
+
+  // Print the four repeating negatives once. Only drawings are cached, never
+  // a lyric or timing-dependent pose. The train uses live poses instead.
+  const negatives=[];
+  function still(g,index) {
+    if(!negatives[index]) {
+      const strip=kit.board(477,587), p=strip.getContext("2d");
+      p.save();p.scale(1.5,1.5);p.translate(159,197);
+      rect(p,index%2?P:I,-161,-197,322,393);
+      negative(p,0,index,false);
+      p.restore();
+      negatives[index]=strip;
+    }
+    g.drawImage(negatives[index],-159,-197,318,391);
+  }
+  function negative(g,t,kind,live) {
+    // Different compositions in the film perforations, all ink, no portraits.
+    switch(kind){
+      case 0:
+        dot(g,F,29,0,157);
+        at(g,-37,41,-.09,.55,()=>feline(g,t,false,.95,.1)); break;
+      case 1:
+        at(g,6,-3,-.17,.71,()=>rose(g,t,.9,true)); break;
+      case 2:
+        rect(g,K,-178,-205,356,412);dot(g,P,0,0,143);
+        at(g,0,0,-.17,.766,()=>moth(g,t,true,live?t*3.2:.26)); break;
+      default:
+        dot(g,F,-75,-40,189);
+        at(g,12,63,.095,-.63,()=>feline(g,t,true,.13,0,false),.63);break;
+    }
+  }
+
+  // Type occupies the negative space each object leaves. The same transform
+  // is used for the printed surface and its live lettering during a seek.
+  function stageFor(key,W,H,n) {
+    const wide=W>1.17*H, alt=n%2===1;
+    const box=(cx,cy,w,h,font,c,edge,angle=0,mode="print")=>
+      ({x:cx*W,y:cy*H,w:w*W,h:h*H,font,c,edge,angle,mode});
+    const pair=(a,b)=>box(...(wide?a:b));
+    const under=(font,c,edge,a=0,mode)=>pair([.5,.789,.81,.284,font,c,edge,a,mode],[.5,.747,.882,.344,font,c,edge,a,mode]);
+    const side=(left,font,c,edge,a=0,mode)=>pair([left ? .263:.737,.501,.428,.632,font,c,edge,a,mode],[.5,.736,.852,.355,font,c,edge,a,mode]);
+    switch(key){
+      case "titles": return under("pinyon",F,K,-.094,"sign");
+      case "name": return under(alt?"any150":"pinyon",alt?K:F,alt?L:K,-.058,alt?"echo":"sign");
+      case "leader":return side(false,"bagel",F,K,-.08,"echo");
+      case "whisper":return side(true,"grace",L,K,.023,"wire");
+      case "dance":return pair([.73,.37,.441,.526,"any50",F,K,-.156,"step"],[.5,.226,.875,.309,"any50",F,K,-.08,"step"]);
+      case "bed":return pair([.50,.73,.752,.35,"instrument",F,K,-.03,"drift"],[.5,.688,.793,.35,"instrument",F,K,-.03,"drift"]);
+      case "lenses":return under("any150",K,F,.05,"echo");
+      case "heart":return side(false,"instrument",F,R,.03,"cut");
+      case "cameo":return side(true,"instrument",K,L,-.072,"drift");
+      case "pair":return pair([.5,.51,.616,.358,"pinyon",F,K,-.075,"sign"],[.5,.51,.812,.29,"pinyon",F,K,-.075,"sign"]);
+      case "card":return box(.5,.501,.777,wide ? .403:.212,"bagel",K,F,-.09,"ransom");
+      case "sheet":return pair([.547,.499,.792,.359,"any100",F,K,-.089,"cut"],[.5,.514,.89,.241,"any100",F,K,-.089,"cut"]);
+      case "facade":return box(.50,.50,.811,wide ? .336:.263,"any50",K,L,0,"shutter");
+      case "train":return pair([.5,.27,.87,.337,"any150",F,B,.01,"speed"],[.5,.295,.88,.338,"any150",F,B,.01,"speed"]);
+      case "tricolour":return side(false,"grace",B,F,-.117,"stamp");
+      case "leaving":return side(true,"instrument",F,K,-.044,"drift");
+      default:return under("grace",F,K);
+    }
+  }
+  function scene({W,H},words,{shot:s,until=s.until}) {
+    const key=s.scene, wide=W>1.17*H, from=s.from||0, end=until??from+4;
+    const take=s.n??s.visit??0, alt=take%2===1, size=min(H,W/1.15)/1000;
+    const lensText=key==="lenses" && words.length>1 && words.length<=6 && words.every(w=>text(w).length<14);
+    function glasses(g,t,fn) {
+      const tilt=sin(t*1.65), pulse=wave(t-from);
+      // Stack two macro views on a phone. Each centres its own lens so the
+      // visible type is the same size as the desktop composition.
+      if(lensText && H/W>1.31) {
+        for(const d of [-1,1]){
+          const k=min(W/438,H/928)*(1+.018*pulse);
+          at(g,W*.5,H*(.5+.244*d),d*.106+tilt*.035,k,()=>{
+            g.translate(-242*d,-67);fn(d);
+          });
+        }
+        return;
+      }
+      const k=size*(lensText?min(W/1130/size,1.97):(wide?1.212:.99))*(1+.032*pulse);
+      at(g,W*.5,H*(lensText ? .495:wide ? .34:.392),.055+tilt*.027,k,()=>fn(0));
+    }
+    const box=stageFor(key,W,H,take);
+    const leaving=key==="leaving", title=key==="titles"&&!words.length;
+    const start=leaving?(s.departure??from):from, stop=leaving?(s.stop??end):end;
+    const span=max(.01,stop-start);
+    const time=t=>clamp((t-start)/span);
+    function beat(t){
+      let z=0;
+      for(const w of words)if(t>=w.start && t<w.start+.56)z=max(z,sin(min(PI,(t-w.start)*8))*exp(-3.9*(t-w.start))*1.93);
+      return z;
+    }
+    function art(g,t) {
+      const u=time(t), a=max(0,t-start), hit=beat(t), pulse=wave(a), tilt=sin(t*1.65), arrive=1-ease(a/.53);
+      const canvas=(color)=>rect(g,color,-W,-H,3*W,3*H);
+      const unit=(x,y,f,k=1,r=0)=>at(g,x*W,y*H,r,size*k,f);
+      const spikes=(x,y,col,k=1)=>{
+        unit(x,y,()=>{
+          for(let j=0;j<29;j++){
+            g.rotate(TAU/29);
+            ink(g,col,j%2?"M-14 -265 L-47 -1789 L25 -1789 Z":"M0 -240 L-112 -1900 L14 -1900 Z");
+          }
+        },k,t*.028);
+      };
+      g.save();g.globalCompositeOperation="source-over"; g.lineJoin="round";
+      // Instrumental inserts are scored even with no words. All three are
+      // close-ups of moving details from the verses, framed for the full glass.
+      if(s.interlude!=null && !words.length){
+        const shot=s.interlude%3;
+        canvas([K,P,B][shot]);
+        if(shot===0){
+          unit(.5,.5,()=>{
+            disc(g,a,636+124*ease(u));
+            for(let j=0;j<21;j++) {
+              const x=222*cos(TAU*j/21+a*.61),y=222*sin(TAU*j/21+a*.61);
+              star(g,x,y,8+j%4*4,F,j);
+            }
+          },1,-.17);
+        } else if(shot===1) {
+          spikes(.5,.5,V);
+          unit(.5,.5,()=>flower(g,a,.42+sin(a*3)*.4,.03),1+smooth(u)*.53,.73*u);
+        } else {
+          unit(.5,.5,()=>{
+            dot(g,P,0,0,233);dot(g,screen(g,K),0,0,233);
+            eye(g,t,.73*sin(2*t),1-smooth(abs(u-.62)*9),false,true);
+          },1.42+.18*u,-.08);
+        }
+        grain(g,W,H);g.restore();return;
+      }
+      switch(key) {
+        case "titles":
+        case "leaving": {
+          const out=leaving, shift=out?smooth((u-.24)/.61):1-smooth(a/.81);
+          canvas(K);
+          const cx=out?(wide ? .75:.50):.50, cy=wide ? .451:.35;
+          if(!out) {
+            for(const dir of [-1,1]) {
+              rect(g,dir<0?V:U,dir<0?0:W*.5,0,W*.5,H);
+              rect(g,screen(g,K),dir<0?0:W*.5,0,W*.5,H);
+              unit(.5,cy,()=>{
+                for(let j=0;j<12;j++){
+                  const x=dir*(386+360*noise(78+j)), y=-367+660*noise(13+j);
+                  star(g,x,y,10+7*sin(t*3+j),dir<0?L:I);
+                }
+              });
+            }
+          }
+          unit(cx,cy,()=>{
+            if(out) {
+              dot(g,B,0,0,397);dot(g,screen(g,K),0,0,397);
+              for(let j=0;j<6;j++)dot(g,C,0,0,412+j*10,1.3);
+              g.save();g.beginPath();g.arc(0,0,397,0,TAU);g.clip();
+              at(g,1,71,-.03,.921,()=>{
+                const fade=smooth(shift*2.35);
+                if(fade>0){g.save();g.globalAlpha=fade;ink(g,K,coat);ink(g,K,head);g.restore();}
+                at(g,shift*994,-shift*19,0,1,()=>feline(g,t,false,smooth(u*4),0,false));
+                charm(g,t,hit,1.24);
+              });
+              g.restore();
+            } else {
+              const reach=235+115*shift+10*cos(3*u)+85*smooth((u-.59)/.41);
+              dot(g,F,0,0,373);dot(g,F,0,0,386,3);
+              dot(g,L,0,0,404+6*sin(3*t),1.6);
+              if(!wide){dot(g,L,0,0,504,2);g.beginPath();g.arc(0,0,504,0,TAU);g.clip();}
+              for(const d of [-1,1]){
+                const closed=smooth((u-(d<0 ? .18:.22))/.17)*(1-smooth((u-(d<0 ? .52:.79))/.12));
+                at(g,reach*d,2+sin(t*1.28+d)*5,d*-.025,-d,()=>feline(g,t,d>0,closed,hit),1);
+              }
+              star(g,0,-13,8+6*sin(u*PI),K);
+              heart(g,0,-153+20*tilt,33+12*tilt,R,.13*tilt);
+            }
+          },wide?1.012:1.04);
+          if(out && u>.88 && s.final!==false && stop-ending>2.6){g.globalAlpha=smooth((u-.88)/.12);canvas(K);g.globalAlpha=1;}
+          break;
+        }
+        case "name": {
+          canvas(alt?L:B);
+          const cx=.5,cy=wide ? .369:.389;
+          unit(cx,cy,()=>{
+            const arc=alt?P:K;
+            for(let j=0;j<6;j++)dot(g,arc,0,0,226+14*j+9*tilt,3,226+14*j+9*tilt);
+            for(let j=0;j<46;j++){
+              const r=268+72*noise(j)+11*sin(t*4+j*.48);
+              at(g,0,0,TAU*j/46+t*.033,1,()=>{
+                if(j%6===0)star(g,0,-r,15,F);else line(g,alt?B:L,j%2?3:6,0,-248,0,-r);
+              });
+            }
+            dot(g,alt?C:P,0,0,245); dot(g,screen(g,K),0,0,245);
+            const blink=1-smooth(abs(a-.23)/.17)*smooth(abs(u-.77)/.06);
+            eye(g,t,.46*sin(t*2.35)+.21*hit,blink,alt,alt);
+          },(wide?1.313:1.40)*(1+.04*hit+.037*pulse),-.105+.03*tilt);
+          break;
+        }
+        case "leader": {
+          canvas(alt?B:R);
+          const x=wide ? .254:.5,y=wide ? .49:.334;
+          spikes(x,y,alt?U:V);
+          unit(x,y,()=>{
+            dot(g,L,0,0,383);dot(g,screen(g,R),0,0,383);
+            lips(g,t,min(1,hit));
+            for(let i=0;i<3;i++)star(g,336+35*i,46-i*71,12+23*hit+7*cos(t*3+i),F);
+          },wide?1.065:1.29,-.225+.1*hit+.022*tilt);
+          break;
+        }
+        case "dance": {
+          canvas(alt?R:B);rect(g,screen(g,K),0,0,W,H);
+          const x=wide ? .267:.49,y=wide ? .79:.764;
+          unit(x,y,()=>{
+            at(g,0,0,-.041,1,()=>disc(g,t,wide?806:672),.33);
+            const cycle=t*5;
+            for(const i of [1,0]){
+              const step=sin(cycle+i*PI), h=max(0,step)**2;
+              const px=(i?139:-106)+39*h*sin(cycle*2.7),py=i?-15:75;
+              dot(g,i?U:V,px,py,206-40*h,0,24);
+              at(g,px,py,0,1,()=>{
+                at(g,0,-13-h*154-16*hit,.054-h*.23+hit*.043,i?-1.03:1.03,()=>heel(g,!!i,t),1.27);
+                if(step<-.4)for(let k=0;k<4;k++)line(g,F,4,-222-25*k,-24+11*k,-245-37*k,-32+12*k);
+              });
+            }
+            star(g,-216,-353-40*tilt,39+14*sin(t*5),F);
+          },wide ? .999:1.21,.021*sin(t));
+          break;
+        }
+        case "pair": {
+          canvas(K);
+          unit(.50,.50,()=>{
+            for(let i=0;i<7;i++)dot(g,i%2?B:V,0,0,317+i*21+25*sin(t+i*.3),2,298+i*10);
+            heart(g,0,-18,260+31*hit,R,.07*tilt);
+            at(g,0,-18,.07*tilt,(260+31*hit)/96,()=>ink(g,screen(g,K),"M0 85 C-20 58 -96 19 -96 -31 C-96 -86 -33 -107 0 -53 C33 -107 96 -86 96 -31 C96 19 20 58 0 85"));
+            tails(g,t,hit,.9*arrive+.1+.5*smooth((u-.67)/.33));
+          },wide?1.13:1.074);
+          break;
+        }
+        case "cameo": {
+          canvas(alt?I:L);
+          unit(wide ? .756:.495,wide ? .502:.331,()=>{
+            dot(g,K,0,0,401);dot(g,F,0,0,415,4);
+            flower(g,a,hit,take*.61);
+            for(let j=0;j<6;j++)star(g,418*cos(1.047*j+.37),412*sin(1.047*j+.37),21+13*sin(3*t+j),K);
+          },(wide?1.008:1.108)*(1+.081*pulse),-.12+.11*tilt);
+          break;
+        }
+        case "heart": {
+          canvas(K);const x=wide ? .265:.498,y=wide ? .51:.323;
+          unit(x,y,()=>{
+            for(let i=0;i<19;i++){const ho=(i-9)*45;line(g,V,i%3?2:6,-361,ho,351,ho);}
+            tornHeart(g,t,s.breaks||alt?smooth((u-.21)/.65):.07*hit);
+          },(wide ? .791:.904)*(1+.078*hit),-.156+.05*tilt);
+          break;
+        }
+
+        case "whisper": {
+          canvas(U);rect(g,screen(g,C),0,0,W,H);
+          const x=wide ? .747:.47,y=wide ? .50:.31;
+          unit(x,y,()=>{
+            for(let i=0;i<6;i++)dot(g,i%2?P:B,0,0,100+((a*205+i*86)%515),i%2?4:19);
+            dot(g,P,0,0,329);
+            at(g,0,73,-.081+.032*hit,.96,()=>phone(g,t,hit));
+            for(let j=0;j<3;j++)at(g,215,-223,-.48+j*.44,1,()=>line(g,F,8,0,-55,0,-108-63*hit));
+          },wide ? .919:1.048,-.092+.015*tilt);
+          break;
+        }
+        case "lenses": {
+          canvas(alt?I:P);
+          if(lensText && H/W>1.31)at(g,W*.5,H*.497,.067,1,()=>torn(g,-W,0,W*2,H,alt?P:I,89));
+          glasses(g,t,which=>{
+            frames(g,t,hit);
+            for(const i of [-1,1]){
+              if(which && which!==i)continue;
+              const x=i*242, y=67;
+              at(g,x,y,-.094*i,.498,()=>{
+                if(lensText){
+                  dot(g,K,0,0,336,0,161);dot(g,i===1?P:C,0,0,328,4,152);
+                  ink(g,"#ffffff40","M-294 -47 Q-224 -131 -43 -134 Q-210 -110 -294 -47");
+                  return;
+                }
+                dot(g,L,0,0,320,0,164);
+                eye(g,t,.55*sin(t*1.3)+.19*hit,1-smooth(abs(u-(i>0 ? .46:.57))*14),i===1);
+              });
+            }
+            star(g,450,-97,62+hit*27,F,.04);star(g,-400,-66,32+19*tilt,F);
+          });
+          break;
+        }
+        case "bed": {
+          canvas(K);
+          const moon=alt?P:I;
+          unit(.5,wide ? .34:.32,()=>{
+            for(let j=0;j<49;j++){
+              const x=(noise(j+44)-.5)*2048,y=(noise(j+202)-.5)*1210;
+              star(g,x,y,8+14*noise(j+55)+6*sin(j+2*t),j%3?I:L);
+            }
+            dot(g,moon,0,0,246);
+            dot(g,K,101+63*tilt,-52,211);
+            at(g,46*sin(t*1.63),-20+35*cos(3*t),.26*tilt,1,()=>moth(g,t,alt,t*4.42));
+          },wide?1:1.39,-.24+.04*tilt);
+          // The torn edge of the linen is the horizon.
+          g.save();g.beginPath();g.moveTo(-2,H);
+          for(let j=0;j<=155;j++){
+            const q=j/155;
+            g.lineTo(q*W,(.516+.057*sin(7*q+t*.66)+.038*sin(12*q+t)+.014*noise(j))*H);
+          }
+          g.lineTo(W,H);g.clip();
+          rect(g,B,0,0,W,H);
+          linen(g,W,H,t,alt);
+          g.restore(); break;
+        }
+        case "sheet": {
+          canvas(alt?R:B);rect(g,screen(g,K),0,0,W,H);
+          const panel=wide?max(W/4.15,H*.41):W*.523;
+          at(g,W*.5,H*.5,.135,panel/408,()=>{
+            for(let i=-3;i<=3;i++){
+              const x=i*432+(wide?0:199);
+              if(abs(x)*panel/408>W*.5+panel*.59+H*.08) continue;
+              const travel=(a*172+83*i+270*arrive)*(i%2?-1:1);
+              const row=floor(travel/402), shift=travel-row*402;
+              at(g,x,shift,0,1,()=>{
+                rect(g,K,-206,-2050,412,4100);
+                perforate(g,411,3800,alt?L:C);
+                for(let j=-4;j<=4;j++){
+                  if(abs((j*402+shift)*panel/408)>H*.68+panel)continue;
+                  const frame=((j-row+i+(alt?1:0))%4+4)%4;
+                  at(g,0,j*402,0,1,()=>still(g,frame));
+                }
+              });
+            }
+          });
+          at(g,box.x,box.y,box.angle,1,()=>{
+            torn(g,-W*.75,-box.h*.58,1.5*W,box.h*1.16,K,92);
+            line(g,L,H*.004,-W*.65,-box.h*.50,W*.65,-box.h*.50);
+          });
+          break;
+        }
+        case "card": {
+          // A cropped mouth physically opens past the torn strips.
+          canvas(alt?I:L);
+          at(g,W*.5,H*.497,box.angle,W/900,()=>{
+            const breath=wave(a)*.11+.086*hit+.011*sin(4*t);
+            const k=(wide ? .859:1.55)*(1+breath);
+            at(g,0,0,0,1,()=>{
+              const outline="M-490 0 C-311 -63 -198 -290 0 -186 C194 -287 335 -72 490 0 C260 38 283 243 -9 239 C-217 238 -265 80 -490 0";
+              ink(g,R,outline);ink(g,screen(g,V),outline);
+              ink(g,P,"M-418 -17 Q-147 -249 -9 -158 Q128 -249 352 -66 Q223 -121 51 -95 Q-156 -127 -418 -17");
+              ink(g,P,"M-300 62 Q0 168 292 57 Q35 316 -300 62");
+              for(let i=0;i<34;i++){
+                const x=-234+i*14;
+                line(g,R,2,x,89-21*(x/219)**2,x*1.1,147+noise(i)*32-79*(x/219)**2);
+              }
+              ink(g,L,"M-194 127 Q-65 193 30 157 Q-58 207 -194 127 M-208 -150 Q-137 -224 -35 -172 Q-133 -187 -208 -150");
+              ink(g,K,"M-489 0 Q-266 -152 -11 -109 Q214 -164 489 0 Q31 232 -489 0");
+              star(g,127,144,26+hit*21,F);star(g,198,120,14,F);
+            },k);
+          });
+          break;
+        }
+        case "facade": {
+          canvas(K);
+          const w=wide?max(.216*W,.37*H):.58*W;
+          for(let i=-3;i<=3;i++)for(const d of [-1,1]){
+            const j=i*11+d,q=.25+.75*smooth(.5+.5*cos(j+4*t));
+            const x=W*.5+i*w+sin(t*.72)*w*.16, y=H*(.5+d*(wide ? .35:.338));
+            const h=H*(wide ? .344:.395);
+            if(x<-w||x>W+w)continue;
+            at(g,x,y,0,1,()=>{
+              crop(g,-w*.464,-h/2,.928*w,h);rect(g,j%3?P:B,-w,-h,2*w,2*h);
+              if(i%2)at(g,0,.24*h,.04*tilt,d*w/879,()=>feline(g,t,d>0,q,hit,false),w/879);
+              else at(g,0,h*.02,0,w/773,()=>eye(g,t,.6*sin(j+t),q*.94,d===1));
+              rect(g,K,-w,-h*.5,2*w,.39*h*(1-q));
+              line(g,K,6,-w*.47,0,w*.47,0);
+              for(const m of [-1,1])line(g,K,6,m*w*.35,-h,m*w*.35,h);
+            });
+          }
+          rect(g,L,0,H*.5-box.h*.55,W,box.h*1.1);break;
+        }
+        case "train": {
+          canvas(alt?P:B);
+          const h=wide?H*.537:H*.403, w=h*1.28;
+          const rail=H*(wide ? .735:.71);
+          for(let j=0;j<14;j++)line(g,j%3===0?I:K,H*(.001+.001*j),0,rail+(j-2)*h/11,W,rail+(j-2)*h/11);
+          const speed=(.42*a+.092*a*a+arrive*.5);
+          for(let i=-2;i<W/w+2;i++){
+            const q=i+floor(speed), x=(i+.45-speed%1)*w;
+            if(x<-w||x>W+w)continue;
+            at(g,x,rail,0,w/550,()=>{
+              rect(g,K,-274,-195,548,378);rect(g,F,-249,-163,498,315);
+              crop(g,-237,-151,474,291);rect(g,q%2?L:I,-240,-152,480,300);
+              dot(g,q%2?R:B,164,1,180);
+              at(g,-36,27,-.11,1.22,()=>negative(g,t,(q%4+4)%4,true));
+              for(let j=0;j<4;j++)line(g,"#fff4e466",j===1?26:6,-117+j*32,-160,-314+j*32,160);
+            });
+          }
+          break;
+        }
+        case "tricolour": {
+          canvas(F);
+          unit(wide ? .269:.5,wide ? .497:.32,()=>{
+            rect(g,K,-373,-420,746,840);
+            for(const d of [-1,1]){
+              for(let i=-8;i<=8;i++)dot(g,F,i*44,420*d,13);
+              for(let i=-9;i<=9;i++)dot(g,F,373*d,i*44,13);
+            }
+            rect(g,P,-331,-377,662,754);rect(g,B,-331,-377,267,754);
+            rect(g,F,-99,-377,194,754);
+            g.save();crop(g,-319,-361,638,722);
+            at(g,-54,107,-.037,1.064,()=>feline(g,t,false,smooth(u*1.64),hit,true));g.restore();
+            at(g,203+47*arrive,164+46*arrive,.22,1+.12*pulse,()=>{
+              for(let j=0;j<4;j++)dot(g,K,0,0,157-j*13,j===1?8:3);
+              for(let j=0;j<4;j++){
+                g.beginPath();g.moveTo(117,-47+j*33);
+                g.bezierCurveTo(194,-93+j*33,257,-4+j*33,378,-66+j*33);g.lineWidth=7;g.strokeStyle=K;g.stroke();
+              }
+              heart(g,0,0,68,K);
+            });
+          },wide ? .956:1.04,.132+.052*tilt);break;
+        }
+      }
+      grain(g,W,H);g.restore();
+    }
+
+    const ending=max(start,...words.map(w=>w.end));
+    const fin=leaving && s.final!==false && stop-ending>2.6 ? ending+min(1.48,(stop-ending)*.4) : Infinity;
+    const run=title?[{text:s.title||"Louise",start:from,end}]:words;
+    let setting,credit,finish,optics;
+    function lyrics(g,t) {
+      const age=t-from;
+      g.save();g.textAlign="left";g.textBaseline="alphabetic";g.lineJoin="round";
+      if(t>=fin) {
+        const f=wide?{x:W*.273,y:H*.496,w:W*.392,h:H*.44}:{x:W*.5,y:H*.742,w:W*.74,h:H*.241};
+        finish??=typeset(g,[{text:"FIN",start:fin,end:stop}],{...f,font:"instrument",c:F,edge:K,angle:0,mode:"drift"});
+        g.globalAlpha=1-smooth((t-stop+.66)/.66); finish(g,t,0);
+      } else if(lensText) {
+        const mid=Math.ceil(run.length/2);
+        glasses(g,t,which=>{
+          optics??=[run.slice(0,mid),run.slice(mid)].map((part,i)=>{
+            const d=i*2-1;
+            return typeset(g,part,{x:242*d,y:67,w:252,h:100,font:"instrument",c:i?L:I,edge:K,angle:-.094*d,mode:"drift"});
+          });
+          for(const [i,lens] of optics.entries())if(!which||which===2*i-1)lens(g,t,beat(t));
+        });
+      } else if(run.length){
+        setting??=typeset(g,run,box);
+        setting(g,t,beat(t));
+      }
+      if(title && age>.27) {
+        credit??=typeset(g,[{text:s.artist||"TV Girl",start:from+.27,end}],
+          {x:.5*W,y:wide ? .173*H:.098*H,w:wide ? .124*H:.42*W,h:.073*H,font:"grace",c:wide?K:F,edge:wide?F:K,angle:-.05,mode:"wire"});
+        credit(g,t,0);
+      }
+      g.restore();
+    }
+    const draw=(g,t)=>{art(g,t);lyrics(g,t);};
+    return Object.assign(draw,{art,lyrics});
+  }
+
+  // Solve the breaks at 100 em pixels using the actual ink extents. Words
+  // don't move to a new line as the sentence fills in. Rebuild on a font load
+  // or Studio replan, never write back to the lyric store.
+  const splitter=typeof Intl!=="undefined"&&Intl.Segmenter?new Intl.Segmenter(undefined,{granularity:"grapheme"}):null;
+  function typeset(g,words,b) {
+    const {font,mode,c,edge}=b, script=font==="pinyon", block=/^any/.test(font);
+    const family='100px "'+font+'", "signs", sans-serif';
+    g.font=family;
+    const pieces=words.map((word,i)=>{
+      const s=text(word), m=g.measureText(s), w=m.width;
+      const a=m.actualBoundingBoxAscent||74,d=m.actualBoundingBoxDescent??21;
+      const letters=word.run||word.over?Array.from(splitter?splitter.segment(s):s,l=>l.segment??l):null;
+      const due=letters?.map((_,k)=>kit.lag?kit.lag(word,k):0);
+      const gap=words[i-1]?.space===false?0:(script?19:mode==="ransom"?29:21);
+      return {word,i,s,w,a,d,gap,letters,due,left:m.actualBoundingBoxLeft??0,right:m.actualBoundingBoxRight??w};
+    });
+    let best;
+    const pad=mode==="ransom"?28:mode==="step"?18:mode==="wire"?15:script?12:mode==="echo"?11:mode==="cut"?13:7;
+    for(let n=1;n<=min(6,pieces.length);n++){
+      const rows=[];let pos=0, width=0, height=-pad;
+      for(let j=0;j<n;j++){
+        const rem=pieces.slice(pos), ideal=rem.reduce((v,p,k)=>v+p.w+(k?p.gap:0),0)/(n-j);
+        let q=0,up=0,down=0;const items=[];
+        do {
+          const e=pieces[pos],space=items.length?e.gap:0;
+          if(items.length && n-j>1 && (pieces.length-pos<=n-j-1 || abs(q-ideal)<abs(q+space+e.w-ideal)))break;
+          items.push({...e,x:q+space});q+=space+e.w;
+          pos++;up=max(up,e.a);down=max(down,e.d);
+        }while(pos<pieces.length);
+        const first=items[0],last=items.at(-1), l=-first.left,r=last.x+last.right;
+        const rowH=max(57,up+down), y=height+pad+up;
+        height+=rowH+pad; width=max(width,r-l);
+        rows.push({items,y,cx:(l+r)*.5,w:r-l});
+      }
+      const k=min(b.w/max(1,width+pad*2),b.h/max(1,height+pad*2));
+      const score=k*(1-.038*(n-1))*(n>1 && rows.at(-1).w<width*.24 ? .87:1);
+      if(!best||best.score<score)best={rows,score,k,height};
+    }
+    const {k,height,rows}=best;
+    return (g,t,hit)=>{
+      const drift=mode==="drift",jump=mode==="step",print=mode==="ransom",run=mode==="speed";
+      const rock=wave(t-words[0].start);
+      const rot=b.angle+(mode==="stamp"?rock*.1:drift ? .01*sin(t):0);
+      at(g,b.x,b.y,rot,k,()=>{
+        g.font=family;
+        if(script && words.length===1 && words[0].end-words[0].start>.4 && !words[0].run && !words[0].over) {
+          const wipe=ease((t-words[0].start)/min(.46,(words[0].end-words[0].start)*.68));
+          const l=best.rows[0].w+.001;
+          if(wipe<1)crop(g,-.65*l,-height, l*(.28+1.02*wipe),height*2.2);
+        }
+        for(const [j,row] of rows.entries()){
+          const y=row.y-height*.5;
+          for(const [h,p] of row.items.entries()) {
+            const dt=t-p.word.start;
+            if(dt<0)continue;
+            let s=p.s;
+            if(p.letters){
+              let count=0;while(count<p.due.length&&p.due[count]<=dt+1e-8)count++;
+              if(!count)continue;
+              s=p.letters.slice(0,count).join("");
+            }
+            const enter=1-ease(dt/.284), spring=wave(dt);
+            const x=p.x-row.cx+p.w/2, step=(h+j)%2?-1:1;
+            const room=max(0,b.w/(2*k)-x-p.w/2);
+            const dx=run?enter*min(83,room):mode==="cut"?step*enter*12:script?-14*enter:0;
+            const dy=jump?(rows.length===1?-32*spring+7*step*hit:-9*spring+2*step*hit):drift?(4*sin(t*1.5+p.i*.6)+13*enter):mode==="wire"?5*sin(t*4+p.i*.9):print?step*29*enter:8*enter;
+            const angle=print ? .038*step+.16*spring:jump ? .025*spring:0;
+            at(g,x+dx,y+dy,angle,1+(script ? .032:.063)*spring,()=>{
+              const x=-p.w/2;
+              if(print){
+                const paper=p.i%3===0?F:p.i%3===1?K:B;
+                torn(g,x-8,-p.a-5,p.w+16,p.a+p.d+13,paper,p.i*9);
+                g.fillStyle=paper===F?K:F;g.fillText(s,x,0);
+                return;
+              }
+              if(mode==="echo"||run||jump){
+                for(let z=3;z;z--){
+                  g.lineWidth=2;g.strokeStyle=z===1?edge:z===2?P:I;
+                  g.strokeText(s,x+z*(run?-1:1)*(3+enter*7),z*(3+hit*2));
+                }
+              }
+              if(mode==="cut"||mode==="wire"){
+                g.fillStyle=mode==="cut"?P:B;g.fillText(s,x-2-8*enter,2);
+              }
+              const sw=script?4.7:mode==="drift"?4.3:mode==="cut"?0:2.8;
+              if(sw){g.lineWidth=sw;g.strokeStyle=edge;g.strokeText(s,x,0);}
+              if(script){g.strokeStyle=c;g.lineWidth=.87;g.strokeText(s,x,0);}
+              g.fillStyle=c;g.fillText(s,x,0);
+            },1+(jump && rows.length===1 ? .18:.058)*spring);
+          }
+        }
+      });
+    };
+  }
+
+  function script({ lines, duration, title = "Louise", artist = "TV Girl" }) {
+    const cues = [];
+    for (const l of lines) {
+      if (!l.words?.length) continue;
+      const start = Math.min(...l.words.map((w) => w.start)), end = Math.max(...l.words.map((w) => w.end));
+      const prev = cues.at(-1), label = l.label || l.text || l.words.map(text).join(" ");
+      if (prev && (start <= prev.start || start < prev.end - 1e-6)) {
+        prev.words.push(...l.words); prev.end = Math.max(end, prev.end);
+        if (!prev.label.includes(label)) prev.label += " / " + label;
+        prev.chorus ||= l.chorus;
+      } else cues.push({ start, end, label, lead: l.words.length, words: l.words.slice(), chorus: l.chorus });
+    }
+    if (!cues.length) return [];
+    const end = Math.max(duration || 0, cues.at(-1).end), shots = [];
+    const add = (from, scene, fields) => shots.push({ from, scene, index: shots.length, way: 0, words: [], wipe: "cut", label: "", ...fields });
+    const talk = cues.slice(0, 4).findIndex((l, i) => cues[i + 1]?.start - l.end > 5);
+    const lastHook = cues.map((l) => !!l.chorus).lastIndexOf(true);
+    const remaining = cues.length - 1 - lastHook;
+    // Leave room for complete verses when the file only recognises one hook.
+    const exit = lastHook < 0 || !remaining ? cues.length : Math.max(lastHook + 1, cues.length - 3);
+    const visits = {};
+    const ordinary = ["cameo", "card", "pair", "lenses", "leader", "bed", "tricolour", "facade"];
+    let take = 0, plain = 0, hasTitle = false, departure, insert = 0;
+    function instrumental(a,b) {
+      const n = Math.floor((b-a)/3.2);
+      for (let j=0;j<n;j++,insert++) {
+        const scene = ["pair","cameo","card"][insert%3];
+        add(a+(b-a)*j/n, scene, { interlude: insert, label: title });
+      }
+    }
+    for (const [i, l] of cues.entries()) {
+      const before = cues[i - 1], min = before?.end || 0;
+      const from = Math.max(l.start - 0.13, min);
+      if (from - min > 5 && !hasTitle && i < exit) {
+        const start = before ? min + 0.21 : 0;
+        add(start, "titles", { title, artist, label: title + " / " + artist });
+        instrumental(start+4.4,from);
+        hasTitle = true;
+      } else if (from-min>6.6 && i<=exit && before) {
+        instrumental(min+1.25,from-(i===exit ? 1.4 : 0));
+      }
+      const said = l.words.map(text).join(" "), label = l.label;
+      let name;
+      if (i >= exit) {
+        name = "leaving";
+        departure ??= Math.min(from, Math.max(min, l.start - 1.4));
+      } else if (i <= talk && !hasTitle) name = "leader";
+      else if (/^\W*louise\b/i.test(said) && l.lead <= 4) name = ["name", "sheet", "lenses"][take++ % 3];
+      else if (/\bdance\b/i.test(label)) name = "dance";
+      else if (/\b(phone|whisper\w*|answer|whatever|even if)\b/i.test(label)) name = "whisper";
+      else if (/\b(bed|beside)\b/i.test(label)) name = "bed";
+      else if (/\bcountry\b/i.test(label)) name = "train";
+      else if (/\brose\b/i.test(label)) name = "cameo";
+      else if (/\bcurtain\b/i.test(label)) name = "card";
+      else if (/\battention\b/i.test(label)) name = "lenses";
+      else if (/\b(apartment|streets?|rent)\b/i.test(label)) name = "facade";
+      else if (/\bfrance\b/i.test(label)) name = "tricolour";
+      else if (/\b(dead|puppy|hell)\b/i.test(label)) name = "heart";
+      else {
+        name = ordinary[plain++ % ordinary.length];
+        if (shots.at(-1)?.scene === name) name = ordinary[plain++ % ordinary.length];
+      }
+      add(shots.length ? (name === "leaving" && i === exit ? departure : from) : 0, name, {
+        label, words: l.words, chorus: l.chorus, visit: name === "leaving" ? 0 : (visits[name] = (visits[name] || 0) + 1) - 1, take, departure,
+        breaks: /\b(dead|hell)\b/i.test(label), stop: end, final: i === cues.length - 1,
+      });
+    }
+    if (exit === cues.length && end - cues.at(-1).end > 3.2) {
+      add(cues.at(-1).end + 0.24, "leaving", { take, stop: end, final: true });
+    }
+    shots.forEach((s, i) => { s.until = shots[i + 1]?.from ?? end; });
     return shots;
+  }
+  // With no timed text, the player's title and artist fill the exposures.
+  function stage(shots, end) {
+    const order = ["titles", "name", "cameo", "whisper", "card", "dance", "sheet", "bed", "train", "lenses", "heart", "pair"];
+    for (const [i, s] of shots.entries()) {
+      const final = i === shots.length - 1;
+      Object.assign(s, { scene: final && i ? "leaving" : order[i % order.length], index: i, take: Math.ceil(i / 4),
+        visit: floor(i/order.length), wipe: "cut", title: "Louise", artist: "TV Girl",
+        until: shots[i + 1]?.from ?? end, final, stop: end });
+    }
   }
 
   return {
     id: "louise", name: "Louise",
-    match: (title, artists) => /^louise$/i.test(title) && artists.some((a) => /^tv girl$/i.test(a)),
-    casts: [{ loud: ["any", "bowlby"], voice: "any", odd: "any" }],
-    hits: ["stamp", "slam", "punch"], knock: 0, shout: 1, gusto: 0.7, grit: 1.7, ways: [NIGHT, HERS, HIS], wipes: ["cut", "iris"], odds: { ribbon: 2 }, titles: ["ribbon", "wheel", "crowd"],
-    photos: ["braid", "backlit", "wayfarer", "heel", "rose", "phone", "nails", "palm", "sheets"], inks: INKS, scenes: { leader, titles, card, cameo, pair, name, sheet, lenses, whisper, bed, facade, train, tricolour, heart, dance, leaving }, script,
+    match: (title, artists) => /^louise$/i.test(title) && artists.some((a) => /^tv girl$/i.test(a.trim())),
+    casts: [{ loud: ["any", "bagel"], voice: "instrument", odd: "pinyon" }],
+    needs: ["grace"], hits: ["drift"], knock: 0, shout: 0, gusto: 0, grit: .04, life: 0, ways: [0], wipes: ["cut"],
+    only: { cameo: 1 }, titles: ["cameo"], rest: "cameo",
+    photos: [],
+    inks: [{ ground: K, hero: F, a: P, b: C, mode: "source-over" }],
+    scenes: { leader: scene, titles: scene, card: scene, cameo: scene, pair: scene, name: scene, sheet: scene, lenses: scene,
+      whisper: scene, bed: scene, facade: scene, train: scene, tricolour: scene, heart: scene, dance: scene, leaving: scene },
+    script, stage,
   };
 });
