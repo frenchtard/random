@@ -13,7 +13,11 @@ function load(made = []) {
   globalThis.window = globalThis;
   globalThis.setInterval = () => 0; globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
   const board = (w, h) => { const g = paper(); g.canvas = { width: w, height: h }; made.push(g); return { width: w, height: h, getContext: () => g, get letters() { return g.drawn.length > 0; } }; };
-  globalThis.makeWindowSeat = Object.assign((b) => { const art = (globalThis.seatArt = real(b)); for (let i = 0; i < 11; i++) art.cache[i] = { width: 1940, height: 1030 }; return art; });
+  globalThis.makeWindowSeat = (b) => {
+    const art = (globalThis.seatArt = real(b));
+    for (let i = 0; i < 11; i++) art.cache[i] = i === 3 ? { width: 1940, height: 1030 } : { width: 2348, height: 1940 };
+    return art;
+  };
   globalThis.Show = { tailor: (make) => (style = make({ clamp, lerp: (a, b, t) => a + (b - a) * t, TAU: Math.PI * 2, board, says: (w) => w.sung ?? w.text, lag: (w, k) => ((w.over || 0) * k) / Math.max(1, w.text.length - 1) })) };
   delete require.cache[require.resolve("../songs/seat.js")];
   require("../songs/seat.js");
@@ -186,9 +190,35 @@ test("the opening looks up without a stop, and boards are used again", () => {
 
 test("the land, the grass and the rain are moved, not drawn again", () => {
   const shots = load().script({ lines: song, duration: DURATION });
-  for (const stop of ["pane", "meadow", "alps", "poppies", "mist", "storm", "shore", "village"]) {
+  for (const stop of ["pane", "meadow", "alps", "pass", "poppies", "mist", "storm", "berth", "shore", "village"]) {
     const s = shots.filter((x) => x.stop === stop).at(-1), at = s.from + 0.6, calls = play(at, at + 0.2).slice(1).map((f) => f.calls).sort((a, b) => a - b);
-    assert.ok(calls[calls.length >> 1] < 1300, `${stop}: ${calls[calls.length >> 1]} calls a frame`);
+    assert.ok(calls[calls.length >> 1] < 200, `${stop}: ${calls[calls.length >> 1]} calls a frame`);
+  }
+});
+
+test("the worker packs the moving planes into each landscape and playback stays within it", () => {
+  let boards = 0;
+  const art = real((width, height) => {
+    const g = paper(); boards++;
+    return (g.canvas = { width, height, getContext: () => g });
+  });
+  // Odd heights exercise the rounding at the border between the sky and foreground.
+  for (const [v, layers] of [[0, 2], [1, 3], [2, 2], [4, 2], [5, 0], [6, 2], [7, 1], [8, 3], [9, 2], [10, 2]]) {
+    const cv = (art.cache[v] = art.createPlate(v, 135)), before = boards, rows = new Set(), g = paper();
+    g.drawImage = (source, x, y, w, h, dx, dy, dw, dh) => {
+      assert.equal(source, cv);
+      assert.ok([x, y, w, h, dx, dy, dw, dh].every(Number.isFinite));
+      assert.ok(x >= 0 && y >= 0 && x + w <= cv.width && y + h <= cv.height, "source rectangle within landscape " + v);
+      if (y >= 135) rows.add(y);
+    };
+    for (const t of [0.35, 29, 1.2]) {
+      art.far(g, cv, v, t, 1.85);
+      if (v === 1 || v === 8) art.meadow(g, t, 1.85, v === 8);
+      if (v === 4) art.blooms(g, t, 1.85);
+      if ([0, 2, 6, 9, 10].includes(v)) art.track(g, v, t, 1.85);
+    }
+    assert.equal(rows.size, layers, "all foreground layers used at stop " + v);
+    assert.equal(boards, before, "no new scenery boards at stop " + v);
   }
 });
 
