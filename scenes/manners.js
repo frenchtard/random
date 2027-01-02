@@ -1,7 +1,7 @@
 // Vibes the words act out by themselves, with nothing behind them. Heartbroken: nothing holds. Party: nobody has any personal space.
 // Up to three lines in a row share a scene, laid out as one piece, so each can fall into or pile onto the next (see Director.runs).
 "use strict";
-Show.share(({ clamp, lerp, inOut, out, setType, draw, says, lag, lettersOf, flood, blend, legible, leaves, light }) => {
+Show.share(({ clamp, lerp, inOut, out, setType, draw, says, lag, lettersOf, flood, blend, legible, leaves, light, grown, roomFor }) => {
   const { sin, cos, exp, abs, min, max, floor, sign, hypot } = Math, D = Math.PI / 180, ease = (u) => inOut(clamp(u));
   const small = (w) => window.Sense.isSmall(w.text), size = (ws) => ws.reduce((n, w) => n + says(w).length, 0);
   /** The lines of the run this shot belongs to. Shown by itself, a line is a run of one. */
@@ -86,7 +86,7 @@ Show.share(({ clamp, lerp, inOut, out, setType, draw, says, lag, lettersOf, floo
   /* ---------- Party ---------- */
   const spring = (u) => (u <= 0 ? 0 : 1 - exp(-10 * u) * cos(17 * u));
   function jostle(env, words, { shot = {}, tempo } = {}) {
-    const { W, H, roll, way } = env, tall = H > W, { hero, said } = inks(env), face = env.cast.loud[env.lean % env.cast.loud.length], list = linesOf(shot, words), edge = min(W, H) * 0.062, TOP = max(edge, H * 0.055), GAP = min(W, H) * 0.026, SPACE = min(W, H) * (tall ? 0.05 : 0.075), FULL = W - edge * 2, room = H - TOP * 2, piles = roll() < 0.62, sideways = roll() < 0.5 ? 1 : -1;
+    const { W, H, roll, way } = env, tall = H > W, { hero, said } = inks(env), face = env.cast.loud[env.lean % env.cast.loud.length], list = linesOf(shot, words), edge = min(W, H) * 0.062, TOP = max(edge, H * (tall ? 0.055 : 0.07)), GAP = min(W, H) * 0.026, SPACE = min(W, H) * (tall ? 0.05 : 0.075), FULL = W - edge * 2, room = H - TOP * 2, piles = roll() < 0.62, sideways = roll() < 0.5 ? 1 : -1;
     const all = [], beatAt = tempo ? tempo.beat : (t) => t * 2; let stage = null;
     const make = (w, line) => { const type = setType([{ ...w, tuck: false }], face, true), it = { w, type, line, keys: [], n: all.length, gone: null, wide: type.cuts[floor((type.cuts.length - 1) / 2)] }; it.wide = it.wide.w / it.wide.h; all.push(it); return it; };
     const key = (when, it, box) => it.keys.push({ t: when, box, cut: it.type.cut(box[2] / box[3]) });
@@ -118,7 +118,9 @@ Show.share(({ clamp, lerp, inOut, out, setType, draw, says, lag, lettersOf, floo
       // With nobody in a hurry to take over, they see themselves out.
       if (j === list.length - 1 && till - ws[ws.length - 1].end > 1.6) clear(till - 0.5, "burst");
     });
-    const far = hypot(W, H);
+    const far = hypot(W, H), rooms = new Map();
+    // A word with a move of its own is set smaller, so that it has room for it inside its box.
+    const spare = (cut) => { if (!rooms.has(cut)) rooms.set(cut, roomFor({ cut, w: cut.w, h: cut.h }, cut.w / 0.91, cut.h / 0.88, 0)); return rooms.get(cut); };
     return (g, t) => {
       flood(g, W, H, way.ground); g.save(); g.lineJoin = "round";
       const b = beatAt(t), k = floor(b), p = b - k, pace = max(0.2, 1 / max(0.5, (beatAt(t + 0.05) - beatAt(t - 0.05)) / 0.1)), since = p * pace; let newest = null; for (const it of all) if (it.w.start <= t + 1e-6) newest = it;
@@ -136,12 +138,19 @@ Show.share(({ clamp, lerp, inOut, out, setType, draw, says, lag, lettersOf, floo
         if (it.gone && t > it.gone.t) { const e = t - it.gone.t; if (it.gone.how === "off") { x -= sideways * W * 1.35 * (e / 0.24) ** 1.3; turn -= sideways * e * 1.2; } else { const side = (x + bw / 2 - W / 2) / (W / 2); x += (side * 0.9 + lean * 0.16) * W * e; y -= (2 + ((n * 37) % 5) * 0.24) * H * e; turn += lean * 3.2 * e; } }
         if (x > W + far * 0.1 || x + bw < -far * 0.1 || y + bh < -far * 0.1) continue;
         // As big as the box, without pulling the letters completely out of shape.
-        const s = min(bw / cut.w, bh / cut.h), give = 3, ww = max(1, min(bw, cut.w * s * give)), hh = max(1, min(bh, cut.h * s * give)), ink = it === newest || u > 0 ? hero : said[n % 2];
-        g.save(); g.translate(x + bw / 2, y + bh / 2); g.rotate(turn);
+        const s = min(bw / cut.w, bh / cut.h), give = 3, at = max(t, w.start + 1); let ww = max(1, min(bw, cut.w * s * give)), hh = max(1, min(bh, cut.h * s * give)), ink = it === newest || u > 0 ? hero : said[n % 2];
+        let cx = x + bw / 2, cy = y + bh / 2;
+        if (u <= 0 && !(it.gone && t > it.gone.t)) { // Once it has landed it stays in the frame, whatever the tilt, the hop, the stretch and the shaking add up to.
+          if (it.solo) { hh *= 0.97; cy += hh * 0.015; } // `ww` by `hh` is everything it reaches, its own move included
+          const hit = exp(-5 * max(0, t - newest.w.start)), mx = W * 0.023 + H * 0.016 + (W * 0.018 + min(W, H) * 0.03) * hit, my = H * 0.023 + W * 0.016 + (H * 0.018 + min(W, H) * 0.03) * hit, c = abs(cos(turn)), q = abs(sin(turn)), up = it.solo ? 0 : (grown(it.type, at) - 1) * (cut.a / cut.h);
+          const wide = ww * c + hh * (1 + up) * q, high = ww * q + hh * (1 + up) * c, k = min(1, (W - mx * 2) / wide, (H - my * 2) / high); ww *= k; hh *= k;
+          const X = (wide * k) / 2, Y = (high * k) / 2, over = (hh * up) / 2, f = it.solo ? 1 : spare(cut); ww *= f; hh *= f; cx = clamp(cx, mx + X, W - mx - X); cy = clamp(cy - over, my + Y, H - my - Y) + over;
+        }
+        g.save(); g.translate(cx, cy); g.rotate(turn);
         if (it.solo) { // A word with the floor to itself dances letter by letter.
           const sx = ww / cut.w, sy = hh / cut.h, ls = it.letters?.cut === cut ? it.letters.list : (it.letters = { cut, list: cut.parts.flatMap((l) => lettersOf(cut, l)) }).list, loose = clamp((d - 0.3) / 0.2); g.font = cut.font; g.textBaseline = "alphabetic";
           for (const rim of d < 0.25 ? [true, false] : [false]) ls.forEach((l, i) => { if (t < w.start + (w.over ? lag(w, i) : 0) - 0.15) return; const on = (i + k) % 2 === 0, e = exp(-5.5 * since) * clamp(since / 0.03) * loose, h = 1 - (on ? 0 : 0.22) * e, foot = hh / 2 - (cut.h - cut.a) * sy; g.save(); g.translate((l.x + cut.l) * sx - ww / 2, foot - (on ? hh * 0.03 * e : 0)); g.scale(sx * 0.98, sy * h); if (rim) { g.strokeStyle = way.ground; g.lineWidth = 26; g.strokeText(l.s, -l.wide / 2, 0); } else { g.fillStyle = loose && ls.length > 1 && i === ((k % ls.length) + ls.length) % ls.length ? said[0] : ink; g.fillText(l.s, -l.wide / 2, 0); } g.restore(); });
-        } else { const at = max(t, w.start + 1), held = w.over > 0.08 ? t + 0.15 : at, how = { held, acting: max(t, w.start) }; if (d < 0.25 || it.gone) { g.strokeStyle = way.ground; draw(g, cut, ww, hh, at, "slam", { ...how, stroke: 26 }); } g.fillStyle = ink; draw(g, cut, ww, hh, at, "slam", how); }
+        } else { const held = w.over > 0.08 ? t + 0.15 : at, how = { held, acting: max(t, w.start) }; if (d < 0.25 || it.gone) { g.strokeStyle = way.ground; draw(g, cut, ww, hh, at, "slam", { ...how, stroke: 26 }); } g.fillStyle = ink; draw(g, cut, ww, hh, at, "slam", how); }
         g.restore();
       }
       g.restore();

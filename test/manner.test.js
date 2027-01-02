@@ -29,9 +29,9 @@ function canvas(log) {
   let m = [1, 0, 0, 1, 0, 0], font = ""; const held = [], by = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
   const slope = () => ({ addColorStop() {} }), check = (...v) => v.forEach((x) => assert.ok(typeof x !== "number" || Number.isFinite(x)));
   const own = {
-    save() { held.push(m); }, restore() { m = held.pop() || m; }, setTransform(a, b, c, d, e, f) { m = typeof a === "object" ? [a.a, a.b, a.c, a.d, a.e, a.f] : [a, b, c, d, e, f]; }, resetTransform() { m = [1, 0, 0, 1, 0, 0]; },
+    globalAlpha: 1, save() { held.push([m, own.globalAlpha]); }, restore() { if (held.length) [m, own.globalAlpha] = held.pop(); }, setTransform(a, b, c, d, e, f) { m = typeof a === "object" ? [a.a, a.b, a.c, a.d, a.e, a.f] : [a, b, c, d, e, f]; }, resetTransform() { m = [1, 0, 0, 1, 0, 0]; },
     translate(x, y) { check(x, y); m = by(m, [1, 0, 0, 1, x, y]); }, scale(x, y) { check(x, y); m = by(m, [x, 0, 0, y, 0, 0]); }, rotate(a) { check(a); m = by(m, [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0]); },
-    fillText(s, x = 0, y = 0) { check(x, y); log && log.push({ s: String(s), x: m[0] * (x + s.length * 50) + m[2] * (y - 70) + m[4], y: m[1] * (x + s.length * 50) + m[3] * (y - 70) + m[5], turn: Math.atan2(m[1], m[0]), ink: typeof own.fillStyle === "string" ? own.fillStyle : "made" }); },
+    fillText(s, x = 0, y = 0) { check(x, y); log && log.push({ s: String(s), alpha: own.globalAlpha, x: m[0] * (x + s.length * 50) + m[2] * (y - 70) + m[4], y: m[1] * (x + s.length * 50) + m[3] * (y - 70) + m[5], turn: Math.atan2(m[1], m[0]), corners: [[x, y - 140], [x + s.length * 100, y - 140], [x, y + 20], [x + s.length * 100, y + 20]].map(([u, v]) => [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]), ink: typeof own.fillStyle === "string" ? own.fillStyle : "made" }); },
     measureText: (s) => ({ width: s.length * 100, actualBoundingBoxLeft: 0, actualBoundingBoxRight: s.length * 100, actualBoundingBoxAscent: 140, actualBoundingBoxDescent: 20 }),
     getTransform: () => ({ a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] }), createLinearGradient: slope, createRadialGradient: slope, createPattern: () => ({}),
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), 
@@ -65,11 +65,22 @@ for (const [vibe, scene] of [["sad", SAD], ["party", PARTY]]) {
   });
   for (const [w, h] of [[1280, 720], [390, 844]]) test(`${vibe}: every word is there and readable while it's sung, ${w}×${h}`, () => {
     const { show, see } = stage(w, h); let seen = 0;
-    for (const key of ["a", "b", "c", "d", "e"]) {
-      show.load(song(vibe, { key }));
+    for (const [key, held] of [["a"], ["b"], ["c"], ["d"], ["e"], ["f"], ["g"], ["h"], ["a", 1], ["d", 1], ["f", 1]]) {
+      const it = song(vibe, { key, duration: 40 }); if (held) it.lines = TEXTS.map((text, i) => line(text, 1 + i * 3)); if (held) for (const l of it.lines) { const w = l.words.at(-1); w.end += 0.7; w.over = 0.7; l.end = w.end; }
+      show.load(it);
       for (const s of show.shots.filter((x) => x.scene === scene)) for (const x of s.words) {
-        const got = see(x.start + 0.2), text = got.map((l) => l.s).join("").toLowerCase(); assert.ok(text.includes(x.text.toLowerCase()), `${x.text} in "${text}"`);
-        const at = text.lastIndexOf(x.text.toLowerCase()); let n = 0; for (const l of got) { if (n >= at && n < at + x.text.length) { assert.ok(l.x > -w * 0.02 && l.x < w * 1.02 && l.y > -h * 0.02 && l.y < h * 1.02, `${x.text}: ${l.s} at ${Math.round(l.x)}, ${Math.round(l.y)}`); assert.ok(Math.abs(l.turn) < 0.5, `${x.text} turned ${l.turn}`); } n += l.s.length; } seen++;
+        // From the moment it lands until it has been sung, the whole of every letter.
+        for (const t of x.over ? [x.end - 0.02] : [x.start + 0.02, x.start + 0.06, x.start + 0.1, x.start + 0.2, x.end - 0.02]) { // a held word comes in letter by letter
+          const got = see(t), text = got.map((l) => l.s).join("").toLowerCase(), at = text.lastIndexOf(x.text.toLowerCase()); assert.ok(at >= 0, `${x.text} in "${text}"`);
+          let n = 0; for (const l of got) {
+            if (n >= at && n < at + x.text.length) {
+              if (l.alpha >= 0.5) for (const [u, v] of l.corners) assert.ok(u > -w * 0.005 && u < w * 1.005 && v > -h * 0.005 && v < h * 1.005, `${key}, ${x.text}, ${Math.round((t - x.start) * 1000)} ms: ${l.s} reaches ${Math.round(u)}, ${Math.round(v)}`);
+              if (t === x.start + 0.2) assert.ok(Math.abs(l.turn) < 0.5, `${x.text} turned ${l.turn}`);
+            }
+            n += l.s.length;
+          }
+        }
+        seen++;
       }
     }
     assert.ok(seen > 40);

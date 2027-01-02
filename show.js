@@ -481,11 +481,12 @@
   /** The tallest they'll get. */
   const tallest = (type) => 1 + life * 1.12 * type.cuts[0].parts.reduce((m, l) => Math.max(m, l.reach ? l.reach.by : 0), 0);
 
-  /** How much smaller a word has to be set for its own move to stay on a `W` by `H` screen for as long as it's sung. */
-  function roomFor({ cut, w, h }, W, H) {
+  /** How much smaller a word has to be set for its own move to stay on a `W` by `H` screen for as long as it's sung.
+   *  The first moments are let off, unless it has to hold `from` an earlier one. */
+  function roomFor({ cut, w, h }, W, H, from = 0.12) {
     const kx = w / cut.w, ky = h / cut.h, up = cut.a * 0.45, x0 = cut.l - cut.w / 2, y0 = cut.a - cut.h / 2; let far = 1;
-    for (const l of cut.parts) if (l.act) for (let i = 0; i <= 14; i++) {
-      const u = 0.12 + (l.act.held * i) / 14, [ax, ay, turn, sx, sy, seen] = perform(l.act, u); if (seen < 0.5) continue;
+    for (const l of cut.parts) if (l.act) for (let i = 0, n = from < 0.12 ? 14 + Math.ceil(l.act.held / 0.02) : 14; i <= n; i++) {
+      const u = from + (l.act.held * i) / n, [ax, ay, turn, sx, sy, seen] = perform(l.act, u); if (seen < 0.5) continue;
       const c = Math.cos(turn), s = Math.sin(turn), tall = l.reach ? 1 + l.reach.by * 1.12 * out(u / l.reach.held) : 1;
       for (const x of [-l.w / 2, l.w / 2]) for (const y of [up - cut.a * tall, up + cut.h - cut.a]) {
         const X = (l.x + l.w / 2 + ax * EM + c * sx * x - s * sy * y + x0) * kx, Y = (ay * EM - up + s * sx * x + c * sy * y + y0) * ky;
@@ -3235,7 +3236,7 @@
   const print = (type, w, h, colour, pad = 0, sharp = Math.min(2, screen.dpr || 1)) => { const f = fit(type, w, h, 99), c = board((f.w + pad * 2) * sharp, (f.h + pad * 2) * sharp), z = c.getContext("2d"); z.scale(sharp, sharp); z.translate(f.w / 2 + pad, f.h / 2 + pad); z.fillStyle = colour; draw(z, f.cut, f.w, f.h, 1e9); return Object.assign(c, { wide: f.w + pad * 2, high: f.h + pad * 2 }); };
   /** Prepares something late, exactly as it would have come out at time `t`. */
   const asSet = (t, make) => { const live = now, had = living.length; now = t; baking++; try { return make(); } finally { baking--; now = live; if (!baking) for (const p of living.slice(had)) fill(p, live); } };
-  const kit = { grown, tallest, packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, meant, lag, lettersOf };
+  const kit = { grown, tallest, roomFor, packed, RTL, asSet, screen, soften, vivid, legible, settle, over, flood, light, board, inkOn, leaves, picture, cover, print, plate, place, clamp, lerp, out, inOut, back, TAU, EM, FLIGHT, dice, rgb, blend, setType, fit, draw, overprint, joltAt, beats, gather, leave, brisk, bites, face, glow, lamp, spring, sway, stack, printRow, says, meant, lag, lettersOf };
 
   window.Show = {
     create: createShow,
