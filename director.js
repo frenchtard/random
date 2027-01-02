@@ -47,6 +47,24 @@
     return odds;
   }
 
+  /** Which lines a vibe acts out by itself (scenes/manners.js), in runs that are laid out as one piece. The rest belong to the genre.
+   *  `lines` as [{ start, end, chorus, bridge, opens, ok }]. -> Map of line to { k: how far into the run, lines: everyone in it } */
+  function runs(lines, { most = 3, close = 2.2 } = {}) {
+    const out = new Map(); let mine = true;
+    for (let i = 0; i < lines.length;) {
+      // A part of the song: nobody breaks off for long, and it's all verse or all chorus.
+      let to = i + 1; while (to < lines.length && !lines[to].chorus === !lines[i].chorus && !lines[to].bridge === !lines[i].bridge && !lines[to].opens && lines[to].start - lines[to - 1].end < 3.5) to++;
+      if (lines[i].chorus) mine = true;
+      while (i < to) {
+        if (!mine) { const from = i++; while (i < to && i - from < 2) i++; mine = true; continue; }
+        if (!lines[i].ok) { i++; continue; }
+        const run = [i++]; while (i < to && run.length < most && lines[i].ok && lines[i].start - lines[i - 1].end < close) run.push(i++);
+        run.forEach((n, k) => out.set(n, { k, lines: run })); mine = false;
+      }
+    }
+    return out;
+  }
+
   /* ---------- How it builds ---------- */
 
   /** How far the song goes at each point, from the parts Shape found. `at(t)` is 0 for nothing at all, about 0.2 in a verse, and 1 in the last chorus. */
@@ -136,7 +154,7 @@
   /** `named`: whether there's a word fit for the name of the song. */
   const thread = (genre, named, roll) => draw(Object.fromEntries(Object.keys(THREADS).map((k) => [k, k === "name" && !named ? 0 : (SUITS[genre] || {})[k] ?? 1])), 1, roll)[0];
 
-  const api = { cast, pick, climb, thread, THREADS };
+  const api = { cast, pick, runs, climb, thread, THREADS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Director = api;
 })(typeof window !== "undefined" ? window : globalThis);
