@@ -33,7 +33,7 @@ test("a vibe settles an artist's tied tags, but never invents a genre", () => {
 });
 test("every vibe has a name and a look", () => {
   const src = ["airs.js", "hopeful.js"].map((f) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", f), "utf8")).join("\n");
-  for (const { id, name } of Vibe.list) { assert.ok(name); assert.match(src, new RegExp(`\\n    ${id}: \\{ (air|world):`)); }
+  for (const { id, name } of Vibe.list) { assert.ok(name); assert.match(src, new RegExp(`\\n    ${id}: \\{ (air|manner|world):`)); }
 });
 
 test("swearing is only rage when the recording is", () => {

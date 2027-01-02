@@ -101,7 +101,7 @@ In `effects.js`, each entrance has its own landing. A stamp compresses once, a s
 
 The genre picks a lettering finish unless a complete look supplies one. Screen print, pressed ink, enamel, steel, glass and phosphor use the existing cover palette. Book type stays flat. Only the main live lettering gets that treatment. Masks, special inks, still layouts and films made for one song keep their own rendering.
 
-In `show.js`, a shared transition fits the silence after the last word. A gap under 65 ms gets a clean cut at the incoming word. `grounds.js` draws the genre backgrounds and `airs.js` supplies the light, weather and movement for a vibe. The scene and font choices still come from the song's existing plan.
+In `show.js`, a shared transition fits the silence after the last word. A gap under 65 ms gets a clean cut at the incoming word. `grounds.js` draws the genre backgrounds and `airs.js` supplies the light, weather and movement for most vibes. The scene and font choices still come from the song's existing plan.
 
 When a hook comes back to the torn paper, the elastic or the shadow play, it finds what it left there: the first tear is still in place with a new layer ripped open behind it, the pins carry more strands, and the blinds stand further open. A held note stretches the elastic band itself, and grows inside its box in the crowd.
 
@@ -115,7 +115,14 @@ Genre and vibe are settled together when an artist's tags fit several genres.
 
 A vibe does two things. It settles arguments: an artist tagged with both electronic and R&B gets satin for a slow burner and lasers for a dance track. And it dresses the genre (`airs.js`): what drifts behind the words, which scenes come up, how dark it is and how hard words land. Dreamy, Quiet and R&B keep their own scenery and only change which scenes they favour.
 
-Every vibe except Hopeful also has a place of its own behind all of that, switched off for now because it made songs stutter. Add `?encore=1` to the address to try it, painted in the background by `encore-worker.js` so that the words don't wait for it: rain on a window, a pool, lanterns over a lake, an eclipse. It's one moving picture for the whole song, so it carries on through the cuts, and each scene shows it its own way: on the wall, in the floor, through a panel. Capri painted them (`encore-art.js`), and `encore.js` puts them on the scenes. It holds back where the picture comes close to the brightness of the words, and redraws less often on a device that's struggling. [ENCORE.md](ENCORE.md) explains how to add a scene. Songs with their own film, Hopeful and Reduce Motion do without.
+Heartbroken and Party have nothing drifting behind the words. The words act the vibe out instead, in every genre (`scenes/manners.js`):
+
+- **Heartbroken**: nothing holds. Lines come apart in the middle, hang from one corner or lose a letter at a time, and a long word sags until it tears.
+- **Party**: nobody has any personal space. Words pile up, squeeze the ones underneath, shove each other aside and hop on the beat.
+
+They take up to three lines in a row, then hand over to the genre for two, and every chorus starts with them (`Director.runs`). In the genre's own scenes the same thing happens in small: sung words slip a little, or everything hops. Words still light up exactly when they're sung. The other vibes will follow once these two have proved themselves.
+
+Every vibe except Hopeful also has a picture of its own to go behind the words, switched off for now because it made songs stutter. Add `?encore=1` to the address to try it, painted in the background by `encore-worker.js` so that the words don't wait for it: rain on a window, a pool, lanterns over a lake, an eclipse. It's one moving picture for the whole song, so it carries on through the cuts, and each scene shows it its own way: on the wall, in the floor, through a panel. Capri painted them (`encore-art.js`), and `encore.js` puts them on the scenes. It holds back where the picture comes close to the brightness of the words, and redraws less often on a device that's struggling. [ENCORE.md](ENCORE.md) explains how to add a scene. Songs with their own film, Hopeful and Reduce Motion do without.
 
 If it misreads a song, pick another vibe under **Adjust**, **Look**, or **None**; that's remembered for the song. Songs with their own film have no vibe.
 

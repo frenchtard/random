@@ -70,6 +70,7 @@ const CORE = [
   "scenes/traces.js",
   "scenes/again.js",
   "scenes/pairs.js",
+  "scenes/manners.js",
   "styles/country.js",
   "styles/hyper.js",
   "styles/indie.js",

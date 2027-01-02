@@ -100,7 +100,7 @@ test("camera zooms reuse the same grain and oversized boards have a pixel ceilin
 test("vibe and chorus backdrops paint the same geometry after a resize and seek", () => {
   const { sheets, canvas, skies, interiors } = setup();
   const paints = Object.entries(skies).filter(([, v]) => typeof v.air === "function").map(([k, v]) => [k, v.air]);
-  assert.equal(paints.length, 8);
+  assert.equal(paints.length, 6);
   assert.equal(Object.keys(interiors).length, 6);
   for (const [name, paint] of [...paints, ...Object.entries(interiors)]) {
     function draw(W, H, t) {

@@ -455,7 +455,7 @@ test("Encore's first picture fades in even while the song is paused, and then no
   const extra = { Date: class extends Date { static now() { return clock; } }, OffscreenCanvas: class { transferToImageBitmap() {} }, Worker: class { constructor() { worker = this; } postMessage(job) { jobs.push(job); } terminate() {} } };
   const env = page({ encore: true, w: 1280, h: 720, extra }), canvas = board(), g = canvas.getContext("2d"), kept = []; g.globalAlpha = 1;
   g.save = () => kept.push(g.globalAlpha); g.restore = () => { g.globalAlpha = kept.pop() ?? 1; }; g.drawImage = (pic) => { if (pic.sky) alphas.push(g.globalAlpha); };
-  const show = env.Show.create(canvas); show.load({ key: "a", look: 0, title: "Still", artists: ["Tester"], duration: 20, mood: "pop", vibe: "sad", style: null, lines: [line("Every window humming low", 1), line("Nobody is home tonight", 4)] });
+  const show = env.Show.create(canvas); show.load({ key: "a", look: 0, title: "Still", artists: ["Tester"], duration: 20, mood: "pop", vibe: "tender", style: null, lines: [line("Every window humming low", 1), line("Nobody is home tonight", 4)] });
   // The page's own rule for leaving a paused picture alone, run at 60 frames a second.
   const rule = read("app.js").match(/if \((at === painted\.at && .*?)\) return;/)[1], still = Function("at", "painted", "show", "stamp", `return ${rule}`); let painted = {}, paints = [];
   const run = (ms) => { for (const end = clock + ms; clock < end; clock += 1000 / 60) { if (still(1.5, painted, show, clock)) continue; alphas.length = 0; show.paint(1.5); painted = { at: 1.5, version: show.version, stamp: clock }; paints.push([clock, alphas[0]]); } };
@@ -559,7 +559,7 @@ test("every registered dynamic scene samples the environment", () => {
   const blank = new Set(["relic", "interlude", "macro", "slats", "swell", "orbit", "sheen", "lull"]);
   for (const { id } of env.Show.moods) {
     const scenes = Object.keys(env.inside.MOODS[id].scenes || {});
-    if (id === "pop") scenes.push(...Object.keys(env.inside.SCENES));
+    if (id === "pop") scenes.push(...Object.keys(env.inside.SCENES).filter((k) => !["sink", "jostle"].includes(k))); // those two are bare on purpose (scenes/manners.js)
     const show = sung(env, id, HALL, { vibe: "sad" });
     for (const scene of scenes) {
       const words = blank.has(scene) ? [] : line("a quiet corner after rain", .1, .62).words;

@@ -295,10 +295,11 @@
     if (d.world) return d.world(mood, genre);
     const m = { ...mood, knock: mood.knock * d.knock }, by = (list) => Object.fromEntries(Object.entries(list).map(([k, v]) => [k, v * (d.odds[k] ?? 1)])), has = (k) => SCENES[k] || (mood.scenes && mood.scenes[k]);
     // Some genres are a world of their own. The vibe picks among what's in it, and leaves the scenery alone.
-    if (mood.only) return { ...m, only: by(mood.only) };
+    if (mood.only) return { ...m, only: by(mood.only), manner: d.manner };
     m.odds = { ...Object.fromEntries(Object.entries(d.odds).filter(([k]) => has(k))), ...by(mood.odds || {}) };
     if (mood.own) m.own = by(mood.own);
-    m.backdrop = typeof d.air === "function" ? (g, env, t, jolt) => d.air(g, env, t, clamp(jolt + (env.chorus ? 0.45 : 0))) : d.air;
+    if (d.manner) { m.manner = d.manner; } // the words act it out, and nothing's put behind them
+    else m.backdrop = typeof d.air === "function" ? (g, env, t, jolt) => d.air(g, env, t, clamp(jolt + (env.chorus ? 0.45 : 0))) : d.air;
     if (!d.lift) m.lift = null; // the air swells for a chorus by itself
     if (d.ways) m.ways = d.ways;
     if (d.sway) m.sway = true;
@@ -556,6 +557,9 @@
   // Active only inside the live scene pass. Never dress a texture, a mask,
   // a still, or an authored film with the shared lettering treatments.
   let liveInk = null;
+  // What the song's vibe does to words in any scene: a sung one loses its grip (sink), or they all hop on the beat (jostle).
+  let manner = null;
+  const own = (x) => { const v = Math.sin(x * 12.9898) * 43758.5453; return v - Math.floor(v); };
   function lettersOf(cut, l) {
     if (l.set) return l.set;
     const s = JOINED.test(l.s) ? [l.s] : graphemes(l.s), z = l.k || 1;
@@ -646,6 +650,10 @@
           hop += 0.021 * swell * calm * Math.sin(roll); tip += 0.019 * swell * calm * Math.cos(roll + 1);
           // A held word keeps growing for as long as it's sung, and lets go when the voice does.
           const reach = reachOf(l, t, c.x / EM);
+          if (manner && ink && life) {
+            if (manner === "sink") { const v = t - l.t - (l.span ?? 0.36) - 0.1; if (v > 0) { const e = 1 - Math.exp(-v / 0.9), r = own(c.x); hop += e * (0.03 + 0.08 * r); tip += e * 0.3 * (own(c.x + 7) - 0.5); } }
+            else if (u > 0) { let each = pulse; while (each < 0.42) each *= 2; const n = beat ? window.Beat.count(beat, now) : now / each, v = n - Math.floor(n), on = clamp(u / 0.4); hop -= 0.3 * v * (1 - v) * on * (0.55 + 0.45 * own(l.mid)); give += 0.1 * Math.exp(-14 * v) * on; }
+          }
           const up = up0 * z, across = (x) => (down < 0 ? cut.w - 2 * cut.l - x : x), mid = across(l.mid);
           g.save();
           if (alpha !== 1) g.globalAlpha *= alpha;
@@ -2007,6 +2015,7 @@
   // Scenes that bring enough scenery of their own.
   // The ones that paint every corner themselves, so nothing behind them would ever be seen.
   const FULL = new Set();
+  const STILL = new Set(); // no screen shake in these, however loud the genre
   const BUSY = new Set(["tunnel", "ribbon", "wheel", "solo", "march"]);
   // Scenes that are nothing but words, so there's no edge to show when the camera stands further back.
   const TURNS = new Set(["beam", "prism", "strings", "lasers", "chrome", "elastic", "contours", "emboss", "projector", "kaleido", "stitched", "swarm", "solo", "crowd", "shadows", "origami", "vellum", "sunpatch", "ink", "kiss", "stops"]);
@@ -2268,6 +2277,9 @@
     const recent = [], used = new Set(), placed = []; let wall = 0; // how many phrases in a row have gone on the same wall of bars
     // A handful of scenes for the whole song, some of them kept for the chorus.
     const directed = shape && !mood.world && !mood.choose, troupe = directed ? window.Director.cast(lines.filter((l) => l.words.length && !RTL.test(l.text)).map((l) => ({ chorus: l.chorus, bridge: l.bridge, odds: suits(l, mood, tall).odds })), dice(seed ^ 0x51ed), mood.star) : null;
+    // Some vibes are acted out by the words themselves, a few lines at a time (scenes/manners.js).
+    const acted = mood.manner && recalls && liking(mood, mood.manner) > 0.45 ? window.Director.runs(lines.map((l, i) => ({ start: l.start, end: l.end, chorus: l.chorus, bridge: l.bridge, opens: l.opens,
+      ok: l.words.length > 0 && l.words.length < 10 && l.text.length < 47 && !busyAt(i) && !hinges.has(i) && !seats.has(i) && !paired.has(i) && !l.sign && !l.dye && !JOINED.test(l.text) && !l.words.some((w) => w.back) && !tells(l.words) }))) : new Map(), come = new Map();
     lines.forEach((line, i) => {
       const prev = lines[i - 1];
       const free = prev ? prev.end : 0;
@@ -2293,6 +2305,15 @@
         shots.push({ from, seed: Math.floor(roll() * 1e9), words: line.words, label: line.label, ...special,
           chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy, force: line.chorus ? 1.25 : 1 });
         recent.unshift(special.scene); recent.length = Math.min(recent.length, 3); wall = 0;
+        return;
+      }
+      const act = acted.get(i);
+      if (act) {
+        // The same lines come back as themselves, until they've come back too often.
+        if (!act.run) { const key = act.lines.map((n) => fold(lines[n].text)).join("/"), times = come.get(key) || 0; come.set(key, times + 1); const made = { seed: hash(`${seed}/${key}/${Math.floor(times / 2)}`), lines: act.lines.map((n) => ({ words: lines[n].words, till: Math.min(lines[n + 1] ? lines[n + 1].start : Infinity, lines[n].end + (lines[n + 1] ? 3.5 : 3)) })) }; for (const n of act.lines) acted.get(n).run = made; }
+        shots.push({ from, scene: mood.manner, seed: act.run.seed, words: line.words, label: line.label, run: act.run, wall: act.k + 1,
+          chorus: line.chorus, last: line.chorus && line.last, drop: line.opens, bridge: line.bridge, energy: line.energy, force: line.energy != null ? lerp(0.45, 1.6, line.energy) : line.chorus ? 1.25 : 1 });
+        recent.unshift(mood.manner); recent.length = Math.min(recent.length, 3); wall = 0;
         return;
       }
       // A repeated line keeps its look, so choruses come back as themselves.
@@ -2903,7 +2924,7 @@
           encore.put(g, ground, way.ground, bar ? [0, bar, W, H - bar * 2] : null);
         }
         if (thread && !BUSY.has(s.scene)) weave(g, s, t, way, joltAt(s.words, t) * Math.min(1, 0.3 + mood.knock));
-        if (mood.knock && !mood.world && s.words.length) knock(g, s.words, t, (s.force || 1) * (FULL.has(s.scene) ? 0.5 : 1));
+        if (mood.knock && !mood.world && s.words.length && !STILL.has(s.scene)) knock(g, s.words, t, (s.force || 1) * (FULL.has(s.scene) ? 0.5 : 1));
         if (mood.sway) { g.translate(W / 2, H / 2); g.rotate(Math.sin(rhythm(t)) * 0.022); g.translate(-W / 2, -H / 2 + Math.sin(rhythm(t) * 2) * H * 0.008); }
         if (beat && window.Beat.sure(beat, t)) {
           // Loud songs punch in on the beat. Calm ones only breathe with it.
@@ -2933,9 +2954,9 @@
         if (rise) { const push = rise * (FULL.has(s.scene) ? 0.25 : tall ? 0.55 : 1) * (mood.look && mood.knock ? 1.35 : 1) * (mood.knock ? 0.35 + 0.65 * drive : 0.4), go = 1 - Math.exp(-age / 1.5), z = 1 + 0.075 * push * go; g.translate(W / 2, H / 2); g.rotate(side * 0.022 * push * (go - 0.35)); g.scale(z, z); g.translate(-W / 2, -H / 2); }
         else if (LOOSE.has(s.scene) && !s.bridge && arc.all) { g.translate(W / 2, H / 2); g.scale(0.86, 0.86); g.translate(-W / 2, -H / 2); }
       }
-      liveInk = s.stock;
+      liveInk = s.stock; manner = calm || isTailored(mood) || s.scene === mood.manner ? null : mood.manner || null;
       try { s.paint(g, t, Math.max(0, t - s.from)); }
-      finally { liveInk = null; }
+      finally { liveInk = manner = null; }
       g.restore();
       const film = isTailored(mood) || !GROUND;
       if (!film) {
@@ -3234,8 +3255,8 @@
       for (const k of Object.keys(more.scenes || {})) BUSY.add(k), FULL.add(k); // they fill the frame themselves
       m.star = Object.keys(more.scenes || {})[0] || m.star;
     },
-    /** Add scenes any genre may use: `make` returns { scenes, odds, busy, full }, the last if they cover the whole frame. */
-    share(make) { const more = make(kit); Object.assign(SCENES, more.scenes); Object.assign(SHARED, more.odds); more.busy.forEach((k) => { BUSY.add(k); if (more.full) FULL.add(k); if (more.wide) WIDE.add(k); }); },
+    /** Add scenes any genre may use: `make` returns { scenes, odds, busy, full, still }: `full` if they cover the whole frame, `still` names the ones that never shake. */
+    share(make) { const more = make(kit); Object.assign(SCENES, more.scenes); Object.assign(SHARED, more.odds); more.busy.forEach((k) => { BUSY.add(k); if (more.full) FULL.add(k); if (more.wide) WIDE.add(k); }); (more.still || []).forEach((k) => STILL.add(k)); },
     /** Add a style made for one song: `make` gets the drawing tools and returns the style. */
     tailor(make) { const m = make(kit); MOODS[m.id] = m; },
     /** What genres are printed on: `make` returns { backdrops, wear, grain, clean }. */

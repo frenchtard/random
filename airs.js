@@ -136,43 +136,6 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
       }
     },
 
-    // Streetlights refract through a window. Some drops remain pinned, others
-    // swell, release and accelerate along a winding track. No previous frame needed.
-    rain(g, { W, H, way, phase }, t, jolt = 0) {
-      soft(g); g.save();
-      const m = Math.min(W, H), beat = clamp(jolt);
-      const colours = [way.a, way.b].map(c => tint(way, c, 0.88, 0.29));
-      for (let i = 0; i < 12; i++) {
-        const x = W * (at(i, 5) + 0.04 * Math.sin(t * 0.27 + i + phase)), y = H * (0.35 + 0.45 * at(i, 6));
-        const s = m * (0.13 + 0.56 * at(i, 7)), c = colours[i % 2];
-        lamp(g, lit(c), x, y, s * 1.68, 0.39);
-        lamp(g, lit(c, true), x, y, s, 0.28 + 0.13 * beat);
-      }
-      const glint = tint(way, way.hero, 0.6, 0.41), shade = tint(way, "#000000", 0.8, 0.21);
-      g.lineCap = "round";
-      for (let i = 0; i < 96; i++) {
-        const speed = at(i, 8), p = wrap(t * (0.04 + 0.11 * speed) + at(i, 9));
-        const drop = clamp((p - 0.35) / 0.65), pinned = i >= 40;
-        const v = pinned ? at(i, 11) : p * 0.12 + drop ** 1.8 * 1.05 - 0.015;
-        const x = W * at(i, 10) + Math.sin(v * 19 + i + phase) * m * 0.009, y = H * v;
-        const r = m * (0.0025 + 0.0083 * speed ** 2) * (pinned ? 0.81 : 1 + 0.5 * Math.min(1, p / 0.35));
-        if (!pinned) {
-          const length = H * (0.018 + drop * 0.17);
-          g.strokeStyle = glint; g.lineWidth = r * 0.79; g.globalAlpha = 0.46;
-          g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + r * Math.sin(v * 12), y - length / 2, x - r * 0.7, y - length); g.stroke();
-        }
-        g.globalAlpha = 0.75; g.fillStyle = shade; dot(g, x, y + r * 0.15, r);
-        g.fillStyle = colours[i % 2]; dot(g, x, y, r * 0.82);
-        g.fillStyle = glint; dot(g, x + r * 0.24, y + r * 0.32, r * 0.43);
-        dot(g, x - r * 0.37, y - r * 0.4, r * 0.19);
-        if (!pinned && speed > 0.62) {
-          g.strokeStyle = glint; g.lineWidth = r * 0.13;
-          g.beginPath(); g.arc(x, y, r * 0.9, 3.6, 5.3); g.stroke();
-        }
-      }
-      g.restore();
-    },
-
     // A long arcade of pillars disappearing into a floor of fog.
     fog(g, { W, H, way, phase }, t, jolt = 0) {
       soft(g);
@@ -243,45 +206,6 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
       g.globalAlpha = 1;
     },
 
-    // Reflecting tiles on a rotating ball. Each column narrows at the limb.
-    // The projected spots turn twice as fast as the mirrors that cast them.
-    mirrorball(g, { W, H, way, phase }, t, jolt = 0) {
-      soft(g);
-      const m = Math.min(W, H), beat = clamp(jolt);
-      const inks = [way.a, way.hero, way.b].map(c => tint(way, c, 0.89));
-      const spin = t * 0.31 + phase;
-      const r = m * 0.34, cx = phase > 3 ? W - r * 0.36 : r * 0.36, cy = r * 0.32;
-      for (let row = -3; row <= 3; row++) for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * TAU + spin * 2 + row * 0.21, z = Math.cos(a);
-        if (z <= 0) continue;
-        const lat = row * 0.35, x = W * (0.5 + Math.sin(a) * Math.cos(lat) * 0.61);
-        const y = H * (0.49 + Math.sin(lat) * 0.55 + 0.119 * z), s = m * (0.05 + 0.095 * z);
-        lamp(g, lit(inks[(i + row + 6) % 3], true), x, y, s, z * (0.49 + 0.19 * beat));
-      }
-      g.save(); g.translate(cx, cy); g.rotate(-0.2);
-      g.fillStyle = tint(way, "#000000", 0.75, 0.13); dot(g, 0, 0, r);
-      const step = TAU / 28;
-      for (let j = -6; j <= 6; j++) {
-        const y = r * Math.sin(j * step), c = Math.cos(j * step);
-        for (let i = 0; i < 28; i++) {
-          const turn = spin + i * step, z = Math.cos(turn);
-          if (z <= 0) continue;
-          const x = r * c * Math.sin(turn), w = r * step * c * z * 0.87, h = r * step * c * 0.87;
-          const catchLight = Math.cos(turn * 5 + j * 0.68) ** 10;
-          g.save(); g.translate(x, y); g.transform(1, 0, -Math.sin(turn) * Math.sin(j * step), 1, 0, 0);
-          g.fillStyle = inks[(i + j + 6) % 3]; g.globalAlpha = 0.36 + 0.34 * at(i, j) + 0.3 * catchLight;
-          g.fillRect(-w / 2, -h / 2, w, h);
-          if (catchLight > 0.79 && (i + j) % 4 === 0) star(g, 0, 0, r * 0.21, "#ffffff", catchLight * z * 0.8);
-          g.restore();
-        }
-      }
-      const rim = g.createRadialGradient(0, 0, 0, 0, 0, r);
-      rim.addColorStop(0, "#ffffff3b"); rim.addColorStop(0.52, "#ffffff00");
-      rim.addColorStop(0.92, "#00000052"); rim.addColorStop(1, "#ffffff26");
-      g.fillStyle = rim; dot(g, 0, 0, r);
-      g.restore();
-    },
-
     // A prism in late sun. The sun falls in narrow ribbons, with a second
     // reflection travelling across the lens in the opposite direction.
     daylight(g, { W, H, way, phase }, t, jolt = 0) {
@@ -314,6 +238,7 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
     },
   };
 
+  //   manner  the scene in which the words act it out (scenes/manners.js), instead of any air
   //   air     what's behind the words      ways   which colourways, all from the cover (the genre's own if not given)
   //   lift    whether choruses keep the genre's own burst
   //   knock   times how hard words land    odds   times how likely each scene is        sway   whether everything rocks
@@ -321,10 +246,10 @@ Show.dress(({ clamp, TAU, blend, light, glow, lamp }) => {
     sultry: { air: AIR.candle, ways: [1, 3, 1], knock: 0.75, sway: true, odds: { downpour: 1.8, arena: 0.3, shadows: 2.6, ink: 2.4, chrome: 2, projector: 1.8, signs: 2, elastic: 1.6, satinWords: 1.3, dominoes: 0.4, flaps: 0.3, march: 0.4, pile: 0.4, lift: 0.4, magnets: 0.3, crowd: 0.6, wheel: 0.5, melt: 2, swarm: 1.3, marquee: 1.3, shatter: 0.2, crossword: 0.4, kaleido: 0.8, banners: 2.4, helix: 2, taffy: 1.7, eclipse: 1.8, lens: 1.7, spill: 1.6, slowturn: 1.8, passing: 1.2, water: 1.2, flag: 1.5, tape: 0.2, stairs: 0.3, tower: 0.3, reels: 0.4, canyon: 0.3, vortex: 0.4, levels: 0.5, mosaic: 0.6, monolith: 0.7 } },
     flirty: { air: AIR.gloss, ways: [0, 2, 1], lift: true, knock: 0.7, sway: true, odds: { downpour: 0.5, arena: 0.9, elastic: 2.4, magnets: 2, chrome: 1.8, wheel: 1.6, dominoes: 1.5, signs: 1.4, cutout: 1.3, ribbon: 1.2, slam: 0.4, pile: 0.8, murmur: 0.4, ink: 0.5, shadows: 0.6, tunnel: 0.5, crossword: 1.6, globe: 1.6, marquee: 1.6, kaleido: 1.4, melt: 1.3, shatter: 0.3, reels: 2.4, taffy: 2.4, lens: 2, levels: 1.5, accordion: 1.6, cube: 1.6, flight: 1.2, stairs: 1.4, emblem: 1.4, monolith: 0.1, eclipse: 0.4, canyon: 0.4, vortex: 0.5, tape: 0.5, water: 0.3, banners: 0.6 } },
     tender: { air: AIR.bokeh, ways: [0, 2, 3], knock: 0.4, odds: { downpour: 1.3, arena: 1.2, ink: 2.2, origami: 1.8, ribbon: 1.8, shadows: 1.7, elastic: 1.6, cutout: 1.4, murmur: 1.8, slam: 0.4, pile: 0.3, chase: 0.4, march: 0.3, tunnel: 0.3, chrome: 0.4, stitched: 2.6, swarm: 1.4, crossword: 1.2, shatter: 0.1, marquee: 0.5, melt: 0.6, banners: 2.4, spill: 2.2, passing: 2, flag: 1.8, water: 2, cascade: 1.5, lens: 1.2, slowturn: 1.5, aurora: 1.2, tape: 0.1, vortex: 0.2, canyon: 0.2, levels: 0.3, slices: 0.4, reels: 0.3, monolith: 0.3, extrude: 0.4, tower: 0.4, inside: 0.7 } },
-    sad: { air: AIR.rain, ways: [1, 3, 1], knock: 0.5, odds: { downpour: 3, arena: 0.9, ink: 2.8, shadows: 2.2, projector: 2.2, murmur: 2, echo: 1.3, signs: 1.4, wheel: 0.2, crowd: 0.5, march: 0.3, magnets: 0.3, pile: 0.5, chase: 0.5, ribbon: 0.5, melt: 2.2, stitched: 1.4, swarm: 1.4, shatter: 0.8, kaleido: 0.3, marquee: 0.5, globe: 0.6, spill: 3, water: 3, passing: 2, eclipse: 2, banners: 1.5, monolith: 1.4, slowturn: 1.8, helix: 0.9, aurora: 1.2, cascade: 1, tape: 0.2, reels: 0.1, taffy: 0.4, stairs: 0.4, levels: 0.4, extrude: 0.4, cube: 0.5, accordion: 0.7, canyon: 0.6 } },
+    sad: { manner: "sink", ways: [1, 3, 1], knock: 0.5, odds: { downpour: 3, arena: 0.9, ink: 2.8, shadows: 2.2, projector: 2.2, murmur: 2, echo: 1.3, signs: 1.4, wheel: 0.2, crowd: 0.5, march: 0.3, magnets: 0.3, pile: 0.5, chase: 0.5, ribbon: 0.5, melt: 2.2, stitched: 1.4, swarm: 1.4, shatter: 0.8, kaleido: 0.3, marquee: 0.5, globe: 0.6, spill: 3, water: 3, passing: 2, eclipse: 2, banners: 1.5, monolith: 1.4, slowturn: 1.8, helix: 0.9, aurora: 1.2, cascade: 1, tape: 0.2, reels: 0.1, taffy: 0.4, stairs: 0.4, levels: 0.4, extrude: 0.4, cube: 0.5, accordion: 0.7, canyon: 0.6 } },
     dark: { air: AIR.fog, ways: [1], knock: 1, odds: { downpour: 2, arena: 0.7, shadows: 3, projector: 2.2, ink: 2, tunnel: 1.5, echo: 1.5, signs: 1.3, wheel: 0.1, ribbon: 0.2, magnets: 0.1, origami: 0.4, crowd: 0.6, melt: 2, shatter: 1.7, swarm: 1.5, kaleido: 0.6, stitched: 0.5, crossword: 0.5, marquee: 0.5, globe: 0.4, monolith: 3.4, eclipse: 2.6, canyon: 2, vortex: 2.2, inside: 1.6, slices: 1.5, helix: 1.2, spill: 1.4, slowturn: 1.3, reels: 0.1, taffy: 0.2, stairs: 0.4, extrude: 0.5, banners: 0.7, levels: 0.6, flag: 0.6 } },
     fierce: { air: AIR.embers, lift: true, knock: 1.25, odds: { downpour: 0.3, arena: 1.5, slam: 1.7, pile: 1.7, chrome: 1.7, stack: 1.4, dominoes: 1.4, tunnel: 1.4, ribbon: 0.3, magnets: 0.4, cutout: 0.7, ink: 0.5, murmur: 0.3, shatter: 2.6, melt: 1, swarm: 0.8, stitched: 0.3, crossword: 0.7, tape: 2.6, tower: 2.2, canyon: 2.2, extrude: 2, levels: 1.8, vortex: 1.7, slices: 1.8, monolith: 1.8, inside: 1.6, flight: 1.6, mosaic: 1.4, water: 0.1, spill: 0.2, banners: 0.2, passing: 0.3, taffy: 0.4, aurora: 0.3, flag: 0.7 } },
-    party: { air: AIR.mirrorball, lift: true, knock: 1.1, sway: true, odds: { downpour: 0.2, arena: 2.4, wheel: 1.6, elastic: 1.7, signs: 1.5, chrome: 1.6, march: 1.4, tunnel: 1.4, lift: 1.4, murmur: 0.2, shadows: 0.6, ink: 0.5, marquee: 2.2, kaleido: 1.9, globe: 1.7, shatter: 1.2, stitched: 0.3, levels: 2.6, reels: 2.2, cube: 1.8, accordion: 1.8, vortex: 1.6, extrude: 1.7, stairs: 1.5, flight: 1.5, tape: 1.4, inside: 1.5, helix: 1.3, water: 0.1, spill: 0.2, monolith: 0.2, banners: 0.3, eclipse: 0.3, passing: 0.4 } },
+    party: { manner: "jostle", lift: true, knock: 1.1, sway: true, odds: { downpour: 0.2, arena: 2.4, wheel: 1.6, elastic: 1.7, signs: 1.5, chrome: 1.6, march: 1.4, tunnel: 1.4, lift: 1.4, murmur: 0.2, shadows: 0.6, ink: 0.5, marquee: 2.2, kaleido: 1.9, globe: 1.7, shatter: 1.2, stitched: 0.3, levels: 2.6, reels: 2.2, cube: 1.8, accordion: 1.8, vortex: 1.6, extrude: 1.7, stairs: 1.5, flight: 1.5, tape: 1.4, inside: 1.5, helix: 1.3, water: 0.1, spill: 0.2, monolith: 0.2, banners: 0.3, eclipse: 0.3, passing: 0.4 } },
     sunny: { air: AIR.daylight, ways: [0, 2, 0, 2], lift: true, knock: 0.9, sway: true, odds: { downpour: 0.1, arena: 1.4, origami: 2.4, ribbon: 1.7, magnets: 1.8, elastic: 1.7, wheel: 1.5, shadows: 1.5, cutout: 1.3, signs: 0.3, projector: 0.4, tunnel: 0.6, globe: 2, crossword: 1.6, kaleido: 1.5, stitched: 1.5, marquee: 0.8, melt: 0.6, shatter: 0.3, stairs: 2.2, flag: 2, extrude: 1.8, taffy: 1.8, cascade: 1.7, accordion: 1.5, flight: 1.4, emblem: 1.4, cube: 1.3, reels: 1.3, monolith: 0.1, eclipse: 0.2, vortex: 0.3, canyon: 0.5, spill: 0.4, aurora: 0.5, slices: 0.6 } },
     dreamy: { air: "wash", ways: [1, 3], knock: 0.4, odds: { downpour: 2.2, arena: 1, ink: 2.8, shadows: 1.7, projector: 1.6, signs: 1.5, elastic: 1.4, echo: 1.4, slam: 0.4, pile: 0.4, march: 0.4, stack: 0.6, chase: 0.5, swarm: 2.4, kaleido: 2, melt: 1.5, stitched: 1, shatter: 0.2, crossword: 0.5, marquee: 0.6, aurora: 3, passing: 2.6, water: 2.2, slowturn: 2.4, eclipse: 1.9, helix: 1.8, banners: 1.6, inside: 1.4, spill: 1.5, flag: 1.2, tape: 0.1, tower: 0.3, reels: 0.3, levels: 0.5, stairs: 0.4, canyon: 0.5, extrude: 0.4, monolith: 0.6, slices: 0.7 } },
   };
